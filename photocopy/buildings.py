@@ -60,10 +60,16 @@ def _fired(wall: np.ndarray) -> np.ndarray:
     return (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
 
 
+# Colours of the web's list, picked by name by whoever drew the house: "dark slate blue" was meant for blue-gray glass, and on the screen it is a violet no tower is painted in.
+WEB = {"#483d8b": "#454d5c", "#6a5acd": "#5f6a80", "#7b68ee": "#7a86a0", "#9370db": "#8d88a0", "#4169e1": "#4a6488", "#6495ed": "#7f96b2", "#1e90ff": "#5583a8", "#00bfff": "#74a5bd",
+       "#0000ff": "#3f5f8c", "#0000cd": "#3b5680", "#191970": "#2c3448", "#8a2be2": "#6d5d7c", "#4b0082": "#443b52", "#00ffff": "#8fb8bd", "#7fffd4": "#9cc4b4", "#ff00ff": "#a26a8e"}
+
+
 def tag_colour(v: str | None) -> np.ndarray | None:
     if not v:
         return None
     v = NAMED.get(v.strip().lower(), v.strip().lower())
+    v = WEB.get(v, v)
     try:
         if len(v.lstrip("#")) != 6:
             return None
@@ -646,6 +652,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 if level is not None and j.floor is None and max(g0, g1) - level > .9:  # a floor the street would half bury on this side is a cellar
                     each = storeys(f, ground, eave, crown, None).storey
                     ground = max(level, min(level + each * math.floor((max(g0, g1) - level - .9) / each + 1), eave - 2.2))
+                elif level is not None and j.floor is None and max(g0, g1) - level > f.sill - .5:  # its windows stand clear of the grass
+                    ground = max(level, min(max(g0, g1) - f.sill + .6, eave - 2.2))
                 style["gevel"] = "" if party else gevels.wanted(j, ts, ys, L, int(face) == FRONT and near, rng)
                 out.append(0.0 if party or not near or style["gevel"] else f.eaves)
                 if party:
@@ -2210,6 +2218,12 @@ def raise_all(w, log) -> None:
             hi = float(np.quantile(g, .8))  # (one corner may lie against the rock) floors are counted from the low side, on the map as in the valley: three of them, or one saw five
             most = _dug(fam, float(g.min()), hi) + fam.gh + (min(p.get("num_floors") or 3, 9) - 1) * fam.fh + .3 + fam.knee
             guess = float(np.clip(guess, 2.4, max(most, hi + 2.5) - mean))
+        if near and home and not what and not laser and stilts is None and fam.wall == fa.PUNCHED and 34 < poly.area < 1200 and not any(p.get(k) for k in ("min_height", "part", "stands")) and not read.get("height") and float(g.max() - g.min()) > .9:
+            # (a height that is guessed, or told of a satellite's picture, is counted from the middle of its ground. On the high side one whole floor stands clear of the
+            # slope as well: houses in Reine lay in it to their sills, and in Hallstatt to their ridges. But nobody built five floors against a cliff for that)
+            told_h = bool(p.get("height"))
+            clear = float(np.quantile(g, .8 if told_h else .9)) + .12 + max(fam.fh, 2.5) + .3
+            guess = max(float(guess), min(clear, float(g.min()) + fam.gh + 3 * fam.fh + .3) - mean)
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:

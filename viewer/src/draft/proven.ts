@@ -2,7 +2,7 @@
 // with it. A town keeps such a view until a better one is found there; elsewhere the rules in `chosen` (make.ts) find one by themselves.
 import type { Frame } from './frame';
 
-const PROVEN: [lat: number, lon: number, yaw: number][] = [
+const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alone, which then is taken as it stands */ pitch?: number][] = [
   [39.95005, -75.1701, 94], // Walnut Street, Philadelphia
   [40.72738, -73.98471, 298], // Saint Marks Place, New York
   [64.14473, -21.92416, 294], // Laugavegur, Reykjavik
@@ -35,10 +35,17 @@ const PROVEN: [lat: number, lon: number, yaw: number][] = [
   [51.53889, -0.14290, 230], // Britannia Junction, London
   [-33.89576, 151.17797, 153], // Australia Street, Sydney
   [-8.51251, 115.26092, 182], // Jalan Monkey Forest, Ubud
+  [46.60931, 7.92223, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */
 export function proven(frame: Frame): (v: { x: number; z: number; yaw: number }) => boolean {
   const here = PROVEN.filter(([la, lo]) => Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02).map(([la, lo, yaw]) => [...frame.plan(la, lo), yaw]);
   return (v) => here.some(([x, z, yaw]) => Math.hypot(v.x - x, v.z - z) < 14 && Math.abs(((v.yaw - yaw + 540) % 360) - 180) < 15);
+}
+
+/** The lookout by eye there is within the middle of a draft: over houses and out to the peaks a rule finds the nearest slope as good as the famous one. */
+export function lookout(frame: Frame): { x: number; z: number; yaw: number; pitch: number } | null {
+  for (const [la, lo, yaw, pitch] of PROVEN) if (pitch !== undefined && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch }; }
+  return null;
 }

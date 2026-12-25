@@ -140,7 +140,7 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
 export function fronts(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
   // (in a famous old center nobody may break its walls open for plate glass)
   const told = usually(doc);
-  return doc.old && told[1] > 0.3 ? [told[0], Math.min(0.9, told[1] + 0.3), told[2] * 0.6, 0] : told;
+  return doc.old && told[1] > 0.3 ? [told[0], Math.min(0.9, told[1] + 0.15), told[2], 0] : told;
 }
 function usually(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
   const cc = (doc.place.cc ?? '').toUpperCase(), of = (list: string): boolean => cc.length === 2 && list.includes(cc);

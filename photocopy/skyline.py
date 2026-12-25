@@ -262,15 +262,15 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             at = ships.water_at(w, poly)
             colour = hue(p.get("facade_color")) or next((c for q, _ in sub or [] if (c := hue(q.get("facade_color")))), None)
             sheer.append(dict(is_="ship", p=p, g=poly, parts=[(_told(q, 0), g) for q, g in sub or [] if g.geom_type == "Polygon" and _told(q, 0).get("height")], at=at, colour=colour))
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "min_height": None, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
             continue
         if (at := stages.get(i)) is not None:
             if p.get("class") == "houseboat" and barges.is_one(poly):
                 sheer.append(dict(is_="barge", g=poly, at=at, seed=sum(map(ord, p["id"])), venue=bool(p.get("venue")), bank=barges.quay(w, poly) if near else None, fine=near and math.hypot(poly.centroid.x, poly.centroid.y) < 600))
-                out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": .8, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-.8), near))
+                out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "min_height": None, "whole": 3.0, "height": .8, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-.8), near))
                 continue
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "min_height": None, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
         if marvels.gone(w, poly):
             continue
@@ -278,7 +278,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
             west = [scheme.w(*q) for q in ((4, -scheme.wide), (4, scheme.wide), (-14, scheme.wide), (-14, -scheme.wide))]
             w.data.setdefault("minster", []).extend([poly.buffer(4.5), shapely.Polygon(west)])  # no tree in its porches or before its doors
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "min_height": None, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
             continue
         if sub and marvels.grounds(w):  # what is part of a neighbor on the map: the bridge between the Petronas Towers
