@@ -130,19 +130,18 @@ def terrace(fr, h: np.ndarray, grid, horns: list, e0: float = 0.0, wide: float =
     return h
 
 
+def grounds(w) -> list:
+    """What ground those near by stand on."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return []
+    if w.data.get("marvels") is None:
+        w.data["marvels"] = [shapely.Polygon([S.w(*q) for q in S.style["outline"]]).buffer(1.5) for m in AT if math.hypot(*map(float, w.frame.xz(*m["at"]))) < 3000 for S in [scheme(w, m, 0.0)]]
+    return w.data["marvels"]
+
+
 def holds(w, spot) -> bool:
     """Does one of them stand there? What the map's own dots tell of it, its statues and lions, it has already."""
-    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
-        return False
-    grounds = w.data.get("marvels")
-    if grounds is None:
-        grounds = w.data["marvels"] = []
-        for m in AT:
-            x, z = map(float, w.frame.xz(*m["at"]))
-            if math.hypot(x, z) < 3000:
-                S = scheme(w, m, 0.0)
-                grounds.append(shapely.Polygon([S.w(*q) for q in S.style["outline"]]).buffer(1.5))
-    return any(g.contains(spot) for g in grounds)
+    return any(g.contains(spot) for g in grounds(w))
 
 
 def scheme(w, m: dict, at: float):

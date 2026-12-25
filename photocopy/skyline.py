@@ -266,7 +266,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
             continue
-        if sub and w.data.get("marvels"):  # what is part of a neighbor on the map: the bridge between the Petronas Towers
+        if sub and marvels.grounds(w):  # what is part of a neighbor on the map: the bridge between the Petronas Towers
             sub = [(q, g) for q, g in sub if number(q.get("min_height")) < 30 or not marvels.holds(w, g.centroid)]
         if plinths.is_one(p, poly, sub):
             rows = [(number(q.get("min_height")), number(q.get("height")), g) for q, g in sub or [] if number(q.get("height")) - number(q.get("min_height")) > .1] or [(0.0, max(number(p.get("height")), .3), poly)]
