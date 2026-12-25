@@ -118,14 +118,14 @@ export class Streets {
         const m = new DOMMatrix([((a[0] - o[0]) / 4096) * r, ((a[1] - o[1]) / 4096) * r, ((b[0] - o[0]) / 4096) * r, ((b[1] - o[1]) / 4096) * r, o[0] * r, o[1] * r]);
         g.save();
         g.setTransform(m);
-        const lap = 0.3 / wide; // over its neighbour by a hair, or a seam shows
+        const lap = 1 / (r * wide); // over its neighbour by a hair, or a seam shows
         g.beginPath(); g.rect(-lap, -lap, 4096 + 2 * lap, 4096 + 2 * lap); g.clip();
-        const fill = (n: string, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.fillStyle = c; g.fill(p, 'evenodd'); } };
+        const fill = (n: string, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.fillStyle = c; g.fill(p); } };
         const line = (n: string, w: number, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.strokeStyle = c; g.lineWidth = w / wide; g.stroke(p); } };
         g.lineCap = g.lineJoin = 'round';
         if (theme === 'land') {
           fill('wood', '#dededa', 1); fill('park', '#e6e6e2', 1);
-          fill('water', '#b4b4b0', 1); line('stream', 1, '#b4b4b0', 1);
+          fill('water', '#b4b4b0', 1); line('water', 1.2, '#b4b4b0', 1); /* (or a seam shows where one tile's sea ends at the next) */ line('stream', 1, '#b4b4b0', 1);
         } else if (theme === 'streets') {
           for (const n of ['path', 'road1', 'road2', 'road3', 'road4', 'rail']) { const [least, m2, c] = LINE[n]; line(n, Math.max(least, (m2 / metres) * wide), c, n === 'path' || n === 'road1' ? Math.min(1, v.px / 0.25) : 1); }
           if (t.z === 14 && v.px > 0.55) for (const n of t.names) names.push({ n, at: m, t, k });
