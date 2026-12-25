@@ -13,7 +13,7 @@ export async function gunzip(b: BlobPart): Promise<ArrayBuffer> {
 /** THE DOORS OF A STORE. The map, the satellite's pictures and the heights lie in Amazon's stores in Oregon, which speak the old HTTP: a browser fetches six
  *  things at a time from one address and lets the rest wait, and a draft asks for four hundred pieces. The same store answers under several addresses, so the
  *  pieces are shared out among them, each always by the same one (or what was fetched once would not be found again in the browser's own store). */
-const OREGON = 's3.us-west-2.amazonaws.com', DUAL = 's3.dualstack.us-west-2.amazonaws.com';
+const OREGON = 's3.us-west-2.amazonaws.com', DUAL = 's3.dualstack.us-west-2.amazonaws.com', DASH = 's3-us-west-2.amazonaws.com';
 /** Doors that were found shut: some networks let only the first name through. */
 const shut = new Set<string>();
 /** How to ask for what begins `at` so many bytes in a file: by a door of its own the first time, and by the file's first address if that one is shut. */
@@ -21,8 +21,8 @@ export function door(url: string, at: number): (go: number) => string {
   const m = /^https:\/\/(?:([\w-]+)\.)?s3(?:\.us-west-2)?\.amazonaws\.com\/(.*)$/s.exec(url);
   if (!m || (!m[1] && !url.startsWith(`https://${OREGON}/`))) return () => url;
   const store = m[1] ?? m[2].slice(0, m[2].indexOf('/')), rest = m[1] ? m[2] : m[2].slice(store.length + 1);
-  const all = [url, `https://${DUAL}/${store}/${rest}`];
-  if (m[1]) all.push(`https://${OREGON}/${store}/${rest}`, `https://${store}.${DUAL}/${rest}`);
+  // (a store with a plain name has four addresses to itself, so the map never waits behind the heights, whose store has a name with dots in it and is known by the common ones only)
+  const all = [...new Set([url, ...(m[1] ? [OREGON, DUAL, DASH].map((d) => `https://${store}.${d}/${rest}`) : [DUAL, DASH].map((d) => `https://${d}/${store}/${rest}`))])];
   let h = Math.imul(at % 4294967291, 2654435761) ^ at;
   for (let i = Math.max(0, rest.length - 40); i < rest.length; i++) h = Math.imul(h ^ rest.charCodeAt(i), 16777619);
   const own = all[((h ^ (h >>> 15)) >>> 0) % all.length], host = new URL(own).host;

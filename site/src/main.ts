@@ -415,6 +415,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
       if (gone()) return;
       row('weather', had && a.now ? Object.values(words(a.now, a.show.ui.miles)).slice(0, 2).join(', ') : 'No record of that day', had);
     }
+    // the plants, the cars and the people wait behind the lamp: made while it passes, they held it up for more than a second
+    let passed = (): void => {};
+    if (!reveal) a.curtain = new Promise<void>((f) => { passed = f; });
     await a.whole();
     along_(1);
     await fall;
@@ -424,6 +427,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
+    passed();
     rise?.end();
     if (gone()) return;
     if (reveal) { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); }
