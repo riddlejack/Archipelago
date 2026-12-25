@@ -11,8 +11,13 @@ import { OVATE } from './plant-sheet';
 const YOUNG: C3 = [.46, .54, .26];
 
 /** One leaf, from `foot` along `way`, arching over. */
-function blade(g: Plant, foot: THREE.Vector3, way: THREE.Vector3, len: number, c: C3, sky: number, rank: number, r: R): void {
+function blade(g: Plant, foot: THREE.Vector3, way: THREE.Vector3, len: number, c: C3, sky: number, rank: number, r: R, near = false): void {
   const wide = way.clone().cross(UP).normalize().addScaledVector(UP, (r() - 0.5) * 0.7).normalize(), mid = foot.clone().addScaledVector(way, len * 0.5), tip = mid.clone().addScaledVector(way.clone().addScaledVector(UP, -0.45 - r() * 0.5).normalize(), len * 0.5), k = len * (0.27 + r() * 0.05);
+  if (near) { // (folded along its rib, each half with its own light, and its tip bent over: a flat one was a paddle)
+    g.group(rank, foot);
+    g.leaf(foot, way, UP.clone().addScaledVector(way, 0.02).add(dirOn(r).multiplyScalar(0.45)).normalize(), len, k / len, OVATE, c, sky, 0.30 + r() * 0.35, 0.22 + r() * 0.22);
+    return;
+  }
   g.group(rank, foot);
   g.strap([foot, mid, tip], () => k, wide, (t) => scale(c, 0.78 + 0.26 * t), () => sky, OVATE);
 }
@@ -32,6 +37,8 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.15, 0.31, leaf, mulberry(seed + 2));
   // which shoots flower, and where their heads will be: no leaf grows through one, nor cuts into it with its side
   const heads = shoots.map((t) => (flower && t.p.y > 0.30 * H && r() < share ? { big: 0.046 + 0.052 * r() ** 0.8, at: new V() } : null)); // (a head is as large on a low bush as on a tall one)
+  // (what does not flower this year stays a hand's breadth under what does: its leaves lay over the heads)
+  if (share > 0.5) heads.forEach((h, i) => { if (!h) shoots[i].p.multiplyScalar(0.86 + r() * 0.06); });
   heads.forEach((h, i) => h?.at.copy(shoots[i].p).addScaledVector(shoots[i].way, h.big * 0.72));
   const inHead = (foot: THREE.Vector3, way: THREE.Vector3, len: number) => heads.some((h) => h && [0.35, 0.65, 0.95].some((u) => Math.hypot(foot.x + way.x * len * u - h.at.x, foot.y + way.y * len * u - h.at.y, foot.z + way.z * len * u - h.at.z) < h.big + len * 0.16));
   /** One leaf in twelve has turned, or been eaten at. */
@@ -42,9 +49,9 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
       if (blooms && q === 0 && r() < 0.4) continue;
       const a = turn + q * 1.571 + e * 3.1416 + (r() - 0.5) * 0.5, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), foot = t.p.clone().addScaledVector(t.way, 0.02 - q * 0.055);
       if (foot.y < 0.03) continue;
-      const rise = [0.75, 0.35, 0.10][q] - (blooms ? 0.45 : 0), way = d.addScaledVector(t.way, rise).normalize(), len = (blooms ? 0.125 : [0.10, 0.14, 0.15][q]) * (0.85 + r() * 0.35), young = q === 0 && !blooms;
+      const rise = [0.55, 0.22, -0.02][q] - (blooms ? 0.50 : 0) - r() * 0.2, way = d.addScaledVector(t.way, rise).normalize(), len = (blooms ? 0.125 : [0.10, 0.14, 0.15][q]) * (0.85 + r() * 0.35), young = q === 0 && !blooms;
       if (inHead(foot, way, len)) continue;
-      blade(g, foot.addScaledVector(way, blooms ? 0.02 : 0), way, len, aged(scale(young ? mixed(leaf, [leaf[0] * 1.5, leaf[1] * 1.22, leaf[2]], 0.6) : leaf, tone * (0.86 + r() * 0.3), (r() - 0.5) * 0.10)), 0.10 + 0.90 * sky * [1, 0.86, 0.68][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, r);
+      blade(g, foot.addScaledVector(way, blooms ? 0.02 : 0), way, len, aged(scale(young ? mixed(leaf, [leaf[0] * 1.4, leaf[1] * 1.2, leaf[2]], 0.45) : leaf, tone * (0.74 + r() * 0.34), (r() - 0.5) * 0.10)), 0.10 + 0.90 * sky * [1, 0.86, 0.68][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, r, true);
     }
     if (!own || !flower) return;
     const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
