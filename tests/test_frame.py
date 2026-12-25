@@ -175,3 +175,16 @@ def test_from_a_rim_one_looks_down_into_the_canyon():
     assert .18 < sky < .35
     assert frame.over_the_brink(w, V, turn=False)["yaw"] == V["yaw"]
     assert frame.over_the_brink(_world(), V) == V  # a plain with hills behind it
+
+
+def test_a_valley_under_half_a_picture_of_sky_is_looked_down_at():
+    g = Grid(500.0, 1000, 0, 0)
+
+    def slope(X, Z, what="ground"):  # one stands on a hillside over a wide valley
+        X, Z = np.atleast_1d(np.asarray(X, float)), np.atleast_1d(np.asarray(Z, float))
+        return np.where(Z < -2, np.maximum((Z + 2) * 1.4, -70), 0.0)
+    w = SimpleNamespace(grids=[g], height=slope, data=dict(classes=[np.full((1000, 1000), surface.SOIL, np.uint8)]))
+    v = frame.less_sky(w, V)
+    share = lambda v: frame.Look(w, (0, 1.65, 0), 0).seen(0, v["pitch"]).sky
+    assert v["pitch"] < V["pitch"] - 4 and share(v) < .36 < share(V)
+    assert frame.less_sky(_world(), V) == V  # on a plain there is only the ground at one's feet to see
