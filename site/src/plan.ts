@@ -40,6 +40,11 @@ export function cover(z: number, v: View): [number, number][] {
 
 export class Plan {
   private readonly tiles = new Map<string, Held>();
+  /** Whether land and water are there for all of a view, if only from farther out. */
+  ready(v: View): boolean {
+    const want = level('land', v.px);
+    return want === null || cover(want, v).every(([x, y]) => STEPS.land.some(([z]) => z <= want && this.tiles.has(`land/${z}/${x >> (want - z)}/${y >> (want - z)}`)));
+  }
   drop(keys: string[]): void { for (const k of keys) this.tiles.delete(k); }
   add(key: string, q: { theme: Theme; z: number; x: number; y: number }, tile: MapTile | null): void {
     const t: Held = { ...q, paths: new Map(), names: tile?.names ?? [], at: performance.now() };

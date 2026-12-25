@@ -428,6 +428,8 @@ function chooser(plot: Plot) {
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     // (a church's tower is a church's, however high: Krakow's wore the windows of an office tower)
     const lone = plot.living === 'city' && !l.part && l.area > 320 && guess > 13 && !/^(church|mosque|temple|shed)$/.test(l.use);
+    // (what covers a whole block of such a city as one outline is its market or its plaza of shops: bands of windows, not two hundred balconies. Lagos, Tejuosho market)
+    const plaza = plot.living === 'city' && !plot.old && l.area > 7000 && guess > 9 && guess < 40 && (!l.use || l.use === 'shop' || l.use === 'office') && BUSTLE.test(plot.kit.cc);
     const bells = want === 'church' && any.has('church') && h > 13 && h > 1.3 * Math.sqrt(l.area);
     const cell = (Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, here = c.where < 2 && plot.living !== 'country' && roll(cell, 71) < 0.55, lead = named[Math.floor(roll(cell, 72) * named.length)];
     let shops = 0;
@@ -468,6 +470,7 @@ function chooser(plot: Plot) {
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
       if (l.year || l.stuff) s += unlike(l, time[i], k.facts[3]);
+      if (plaza && /^(office grid|office ribbon|modern infill)$/.test(k.family)) s -= 14;
       // (a plaza, a hotel or a block of offices is somebody's own: four in a row in Kampala wore the same balconies, and read as one house a hundred metres long)
       s += lone ? 0.3 * roll(fam[i], block) + 2.4 * roll(l.seed, i + 100) : 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
       if (s < best) { best = s; who = i; }

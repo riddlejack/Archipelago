@@ -1190,7 +1190,7 @@ def floors(w) -> None:
         level = np.abs(n[:, 1]) > 1.94 * area
         rim = np.linalg.norm(B - A, axis=1) + np.linalg.norm(C - B, axis=1) + np.linalg.norm(A - C, axis=1)
         flat = level & (area > 1.5) & (2 * area > .1 * rim)  # (the foot of a thin facing, however long, is no floor)
-        cut = lambda which: [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[which]]
+        cut = lambda which: [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in _parted(np.stack([A, B, C], 1)[which])]
         if flat.any():
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
             near_by = level & (area > .05) & (np.abs(A[:, 1] - w.height(A[:, 0], A[:, 2])) < 4)
@@ -1243,7 +1243,7 @@ def floors(w) -> None:
             up[open_] = np.minimum(up[open_], slabs[open_] - LAID)
         broad = np.where(low > -1e3, low + .12, 1e4)
         below = ndimage.minimum_filter(broad, 3)
-        stack = (broad < 1e3) & (broad - below > .08) & (broad - below < .5)
+        stack = (broad < 1e3) & (broad - below > .08) & (broad - below < 1.8)  # (a house's own floor by a yard outside it, or the ground pokes through the foot of its wall in a row of tilted slabs)
         low[stack] = np.minimum(low[stack], below[stack] - .04)
         if up is not None:
             up[stack] = np.minimum(up[stack], low[stack])
@@ -1407,12 +1407,60 @@ def _thin(p: dict) -> bool:
     return p.get("top", 1) == 1 and q.is_valid and q.length >= 4 and 2 * q.area <= .9 * q.length
 
 
+def _walked_over(w, runs: list) -> list:
+    """A surveyed wall ends under a walk that a place tells of before its face and as high as its top: its coping and its parapet stood in the
+    middle of the pavement."""
+    from .earth import No
+    g, floors = w.grids[0], []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            walks = [{**p, "smooth": 1} for p in check(t["parts"]) if p["is"] == "skin"] if g.contains(x, z, 60) else []
+            if not walks:
+                continue
+            M = moved(make(walks), float(t.get("turn", 0)), (x, (w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), float(w.height(x, z)[0])), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+        q = np.asarray(M.P, float)[np.asarray(M.T)]
+        n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        floors += [(shapely.Polygon(f[:, [0, 2]]), float(f[:, 1].mean())) for f in q[(n[:, 1] > 1.94 * np.linalg.norm(n, axis=1) / 2) & (n[:, 1] > .1)]]
+    if not floors:
+        return runs
+    tree, high, out = shapely.STRtree([q for q, _ in floors]), np.array([y for _, y in floors]), []
+    for q, top, foot, *rest in runs:
+        q, top, foot = (np.asarray(v, float) for v in (q, top, foot))
+        far = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+        s = np.unique(np.r_[far, np.linspace(0, far[-1], int(far[-1] / .5) + 2)])
+        at, y1, y0 = np.column_stack([np.interp(s, far, q[:, k]) for k in (0, 1)]), np.interp(s, far, top), np.interp(s, far, foot)
+        d = np.gradient(at, s, axis=0) if len(s) > 1 else np.zeros_like(at)
+        out_ = shapely.points(at + 1.2 * np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-6)[:, None])  # before its face, where the ground is low (see `faced`)
+        i, j = tree.query(out_, predicate="intersects")
+        m = (high[j] > y1[i] - .5) & (high[j] < y1[i] + 1) & (high[j] > y0[i] + .7)
+        over = np.full(len(s), np.inf)
+        np.minimum.at(over, i[m], high[j[m]])
+        under = np.isfinite(over)
+        if not under.any():
+            out.append((q, top, foot, *rest))
+            continue
+        for hid in (True, False):
+            parts, n = ndimage.label(under == hid)
+            for k in range(1, n + 1):
+                e = np.flatnonzero(parts == k)
+                if not hid:
+                    e = np.arange(max(e[0] - 1, 0), min(e[-1] + 2, len(s)))  # as far as where the walk begins
+                if len(e) > 1:
+                    out.append((at[e], np.minimum(y1[e], over[e] - .25), y0[e], rest[0], True, *rest[2:]) if hid else (at[e], y1[e], y0[e], *rest))
+    return out
+
+
 def faced(w) -> None:
     """Where the survey saw a wall and a place tells the same one in parts, the told one stands: the survey's, a step off, came through its face as a
     slab of concrete. Only what a told wall (or a thin prism) without openings hides from foot to top is taken out; what goes on past its ends stays.
     The ground follows: high as far as the back of the told wall (embank.moved)."""
     from . import embank
     from .earth import No
+    if w.data.get("embanked"):
+        w.data["embanked"] = _walked_over(w, w.data["embanked"])
     runs = w.data.get("embanked")
     if not runs:
         return
@@ -1627,6 +1675,22 @@ def _copings(M, w) -> list[tuple]:
         if wide > .3 and run > .5 and abs(qy - py) < .1 * run and abs(py - float(w.height(px, pz)[0])) < 4:
             out.append((shapely.LineString([(px, pz), (qx, qz)]).buffer(wide / 2, cap_style="flat"), (py + qy + high) / 2))
     return out
+
+
+def _parted(q: np.ndarray, most: float = .1) -> np.ndarray:
+    """Triangles cut in two until none goes up by more than `most`: a walk told in slabs of a dozen metres climbs by half a metre in each, and the ground
+    laid under the lowest corner of it was a trench beside it."""
+    done = []
+    for _ in range(14):
+        steep = np.ptp(q[:, :, 1], axis=1) > most
+        done.append(q[~steep])
+        if not (q := q[steep]).size:
+            break
+        k = np.argmax([((q[:, i] - q[:, (i + 1) % 3])**2).sum(1) for i in range(3)], axis=0)
+        a, b, c = (q[np.arange(len(q)), (k + i) % 3] for i in range(3))
+        m = (a + b) / 2
+        q = np.concatenate([np.stack([a, m, c], 1), np.stack([m, b, c], 1)])
+    return np.concatenate([*done, q])
 
 
 def _heights(shapes: list[tuple], g, whole: bool = False, fine: int = 1):

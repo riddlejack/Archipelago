@@ -142,7 +142,7 @@ export class Reuse {
       t.generateMipmaps = false;
       const other = t.clone();
       other.name = name;
-      other.source = new THREE.Source({ width: 1, height: 1, depth: 1 }); // (a copy shares its size)
+      other.source = new (THREE as unknown as { TextureSource: typeof THREE.Source }).TextureSource({ width: 1, height: 1, depth: 1 }); // (a copy shares its size)
       return [t, other];
     });
     // (a pipeline starts with a clean slate for whatever it draws: this has to be said inside it)
