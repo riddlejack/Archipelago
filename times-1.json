@@ -1,0 +1,313 @@
+[
+ {
+  "name": "trastevere",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Rome",
+    "neighborhood": "Trastevere",
+    "country": "Italy",
+    "cc": "IT",
+    "rc": "IT-62"
+   },
+   "views": [
+    [
+     "Along Via della Lungaretta",
+     133,
+     -71.51,
+     274.8,
+     3.556
+    ],
+    [
+     "Along Vicolo del Cinque",
+     -17.08,
+     -233.02,
+     43.5,
+     3.344
+    ],
+    [
+     "Along Via dell'Arco di San Calisto",
+     89.39,
+     -15.25,
+     93.1,
+     3.61
+    ],
+    [
+     "Along the road",
+     35.14,
+     -81.41,
+     95.2,
+     3.719
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json"
+  ],
+  "opened": 68.7,
+  "there": 94.4,
+  "stops": [
+   {
+    "at": 457,
+    "ms": 445,
+    "card": []
+   },
+   {
+    "at": 1974,
+    "ms": 442,
+    "card": []
+   },
+   {
+    "at": 3195,
+    "ms": 443,
+    "card": []
+   },
+   {
+    "at": 3638,
+    "ms": 615,
+    "card": []
+   },
+   {
+    "at": 4320,
+    "ms": 657,
+    "card": []
+   },
+   {
+    "at": 5425,
+    "ms": 276,
+    "card": []
+   },
+   {
+    "at": 9070,
+    "ms": 258,
+    "card": []
+   },
+   {
+    "at": 9581,
+    "ms": 260,
+    "card": []
+   },
+   {
+    "at": 13952,
+    "ms": 256,
+    "card": []
+   },
+   {
+    "at": 34455,
+    "ms": 5058,
+    "card": []
+   },
+   {
+    "at": 39650,
+    "ms": 277,
+    "card": []
+   },
+   {
+    "at": 40281,
+    "ms": 252,
+    "card": []
+   },
+   {
+    "at": 42517,
+    "ms": 1612,
+    "card": [
+     "writeTexture 25 576",
+     "createBuffer 126 25",
+     "createShaderModule 7 13",
+     "createBindGroupLayout 4 12"
+    ]
+   },
+   {
+    "at": 49206,
+    "ms": 8425,
+    "card": [
+     "writeTexture 90 4553",
+     "createBuffer 629 59",
+     "submit 312 36",
+     "createShaderModule 50 15"
+    ]
+   },
+   {
+    "at": 57631,
+    "ms": 906,
+    "card": [
+     "writeTexture 7 138",
+     "submit 93 54"
+    ]
+   },
+   {
+    "at": 58536,
+    "ms": 4722,
+    "card": [
+     "writeTexture 87 3435",
+     "submit 349 56"
+    ]
+   },
+   {
+    "at": 63258,
+    "ms": 805,
+    "card": [
+     "copyExternalImageToTexture 3 57",
+     "writeTexture 6 30"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2005,\"called\":2733,\"sat\":5599,\"map\":6197,\"close\":7872,\"heights\":8184,\"places\":9163,\"rise\":9164,\"water\":15248,\"roads\":26684,\"near\":28078,\"ground\":28078,\"trees\":30003,\"houses\":30090,\"afield\":33281,\"pictures\":33282,\"yards\":33357,\"views\":35402,\"all\":35551}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chefchaouen",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Chefchaouen",
+    "neighborhood": "Souika",
+    "country": "Morocco",
+    "cc": "MA",
+    "rc": "MA-01"
+   },
+   "views": [
+    [
+     "Along Rue Saida El Hora شارع السيدة الحرة",
+     172.57,
+     -23.97,
+     81.9,
+     3.746
+    ],
+    [
+     "Along Boulevard Hassan II شارع الحسن الثاني",
+     -93.03,
+     134.16,
+     312.3,
+     3.655
+    ],
+    [
+     "Along the road",
+     34.16,
+     22.1,
+     259,
+     2.656
+    ],
+    [
+     "Along Avenue moulay Ali Chrif",
+     -140.44,
+     -28.67,
+     130.5,
+     2.248
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 gs.s3-us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/S/TD/2026/7/S2B_30STD_20260709_0_L2A/S2B_30STD_20260709_0_L2A.json"
+  ],
+  "opened": 38.8,
+  "there": 52.9,
+  "stops": [
+   {
+    "at": 966,
+    "ms": 435,
+    "card": []
+   },
+   {
+    "at": 2369,
+    "ms": 388,
+    "card": []
+   },
+   {
+    "at": 3442,
+    "ms": 1319,
+    "card": []
+   },
+   {
+    "at": 4760,
+    "ms": 343,
+    "card": []
+   },
+   {
+    "at": 23308,
+    "ms": 2101,
+    "card": []
+   },
+   {
+    "at": 27689,
+    "ms": 596,
+    "card": [
+     "writeTexture 23 76"
+    ]
+   },
+   {
+    "at": 29695,
+    "ms": 2773,
+    "card": [
+     "writeTexture 93 343",
+     "submit 314 48",
+     "createShaderModule 50 17"
+    ]
+   },
+   {
+    "at": 32468,
+    "ms": 2225,
+    "card": [
+     "writeTexture 66 1636",
+     "submit 238 53"
+    ]
+   },
+   {
+    "at": 34693,
+    "ms": 842,
+    "card": [
+     "writeTexture 26 249"
+    ]
+   },
+   {
+    "at": 35770,
+    "ms": 414,
+    "card": [
+     "copyExternalImageToTexture 2 35",
+     "writeTexture 6 30"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1578,\"called\":2269,\"map\":3269,\"sat\":5178,\"close\":6192,\"heights\":6228,\"places\":6380,\"rise\":6381,\"water\":9098,\"roads\":15805,\"near\":17090,\"ground\":17090,\"trees\":20019,\"houses\":20114,\"afield\":22214,\"pictures\":22214,\"yards\":22232,\"views\":24000,\"all\":24055}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
