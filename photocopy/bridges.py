@@ -52,6 +52,7 @@ FAMOUS: list[tuple[str, str, dict]] = [
     (r"george washington bridge", "US", dict(kind="suspension", stand="george washington", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", stand="verrazzano", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
+    (r"lions[' ’]?s? gate bridge", "CA", dict(kind="suspension", tower=46, main=473, side=187, deck=65, paint="#5f7d6d", cables="#6d8a79")),
     (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", layout="towerbridge", road=(-5.33, 5.33), tower=54, paint="#4a96b4", stone="#94897a")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
     (r"lambeth bridge", "GB", dict(kind="ribs", spans=5, paint="#9a3b32")),

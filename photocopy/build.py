@@ -1338,7 +1338,7 @@ def restand(w: World) -> None:
     lots = w.data.setdefault("lots", {})  # the ground under what is not to stand there
     lots.update({k: p for (p, _, _), k in zip(w.data["footprints"], w.data["footprint_keys"]) if told.get(k, {}).get("gone")})
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
-    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
+    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away", "tall buildings farther off"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
     stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
