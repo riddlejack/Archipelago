@@ -392,11 +392,10 @@ def less_sky(w, v: dict, most: float = .33, lowest: float = -14.0) -> dict:
     return v if pitch > v["pitch"] - 1.5 else dict(v, pitch=round(pitch, 1))
 
 
-def _bare(f, to: float, d: float) -> float:
-    """How many degrees of a mountain `d` metres off show under its top, and not the brow of a slope before it."""
+def _bare(f, to: float, up: float, d: float) -> bool:
+    """Whether a mountain `d` metres off, its top `up` degrees high, shows more than the tip of it over the brow of a slope before it."""
     near = np.abs((f.az - to + 180) % 360 - 180) <= 1.5
-    far = np.broadcast_to(f.d, f.elev.shape)[near] > .5 * d
-    return float((np.maximum(f.elev[near] - f.best[near], 0) * far).sum(1).mean())
+    return float(np.where(np.broadcast_to(f.d, f.elev.shape)[near] < .5 * d, f.elev[near], -90).max(1).mean()) < up - 4
 
 
 def to_the_tops(w, v: dict, room: float = 3.5) -> dict:
@@ -407,7 +406,7 @@ def to_the_tops(w, v: dict, room: float = 3.5) -> dict:
         d = math.hypot(p["x"] - v["x"], p["z"] - v["z"])
         up, to = math.degrees(math.atan2(p["y"] - v["y"], max(d, 1))), math.degrees(math.atan2(p["x"] - v["x"], v["z"] - p["z"])) % 360
         off = (to - v["yaw"] + 180) % 360 - 180
-        if abs(off) < 30 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2 and _bare(look, to, d) > 4:  # nothing stands before its top
+        if abs(off) < 30 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2 and _bare(look, to, up, d):  # nothing stands before its top
             tops.append((up, off))
     if not tops or max(u for u, _ in tops) + room <= v["pitch"] + lens / 2:
         return v
@@ -426,10 +425,10 @@ def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dic
     lens = v.get("lens", LENS)
     if tall and (near := max(tall / .42, wide / (.72 * ASPECT), 22.0)) < lens - 4:
         return dict(v, lens=round(near, 1), pitch=round(up - .32 * near, 1))
-    if up <= v["pitch"] + .45 * lens:
+    if up <= v["pitch"] + .42 * lens:
         return v
     for lens in (lens, 48.0, 54.0, 60.0, 66.0, 72.0):  # (from a cathedral's own square one takes it with the broadest a phone has)
-        pitch = max(v["pitch"], up - .45 * lens)
-        if pitch - lens / 2 < -4:
+        pitch = max(v["pitch"], up - .42 * lens)
+        if pitch - lens / 2 < -3.5:
             break
     return dict({k: q for k, q in v.items() if k != "lens"}, pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))

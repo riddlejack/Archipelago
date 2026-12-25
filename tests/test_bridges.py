@@ -326,6 +326,17 @@ def test_a_footbridge_that_a_new_quay_buried_is_taken_away():
     assert bridges.buried(w) == [through, sunk] and w.data["bridges"] == [gangway, good]
 
 
+def test_a_walk_of_boards_along_a_beach_does_not_climb_over_the_paths_to_the_water():
+    boards = road([(-90, 0), (90, 0)], "footway", road_flags=BRIDGE)
+    deck = Feature(boards.geom, {"subtype": "bridge", "class": "bridge", "source_tags": [("bridge", "yes"), ("surface", "wood")]})
+    paths = [road([(x, -60), (x, 60)], "footway") for x in (-40, 10, 45)]
+    w = valley([boards, *paths], [deck], deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(w)
+    assert b.kind == "boardwalk"
+    assert .1 < (b.y - b.low).min() and (b.y - b.low).max() < .4
+
+
 def test_a_round_over_a_plaza_lies_level_all_the_way():
     """Its pieces lead only to one another. The laser saw the street, and over a part of it a tree; each piece had a hump of its own."""
     def piece(y, kind="tertiary"):

@@ -3,7 +3,7 @@
 // A garment is a few measures and one shared grid of points, so a T-shirt, a sari's blouse and a coat to the ankle are the
 // same grid holding other numbers. Cloth is let fall from whatever stands out above it. Hats, shoes and bags: person-gear.ts.
 import * as THREE from 'three/webgpu';
-import { LAID, Part, Set, along, armRing, armSkin, bell, clamp, every, folds, grid, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
+import { LAID, Part, Set, WAIST, along, armRing, armSkin, bell, clamp, every, folds, grid, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
 import { AROUND, Fold, ROWS, leg, legX, overShoulder, robe, shoulderDown, swell, trunk, trunkAt, trunkRow } from './person-figure';
 import { BONE, LAYINGS, shoulder } from './person-rig';
 
@@ -297,7 +297,7 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   if (O.collar === 'hood' && co < 0 && y < 1.47 && y > 1.24) { const near = hypot(o.p.x / 0.122, (1.468 - y) / 0.150); o.ao *= 1 - 0.50 * smooth(1.55, 1.02, near); }
   o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.12 : (deep ? 0.20 : 0.14) * O.crumple;
   // above the waist: how near it is to where the sleeve is sewn on, 1 there and 0 inside it, where nothing is drawn
-  o.loose = y < 0.98 ? (O.hem < 0.88 ? off(O, heavy, o.p) : 0) : y > 1.2 && !under ? round_(O, heavy, a, y) : 1.5;
+  o.loose = y < WAIST ? (O.hem < 0.88 ? off(O, heavy, o.p) : 0) : y > 1.2 && !under ? round_(O, heavy, a, y) : 1.5;
   o.s = trunkSkin(o.p.x, y, O.hem);
   return true;
 }, { cols: [0, 4, 8, 11, 14, 16, 18, 20, 22, 25, 28, 32, 36], rows: [1, 4, 6, 9, 14, 18, 22, 25, 28] }, { cols: [0, 6, 12, 18, 24, 30, 36], rows: [1, 5, 15, 20, 24, 28] });
@@ -711,7 +711,7 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
     const O = D.over, i = abs(c - DC / 2), sd = sign(c - DC / 2) || 1, last = DR - 2, rr = min(r, last), under = max(0, r - last), y = rr < 7 ? lerp(1.506, 1.34, rr / 6) : lerp(1.34, O.hem, (rr - 6) / (last - 6)), e = atX(O, heavy, gapAt(O, y), y), a = sd * (i < 1 ? 0 : e + (PI - e) * ((i - 1) / (DC / 2 - 1)));
     lies(O, heavy, a, y, o.p);
     // open where the arms come through
-    if (y > 0.98) o.loose = round_(O, heavy, a, y);
+    if (y > WAIST) o.loose = round_(O, heavy, a, y);
     if (o.loose < 1.45) overShoulder(O.frame, heavy, 0.022, o.p);
     if (O.quilt) { const R = hypot(o.p.x, o.p.z), q = 1 + (O.quilt * (abs(sin((y * PI) / 0.075)) ** 0.5 - 0.6)) / R; o.p.x *= q; o.p.z *= q; }
     // nothing across the gap: the middle hides inside

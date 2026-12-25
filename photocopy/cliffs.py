@@ -773,6 +773,7 @@ class Rock:
         self.fluted = False  # cut into fins and needles, by water that runs down it and not along its beds
         self.whole = False  # one smooth skin from the crest to the foot, as a desert's bare dome has: what is loose has long gone, and no frost breaks more off
         self.washed = False  # and one that rain runs down, in the same few places each time
+        self.red = 0.0  # how red with iron it is (`_iron`)
         self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
@@ -867,7 +868,7 @@ class Rock:
         k = np.interp(self.bedded, [0, .4, 1], [.08, .64, 1]) if not self.washed else .12  # (granite has no beds to be told apart)
         c = np.exp(k * (self.pale[i] * .24 + fine * .11 - shut * .55))[:, None]
         rust = np.clip(self.rust[i] + .25 * fine, 0, 1) * .65 * k
-        c = c * np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+        c = c * _stain(rust, self.red)
         out = self.hard[i] * 1.1 + fine * .05 - shut * .25  # metres it stands out
         lean = -np.gradient(ndimage.gaussian_filter1d(out, 1.0, mode="wrap"), PILE / n)
         return np.clip(np.column_stack([c * 128, 128 + 60 * k * np.tanh(lean / 2.5)]) + .5, 0, 255).astype(np.uint8)
@@ -974,6 +975,13 @@ def _iron(c: np.ndarray) -> float:
     return float(np.clip((c[0] / max(c[1], 1e-3) - 1.35) / .15, 0, 1))
 
 
+def _stain(rust: np.ndarray, red: float) -> np.ndarray:
+    """What to multiply the colour of a rock by where so much rust is in it. In red rock it is red; in a pale one it is ochre. (Red on white chalk is pink,
+    and in the blue light of the shade pink is violet: the streaks across Durdle Door.)"""
+    much = .02 + .08 * red
+    return np.stack([1 + much * rust, 1 - much * rust, 1 - .34 * rust], 1)
+
+
 def _rusted(c: np.ndarray) -> np.ndarray:
     """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
     w = np.array([.3, .6, .1])
@@ -1011,6 +1019,13 @@ def _out_of_shade(w) -> None:
         at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
         k = k[np.ix_(at, at)]
         l = c[..., :3] @ lum
+        # (rock of a strong colour tells by its hue alone where it lay in shade: slate gray patches in orange granite are the sky's light on it)
+        if (red := float(tint[0] / max(tint[2], 1e-3))) > 1.5:
+            rock = np.isin(k, (surface.ROCK, surface.GRAVEL))
+            hue = c[rock, 0] / np.maximum(c[rock, 2], 1e-3)
+            much = (np.interp((hue - 1) / (red - 1), [.12, .4], [1, 0]) * np.interp(l[rock] / own, [.55, .9], [1, 0]))[:, None]
+            c[rock, :3] = (c[rock, :3] * (1 - much) + tint * (.5 + .5 * l[rock] / own)[:, None] * much).astype(c.dtype)
+            l = c[..., :3] @ lum
         on = np.isin(k, (surface.SOIL, surface.ROCK, surface.GRAVEL)) & (l < .4 * own) & (c[..., 2] > .92 * c[..., 0])
         if not on.any():
             continue
@@ -1126,7 +1141,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             pale = _unsoiled(w, seen, hid) * (1 - .4 * hid)
             w.data["rock_paler"] = _unsoiled(w, seen, hid) / max(seen, 1e-3)
             # (in a desert nothing grows on it, and every kind wears the same rust: there the eye knows best)
-            says = .3 - .25 * _desert(w)
+            says = max(.3 - .25 * _desert(w), _shaded(w, seen, hid)[1])
             if (white := _chalk(w)) > .5:
                 pale = float(np.exp(np.log(pale) * (1 - .8 * white) + np.log(kind @ lum) * .8 * white))
             return np.clip(_rusted((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale), .04, .62)
@@ -1216,12 +1231,25 @@ def _unsoiled(w, pale: float, hid: float) -> float:
             break
     else:
         if not pillars.here(w):
-            return pale
+            return pale * _shaded(w, pale, hid)[0]
         kinds, most, sure = ("sandstone",), .65, 1  # (all that the satellite sees of a pillar is the wood on its head and the shade at its foot)
     own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"] if k["id"] in kinds]
     own = sum(a * b for a, b in own) / sum(a for a, _ in own)
     much = most * float(np.interp(sure, [.6, .9], [0, 1])) * (1 - hid) * float(np.interp(own / max(pale, 1e-3), [1.2, 1.9], [0, 1]))
     return float(np.exp(np.log(max(pale, 1e-3)) * (1 - much) + np.log(own) * much))
+
+
+def _shaded(w, pale: float, hid: float) -> tuple[float, float]:
+    """How much paler than it was seen a wall must be, whatever it is made of, and how little its hue says then, 0 to 1. Stone has crusts and stains, which make a wall half as light as what is freshly broken off
+    it, or a little less; a wall that is a third as light was seen in its own shade, and that is gray and blue. (The Three Sisters, ocher sandstone, came out as black as coal.) Where it rains on most days its lichens may be that dark."""
+    told, wet = w.fact("rock"), w.fact("climate.wet")
+    share = (told.shares or {}) if told else {}
+    own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"]]
+    if (sure := sum(a for a, _ in own)) < .5:
+        return 1., 0.
+    times = float(np.exp(sum(a * np.log(b) for a, b in own) / sure)) / max(pale, 1e-3)
+    much = .8 * float(np.interp(times, [1.8, 3.5], [0, 1])) * (1 - hid) * (float(np.interp(wet.value, [.28, .5], [1, .5])) if wet else 1)
+    return max(times, 1.) ** much, much
 
 
 def _mountain(w, r: int) -> np.ndarray | None:
@@ -1599,7 +1627,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         much = bands.times(seen, x, y + rock.sway(x, y, z), z)
         c, soil = c * much, soil * much ** .7
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
-    c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+    c *= _stain(rust, _iron(tint))
     if not real:
         c *= (1 + .10 * n[0](x / max(5, 2.6 * v), y / max(5, 2.6 * v), z / max(5, 2.6 * v)) + .07 * min(1, .45 / v) * n[2](x / max(1.1, 2.6 * v), y / max(1.1, 2.6 * v), z / max(1.1, 2.6 * v)))[:, None]
     c *= (1 + (.35 if real else 1) * (1 - .6 * B) * (.30 * n[1](x / 31, y / 19, z / 31) + .16 * n[2](x / 12, y / 9, z / 12)))[:, None]
@@ -1639,6 +1667,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
         plant = plant * (1 - about) + np.stack([look["land_grid"].sample(look["turf"][..., k], x, z) for k in range(3)], 1) * about
+        # (dry grass and brush are straw and olive: their blue is never under two fifths of the rest, and what was mixed out of a few satellite points of both was mustard)
+        plant = np.column_stack([plant[:, :2], np.maximum(plant[:, 2], .4 * plant[:, :2].max(1))]) if np.ndim(plant) == 2 else plant
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
@@ -1997,6 +2027,8 @@ def skin(w, log=None) -> None:
     rock = w.data["rock"] = Rock(seed, b)
     known = w.fact("rock")
     rock.stone, rock.washed = w.data.get("stone"), _washed(w) and b < .5
+    if (own := rock.stone["mean"] if rock.stone is not None else w.data.get("tint")) is not None:
+        rock.red = _iron(own)
     rock.fluted = w.data.get("fins") is not None and not w.data.get("column")
     rock.whole = b < .5 and (bool(w.data.get("domes")) or rock.washed)
     if w.data.get("column"):

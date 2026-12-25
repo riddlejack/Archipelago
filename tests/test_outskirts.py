@@ -1,0 +1,81 @@
+"""The streets of a town past its near ring: written as lines, laid out by the viewer as how far each spot lies from their edge."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import outskirts, squeeze
+from photocopy.bundle import Writer
+from photocopy.raster import Grid
+
+VIEWER = Path(__file__).parents[1] / "viewer"
+
+
+def seg(line, cls="residential", wide=8, **more):
+    return SimpleNamespace(geom=shapely.LineString(line), props={"subtype": "road", "class": cls, "width_rules": [{"value": wide}], **more})
+
+
+def town(share=.3, *segs):
+    g = [Grid(512, 8), Grid(1024, 256)]
+    wc = np.where(np.arange(256 * 256).reshape(256, 256) < share * 256 * 256, 50, 30)
+    return SimpleNamespace(grids=g, data=dict(covers=[None, wc], mid=dict(segment=list(segs)), classes=[None, None]))
+
+
+def test_only_a_town_has_them_and_only_its_streets(tmp_path):
+    road = seg([(0, 0), (600, 400)])
+    over = seg([(0, 0), (500, 0)], road_flags=[{"values": ["is_bridge"]}])
+    others = [seg([(0, 0), (0, 500)], "footway"), seg([(0, 0), (300, 500)], country=True), over]
+    assert outskirts.told(town(.01, road), Writer(tmp_path)) is None
+    assert outskirts.told(town(.3, *others), Writer(tmp_path)) is None
+    assert [w for _, w in outskirts.lines(town(.3, road, *others))] == [8]
+
+
+def test_a_street_keeps_its_width_where_the_near_ring_ends():
+    here, there, on = seg([(0, 0), (500, 0)], id="a", fits=6.5), seg([(0, 0), (900, 0)], id="a"), seg([(900, 0), (1000, 0)], id="b", wide=14)
+    w = town(.3, there, on)
+    w.data["near"] = dict(segment=[here])
+    w.data["mid"]["building"] = [SimpleNamespace(geom=shapely.box(800, z, 1000, z + 10), props={}) for z in (5, -15)]
+    outskirts.fit(w, None)
+    assert there.props["fits"] == 6.5
+    assert on.props["fits"] == pytest.approx(2 * 5 - 2.2)  # ten metres from wall to wall
+
+
+def test_trees_step_out_of_the_street_to_its_kerb():
+    w = town(.3, seg([(-1000, 700), (1000, 700)], wide=10))
+    P = np.array([[600, 702, 8, 1], [601, 702.5, 7, 1], [640, 696, 8, 1], [0, 0, 8, 1], [700, 720, 9, 1], [800, 700, 9, 1]], np.float32)
+    Q, i = outskirts.lined(w, P, np.arange(6))
+    assert list(i) == [0, 2, 3, 4]  # one of two that would stand side by side, and none for the one right on the line
+    assert Q[:, 1] == pytest.approx([705.9, 694.1, 0, 720])
+    assert P[0, 1] == 702
+
+
+@pytest.mark.skipif(not (VIEWER / "node_modules/esbuild").exists() or not shutil.which("node"), reason="needs the viewer's packages")
+def test_the_sheet_says_how_far_the_edge_is(tmp_path):
+    lines = [[(-900, -700), (300, 100), (900, 90)], [(-200, 800), (-180, -900)]]
+    w = town(.3, seg(lines[0], wide=9), seg(lines[1], wide=5))
+    doc = outskirts.told(w, Writer(tmp_path))
+    for k in ("runs", "corners"):
+        (tmp_path / f"{k}.raw").write_bytes(squeeze.unpack((tmp_path / doc[k]).read_bytes()))
+    n, half = 1024, 1024
+    (tmp_path / "go.mjs").write_text("""
+import fs from 'fs'; import { createRequire } from 'module';
+const [, , viewer, dir, step, n, half] = process.argv, { transformSync } = createRequire(viewer + '/')('esbuild');
+fs.writeFileSync(dir + '/sums.mjs', transformSync(fs.readFileSync(viewer + '/src/outskirt-sums.ts', 'utf8'), { loader: 'ts' }).code);
+const { streetSheet } = await import(dir + '/sums.mjs'), read = (f) => new Uint8Array(fs.readFileSync(dir + '/' + f)).buffer;
+fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.raw')), corners: new Int16Array(read('corners.raw')), step: +step, n: +n, half: +half }));
+""")
+    subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path, json.dumps(doc["step"]), str(n), str(half)], check=True)
+    got = np.frombuffer((tmp_path / "sheet").read_bytes(), np.uint8).reshape(n, n)
+    x = (np.arange(n) + .5) * 2 * half / n - half
+    X, Z = np.meshgrid(x, x)
+    at = shapely.points(X.ravel(), Z.ravel())
+    true = np.minimum(*(shapely.distance(at, shapely.LineString(q)) - wide / 2 for q, wide in zip(lines, (9, 5)))).reshape(n, n)
+    known = got < 255
+    assert known[true < 6].all() and not known[true > 15].any()
+    near = true < 6
+    assert np.abs((got[near] - 104.) / 8 - true[near]).max() < .35  # a corner is rounded to a quarter of a metre

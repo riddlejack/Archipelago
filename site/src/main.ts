@@ -174,6 +174,9 @@ void document.fonts.ready.then(() => dispatchEvent(new Event('resize')));
 void makers.ready.then(() => { others.hidden = theirs.hidden = !makers.all.length; dispatchEvent(new Event('resize')); });
 void places.ready.then(() => {
   tabs.hang(hanging(places));
+  // the print on the front page has its own place among the finished ones, exactly as its camera saw it
+  const old = places.worlds.find((w) => w.shot);
+  if (old) frame.offer(() => go({ name: plain(old.name), lat: old.at[0], lon: old.at[1] }, '', { placed: true, lat: old.at[0], lon: old.at[1], bearing: old.shot!.yaw, fov: null, tall: false, ms: null, clock: null, url: old.shot!.url, pose: old.shot!, whose: 'Ansel Adams, 1942' }));
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
   for (const w of places.finished) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: (places.work({ lat: w.at[0], lon: w.at[1] })?.by ?? []).map((b) => plain(b, 39)) });
   earth.shine([...lights.values()]);
@@ -327,13 +330,13 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   stage.close();
   plate.clear();
   receipt.replaceChildren();
-  acts.replaceChildren(word('Choose another place', () => home()), ...(photo?.placed ? [word('It wasn\u2019t taken here', () => { home(); waits({ ...photo, placed: false, old: true }); })] : []));
+  acts.replaceChildren(word('Choose another place', () => home()), ...(photo?.placed && !photo.pose ? [word('It wasn\u2019t taken here', () => { home(); waits({ ...photo, placed: false, old: true }); })] : []));
   kind.textContent = '';
   state.textContent = again ?? '';
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
-  goingWhere.textContent = [where, when ? written(when) : '', photo?.placed ? 'Where your photo says it was taken' : ''].filter(Boolean).join(', ');
+  goingWhere.textContent = [where, when ? written(when) : '', photo?.whose ?? (photo?.placed ? 'Where your photo says it was taken' : '')].filter(Boolean).join(', ');
   document.title = `${goingName.textContent} · Photocopy`;
   be('going');
   (document.activeElement as HTMLElement | null)?.blur?.();
@@ -342,7 +345,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
-    elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+    elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });

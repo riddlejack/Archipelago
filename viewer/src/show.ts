@@ -80,6 +80,7 @@ export class Show {
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { if (this.hop) return this.carried(dt, y, p); this.ride.glance(y, p); this.ride.update(dt); };
     this.ride.onBump = () => this.sound.step('stone');
+    this.ride.onStray = () => void this.putBack();
     this.ride.onEnd = () => this.ui.say('The ride ends here. Walk or fly on, or steer it yourself', 5000);
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'the switch under More; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
     if (!doc.year) { // (one that brings no year along reads each day from the public archive)
@@ -471,6 +472,16 @@ export class Show {
     await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined).finally(() => { this.mounting = false; });
     if (this.rig.mode !== 'ride') return void (this.ride.on && this.dismount()); // (taken somewhere else meanwhile)
     this.guide.start();
+  }
+  /** Off its street and shut in: back onto the nearest one, the eye along with it. */
+  private async putBack(): Promise<void> {
+    const from = this.rig.pose();
+    if (this.mounting || this.rig.mode !== 'ride' || !this.ride.again()) return;
+    const to = this.ride.pose;
+    this.rig.set(from, 'ride');
+    this.mounting = true;
+    await this.rig.fly(to, 'ride', 0.9).finally(() => { this.mounting = false; });
+    if (this.rig.mode !== 'ride' && this.ride.on) this.dismount();
   }
   /** On the running board of a cable car: how one has turned one's head, and how far one has got from where one stood. */
   private hop: { yaw: number; pitch: number; in: number; from: THREE.Vector3; turn: number } | null = null;

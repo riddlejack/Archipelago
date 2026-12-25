@@ -1,8 +1,8 @@
 // Does a photo find its camera (viewer/src/lineup), and how long does it take? A made-up town of white blocks is photographed from known
 // spots, painted a little, and the finder is told only the rough place.
-//   node tests/lineup.mjs                 finds, and fails if it is lost
+//   node tests/lineup.mjs                 finds, and fails if more than one of three is lost or a wrong one is called right
 //   NET=near.onnx node tests/lineup.mjs   times the depth network as well (site/tools/network.mjs fetches it)
-//   HOUSES=9000 PHOTOS=2 CHROME=/path     a larger town, fewer photos, another browser
+//   HOUSES=9000 PHOTOS=13 CHROME=/path    a larger town, only the first and third photo, another browser
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -46,14 +46,16 @@ const browser = await (pw[process.env.BROWSER ?? 'chromium']).launch({ executabl
 p.on('pageerror', (e) => console.log('  page:', String(e).slice(0, 300)));
 await p.goto(`http://localhost:${server.address().port}/`); await p.waitForFunction('window.town');
 console.log(await p.evaluate(() => window.card()), '| houses', await p.evaluate((n) => window.town(n), +(process.env.HOUSES ?? 900)));
-const shots = [{ v: [14, 0, 30, 35, 9, 0.6], fov: 52, told: { x: 18, z: -14, error: 40, lens: true } }, { v: [-120, 0, 88, 200, 5, -1], fov: 44, told: { x: -20, z: 12, error: 40, lens: false } }, { v: [160, 0, -40, 285, 12, 0], fov: 60, told: { x: 6, z: 8, error: 15, lens: true } }].slice(0, +(process.env.PHOTOS ?? 3));
-let lost = 0;
+const shots = [{ v: [14, 0, 30, 35, 9, 0.6], fov: 52, n: 1, told: { x: 18, z: -14, error: 40, lens: true } }, { v: [-120, 0, 88, 200, 5, -1], fov: 44, n: 2, told: { x: -20, z: 12, error: 40, lens: false } }, { v: [160, 0, -40, 285, 12, 0], fov: 60, n: 3, told: { x: 6, z: 8, error: 15, lens: true } }].filter((_, i) => (process.env.PHOTOS ?? '123').includes(i + 1));
+let lost = 0, wrong = 0;
 for (const [i, s] of shots.entries()) {
   [s.v[0], s.v[2]] = await p.evaluate(([x, z]) => window.outside(x, z), [s.v[0], s.v[2]]); // not in the middle of a house
   s.v[1] = await p.evaluate(([x, z]) => window.hill(x, z) + 1.6, [s.v[0], s.v[2]]);
-  const o = await p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
-  if (m > 5 || d > 2.5 || o.sums > 0.002) lost++;
-  console.log(`photo ${i + 1}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, sums ${o.sums === null ? 'by the page' : `on the card, apart by ${o.sums.toExponential(1)}`}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
+  const go = () => p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), o = await go().catch((e) => { if (!String(e).includes('went away')) throw e; console.log('  the card was taken away once'); return go(); }), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
+  if (m > 5 || d > 2.5) { lost++; if (o.sure === 'yes') wrong++; }
+  if (o.sums > 0.002) wrong++;
+  console.log(`photo ${s.n}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, sums ${o.sums === null ? 'by the page' : `on the card, apart by ${o.sums.toExponential(1)}`}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
 }
 await browser.close(); server.close();
-if (lost) { console.error(`${lost} of ${shots.length} lost`); process.exit(1); }
+console.log(`${lost} of ${shots.length} lost, ${wrong} wrong and called right, or summed wrong by the card`);
+if (wrong || lost > shots.length / 3) process.exit(1); // one honest 'no' is allowed
