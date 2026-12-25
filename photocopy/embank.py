@@ -568,6 +568,10 @@ def lay(w) -> None:
         k["good"] &= ~out
     if not city:
         k["good"] &= ~_kept_low(k, _buries(w, g, k, survey))
+    way = bridges.landings(w)  # where a bridge comes in there is no parapet to climb over
+    way = shapely.contains_xy(way, *k["p"].T) if way is not None else np.zeros(len(k["p"]), bool)
+    stands = _pieces(k, way)
+    k["good"] &= np.isin(np.arange(len(k["p"])), np.concatenate([np.arange(i, j) for i, j in stands] or [[]]))  # (or a scrap too short for a wall still had its ground raised and paved: a slab of concrete on a wild beach)
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -598,22 +602,24 @@ def lay(w) -> None:
     sharp(w)
 
     total = 0.0
-    way = bridges.landings(w)  # where a bridge comes in there is no parapet to climb over
-    way = shapely.contains_xy(way, *k["p"].T) if way is not None else np.zeros(len(k["p"]), bool)
-    for a, b in zip(k["at"], k["at"][1:]):
-        cuts = sorted({*range(a, b - 1, int(PIECE * 2)), *(np.flatnonzero(way[a + 1:b] != way[a:b - 1]) + a + 1).tolist(), b - 1})
-        cuts = [a, *(c for q, c in zip([a, *cuts[1:-1]], cuts[1:-1]) if c - q > 2 and b - 1 - c > 2), b - 1]  # (no scrap so short that it is left out, a hole in the wall)
-        for i, j in zip(cuts, cuts[1:]):
-            j += 1
-            if j - i < 3 or not k["good"][i:j].mean() > .6:
-                continue
-            q = shapely.LineString(k["p"][i:j]).simplify(.12)
-            n = np.searchsorted(np.arange(j - i) * .5, [q.project(shapely.Point(c)) for c in q.coords]).clip(0, j - i - 1) + i
-            w.data["embanked"].append((np.asarray(q.coords)[:, :2], k["top"][n], k["foot"][n], bool(k["under"][i:j].mean() > .5), bool(way[i:j].mean() > .5)))
-            total += q.length
+    for i, j in stands:
+        q = shapely.LineString(k["p"][i:j]).simplify(.12)
+        n = np.searchsorted(np.arange(j - i) * .5, [q.project(shapely.Point(c)) for c in q.coords]).clip(0, j - i - 1) + i
+        w.data["embanked"].append((np.asarray(q.coords)[:, :2], k["top"][n], k["foot"][n], bool(k["under"][i:j].mean() > .5), bool(way[i:j].mean() > .5)))
+        total += q.length
     _met(w.data["embanked"])
     if w.data["embanked"]:
         w.note("quays and retaining walls", "surveyed" if fine else "inferred", "", f"{total:,.0f} m of wall, " + ("where the survey has the ground step up inside the town; their stone is the country's usual" if fine else "along the river's mapped banks inside the town, as high as the streets behind"))
+
+
+def _pieces(k: dict, way: np.ndarray) -> list[tuple[int, int]]:
+    """Where a wall is built, in pieces of some metres: from which point to before which."""
+    out = []
+    for a, b in zip(k["at"], k["at"][1:]):
+        cuts = sorted({*range(a, b - 1, int(PIECE * 2)), *(np.flatnonzero(way[a + 1:b] != way[a:b - 1]) + a + 1).tolist(), b - 1})
+        cuts = [a, *(c for q, c in zip([a, *cuts[1:-1]], cuts[1:-1]) if c - q > 2 and b - 1 - c > 2), b - 1]  # (no scrap so short that it is left out, a hole in the wall)
+        out += [(i, j + 1) for i, j in zip(cuts, cuts[1:]) if j + 1 - i >= 3 and k["good"][i:j + 1].mean() > .6]
+    return out
 
 
 def _closed(k: dict, most: float = 9.0) -> None:
