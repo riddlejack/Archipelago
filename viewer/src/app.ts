@@ -621,7 +621,7 @@ export class App {
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
-      this.card?.ask(!this.anew);
+      if (this.odd) this.odd = false; else this.card?.ask(!this.anew);
       this.work = performance.now() - from;
     });
   }
@@ -629,6 +629,8 @@ export class App {
   private work = 0;
   /** something of the world was drawn in this frame, and not only shown */
   private anew = false;
+  /** the world was drawn whole between two that are drawn in pieces */
+  private odd = false;
   /** tells the pacer how long the card was at each frame */
   private card: { ask(shown: boolean): void } | null = null;
 
@@ -655,13 +657,18 @@ export class App {
     // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
     const held = dt > 0.2 ? 0.3 : 1;
     if (off.turn > 0.9 * held || off.metres > 0.6 * held * this.clear(c.position)) this.last = null;
-    if (!this.last) this.shaders.moving(() => this.draw());
-    if (this.last) {
-      this.photo.shifted(this.camera);
-      t.held = true;
-      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
-      try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
+    if (!this.last) {
+      // (that is this frame's work, and no measure of what a piece costs)
+      this.shaders.moving(() => this.draw());
+      this.beats.screen--;
+      this.anew = this.odd = true;
+      r.worlds++; r.since = now; r.shown = false;
+      return;
     }
+    this.photo.shifted(this.camera);
+    t.held = true;
+    t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
+    try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     r.shown = r.worlds > t.settle;
     if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
     this.anew = true;
@@ -727,7 +734,7 @@ export class App {
 
   // ---------------------------------------------------------------- how much is asked of the computer
 
-  /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement, then the people */
+  /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement */
   private asked_: Quality = { people: 'still', motion: true, look: 'auto' };
   private shed = 0;
   /** what somebody set by hand: that is not taken away again */
@@ -745,7 +752,7 @@ export class App {
       this.strain = { since: 0, ease: 0, wait: 20 };
       this.settleOn('you');
     }
-    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
+    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 1 && a.people === 'all' ? 'still' : a.people;
     return { people, motion: this.moves, look: a.look };
   }
   private get moves(): boolean { return this.asked_.motion && (this.shed < 2 || this.chosen.has('motion')); }
@@ -763,8 +770,8 @@ export class App {
     const p = this.pacer, s = this.strain;
     if (!p || this.asked_.look !== 'auto' || !this.open || (this.awake += dt) < 6) return; // (while a place is still coming in, everything is slow)
     if (p.short > 1.6) { s.ease = 0; s.since += dt; } else { s.since = 0; s.ease += p.short <= 1 && p.ratio > 0.7 ? dt : 0; }
-    // (people who stand still cost a card little: they go only where nothing else is left to try. Of Skógafoss's visitors nobody was there any more)
-    if (s.since > 1.5 && this.shed < (p.short > 3 ? 3 : 2)) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
+    // (never the people themselves: standing still they cost a card little, and of all who had come to Skógafoss nobody was there any more)
+    if (s.since > 1.5 && this.shed < 2) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
     else if (s.ease > s.wait && this.shed > 0) { this.shed--; s.ease = 0; this.settleOn('busy'); }
   }
 
