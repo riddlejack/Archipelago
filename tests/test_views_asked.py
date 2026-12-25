@@ -189,3 +189,14 @@ def test_the_one_tower_a_town_is_known_by():
     w = SimpleNamespace(data={"mid": {"building": [house(800, 1000, 184, "Space Needle"), house(900, 1100, 70), house(2000, 0, 200, "First Tower"), house(2100, 0, 180, "Second Tower"), house(-900, 0, 120)]}},
                         height=lambda x, z: np.array([10.]))
     assert [tuple(round(v) for v in q) for q in views._masts(w)] == [(800, 194, 1000, 184)]
+
+
+def test_an_old_towns_steeples_count_one_a_church():
+    """Tallinn's first view had its back to all of them. A church drawn in parts has several towers and is one church; a porch is none."""
+    from types import SimpleNamespace
+
+    from photocopy import views
+    towers = {"olaf": [(400., -390., 9., 0., 60., 130.), (380., -390., 9., 0., 20., 35.)], "porch": [(0., 0., 4., 0., 12., 18.)]}
+    w = SimpleNamespace(data={"towers": towers}, height=lambda x, z: np.array([10.]))
+    assert [tuple(round(v) for v in q) for q in views._steeples(w)] == [(400, 130, -390, 120)]
+    assert not len(views._steeples(SimpleNamespace(data={}, height=w.height)))
