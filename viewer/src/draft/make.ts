@@ -26,6 +26,7 @@ import { trams } from './trams';
 import { json } from '../ask';
 import { trees } from './trees';
 import { bare, doorsteps } from './bare';
+import type { Close } from './heights';
 import { paper, type Paper } from './paper';
 import { below, hidden, vista } from './vistas';
 import { lidded, water } from './water';
@@ -358,8 +359,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const looking = rows.then(({ month }) => o.lend('colours', { lat, lon, month }).catch(() => null)).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   // (what lies past the middle square, a third of all there is to fetch, somebody else sees to: when the near map is in, for nothing near the spot waits for it)
   void Promise.all([rows, surveys]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
-  const surveyed = o.lend('heights', { lat, lon }, (d) => step({ part: 'heights', done: d * 0.98 }));
-  if (o.paper) paper({ ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, , mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
+  let soon!: (c: Close) => void;
+  const close = new Promise<Close>((f) => { soon = f; }), surveyed = o.lend('heights', { lat, lon }, (d, c) => { if (c) soon(c); step({ part: 'heights', done: d * 0.98 }); });
+  if (o.paper) paper({ close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, , mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, places, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;

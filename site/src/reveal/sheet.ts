@@ -195,13 +195,13 @@ export class Sheet {
   /** One more piece of the paper has come. */
   add(p: Paper): void {
     const { gl } = this;
-    if (p.ground) this.lands = p.ground.lands.map(({ half, cell, n, h }) => {
+    if (p.ground) this.lands.push(...p.ground.lands.map(({ half, cell, n, h }) => {
       const tex = this.texture(gl.R32F, n, n);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.FLOAT, h);
       let low = Infinity, high = -Infinity;
       for (let i = 0; i < h.length; i += 7) { if (h[i] < low) low = h[i]; if (h[i] > high) high = h[i]; }
       return { tex, half, cell, n, low: low - 20, high: high + 20, marks: null, marked: null };
-    });
+    }));
     for (const b of [p.houses, p.far]) if (b?.index.length) {
       const vao = gl.createVertexArray()!, put = (at: number, data: Float32Array | Uint8Array, size: number, type: number) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, type, false, 0, 0); };
       gl.bindVertexArray(vao);

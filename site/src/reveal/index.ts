@@ -153,7 +153,7 @@ export class Reveal {
   paper(p: Paper): void {
     if (this.stop.signal.aborted) return;
     try { this.sheet ??= this.unfold(); } catch (e) { console.warn('no paper', e); return; }
-    if (p.ground) { this.lands = p.ground.lands.slice(0, 2); this.camera.y = this.ground(this.camera.x, this.camera.z) + EYE; this.first = { ...this.camera }; }
+    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.camera.y = this.ground(this.camera.x, this.camera.z) + EYE; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.plan.add(p);
     if (p.houses) {
