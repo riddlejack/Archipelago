@@ -130,7 +130,18 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
                 else:
                     stands.append(q.buffer(half + .4, cap_style="flat"))
                     n += 1
+    ends = shapely.union_all([f.geom for f in more]).buffer(8) if more else None  # and the gangway down to a landing stage, that the map calls a bridge
+    for f in w.data["near"].get("segment", []) if more else []:
+        flags = {v for q in (f.props.get("road_flags") or []) for v in q.get("values") or []}
+        if f.geom.geom_type != "LineString" or "is_bridge" not in flags or f.props.get("class") not in ("footway", "path", "pedestrian", "steps", "cycleway") or not 4 < f.geom.length < 90:
+            continue
+        a, b = (shapely.Point(f.geom.coords[k]) for k in (0, -1))
+        if a.within(ends) != b.within(ends):
+            ln = f.geom if b.within(ends) else f.geom.reverse()
+            more.append(replace(f, geom=ln, props={"id": f"{f.props.get('id')}/gangway", "class": "pier", "source_tags": [], "half": max(1.0, min(surface.width_of(f) / 2, 1.8)), "gangway": True}))
+            gone.add(id(f))
     if more:
+        w.data["near"]["segment"] = [f for f in w.data["near"].get("segment", []) if id(f) not in gone]
         w.data["near"]["infrastructure"] = [f for f in w.data["near"].get("infrastructure", []) if id(f) not in gone] + more
     if planks:
         _planked(w, shapely.union_all(planks), shapely.union_all(water_))

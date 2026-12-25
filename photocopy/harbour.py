@@ -282,6 +282,8 @@ def planks(w) -> None:
     lines = [f for f in near.get("infrastructure", []) if f.props.get("class") == "pier" and f.geom.geom_type == "LineString" and (LONG[0] < f.geom.length < LONG[1] or f.props.get("half"))]
     if not lines:
         return
+    down = [f for f in lines if f.props.get("gangway")]
+    lines = [f for f in lines if not f.props.get("gangway")]
     here = np.asarray(wet[0])
     far, nearest = ndimage.distance_transform_edt(here, return_indices=True)
     far = far * g.cell
@@ -318,6 +320,14 @@ def planks(w) -> None:
             q["high"], q["shore"], q["arm"] = by["high"], by["high"] - .04, True
     if long:
         w.note("piers", "mapped", "OpenStreetMap", f"{len(long)} built where the map draws them; how they are made is inferred")
+
+
+    for f in down:  # from the quay to the landing stage, which it ends on
+        c = shapely.get_coordinates(f.geom)
+        to = min(w.data["piers"], key=lambda q: shapely.LineString(q["line"]).distance(shapely.Point(c[-1])), default=None)
+        if to is not None:
+            top = float(w.height(c[:1, 0], c[:1, 1])[0])
+            w.data["piers"].append(dict(line=c, high=to["high"] + .08, shore=max(top, to["high"] + .08) if top > to["level"] else to["high"] + .08, level=to["level"], floats=False, berths=False, begins=0.0, half=f.props["half"], gangway=True))
 
 
 def _ashore(q: dict, g, wet: np.ndarray) -> bool:
@@ -445,7 +455,7 @@ def pier(b: dict) -> K.Kit:
     M = K.Kit({BLANK: (K.WOOD, "#8d8272", 0), DECK_: (K.WOOD, "#9a8f7c", 0), TRIM: (K.WOOD, "#6f6353", 0), FLOAT: (K.CONCRETE, "#8f8f89", 0), ACCENT: (K.PLATE, "#7f868a", 0), WALE: (K.PLATE, "#c9a227", 0)})
     Q, lvl, half = np.asarray(b["line"], float), b["level"], b.get("half", 1.2)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
-    down = .01 if b.get("arm") else min(8.0, run[-1] * .3) if b["floats"] else 1.0
+    down = run[-1] if b.get("gangway") else .01 if b.get("arm") else min(8.0, run[-1] * .3) if b["floats"] else 1.0
     high = lambda s: float(np.interp(s, (0, down), (max(b["shore"], b["high"]) + .04, b["high"])))
     stops = np.unique(np.r_[run, down, np.arange(0, run[-1], 6.0), run[-1]])
     at = lambda s: np.array([np.interp(s, run, Q[:, 0]), np.interp(s, run, Q[:, 1])])
@@ -468,7 +478,7 @@ def pier(b: dict) -> K.Kit:
             for face, what in ((f, FLOAT if afloat else TRIM), (k, TRIM)):
                 m = np.cross(np.subtract(face[1], face[0]), np.subtract(face[3], face[0]))
                 M.face(face if m @ (n[0] * sd, 0, n[1] * sd) > 0 else face[::-1], (float(n[0] * sd), 0.0, float(n[1] * sd)), what)
-            if not b["floats"] and s0 > 0:  # piles, and a brace across every other pair
+            if not b["floats"] and s0 > 0 and not b.get("gangway"):  # piles, and a brace across every other pair
                 M.bar((u[0], lvl - 3.5, u[1]), (u[0], a - .1, u[1]), .26, sort=K.ROD, kind=TRIM)
         if afloat:
             sd = 1 if int(s0 / 6) % 2 else -1
@@ -481,7 +491,7 @@ def pier(b: dict) -> K.Kit:
             o = (p + q) / 2 + n * (half - .14) * sd
             y = (a + c) / 2 + .07
             M.bar((o[0] - t[0] * .13, y, o[1] - t[1] * .13), (o[0] + t[0] * .13, y, o[1] + t[1] * .13), .05, .06, kind=ACCENT)
-        if b["floats"] and s1 <= down + .1 and not b.get("arm"):  # a rail down the gangway
+        if (b["floats"] or b.get("gangway")) and s1 <= down + .1 and not b.get("arm"):  # a rail down the gangway
             for sd in (1, -1):
                 u, v = p + n * (half - .1) * sd, q + n * (half - .1) * sd
                 M.bar((u[0], a, u[1]), (u[0], a + 1.0, u[1]), .05, sort=K.ROD, kind=ACCENT)

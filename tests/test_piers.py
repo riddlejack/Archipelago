@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import buildings, embank, quays, water
+from photocopy import buildings, embank, harbour, quays, water
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -38,6 +38,19 @@ def test_a_narrow_one_is_planks_along_its_middle():
     plain = [f for f in got if f.geom.centroid.y < -30]
     assert len(plain) == 1 and plain[0].geom.length == pytest.approx(52) and plain[0].props["half"] == pytest.approx(2)
     assert shapely.union_all([f.geom.buffer(f.props["half"] + .1, cap_style="flat") for f in got if f.geom.centroid.y > -30]).intersection(comb).area > .93 * comb.area
+
+
+def test_the_gangway_to_a_landing_stage_goes_down_to_it():
+    way = Feature(shapely.LineString([(50, 0), (-4, 0)]), {"id": "w", "subtype": "road", "class": "footway", "road_flags": [{"values": ["is_bridge"]}]})
+    w, _ = harbor((shapely.box(48, -20, 58, 20), {"floating": "yes"}), ways=[way])
+    assert not w.data["near"]["segment"]
+    g = w.grids[0]
+    w.when, w.data["wet"], w.data["water_level"] = SimpleNamespace(year=2026), {0: g.centres()[0] > 0}, [np.zeros((g.n, g.n))]
+    harbour.planks(w)
+    (stage, down) = w.data["piers"]
+    assert stage["floats"] and down["gangway"] and down["shore"] == pytest.approx(3) and down["high"] == pytest.approx(stage["high"], abs=.1)
+    P = np.asarray(harbour.pier(down).P)
+    assert P[abs(P[:, 0] - 48) < 3][:, 1].max() < 2.2 < P[P[:, 0] < 0][:, 1].max()
 
 
 def test_a_way_out_to_sea_has_something_under_it_and_a_bridge_has_not():
