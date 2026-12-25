@@ -21,6 +21,9 @@ import { LIVE, MAPS, OVER, type SunMaps } from './sun-maps';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+/** Between the last of the twilight and the moon the light that these maps are for gives nothing. Then they are neither drawn nor asked
+ *  (`?dusk=drawn`: they are). */
+const DUSK = new URLSearchParams(globalThis.location?.search ?? '').get('dusk') !== 'drawn';
 /** how much wider than needed, of the view's own share */
 const ROOM = 0.14;
 /** How far the sun may turn before each is out of date, radians: what stands a hundred metres high throws its shadow a pixel of the map off by
@@ -137,6 +140,8 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   /** where the sun stood in the last frame, and for how many it has not moved */
   private readonly sun = new THREE.Quaternion();
   private rested = 0;
+  /** all four have been drawn at least once */
+  private there = false;
   private readonly clear = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -169,7 +174,7 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
     const toward = dot(n, (uniform as N)(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup).onRenderUpdate((_: N, self: N) => self.value.setFromMatrixColumn(shadow._cameras[0].matrixWorld, 2).normalize())).toVar(), c0 = abs(toward).max(1e-3).toVar();
     const trust = min(c0.mul(5).div(sqrt(oneMinus(c0.mul(c0)).max(1e-4))), 1).toVar();
     // from the back, so that each can blend with the one behind it
-    for (let i = MAPS - 1; i >= 0; i--) {
+    const { light } = this as unknown as { light: THREE.Light }, up = (uniform as N)(1).setGroup(renderGroup).onRenderUpdate(() => (light.intensity > 0 ? 1 : 0)), each = () => { for (let i = MAPS - 1; i >= 0; i--) {
       const m = (uniform as N)('mat4').setGroup(renderGroup).onRenderUpdate(() => shadow.getMatrix(i)), c = (uniform as N)('vec4').setGroup(renderGroup).onRenderUpdate(() => shadow._cascadeData[i]);
       const lift = (uniform as N)(0).setGroup(renderGroup).onRenderUpdate(() => shadow.lifts[i].value);
       If(deep.greaterThanEqual(c.x).and(deep.lessThan(c.y)), () => {
@@ -179,7 +184,8 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
         const one = (this as N).setupShadowFilter(builder, { filterFn: (of: N) => soft(of, slope), shadowTexture: shadowMap.texture, depthTexture: shadowMap.depthTexture, shadowCoord, shadow: (this as N)._filterShadow, depthLayer: int(i) });
         sun.assign(mix(one, sun, smoothstep(c.z, c.y, deep)));
       });
-    }
+    } };
+    if (DUSK) If(up.greaterThan(0), each); else each();
     if (faced) sun.mulAssign(smoothstep(0, 0.06, toward)); // (it lies in its own shade, which the maps tell only by whole squares)
     return mix(float(1), sun, (uniform as N)(1).setGroup(renderGroup).onRenderUpdate(() => (shadow as unknown as THREE.LightShadow).intensity));
   }
@@ -193,6 +199,16 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
       for (let i = LIVE; i < MAPS; i++) kept.push(new Kept(i, w, renderer.reversedDepthBuffer));
       this.clear.add(sheet(float(renderer.reversedDepthBuffer ? 0 : 1), renderer.reversedDepthBuffer));
     }
+    const name = scene.name;
+    if (DUSK && this.there && !(light.intensity > 0)) {
+      this.forget(); // (when it comes up again they are drawn at once)
+      scene.name = 'Sun';
+      renderer.autoClear = false;
+      this.hollow?.draw(renderer, scene, this.clear, this.flat, false);
+      scene.name = name;
+      return;
+    }
+    this.there = true;
     // (once the sun has stood still for a second or so, they are brought up to where it is)
     const far = shadow._cameras[LIVE].quaternion;
     if (this.sun.angleTo(far) > 1e-6) { this.sun.copy(far); this.rested = 0; } else this.rested++;
@@ -205,7 +221,6 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
     }
     shadowMap.setSize(w, w, MAPS);
     (this as N)._atlasSize.set(w, w);
-    const name = scene.name;
     scene.name = 'Sun';
     /** `over`: what is there stays */
     const draw = (to: THREE.RenderTarget, i: number, over = false) => {
