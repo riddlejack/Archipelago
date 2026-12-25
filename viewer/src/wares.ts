@@ -237,7 +237,7 @@ export class Wares {
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step
           const [x, z] = at(off), y = Math.min(...[[0.1, -0.5], [0.1, 0.5], [0.4, 0], [0.75, -0.5], [0.75, 0.5]].map(([q, v]) => ground(...at(off + q, v)))) - 0.01; // (it stands on the lowest of its corners, never over it)
-          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (w === 'board' || w === 'crates' ? 8 : w === 'shoes' ? 15 : 4))) return; // (a blackboard before the lens is all one sees)
+          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (w === 'board' || w === 'crates' || w === 'cases' || w === 'few' ? 8 : w === 'shoes' ? 15 : 4))) return; // (a blackboard before the lens is all one sees)
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);

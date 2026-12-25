@@ -1147,7 +1147,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
               const stone3 = mix(trimC, wall, 0.25).mul(mix(float(0.86), float(1.04), grime));
               col.assign(skinC.mul(mix(float(0.88), float(1.04), grime)));
               col.assign(mix(col, stone3, max(casing, sillS)));
-              col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), vec3(0.012), slit), hole));
+              col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), mix(stone3.mul(0.5), vec3(0.012), leaf), slit), hole)); // (past the leaf one sees the side of the opening, in the shade)
               col.assign(mix(col, lit3, pane)); col.assign(mix(col, vec3(0.018, 0.018, 0.02), barred));
               rough.assign(mix(mix(float(0.92), float(0.6), max(hole, pane)), float(0.09), glass3.mul(oneMinus(barred)))); metal.assign(0); emit.assign(vec3(0)); sunny.assign(oneMinus(max(hole, pane).mul(0.5)));
               N0.assign(normalize(n.add(vec3(0, 1, 0).mul(slat.sub(0.5)).mul(pane).mul(boarded).mul(near).mul(0.5))));
