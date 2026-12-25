@@ -39,8 +39,9 @@ MEANT = {"Crinum angustifolium": "Crinum arenarium", "Alnus viridis": "Alnus aln
          "Prunus orientalis": "Prunus argentea", "Betula rotundifolia": "Betula glandulosa", "Calamagrostis effusa": "Paramochloa effusa", "Rhus trilobata": "Rhus aromatica",
          "Acantholimon echinus": "Acantholimon ulicinum", "Senecio magellanicus": "Culcitium magellanicum", "Populus nigra 'Italica'": "Populus nigra"}
 
-# where Kew's list is silent and another published source is not: native in, brought to, says who
-ALSO = {"Hilaria rigida": ("CAL NEV ARI UTA", "", "USDA Forest Service, Fire Effects Information System"),
+# where Kew's list is silent, or was not asked again, and another published source is not: native in, brought to, says who
+ALSO = {"Apodasmia similis": ("NZN NZS CTM", "", "New Zealand Plant Conservation Network"),
+        "Hilaria rigida": ("CAL NEV ARI UTA", "", "USDA Forest Service, Fire Effects Information System"),
         "Lupinus nootkatensis": ("", "ICE", "Natural Science Institute of Iceland"),
         "Prosopis pallida": ("", "HAW", "USDA Forest Service, Silvics of North America"),
         "Rhizophora mucronata": ("MDG", "", "WWF, Madagascar mangroves ecoregion")}

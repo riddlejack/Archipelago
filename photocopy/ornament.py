@@ -882,6 +882,9 @@ def cross(M, c, y, h, d=(1.0, 0.0), form="latin", ball=True, kind=GILT):
     """On its ball, arms along d. An Orthodox one has a short upper arm and a slanting lower one."""
     if form == "none":  # a house of prayer that bears none
         return finial(M, c, y, h * 0.5, kind)
+    if form == "crescent":  # (until December 2026 the small domes of mosques bore crosses for want of this)
+        from . import towers
+        return towers.crescent(M, c, y, h * .8, d)
     t = max(0.045, h * 0.035)
     if ball:
         r = h * 0.17

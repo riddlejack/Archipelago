@@ -467,6 +467,11 @@ def test_a_kerb_goes_round_a_bend_and_not_from_corner_to_corner():
     assert abs(shapely.Polygon(ring).area - bend.area) < .01 * bend.area and (turn > 60).sum() >= 1  # what is a corner stays one
 
 
+@pytest.mark.parametrize("nothing", [shapely.Polygon(), shapely.MultiPolygon(), shapely.GeometryCollection()])
+def test_a_place_without_a_single_road_has_no_kerb_and_no_fault(nothing):
+    assert paving._eased(nothing).is_empty
+
+
 def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     w = SimpleNamespace(data={"grounds": [dict(geom=shapely.box(-3, -40, 3, 10), laid="stone", colour="#b9b4a8", along=None), dict(geom=shapely.box(50, 50, 60, 60), laid="sand", colour=None, along=None)]})
     square = shapely.box(-20, -20, 20, 20)
