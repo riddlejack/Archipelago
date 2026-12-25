@@ -8,7 +8,7 @@ import { warm } from './reveal/auto';
 import { where } from './world';
 
 /** `placed`: whether the picture says where it was taken; most of those out of a phone don't, because Android takes that out on the way to a page and iPhones ask first. */
-export interface Shot { placed: boolean; lat: number; lon: number; /** meters above the sea, some ten of them more or less */ high?: number | null; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string; /** a picture of a print: what the camera wrote into it is about the camera and not about the print */ old?: boolean }
+export interface Shot { placed: boolean; lat: number; lon: number; /** meters above the sea, some ten of them more or less */ high?: number | null; /** how many meters its place may be off, where it says so */ near?: number | null; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string; /** a picture of a print: what the camera wrote into it is about the camera and not about the print */ old?: boolean; /** whose photo it is, where it isn't the visitor's */ whose?: string; /** its exact camera in the finished place that stands there, known beforehand */ pose?: Pose & { vfov: number } }
 
 type Tags = Map<number, number[] | string>;
 /** What is written into a JPEG, HEIC, AVIF, PNG, WebP or TIFF: the same block of tags, somewhere in its first or last stretch. */
@@ -76,7 +76,7 @@ export async function shot(file: File): Promise<Shot | null> {
   const f35 = num(sub, 0xa405), f = f35 && f35 > 4 ? f35 : null, across = (mm: number) => (2 * Math.atan(mm / 2 / f!)) / D, turned = [5, 6, 7, 8].includes(num(main, 0x0112) ?? 1);
   const wide = num(sub, 0xa002) ?? 0, high = num(sub, 0xa003) ?? 0, bearing = num(gps, 17);
   const clock = when && !zone && !(day && Array.isArray(hour)) ? new Date(Date.UTC(when[0], when[1] - 1, when[2], when[3], when[4])).toISOString().slice(0, 16) : null;
-  return { placed, lat: placed ? lat! : NaN, lon: placed ? lon! : NaN, high: sea, clock, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(await seen) };
+  return { placed, lat: placed ? lat! : NaN, lon: placed ? lon! : NaN, high: sea, near: placed ? num(gps, 31) : null, clock, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(await seen) };
 }
 
 /** How much of the height of a window the photo takes in, in degrees: all of what it shows has to fit. */

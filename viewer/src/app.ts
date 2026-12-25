@@ -1179,7 +1179,8 @@ export class App {
     yield;
     this.bridges.update(this.camera.position, this.metres(this.camera));
     yield;
-    this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
+    // (the ground may be out by as much as two pixels, half the width of one that the scene is really drawn at, wherever it is worst: a patch is mostly far nearer the truth than its worst corner)
+    this.terrain.update(this.camera, Math.max(this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? 0.0009 : 0.0022, this.temporal && !this.posing && !this.q.has('still') ? 2 * this.metres(this.camera) : 0));
     yield;
     if (this.sky.update(this.camera)) { this.light(); this.aim(); }
     yield;

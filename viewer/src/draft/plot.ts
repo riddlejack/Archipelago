@@ -67,6 +67,7 @@ export interface Plot {
   old: boolean;
   /** the garages of a suburb; nothing where a house's own kit says whether it has one */
   yards: Yards | null;
+  /** the map knows this town's shops (places.ts): a house without one has none */ known?: boolean;
   /** the quiet streets, by their seeds, that the map has a pavement beside */ walked?: Set<number>;
   seed: number;
   /** the satellite's picture of the middle square */ seen?: Seen | null;
