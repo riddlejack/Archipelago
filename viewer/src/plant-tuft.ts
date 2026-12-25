@@ -10,7 +10,7 @@ import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { BED, GRAVEL, MOWN, ROCK, SAND } from './plant-ground';
-import { patches, worn } from './floor';
+import { ABOVE, patches, worn } from './floor';
 import { FRONTS, pack, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
 import { GREEN, GREY, STRAW, withered } from './grass-colour';
 
@@ -132,7 +132,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const wide = D.z.mul(mix(high.div(D.y).clamp(0.3, 1.7), float(1.4), mown)).mul(ring.stretch).toVar();
     // (seen along the ground such rows run together. Whoever looks down on them, from a height or at a slope, sees between them, and a meadow was corduroy: there each is a tuft no wider than
     // it grew, stands as it likes, and the ground between is turf from above, terrain.ts)
-    const square = smoothstep(0.07, 0.24, dot(to, up).div(dist)).toVar();
+    const square = smoothstep(0.07, 0.24, dot(to, up).div(dist)).mul(ABOVE).toVar();
     if (ring.size > 2) wide.mulAssign(mix(float(1), float(1 / ring.stretch).mul(mix(float(1), float(0.72), mown)), square));
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
@@ -144,7 +144,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
-    dens.mulAssign(oneMinus(smoothstep(0.04, 0.13, dot(to, up).div(dist)).mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(2.4, 4.6, to.y))));
+    dens.mulAssign(oneMinus(smoothstep(0.04, 0.13, dot(to, up).div(dist)).mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(2.4, 4.6, to.y)).mul(ABOVE)));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
       const shore = step(abs(row.toFloat().sub(ROCK)), 0.5).add(step(abs(row.toFloat().sub(SAND)), 0.5)).add(loose).min(1);
       dens.mulAssign(step(0.5, abs(ground.classNode(root2).toFloat().sub(BED))));
