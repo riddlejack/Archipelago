@@ -315,7 +315,8 @@ export class Life {
       if (!n) continue;
       await breath();
       const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
-      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
+      const grown = async (fine: boolean) => { const all: ReturnType<typeof growBeast>[] = []; for (const b of bodies[plan]) { all.push(b(fine)); await breath(); } return all; };
+      const fine = new Herd(await grown(true), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(await grown(false), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
       fine.mesh.castShadow = true;
       if (plan === 'beast') for (const m of modelled) L.beside.set(m.row, { make: async () => {

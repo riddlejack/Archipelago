@@ -22,7 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, causeway, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
-from . import breadth, strewn
+from . import breadth, kerbline, strewn
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -538,6 +538,13 @@ def _toward_sun(lat: float, lon: float, when: datetime) -> dict | None:
         return None
 
 
+def _kept(w: World, grid) -> np.ndarray:
+    """The walks that are cleared or trodden in winter, as a park's are: they show in the snow, and the viewer lays on them what is left there (snow.ts). A trail in the hills is gone under it."""
+    walks = [(s.geom.buffer(surface.width_of(s) / 2, cap_style="flat"), 1) for s in w.data["near"].get("segment", []) if s.props.get("subtype") == "road" and
+             (s.props.get("class") in ("footway", "cycleway", "pedestrian", "steps") or s.props.get("class") in surface.CARRIAGE) and not surface.raised(s)]
+    return surface.rasterize(walks, grid) > 0
+
+
 def _lying(w: World, up: np.ndarray) -> np.ndarray:
     """Where snow lay at that hour by the weather record, at so many metres above the sea. The satellite came another day, and sees
     a birch wood in a white winter as dark twigs."""
@@ -712,8 +719,10 @@ def _classes(w: World):
                 snow = ndimage.binary_opening(snow & ~upright_, iterations=2)
                 lab, n = ndimage.label(snow)
                 snow &= (np.bincount(lab.ravel(), minlength=n + 1) * grid.cell**2 >= 60)[lab]
-            k[snow & (k != surface.ASPHALT)] = surface.SNOW
-            k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
+            lies = snow | _lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation)
+            if r == 0 and lies.any():
+                lies &= ~(_kept(w, grid) & np.isin(k, (surface.PAVING, surface.GRAVEL, surface.COBBLE)))  # (a green trail's grass stood bright in the snow)
+            k[lies & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
@@ -1267,7 +1276,7 @@ def _trees(w: World):
     P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
     P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
                                          if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
-                                         for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w))
+                                         for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w))
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone
@@ -1278,7 +1287,7 @@ def _trees(w: World):
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
         off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
         P, i = np.delete(P, off, 0), np.delete(i, off)
-    lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1])
+    lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]) + embank.sunk(w, P[:, 0].astype(float), P[:, 1].astype(float))
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
 
@@ -1877,6 +1886,8 @@ def build(w: World, log=None) -> World:
     greatwall.laid(w)
     apron.even(w)
     joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
+    kerbline.true(w)
+    kerbline.parted(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

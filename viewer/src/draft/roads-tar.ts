@@ -1,8 +1,8 @@
 // THE TAR: photocopy/carriage.py for the draft. Every street's strips are cut into quads; where a greater street runs, the lesser one
 // stops at its edge, and what is left over at rounded corners goes to whichever is nearest.
 import type { RoadLook } from '../road-doc';
-import { clipped, type Field } from './roads-field';
-import { rank, type Way } from './roads-net';
+import { Field, clipped } from './roads-field';
+import { Line, rank, type Knot, type Way } from './roads-net';
 
 export const GROUND = -9999;
 /** as in ../carriage.ts, which would bring the whole page with it into a worker */
@@ -110,7 +110,14 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
 
   // ---- what is left over at corners and bends
   code = USE.junction;
-  const cell = (2 * half2) / n, seen = new Set<number>(), own = (x: number, z: number): number => tar.read(x, z, Infinity, false), open = (x: number, z: number): number => Math.min(own(x, z) + 0.015, 0.03 - tar.read(x, z)), B = 4; // blocks of four cells: two metres
+  const cell = (2 * half2) / n, seen = new Set<number>(), own = (x: number, z: number): number => tar.read(x, z, Infinity, false), B = 4; // blocks of four cells: two metres
+  // (four squares meet at a corner and each of them asks: corners lie on whole sixteenths of a metre, so what was said once is found again)
+  const said = new Map<number, number>(), open = (x: number, z: number): number => {
+    const key = Math.round((x + half2) * 16) * 65536 + Math.round((z + half2) * 16);
+    let v = said.get(key);
+    if (v === undefined) said.set(key, (v = Math.min(own(x, z) + 0.015, 0.03 - tar.read(x, z))));
+    return v;
+  };
   // (where concrete meets tar, the corners go to the side street: its edge along the main one is straight, and halfway between them it would be all steps)
   const spots: [number, number, number, number[]][] = [], nth = new Map(ways.map((q, k) => [q, k]));
   for (const q of ways) if (!q.deck) for (const { k } of q.knots) {
@@ -153,3 +160,30 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
   }
   return { at, index, streets: ways.map((q) => [q.seed, q.concrete ? 1 : 0, q.age, q.town ? 1 : 0, +(2 * q.half).toFixed(2), rank(q.cls), q.deck ? 1 : 0]) };
 }
+
+type Told = Pick<Way, 'x' | 'cls' | 'town' | 'kerbed' | 'seed' | 'half' | 'concrete' | 'age' | 'stops' | 'out'> & { p: Float64Array; up: boolean };
+/** All that the tar hangs on, fit to be sent to another worker (helper.ts): it is laid beside the rest, for nothing in a draft asks where it lies. `ways`: every
+ *  street; `low`, `tars` and `decked`: which of them are carriageways on the ground, have tar there, and get tar at all. */
+export interface TarAsk { ways: Told[]; low: number[]; tars: number[]; decked: number[]; knots: { x: number; z: number; arms: [way: number, s: number, away: 1 | -1][] }[]; look: RoadLook; half: number; sheet: Float32Array; n: number }
+/** ... and what comes back. `high`: the corners on bridges, and how far along them they lie, whose heights whoever has the bridges puts in (`onDecks`). */
+export interface TarGot { at: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer>; streets: number[][]; high: { o: Uint32Array; k: Uint16Array; s: Float64Array } }
+
+export function tarAsk(low: Way[], tars: Way[], decked: Way[], knots: readonly Knot[], look: RoadLook, half: number, sheet: Float32Array, n: number): TarAsk {
+  const all = [...new Set([...low, ...decked])], nth = new Map(all.map((q, i) => [q, i])), of = (l: Way[]): number[] => l.map((q) => nth.get(q)!);
+  return {
+    ways: all.map(({ line, x, cls, town, kerbed, seed, half, concrete, age, stops, out, deck }) => ({ p: Float64Array.from({ length: line.n * 2 }, (_, i) => (i & 1 ? line.z : line.x)[i >> 1]), x, cls, town, kerbed, seed, half, concrete, age, stops, out, up: !!deck })),
+    low: of(low), tars: of(tars), decked: of(decked), knots: knots.map(({ x, z, arms }) => ({ x, z, arms: arms.map(({ q, s, away }) => [nth.get(q) ?? -1, s, away]) })), look, half, sheet, n,
+  };
+}
+
+export async function tarOf({ ways, low, tars, decked, knots, look, half, sheet, n }: TarAsk): Promise<TarGot> {
+  const all = ways.map(({ p, up, ...q }): Way => ({ ...q, line: new Line(p), one: 0, name: null, roads: [], knots: [], deck: up ? () => 0 : null })), none = { ...all[0] }, of = (l: number[]): Way[] => l.map((i) => all[i]);
+  const met = knots.map(({ x, z, arms }): Knot => ({ x, z, arms: arms.map(([i, s, away]) => ({ q: all[i] ?? none, s, away })) }));
+  for (const k of met) for (const { q, s } of k.arms) if (q !== none && !q.knots.some((o) => o.k === k)) q.knots.push({ s, k });
+  for (const q of all) q.knots.sort((a, b) => a.s - b.s); // (as `knotsOf` leaves them)
+  const laid = of(decked), { at, index, streets } = layTar(laid, new Field(of(tars), met), new Field(of(low), met), look, half, half, sheet, n), o: number[] = [], k: number[] = [], s: number[] = [];
+  for (let i = 0; i < at.length; i += C) if (laid[at[i + 9]].deck) { o.push(i); k.push(at[i + 9]); s.push(at[i + 3]); }
+  return { at: new Float32Array(at), index: new Uint32Array(index), streets, high: { o: Uint32Array.from(o), k: Uint16Array.from(k), s: Float64Array.from(s) } };
+}
+/** Up onto the bridges with what lies there. */
+export function onDecks({ at, high }: TarGot, decked: Way[]): void { for (let i = 0; i < high.o.length; i++) at[high.o[i] + 2] = decked[high.k[i]].deck!(high.s[i]) + 0.012; }

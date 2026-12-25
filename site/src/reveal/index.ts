@@ -24,8 +24,8 @@ const year = (s: Shot): number | null => {
   return day && y > 1990 && y <= new Date().getFullYear() && day.slice(5, 10) !== '01-01' ? y : null;
 };
 /** So far from where a photo is said to be taken its camera is looked for, meters (?round=60). A phone writes how sure it is of its spot, or at least a height;
- *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago half were 30 to 90 m off. */
-const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 60);
+ *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago three were 68 to 87 m off. */
+const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 100);
 /** Many a place on a map is wrong by more than that: where nothing fits well, it is looked for once more this far round. A phone knows better where it was. */
 const WIDE = 300, wide = (s: Shot): boolean => !ROUND && !(s.placed && (s.near || typeof s.high === 'number'));
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
@@ -284,7 +284,7 @@ export class Reveal {
       }
       this.seeking = 'done';
       // (also what it calls the best of nothing is shown: of the first three such, two looked the right way. Where it says yes, it was right
-      // in every one of the photos of Chicago it was tried on)
+      // in 18 of 19 photos of Chicago)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
       await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
@@ -595,7 +595,7 @@ export class Reveal {
     await this.glide(c);
     if (this.touched || this.stop.signal.aborted) return;
     if (sure !== 'no') this.settle();
-    if (sure === 'yes') { this.does('line'); await wait(calm ? 0 : 700); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+    if (sure === 'yes') { this.does('line'); this.head.textContent = 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
   }
   /** What was found counts as known, and corners pulled from now on change it only a little. */
   private settle(): void {
