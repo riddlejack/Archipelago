@@ -1,13 +1,13 @@
 // The rough draft of a place: made by viewer/src/draft/ in the visitor's own browser. While that is not there, a stand-in plays
 // it with a world that is lying about (site/tools/serve.mjs --stub FOLDER).
 import { lean } from '../../viewer/src/lean';
-import type { Coming } from '../../viewer/src/load';
+import type { Coming, WorldDoc } from '../../viewer/src/load';
 import { settle, type Sources } from '../../viewer/src/sources';
 import type { Paper } from '../../viewer/src/draft/paper';
 import { DATA, type Story } from './places';
 
 export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string; /** what the place is called */ name?: string }
-export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views */ onStands?: (files: Record<string, string>) => void; /** a paper model of it, piece by piece, long before that */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
+export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** its ground and its water, before its houses are made */ onLies?: (files: Record<string, string>) => void; /** and then the rest of it piece by piece */ onPiece?: (files: Record<string, string>, doc: Partial<WorldDoc>) => void; /** a paper model of it, piece by piece, long before that */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
 const real = import.meta.glob<{ draft: Draft; ready: (data: string, at?: { lat: number; lon: number } | null, firm?: boolean, half?: boolean) => void; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');

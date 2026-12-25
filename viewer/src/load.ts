@@ -95,7 +95,9 @@ export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | '
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   /** a great city's houses that have no front of their own */ far_houses?: FarHousesDoc;
-  /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
+  /** a draft of which only the ground, the water and the sky are there. What is on it comes piece by piece (`Source.given`): `late` names the files that are told of
+   *  already, `houses` says whether there will be any. All its papers come in `Source.rest` */
+  lies?: { late: string[]; houses: boolean };
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
   /** churches, schools and other public houses with their names, before the wall that looks on the street (draft/places.ts) */
@@ -249,8 +251,25 @@ export class Source {
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
-  /** the whole of a world's papers, where they came without its first views (`more`) */
+  /** the whole of a world's papers, where only its ground came first (`lies`) */
   rest?: Promise<WorldDoc>;
+  /** files that come before that, one by one */
+  readonly awaited = new Set<string>();
+  private readonly slots = new Map<string, { is: Promise<unknown>; tell: (v?: unknown) => void }>();
+  private slot(name: string): { is: Promise<unknown>; tell: (v?: unknown) => void } {
+    let s = this.slots.get(name);
+    if (!s) { let tell!: (v?: unknown) => void; this.slots.set(name, (s = { is: new Promise((f) => { tell = f; }), tell })); }
+    return s;
+  }
+  /** Some of those files have come, or a part of the papers that was not there. */
+  given(files: Record<string, string>, doc: Partial<WorldDoc>): void {
+    hand(files);
+    for (const n of Object.keys(files)) this.slot(n).tell();
+    for (const [k, v] of Object.entries(doc)) this.slot(`its ${k}`).tell(v);
+  }
+  private async here(name: string): Promise<void> { if (this.awaited.has(name) && !packed[name]) await Promise.race([this.slot(name).is, this.rest]); }
+  /** a part of the papers that a world came without */
+  part<K extends keyof WorldDoc>(k: K): Promise<WorldDoc[K]> { return Promise.race([this.slot(`its ${k}`).is as Promise<WorldDoc[K]>, this.rest!.then((all) => all[k])]); }
 
   /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
   private kept: Record<string, string> = {};
@@ -280,7 +299,7 @@ export class Source {
 
   /** Ask now for files that will be wanted: they come side by side, while the page still works on others. `late`: behind all that was asked for without it. */
   ahead(names: Iterable<string>, late = false): void {
-    for (const n of names) if (!this.early.has(n) && !packed[n]) {
+    for (const n of names) if (!this.early.has(n) && !packed[n] && !this.awaited.has(n)) {
       if (late) this.late.add(n);
       const p = this.track(this.get(n));
       p.catch(() => undefined); // whoever wants it hears of it
@@ -288,6 +307,7 @@ export class Source {
     }
   }
   private async get(name: string): Promise<Blob> {
+    await this.here(name);
     const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
     try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
@@ -313,6 +333,7 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
+    await this.here(name);
     if (packed[name]?.startsWith('warm:')) return warm(packed[name]);
     if (packed[name]?.endsWith('#raw')) return (await this.take(name)).arrayBuffer(); // (made in this browser a moment ago: draft/)
     const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
@@ -322,7 +343,8 @@ export class Source {
 
   /** a picture for a worker to open */
   async sealed(name: string): Promise<Sealed> {
-    return { file: await this.take(name), half: !!packed[name]?.endsWith('#half') || this.small.has(name) }; // (`#half`: draft/shelf.ts)
+    const file = await this.take(name);
+    return { file, half: !!packed[name]?.endsWith('#half') || this.small.has(name) }; // (`#half`: draft/shelf.ts)
   }
   async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 
