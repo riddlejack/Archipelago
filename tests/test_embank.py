@@ -813,6 +813,11 @@ def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
     assert (embank._grounded(at(-.2), q, feet) == feet).all()
     assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
     assert embank._grounded(at(-8.0), q, feet) is None
+    tops = np.full(3, 5.0)
+    street = SimpleNamespace(height=lambda x, z, *a: np.where(np.atleast_1d(z) < -2, 4.8, -4.0))  # the river's bed was dug, and the street still lies behind it
+    assert np.allclose(embank._grounded(street, q, feet, tops), -3.4)
+    assert embank._grounded(at(-4.0), q, feet, tops) is None  # nothing is left there to hold up
+    assert embank._grounded(SimpleNamespace(height=lambda x, z, *a: np.where(np.atleast_1d(z) < -2, 4.8, -40.0)), q, feet, tops) is None  # nor does a wall go down a gorge
 
 
 def test_a_broad_river_has_walls_only_where_a_town_stands_at_its_edge():
