@@ -1,7 +1,7 @@
 // The network that says what is nearer than what in a photo: Depth Anything V2, small (Yang et al. 2024, Apache 2.0), its numbers packed
 // to four bits each, 19 MB. It runs here, on the visitor's graphics card or, without one, on the processor. No photo leaves the page.
 import * as ort from 'onnxruntime-web';
-import machine from 'onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url';
+import machine from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url';
 import { type Picture, resize } from './reading';
 
 const LONG = 518, MEAN = [0.485, 0.456, 0.406], SPREAD = [0.229, 0.224, 0.225];

@@ -105,11 +105,12 @@ export class Draw {
   close(): void { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
-/** Triangles put in order by where they lie, near the middle in lots of 200 m and farther out in lots of 1000 m, and thinned out for being seen from afar. */
+/** Triangles put in order by where they lie, near the middle in lots of 200 m and in ever larger ones farther out, and thinned out for being seen from afar. */
+const LOTS = [200, 1000, 5000, 20000];
 export function sorted(P: Float32Array, index: Uint32Array, [mx, mz]: [number, number], kind: number): { index: Uint32Array; lots: Lot[] } {
   const n = index.length / 3, where = new Uint32Array(n), names = new Map<number, number>(), sizes: number[] = [];
   for (let t = 0; t < n; t++) {
-    const a = index[t * 3] * 3, x = P[a] - mx, z = P[a + 2] - mz, near = Math.abs(x) < 1000 && Math.abs(z) < 1000, s = near ? 200 : 1000, key = (Math.floor(x / s) + 200) * 1000 + Math.floor(z / s) + 200 + (near ? 1e6 : 0);
+    const a = index[t * 3] * 3, x = P[a] - mx, z = P[a + 2] - mz, far = Math.max(Math.abs(x), Math.abs(z)), k_ = far < 1000 ? 0 : far < 8000 ? 1 : far < 40000 ? 2 : 3, s = LOTS[k_], key = (Math.floor(x / s) + 200) * 1000 + Math.floor(z / s) + 200 + k_ * 1e6;
     let k = names.get(key); if (k === undefined) { k = names.size; names.set(key, k); sizes.push(0); } where[t] = k; sizes[k]++;
   }
   const from: number[] = []; let sum = 0; for (const s of sizes) { from.push(sum); sum += s; }
@@ -117,7 +118,7 @@ export function sorted(P: Float32Array, index: Uint32Array, [mx, mz]: [number, n
   for (let t = 0; t < n; t++) { const o = put[where[t]]++ * 3; order[o] = index[t * 3]; order[o + 1] = index[t * 3 + 1]; order[o + 2] = index[t * 3 + 2]; }
   const lots: Lot[] = from.map((f, i) => { const box = new Float64Array([1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let k = f * 3; k < (f + sizes[i]) * 3; k++) for (let c = 0; c < 3; c++) { const v = P[order[k] * 3 + c]; if (v < box[c]) box[c] = v; if (v > box[c + 3]) box[c + 3] = v; } return { box, from: [f * 3], count: [sizes[i] * 3], kind }; });
   const all = [order]; let at = order.length, before = order;
-  const met = new Met(Math.max(...sizes));
+  const met = new Met(sizes.reduce((a, b) => Math.max(a, b), 0));
   for (const cell of COARSE.slice(1)) {
     const one = together(P, cell), next = new Uint32Array(before.length); let k = 0;
     for (const l of lots) {
