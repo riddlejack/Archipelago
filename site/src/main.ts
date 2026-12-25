@@ -1,6 +1,7 @@
 // The shared world's one page. The globe lies on the glass; choosing a place is one fall down to its street plan, which is drawn
 // from the open map while the draft is being made; then the copier's lamp crosses the glass and the plan has become the place.
 import type { App } from '../../viewer/src/app';
+import { sun } from '../../viewer/src/astro';
 import { weak } from '../../viewer/src/less';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
@@ -18,7 +19,7 @@ import { WET } from './shore';
 import { Makers } from './makers';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
-import { lens, print, shot, stand, type Shot } from './photo';
+import { byDay, lens, print, shot, stand, type Shot } from './photo';
 import { Plate } from './plate';
 import { norm } from './search';
 import { strips, wordmark } from './sheet';
@@ -397,6 +398,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
+    // (many a camera's clock was never set, or stands on another continent's time: what is bright was not taken at night, and gets the noon of that day)
+    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await byDay(photo.url).catch(() => false))) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {
