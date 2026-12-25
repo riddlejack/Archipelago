@@ -234,11 +234,12 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     const spin = (q: N) => tip(vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c))).toVar());
     // greys for the most part, some tan, a few rusty, a few all but black or white
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
-    const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
+    const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), packed ? mix(float(1.3), float(1.7), bar) : float(1.3), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
     vCol.assign(mix(ground.colourNode(xz), mix(of([0.230, 0.222, 0.208]), of([0.565, 0.553, 0.532]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.molten ? float(0.85) : S.rock ? float(0.65) : bar.mul(0.62))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
     vNor.assign(normalize(mix(spin(n), n, card).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
-    const deep = mix(float(-0.24), float(0.08), fract(r.x.mul(7.7))).toVar(); // how it lies: a third to a half of it in the ground
+    // how it lies: a third to a half of it in the ground, and a round one, that has lain there for ages, deeper: one sees its back and never the turn below its widest
+    const lies = fract(r.x.mul(7.7)), deep = (packed ? mix(float(-0.24), float(0.08), lies) : mix(mix(float(-0.24), float(0.08), lies), mix(float(-0.42), float(-0.14), lies), worn)).toVar();
     vWet.assign(vec4(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y, v.y.add(deep).mul(size), oneMinus(worn)));
     if (!packed) vEarth.assign(ground.colourNode(xz));
     vAt.assign(vec4(inside.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
