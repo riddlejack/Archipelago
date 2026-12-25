@@ -121,7 +121,7 @@ def feet(w) -> list:
 
 def dug(w) -> list:
     """Those of the desert's cemeteries alone, where nothing grows: round the pyramids of Mexico lies grass."""
-    return [q["poly"] for q in (getattr(w, "data", None) or {}).get("tombs") or [] if q["kind"] not in ("teocalli", "stage", "mandala", "candi")]
+    return [q["poly"] for q in (getattr(w, "data", None) or {}).get("tombs") or [] if q["kind"] not in ("teocalli", "stage", "mandala", "candi", "registan")]
 
 
 def _noise(rng, shape, size: float) -> np.ndarray:
@@ -225,7 +225,7 @@ def _bench(M, height, q: dict, rng) -> None:
 
 def stand(w, out) -> int:
     """Put them among what the page draws as stone."""
-    from . import things
+    from . import registan, things
     n = 0
     for q in w.data.get("tombs") or []:
         poly = q["poly"]
@@ -246,6 +246,11 @@ def stand(w, out) -> int:
             parts, turn, at = (chandi if q["kind"] in ("mandala", "candi") else teocalli).told(w, q)
             sunk = float(np.min(w.height(*np.asarray(poly.exterior.coords)[:, :2].T)))
             M = things.moved(things.make(parts), turn, (float(at[0]), sunk, float(at[1])))
+        elif q["kind"] == "registan":
+            if things.covered(w, poly):
+                continue
+            edge = np.asarray(poly.exterior.segmentize(4).coords)[:, :2]
+            registan.build(M, q, float(np.quantile(w.height(edge[:, 0], edge[:, 1]), .7)))
         else:
             _bench(M, w.height, q, rng)
         if not M.P:

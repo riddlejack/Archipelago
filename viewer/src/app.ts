@@ -637,7 +637,7 @@ export class App {
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
-    if (off.turn > 0.9 || off.metres > 0.6 * Math.max(3, (c.position.y - this.terrain.height(c.position.x, c.position.z)) * 0.5)) this.last = null;
+    if (off.turn > 0.9 || off.metres > 0.6 * this.clear(c.position)) this.last = null;
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);
@@ -657,6 +657,16 @@ export class App {
   /** One goes so far while a world is drawn, for how near things are, that a picture shown from elsewhere comes apart: a rider among parked cars, a flight to another street
    *  (GitHub's Mac beside other work, 2026-12-25). Then every frame of the screen has the world whole, however few there are of them. */
   private fast = false;
+  /** Metres that are free about somebody there, or thereabouts: half as many as lie below, and in the air among houses no more than to the next wall. */
+  private clear(e: THREE.Vector3): number {
+    const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs;
+    if (up < 3) return 3;
+    if (roofs && roofs.most > e.y) for (const d of [4, 8, 14, 24]) {
+      if (d >= up) break;
+      for (let k = 0; k < 8; k++) if (roofs.at(e.x + Math.sin(k * 0.7854) * d, e.z + Math.cos(k * 0.7854) * d) > e.y) return Math.max(3, d);
+    }
+    return up;
+  }
   private follow(dt: number): void {
     const { going: g, camera: c } = this, k = 1 - Math.exp(-dt / 0.05), d = c.quaternion.clone().multiply(g.look.clone().invert()), rider = this.street.rider;
     if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
@@ -671,7 +681,7 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5), most = rider ? 0.06 : 0.35;
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? 0.06 : 0.35;
     if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
@@ -974,7 +984,9 @@ export class App {
   /** Lay a photo onto the world. `more`: what is to be done just before the world is measured from where it was taken. */
   async lay(d: PhotoDoc, more?: () => void): Promise<void> {
     await this.cliffs.ready(new THREE.Vector3(...d.pose.position), true);
-    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z)); } finally { this.cliffs.hew?.let(); }
+    // (before anything is shown every shader in it is new: asked for all at once, they held up the page beside the Snake River for 5.6 s on a new MacBook)
+    const draw = this.open ? undefined : (frame: () => void) => this.shaders.whole(() => this.shaders.again(frame));
+    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z), draw); } finally { this.cliffs.hew?.let(); }
   }
 
   prepare(c: THREE.PerspectiveCamera): void {

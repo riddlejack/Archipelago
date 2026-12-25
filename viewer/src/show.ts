@@ -18,6 +18,7 @@ import { Slabs } from './slabs';
 import { ASPHALT, BED, FOREST, GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SNOW, SOIL } from './plant-ground';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
+import { LESS } from './less';
 import { kept, type Tunable } from './quality-sheet';
 
 const HOUR = 3600000;
@@ -84,11 +85,19 @@ export class Show {
     this.rig.top = (x, z) => app.street.upper(x, z);
     this.rig.taken = (x, z, y) => this.ride.car(x, z, y);
     this.rig.yard = app.doc.rings[0];
+    this.rig.view = (x, z, yaw) => {
+      const a = yaw * (Math.PI / 180), fx = Math.sin(a), fz = -Math.cos(a), y = app.street.upper(x, z), bushes = app.plants?.thickets?.(x, z, 8) ?? [];
+      for (let d = 0.5; d < 20; d += 0.5) {
+        const u = x + fx * d, v = z + fz * d;
+        if (app.street.plan?.solid(u, v) || app.terrain.height(u, v) > y + 1.3 || app.street.slabs?.low(u, v, y) || this.ride.wood(u, v, 0.1) || this.ride.car(u, v, y) || bushes.some(([p, q, top, half]) => top > y + 1 && Math.hypot(p - u, q - v) < half)) return d;
+      }
+      return 20;
+    };
     // a wall beside one, and a lamp close by or in the middle of the view ahead
     this.rig.tight = (x, z) => {
       const a = this.rig.yaw * (Math.PI / 180), fx = Math.sin(a), fz = -Math.cos(a);
-      const walls = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => !this.rig.room(x + Math.sin(k * 0.785) * 4, z + Math.cos(k * 0.785) * 4)).length;
-      return walls * 2 + ([0, 2, 4, 6, 8, 10].some((d) => !app.street.clear(x + fx * d, z + fz * d, d ? 0.4 + d * 0.12 : 1.5)) ? 8 : 0);
+      const y = app.street.upper(x, z), round = (d: number, is: (u: number, v: number) => boolean): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => is(x + Math.sin(k * 0.785) * d, z + Math.cos(k * 0.785) * d)).length;
+      return round(4, (u, v) => !this.rig.room(u, v)) * 2 + round(2.5, (u, v) => this.ride.car(u, v, y)) * 4 + ([0, 1, 2, 3, 4, 5, 6, 7].every((k) => this.rig.view(x, z, k * 45) < 9) ? 60 : 0) + ([0, 2, 4, 6, 8, 10].some((d) => !app.street.clear(x + fx * d, z + fz * d, d ? 0.4 + d * 0.12 : 1.5)) ? 8 : 0);
     };
     this.rig.over = (x, z) => Math.max(app.street.plan?.top(x, z) ?? -Infinity, Horizon.roofs?.at(x, z) ?? -Infinity);
     this.rig.onDid = (what) => this.guide.did(what, this.rig.mode);
@@ -655,9 +664,11 @@ export class Show {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
       this.rig.set({ position: [x, Math.max(g, this.app.terrain.height(x, z)) + 420, z], yaw: l, pitch: -24, roll: 0, vfov: 45 }, 'stand');
+      const best = doc.views?.[0];
+      // (a slow card takes its time over what is new to it: what grows round the first view is ready before the cover goes, or one would arrive at bare beds)
+      if (best && LESS) { const above = this.rig.pose(); this.rig.set(this.from(best), 'stand'); await this.app.whole(); this.rig.set(above, 'stand'); }
       await this.app.whole();
       cover();
-      const best = doc.views?.[0];
       if (best) {
         this.ui.show(true);
         if (!(await this.visit(best, 6.5))) return;

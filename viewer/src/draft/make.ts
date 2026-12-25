@@ -498,7 +498,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { building: [...map.building, ...skies], building_part: map.building_part, segment: map.segment?.map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'subclass'].map((q) => [q, s.props[q]])) as Props })), place: map.place, land_use: map.land_use } });
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, (ask) => o.lend('tar', ask));
+  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask) });
   join(H.lands, 0, 1.5); // (banks, quays and streets have changed the near square alone: at its edge it meets the next once more)
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
@@ -509,15 +509,17 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   raising.catch(() => null);
   step({ part: 'ground', done: 0.1 });
   const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1, await begun);
-  const { files: more, yards: laying } = way.rest(near.classes[0], (ask) => o.lend('yards', { ...ask, plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} } }));
-  laying.catch(() => null);
-  Object.assign(files, near.files, more); mark('near');
+  const { kerbs, yards: laying } = way.rest(near.classes[0], (ask, told) => o.lend('yards', { ...ask, plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} } }, (_, t) => { if (t) told(t); }));
+  kerbs.catch(() => null); laying.catch(() => null);
+  const strewn = near.classes[0].slice(); // (the trees need not wait to hear of the yards)
+  Object.assign(files, near.files); mark('near');
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
-  const drawing = near.asides.map(({ name, ask }) => ({ name, got: o.lend('picture', ask.sum === 'colour' ? { ...ask, beds: rest.beds } : ask) }));
+  const drawing = near.asides.map(({ name, ask }) => ({ name, got: ask.sum === 'colour' ? kerbs.then(() => o.lend('picture', { ...ask, beds: rest.beds })) : o.lend('picture', ask) }));
+  for (const { got } of drawing) got.catch(() => null);
   step({ part: 'ground', done: 1, say: groundOf(kit) });
-  const green = trees(plot, land, sats, way.barred);
+  const green = trees(plot, { ...land, classes: [strewn, ...land.classes.slice(1)] }, sats, way.barred);
   Object.assign(files, green.files); mark('trees');
   step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
   const built = await raising;
@@ -529,7 +531,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('afield');
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
-  Object.assign(files, await laying, await way.tar); mark('yards');
+  Object.assign(files, await kerbs, await laying, await way.tar); mark('yards');
 
   // ---- its papers, but for what hangs on where one stands
   const T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 }, hour = (): Pick<WorldDoc, 'time' | 'sun' | 'moon'> => {
