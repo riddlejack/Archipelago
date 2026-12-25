@@ -81,6 +81,20 @@ def _local(la: float, lo: float, t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc)
 
 
+def _winter(path: Path, la: float) -> datetime | None:
+    """The middle of the last winter, for a photo that nobody dated and that shows its ground under snow: on a summer's day no snow would lie in its world."""
+    from . import match, photo, snowline, surface
+    now, month = datetime.now(timezone.utc), 1 if la >= 0 else 7
+    if surface.warmth(la, month, np.zeros(1))[0] > 6:  # white sand
+        return None
+    arr = np.asarray(photo.load(path))
+    likely = None if match.colourless(arr) else _likely(arr)
+    if likely is None:
+        return None
+    _, share, much = snowline.lying(arr, likely)
+    return datetime(now.year - (now.month <= month), month, 20, 13, 0) if share > .6 and much >= .1 else None
+
+
 def _there(la: float, lo: float, t: datetime) -> datetime:
     """The same moment by the clocks of a place."""
     from .bundle import zone
@@ -338,6 +352,10 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, apart):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        from . import retrace
+        if fit.confidence not in ("low", "none") and not a.old and retrace.lay(w, ident, up["camera"], pixels, named, apart):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
@@ -613,6 +631,8 @@ def make(a):
         if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
             t = datetime.fromisoformat(q["view"]["when"])
             print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t:%-d %B %Y, %H:%M}")
+    if t is None and s and (t := _winter(Path(a.photo), at[0])):
+        print(f"  the photo has lost its date, and snow lies in it: {t:%-d %B %Y} (say --when if you know it)")
     when, chosen = _local(*at, t), False
     if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
         from .sources import weather

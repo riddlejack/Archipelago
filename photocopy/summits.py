@@ -33,6 +33,7 @@ class Horn:
     seed: int
     name: str | None = None
     lean: float = 2.6  # metres up in one
+    tower: bool = False
 
 
 def missing(feats, rings: list[tuple]) -> list[Horn]:
@@ -66,7 +67,7 @@ def missing(feats, rings: list[tuple]) -> list[Horn]:
             continue  # a hill in a meadow by that name; or feet
         i = int((near - .6 * r).argmax())  # between where the map has it and where the survey has its top
         lift = float(top - near[i])
-        out.append(Horn(float(px[i]), float(pz[i]), float(top), lift, float(np.clip((.6 if needle else 1.25) * lift, 60, 380)), abs(hash((round(x), round(z)))) % 2**31, f.name, 3.6 if needle else 2.6))
+        out.append(Horn(float(px[i]), float(pz[i]), float(top), lift, float(np.clip((.6 if needle else 1.25) * lift, 60, 380)), abs(hash((round(x), round(z)))) % 2**31, f.name, 3.6 if needle else 2.6, needle and lift > 200))
     return out
 
 
@@ -86,6 +87,13 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
         p = np.random.default_rng(q.seed).random(6) * 2 * np.pi
         lean = q.lean + .35 * np.sin(a + p[0]) + .3 * np.sin(2 * a + p[1]) + .22 * np.sin(3 * a + p[2] + r / 90)  # one side is sheer and another a shoulder; `fluted` gives it its ribs
         falls = lean * (np.hypot(r, 32) - 32)
+        if q.tower:  # a block with four sides and a slanting roof, sheer for most of its height, on a foot of what fell off it
+            c, s = np.cos(p[3]), np.sin(p[3])
+            u, v = (dx * c + dz * s) * (1 + .12 * np.sin(dz / 70 + p[4])), (dz * c - dx * s) * 1.3
+            wide, side = 26 + .055 * q.lift, (u**4 + v**4) ** .25
+            wall = np.maximum(side - wide, 0)
+            falls = .55 * np.minimum(side, wide) + .3 * np.clip(u, -wide, wide) + .3 * wide + np.minimum(5.5 * wall, .72 * q.lift + 1.5 * np.maximum(wall - .72 * q.lift / 5.5, 0))
+            falls -= falls[np.unravel_index(r.argmin(), r.shape)]
         up, old = q.top - falls, h[sl]
         soft = np.clip(.5 + (up - old) / 44, 0, 1)  # and it grows out of the old shoulder without a seam
         new = old + (up - old) * soft + 22 * soft * (1 - soft)

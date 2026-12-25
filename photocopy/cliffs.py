@@ -488,6 +488,18 @@ def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.n
     return ndimage.binary_dilation(np.r_[False, fit][who], iterations=max(1, int(round(4 / g.cell))))
 
 
+UNTERRACED = {"US", "CA", "AU", "NZ", "IS", "GL", "AQ", "FK"}  # where hardly anybody ever cut a hillside into steps to farm it
+
+
+def _tilled(w, g, reach: float = 250.0) -> np.ndarray | None:
+    """Where steps in a hillside can be terraces, or None if anywhere. In a country without the custom they are only where the map has crops: the ledges round Vernal Fall's pool, in the middle of Yosemite,
+    stood as four kilometres of dry stone with a coping and a strip of lawn behind it."""
+    if ((getattr(w, "place", None) or {}).get("cc") or "").upper() not in UNTERRACED:
+        return None
+    crops = [(f.geom.buffer(reach), 1) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.props.get("class") in ("farmland", "vineyard", "orchard") and f.geom.area > 0]
+    return surface.rasterize(crops, g) > 0 if crops else np.zeros((g.n, g.n), bool)
+
+
 def _waterside(w, r: int, g, m: np.ndarray) -> np.ndarray:
     """Where a town comes down to the sea, a broad steep face (of `m`) within sixty metres of it is the shore's own rock, with houses on top. A narrow one is a wall there too."""
     sea = w.data.get("sea", {}).get(0)
@@ -557,6 +569,8 @@ def find(w) -> None:
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
                 dry = ndimage.distance_transform_edt(~sea) * g.cell > 30
                 walls, land = walls & dry, land & dry
+            if (tilled := _tilled(w, g)) is not None:
+                walls, land = walls & tilled, land & tilled
             if walls.sum() * g.cell**2 > 300:
                 w.data["terraces"] = walls, land
                 no |= land
@@ -710,7 +724,13 @@ def _washed(w) -> bool:
 
 def bald(w, r: int, k: np.ndarray, slope: np.ndarray, cell: float) -> np.ndarray:
     """The classes of a ring where a tower of cemented rubble has a bare round shoulder: neither turf nor soil keeps a hold there once it is steeper than some 27 degrees, though a satellite's square on it is half the
-    lawn of the top. (Meteora's towers wore grass down to the edge of their walls, like loaves with moss on them.)"""
+    lawn of the top. (Meteora's towers wore grass down to the edge of their walls, like loaves with moss on them.) Among needles it is the other way about: what leans back there under 40 degrees is what
+    has crumbled off them, and no wall with beds in it."""
+    if (fins := w.data.get("fins" if r == 0 else "fins_wide")) is not None and not w.data.get("column"):
+        g, q = w.grids[r], w.grids[0] if r == 0 else grid(w, WIDE)
+        x, z = Grid(g.half, len(k), g.cx, g.cz).centres()
+        near = q.sample(ndimage.binary_dilation(fins, iterations=2).astype(np.float32), x, z) * q.contains(x, z) > .3
+        return np.where((k == surface.ROCK) & (slope < .84) & ~near, surface.GRAVEL, k).astype(k.dtype)
     if not _washed(w):
         return k
     wall = ndimage.maximum_filter(slope[::4, ::4] > 1.3, 2 * max(1, round(60 / (4 * cell))) + 1).repeat(4, 0).repeat(4, 1)[:k.shape[0], :k.shape[1]]
@@ -784,7 +804,7 @@ class Rock:
             self._relief[k] = ndimage.gaussian_filter(q["out"], .5 * 2 ** (k[0] / 2) / q["px"], mode=("nearest", "wrap" if q is self.stone else "nearest"))
         return self._relief[k]
 
-    def eaten(self, x, y, z, under, sheer, tall, slim=0.) -> np.ndarray:
+    def eaten(self, x, y, z, under, sheer, tall, slim=0., v=0.) -> np.ndarray:
         """Metres that weather has eaten into a wall under the beds that hold: into its weak packs, and right below its brink. Whoever measures from the
         air sees the brinks and never the hollows, so a survey of any fineness leaves room for them; but not on a slope, which it does see. `under`
         is the depth below the brink, `sheer` how upright the wall is (0 to 1), `tall` its height, `slim` how much of it is needles
@@ -811,9 +831,9 @@ class Rock:
         if self.fluted:  # a gully every three to eight metres, all the way down, as deep as a man is tall or two; and the beds between are worn round
             wind = .5 * n[1](x / 11, y / 13, z / 11)
             rill = lambda a, c: np.clip(1 - np.abs(n[2](x / a + wind, y / 170 + c, z / a + wind)) / .34, 0, 1) ** 1.3
-            into = .4 * into + np.maximum(3.2 * rill(5.5, 0), 1.6 * rill(2.6, .5)) * (.55 + .6 * np.clip(n[0](x / 27, y / 90, z / 27) + .5, 0, 1)) * np.clip((tall - 3) / 6, 0, 1) * (.35 + .65 * sheer) * (1 - .55 * slim)
+            into = .4 * into + np.maximum(3.2 * rill(max(5.5, 3 * v), 0), 1.6 * rill(max(2.6, 1.5 * v), .5) * (v < 1.6)) * (.55 + .6 * np.clip(n[0](x / 27, y / 90, z / 27) + .5, 0, 1)) * np.clip((tall - 3) / 6, 0, 1) * (.35 + .65 * sheer) * (1 - .55 * slim)
             i, down = self.bed(x, y, z)  # and soft beds are worn in all round, by a hand or an arm: that makes the knobs
-            into += 1.3 * np.clip(.75 - self.hard[i], 0, 1) * np.clip(np.minimum(down, self.thick[i] - down) / .35, 0, 1) * np.clip((tall - 3) / 6, 0, 1) * (1 - .5 * slim)
+            into += 1.3 * np.clip(.75 - self.hard[i], 0, 1) * np.clip(np.minimum(down, self.thick[i] - down) / .35, 0, 1) * np.clip(self.thick[i] / max(v, .1) - 1, 0, 1) * np.clip((tall - 3) / 6, 0, 1) * (1 - .5 * slim)
         return into.astype(np.float32)
 
     def strip(self) -> np.ndarray:
@@ -997,6 +1017,15 @@ def _bleached(w) -> None:
         c[on, :3] = ((v + (grey - v) * min(1, more - 1) * .8) * up).astype(c.dtype)
 
 
+def rusty(w) -> tuple[float, float]:
+    """How far the loose ground of a red desert goes by the rock it came from (`_rusted`), and how far the rock itself does."""
+    tint = w.data.get("tint")
+    if tint is None:
+        return 0., 0.
+    return (_desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1])),
+            _iron(tint) * ((_desert(w) > 0) if not w.data.get("column") else _desert(w)))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
+
+
 def crumbs(w) -> None:
     """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
@@ -1004,8 +1033,7 @@ def crumbs(w) -> None:
         return
     _out_of_shade(w)
     _bleached(w)
-    much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
-    rock = _iron(tint) * ((_desert(w) > 0) if not w.data.get("column") else _desert(w))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
+    much, rock = rusty(w)
     if not much + rock:
         return
     for r, (c, k) in enumerate(zip(w.data["colours"], w.data["classes"])):
@@ -1284,7 +1312,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     if stack is not None:
         b = np.where(stack[0][:, None, :], stack[1], b)
         sure = np.where(stack[0], 1, 0 if sure is None else sure)
-    bite = 0 if sure is not None or rock.courses < .1 or rock.stone is not None or v > 2 else _about(w, r, s, "sheer")
+    bite = 0 if sure is not None or rock.courses < .1 or rock.stone is not None or v > (4 if rock.fluted else 2) else _about(w, r, s, "sheer")
     bite = bite if isinstance(bite, int) else g.sample(bite, X, Z)
     band = (b > -2.6 * v - .1 - 4.6 * (np.asarray(bite) > .05).reshape(bite.shape[0], 1, -1) if not isinstance(bite, int) else b > -2.6 * v - .1) & (b < 5.2 + v) & near[:, None, :]
     f = (b - 1).astype(np.float32)
@@ -1312,7 +1340,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     if not isinstance(bite, int):
         top, foot = (g.sample(_about(w, r, s, q), X, Z)[I[0], I[2]] for q in ("high", "low"))
         slim = g.sample(_about(w, r, s, "slim"), X, Z)[I[0], I[2]]
-        eaten = rock.eaten(px, py, pz, np.maximum(top - py, 0), bite[I[0], I[2]], top - foot, slim) * np.clip((py - foot - .5) / 2, 0, 1)
+        eaten = rock.eaten(px, py, pz, np.maximum(top - py, 0), bite[I[0], I[2]], top - foot, slim, v) * np.clip((py - foot - .5) / 2, 0, 1)
     f[I] = b[I] - (np.maximum(out, .12 if rock.stone is None else -.3) - eaten) * keep + (1 - keep) * (.45 + .3 * v if T is None else np.where(T[I[0], I[2]] > .5, .03, .45 + .3 * v))
     # it grows outward, never up: nothing stands above the ground behind the brink
     f[I] = np.maximum(f[I], py - cap - .10 + .35 * np.clip(deep, 0, 1))

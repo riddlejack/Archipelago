@@ -367,6 +367,25 @@ def less_sky(w, v: dict, most: float = .33, lowest: float = -14.0) -> dict:
     return v if pitch > v["pitch"] - 1.5 else dict(v, pitch=round(pitch, 1))
 
 
+def to_the_tops(w, v: dict, room: float = 3.5) -> dict:
+    """Under great peaks that go out at the top of the picture one looks up at them, and takes a broader lens: those with a name that stand clear against the sky from here, side by side
+    about the middle. (Torres del Paine's three towers began above the upper edge.)"""
+    look, lens, tops = Look(w, (v["x"], v["y"], v["z"]), v["yaw"]).f, v.get("lens") or LENS, []
+    for p in w.data.get("peaks") or []:
+        d = math.hypot(p["x"] - v["x"], p["z"] - v["z"])
+        up, to = math.degrees(math.atan2(p["y"] - v["y"], max(d, 1))), math.degrees(math.atan2(p["x"] - v["x"], v["z"] - p["z"])) % 360
+        off = (to - v["yaw"] + 180) % 360 - 180
+        if abs(off) < 45 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
+            tops.append((up, off))
+    if not tops or max(u for u, _ in tops) + room <= v["pitch"] + lens / 2:
+        return v
+    high = max(u for u, _ in tops)
+    offs = [o for u, o in tops if u > .72 * high]  # (what is much lower beside them is not what one looks up at)
+    mid = (min(offs) + max(offs)) / 2 if max(offs) - min(offs) < 50 else max(tops)[1]
+    lens = float(np.clip((high + room + 6) / .95, lens, 66))  # down to some of what lies at one's feet, if a lens can
+    return dict(v, yaw=round((v["yaw"] + mid) % 360, 1), pitch=round(high + room - lens / 2, 1), lens=round(lens, 1))
+
+
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:
     """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture.
     What stands far off comes nearer with a longer one, as whoever photographs a castle from the park below it does: it is `tall` and `wide` degrees large, and takes two fifths of the height."""

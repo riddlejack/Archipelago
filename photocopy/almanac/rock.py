@@ -93,6 +93,11 @@ def read_class(name: str, wet: float) -> dict[str, float]:
     return READS[name]
 
 
+def _channel(lat: float, lon: float) -> bool:
+    """The one great country of chalk cliffs, both sides of the Channel, and its last ones on the Baltic."""
+    return 49 < lat < 51.6 and -2 < lon < 2.6 or 54.3 < lat < 55.1 and 12.2 < lon < 13.8
+
+
 def at(lat: float, lon: float, wet: float = 1) -> dict:
     """`kinds`: shares of the library's rocks, the likeliest first; `sure`; `classes` they were read from; and `formations` where a finer map could be asked."""
     c = classes(lat, lon)
@@ -100,7 +105,7 @@ def at(lat: float, lon: float, wet: float = 1) -> dict:
     for k, a in c.items():
         for stone, b in read_class(k, wet).items():
             kinds[stone] = kinds.get(stone, 0) + a * b
-    if 49 < lat < 51.6 and -2 < lon < 2.6 and "karst" in kinds:  # the one great country of chalk cliffs, both sides of the Channel
+    if _channel(lat, lon) and "karst" in kinds:
         kinds["chalk"] = kinds.pop("karst") + kinds.pop("limestone", 0)
     sure, fine = .55 * max(kinds.values(), default=0), []
     try:
@@ -111,5 +116,8 @@ def at(lat: float, lon: float, wet: float = 1) -> dict:
         if words := read_words(f"{q['lith']} {q['name']} {q['about']}"):
             kinds = {k: .85 * words.get(k, 0) + .15 * kinds.get(k, 0) for k in {*words, *kinds}}
             sure = .85 * max(words.values()) + .1
+            if _channel(lat, lon) and re.search(r"cretaceous", f"{q['age']} {q['name']}", re.I) and kinds.get("limestone", 0) + kinds.get("karst", 0) > .3:  # and what that sea of the late Cretaceous laid down there is chalk, whatever a map of Europe calls it
+                kinds = dict(chalk=.9, limestone=.1)
+                sure = .9
             break
     return dict(kinds=dict(sorted(((k, round(v, 3)) for k, v in kinds.items() if v > .01), key=lambda t: -t[1])), sure=round(sure, 2), classes=c, formations=fine)
