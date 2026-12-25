@@ -424,7 +424,9 @@ LOCALS = (
     # --- North America
     L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", 0.5, 0, 3),
     # (small houses of a floor and a half on their own lawns, thousands to one plan)
-    L("Long Island and the Levittowns", "US", ((40.55, 41.05, -73.73, -71.8), (40.10, 40.21, -74.97, -74.78)), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
+    # (one builder, 1947 to 1958: small houses of boards or shingles painted pale, the long side to the street, rooms under the roof, and three generations of owners who built on)
+    L("the Levittowns", "US", ((40.695, 40.765, -73.555, -73.475), (40.10, 40.21, -74.97, -74.78)), "us house 6; new england house 2.5", "rowhouse brick 2; postwar brick 1", "us house 1", .6, 0, 3),
+    L("Long Island", "US", ((40.55, 41.05, -73.73, -71.8),), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
     L("Philadelphia, Baltimore and Washington", "US", ((39.86, 40.09, -75.27, -75.02), (39.23, 39.36, -76.69, -76.53), (38.84, 38.96, -77.08, -76.95)), "rowhouse brick 8; us house 1", "rowhouse brick 5; prewar apartments 1.5; modern infill 1", "us house 1", 0, 5.0, 4),
     L("New England", "US", ((41.0, 45.4, -73.4, -66.9),), "new england house 7; us house 1", "new england house 3; rowhouse brick 3; tenement 1", "new england house 1", 0.2, 0, 4),
     L("New Orleans", "US", (29.85, 30.1, -90.2, -89.9), "southern porch house 5; creole house 2", "creole house 1", "southern porch house 1", 0, 0, 4),
@@ -436,6 +438,8 @@ LOCALS = (
     L("Texas and Oklahoma", "US", ((25.8, 36.6, -100.5, -95.0), (36.6, 37.0, -100.0, -94.6)), "texas brick 7; us house 1.5; ranch stucco .5", "rowhouse brick 2; postwar brick 2; modern infill 1", "us house 2; texas brick 1", 0, 0, 4),
     L("the desert cities", "US", ((31.3, 35.2, -115.0, -109.1), (35.0, 37.0, -115.9, -114.0)), "ranch stucco 9; adobe 1", "modern infill 2; postwar brick 1", "ranch stucco 3; us house 1", 0, 0, 4),
     L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4, work="adobe 5; ranch stucco 1"),
+    # (the fields west of Chicago that were built over since 1975: two floors of pale siding with bricks on some fronts, not the bungalows of the city)
+    L("the new suburbs west of Chicago", "US", ((41.45, 42.40, -88.60, -88.02),), "suburb house 5; suburb brick 3", "rowhouse brick 3; modern infill 1", "us house 1", 0.1, 0, 3),
     L("Chicago, Milwaukee and Detroit", "US", ((41.3, 42.55, -88.6, -87.0), (42.55, 43.35, -88.4, -87.7), (41.95, 42.85, -83.7, -82.4)), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", 0.4, 0, 4),
     L("the towns between the Appalachians and the Lakes", "US", ((38.4, 40.4, -82.4, -73.4), (40.4, 41.0, -82.4, -74.3), (41.0, 45.1, -82.4, -73.4)), "us house 5; new england house 2; prairie brick 1.5; rowhouse brick .6", "rowhouse brick 4; tenement 1; postwar brick 1", "us house 1", .3, 0, 4),
     L("the Midwest", "US", (36.6, 49.1, -104.0, -82.4), "us house 5; craftsman bungalow 2; prairie brick 1.5", "rowhouse brick 3; postwar brick 1; modern infill 1", "us house 1", .3, 0, 4),

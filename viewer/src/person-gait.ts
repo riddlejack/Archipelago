@@ -2,7 +2,7 @@
 // How people move: the walk of its PersonRig (planted feet, two-bone legs, hips that ride over the standing leg), worked
 // out once over one steady cycle and kept as a picture of bone transforms. Nobody has a rig of their own: a walker is a
 // place in that picture, found from the distance walked, so a planted foot stays where it was put.
-import { ANKLE, BONE, BONES, Body, HIP_Y, PELVIS_Y, SHIN, SIDES, THIGH, V, clamp, handTurn, lag, lerp, qx, qy, qz, smin, smooth, type Reach, type V3 } from './person-rig';
+import { ANKLE, BONE, BONES, Body, HIP_Y, PELVIS_Y, SHIN, SIDES, THIGH, V, bindJoints, clamp, handTurn, lag, lerp, qx, qy, qz, smin, smooth, type Reach, type V3 } from './person-rig';
 import { ACTS, bakeAct, type Act, type ActDef } from './person-acts';
 
 export { ARM_OUT, BONE, BONES, FORE, HIP_X, TALL, THIGH, UPPER, bindJoints, shoulder } from './person-rig';
@@ -34,10 +34,12 @@ const DOWN_LOOK = 0.42;
 // ------------------------------------------------------------------------------------------------ the walk
 
 interface Walk { speed: number; arm: number; stoop: number; stride: number }
-/** elder, slow, normal, brisk: metres a second for someone 1.75 m tall */
+/** elder, slow, normal, brisk: metres a second for someone 1.75 m tall; and one short step, for whoever has stopped with one foot before the other (HALTED) */
 export const WALKS: Walk[] = [
   { speed: 0.8, arm: 0.65, stoop: 0.15, stride: 0.86 }, { speed: 0.95, arm: 0.85, stoop: 0, stride: 1 }, { speed: 1.35, arm: 1, stoop: 0, stride: 1 }, { speed: 1.75, arm: 1.12, stoop: 0, stride: 0.97 },
+  { speed: 0.5, arm: 0.45, stoop: 0, stride: 0.9 },
 ];
+export const HALTED = 4;
 const FINE = 160;
 export const FRAMES = 32, IDLE_FRAMES = 24, IDLE_SECONDS = 16;
 
@@ -290,4 +292,32 @@ export function bakePoses(): Float32Array<ArrayBuffer> {
     for (const k of Object.keys(ACTS) as Act[]) bakeAct(k, female, data, at(k), BONES * 8);
   }
   return data;
+}
+
+// ------------------------------------------------------------------------------------------------ between two poses
+
+const JOINTS = [bindJoints(false), bindJoints(true)];
+/** The bones of an arm from the shoulder down to `b`; nothing for any other bone. */
+const ARM: Record<number, number[]> = Object.fromEntries([[BONE.UPPER_L, BONE.FORE_L, BONE.HAND_L], [BONE.UPPER_R, BONE.FORE_R, BONE.HAND_R]].flatMap((l) => l.map((b, i) => [b, l.slice(0, i + 1)])));
+/** Where a bone is that is on its way from two rows of the poses `D` to a third: `at` as People.frame gives it. How it is turned goes into `q`, where the point `v` of it is into `v`.
+ *  Halfway between two poses each bone is turned halfway; but were it also put halfway, the forearm of an arm that hangs in one and is bent in the other would lie half a metre
+ *  from its elbow. So of an arm only the shoulder is put there, and the rest hangs from it. The shader does the same (`arms` in person-look.ts). */
+export function between(D: Float32Array, at: ArrayLike<number>, b: number, female: boolean, v: V3, q: { x: number; y: number; z: number; w: number; set(x: number, y: number, z: number, w: number): unknown }): V3 {
+  const w = [(1 - at[4]) * (1 - at[2]), (1 - at[4]) * at[2], at[4]], J = JOINTS[female ? 1 : 0], chain = ARM[b] ?? [b], P = new V(), S = new V(), e = new V();
+  chain.forEach((c, n) => {
+    if (n) S.copy(J[c]).sub(J[chain[n - 1]]).applyQuaternion(q as never), P.add(S);
+    let x = 0, y = 0, z = 0, u = 0, o = -1;
+    for (let i = 0; i < 3; i++) {
+      if (!w[i]) continue;
+      const r = at[i === 2 ? 3 : i] * BONES * 8 + c * 8, g = o >= 0 && D[r] * D[o] + D[r + 1] * D[o + 1] + D[r + 2] * D[o + 2] + D[r + 3] * D[o + 3] < 0 ? -w[i] : w[i];
+      if (o < 0) o = r;
+      x += D[r] * g; y += D[r + 1] * g; z += D[r + 2] * g; u += D[r + 3] * g;
+      if (n) continue;
+      q.set(D[r], D[r + 1], D[r + 2], D[r + 3]);
+      P.addScaledVector(e.copy(J[c]).applyQuaternion(q as never).add(S.set(D[r + 4], D[r + 5], D[r + 6])), w[i]);
+    }
+    const l = Math.hypot(x, y, z, u) || 1;
+    q.set(x / l, y / l, z / l, u / l);
+  });
+  return v.sub(J[b]).applyQuaternion(q as never).add(P);
 }
