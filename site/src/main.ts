@@ -73,7 +73,7 @@ const others = el('span', { class: 'others', hidden: true }, ' ', word('Cities o
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root, lying,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to make a rough copy of it.`),
-    el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, to walk around in. It stays with you unless you choose to send it in.'),
+    el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, to walk around in. It stays with you unless you send it in.'),
     finished,
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
     el('p', { class: 'say daily' }, 'Add a day, and it has that day\u2019s real weather: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
@@ -115,6 +115,15 @@ function be(s: 'globe' | 'going' | 'there'): void {
   front.inert = zoom.inert = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
 }
 be('globe');
+/** Words that would run under the strips: the one about the weather goes first. */
+function fit(): void {
+  if (document.body.hasAttribute('data-near')) return;
+  document.body.removeAttribute('data-tight');
+  const words = front.querySelectorAll('.say'), last = words[words.length - 1].getBoundingClientRect();
+  document.body.toggleAttribute('data-tight', last.height > 0 && last.bottom > tabs.getBoundingClientRect().top - 12);
+}
+addEventListener('resize', fit, { capture: true }); // (before the globe asks how far the words go)
+void document.fonts.ready.then(() => dispatchEvent(new Event('resize')));
 
 void makers.ready.then(() => { others.hidden = !makers.all.length; dispatchEvent(new Event('resize')); });
 void places.ready.then(() => {
