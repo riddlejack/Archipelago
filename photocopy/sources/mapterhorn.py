@@ -173,7 +173,22 @@ def elevation(frame: Frame, grid: Grid) -> tuple[np.ndarray, np.ndarray]:
     else:
         native = np.full(deep.shape, max(grid.cell, 30.0), np.float32)
     r, c = np.clip((v / SIDE).astype(int) - y0, 0, deep.shape[0] - 1), np.clip((u / SIDE).astype(int) - x0, 0, deep.shape[1] - 1)
-    return out, native[r, c]
+    return out, honest(out, native[r, c], grid.cell)
+
+
+def honest(h: np.ndarray, native: np.ndarray, cell: float) -> np.ndarray:
+    """Where a tile was cut as fine as its neighbours but filled from a survey from orbit, as round the peaks of Fiordland, it says one metre and knows
+    thirty. Steep ground gives it away: measured by laser, a quarter to a half of its roughness is finer than eight metres, and there a tenth."""
+    if cell > 8.5 or not (native < 20).any() or min(h.shape) * cell < 400:
+        return native
+    f = np.nan_to_num(h.astype(np.float32))
+    fine, wide = (ndimage.gaussian_filter((f - ndimage.gaussian_filter(f, q / cell)) ** 2, 90 / cell) for q in (8, 32))
+    smooth = (wide > 2.5**2) & (fine < .15**2 * wide)
+    lab, n = ndimage.label(smooth)  # (a cone of ash or a field of ice is smooth too, but not a square kilometer of steep ground)
+    big = np.bincount(lab.ravel(), minlength=n + 1) * cell**2 > min(1e6, .2 * h.size * cell**2)
+    big[0] = False
+    smooth = ndimage.binary_dilation(big[lab], iterations=max(1, int(40 / cell)))
+    return np.where(smooth & (native < 20), np.float32(30), native).astype(native.dtype)
 
 
 def _there(z: int, x: int, y: int) -> bool:

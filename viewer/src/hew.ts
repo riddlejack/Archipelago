@@ -136,7 +136,7 @@ export function carver(doc: HewDoc, blocks: Blocks, ends: boolean): (x: number, 
       return [a + b + c[0] * 0.6 - (0.7 * joint + 0.12 * crack) * open, clamp((0.5 * joint + 0.2 * crack) * open + c[1] * 0.6)];
     };
   }
-  const B = Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
+  const B = doc.whole ? Math.min(doc.bedded, 0.1) : Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
   const find = (q: number[][], k: number, s: number) => { let a = 0, b = q.length - 1; while (a < b) { const m = (a + b) >> 1; if (q[m][k] < s) a = m + 1; else b = m; } return a; };
   // deepest right under the roof, and running out to nothing over what has fallen from it
   const hollow = (t: number, roof: number) => Math.min(1, t / 0.75) ** 1.3 * clamp((1 - t) / roof);
