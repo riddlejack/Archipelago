@@ -1146,6 +1146,8 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         w.data["rock_seen"] = np.clip(facades.linear(told.value), .04, .62)
         return w.data["rock_seen"]
     broad = {q: _mountain(w, q) for q in ((r, 1 - r) if r in (0, 1) else (0, 1))}
+    if (near := _near_green(w)) is not None:  # (what is broad may lie miles off: the walls one stands before have the greater say)
+        w.data["rock_grown"] = .3 * w.data.get("rock_grown", near) + .7 * near
     for q in (r, 1 - r):
         if broad[q] is not None:
             w.data["rock_seen"] = broad[q]
@@ -1266,6 +1268,36 @@ def _shaded(w, pale: float, hid: float) -> tuple[float, float]:
     times = float(np.exp(sum(a * np.log(b) for a, b in own) / sure)) / max(pale, 1e-3)
     much = .8 * float(np.interp(times, [1.8, 3.5], [0, 1])) * (1 - hid) * (float(np.interp(wet.value, [.28, .5], [1, .5])) if wet else 1)
     return max(times, 1.) ** much, much
+
+
+def _near_green(w) -> float | None:
+    """How much of the walls within some hundred metres is green, 0 to 1, as the satellite itself saw them, for its colour on our map has had the green taken out of the rock; None where there are too few.
+    Skogafoss' own wall was too narrow to be asked, and its moss went by gray slopes 2 km away."""
+    green, area = [], []
+    for r in (0, 1):
+        g, face, sat = w.grids[r], w.data["cliff"][r], w.data["sats"][r]
+        if face is None or sat is None:
+            continue
+        x, z = g.centres()
+        k = max(1, sat.shape[0] // g.n)
+        v = sat[::k, ::k]
+        cls = w.data["classes"][r]
+        cls = cls[:: max(1, cls.shape[0] // g.n), :: max(1, cls.shape[0] // g.n)]
+        if v.shape[:2] != face.shape or cls.shape != face.shape:
+            continue
+        on = face & (np.hypot(x, z) < 600) & (v[..., 0] > .01) & ~np.isin(cls, (surface.SNOW, surface.BED, surface.SAND))
+        if (cov := w.data["covers"][r]) is not None:  # (trees that stand on its ledges are no moss)
+            m = max(1, cov.shape[0] // g.n)
+            on &= cov[::m, ::m] != 10 if cov[::m, ::m].shape == face.shape else True
+        if r == 1:
+            on &= ~w.grids[0].contains(*np.broadcast_arrays(x, z), 2)
+        q = v[..., 1][on] / v[..., 0][on]
+        green.append(_midsummer(w, r, on, q))
+        area.append(np.full(len(q), g.cell**2))
+    if not green or (area := np.concatenate(area)).sum() < 2500:
+        return None
+    o = np.argsort(green := np.concatenate(green))
+    return float(np.interp(green[o][np.searchsorted(np.cumsum(area[o]), area.sum() / 2)], [1.05, 1.15, 1.3, 1.45, 1.8], [0, .1, .4, .7, 1]))
 
 
 def _mountain(w, r: int) -> np.ndarray | None:
