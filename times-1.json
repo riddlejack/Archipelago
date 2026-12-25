@@ -1,0 +1,282 @@
+[
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film windows-now",
+  "engine": "chrome",
+  "shots": [
+   "times-square-windows-now-00.jpg",
+   "times-square-windows-now-01.jpg",
+   "times-square-windows-now-02.jpg",
+   "times-square-windows-now-03.jpg",
+   "times-square-windows-now-04.jpg",
+   "times-square-windows-now-05.jpg",
+   "times-square-windows-now-06.jpg",
+   "times-square-windows-now-07.jpg",
+   "times-square-windows-now-08.jpg",
+   "times-square-windows-now-09.jpg",
+   "times-square-windows-now-10.jpg",
+   "times-square-windows-now-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-windows-now-00.jpg",
+    [
+     14.33,
+     1.74,
+     0.89
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-01.jpg",
+    [
+     14.39,
+     1.74,
+     0.86
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-02.jpg",
+    [
+     14.44,
+     1.74,
+     0.82
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-03.jpg",
+    [
+     14.49,
+     1.74,
+     0.78
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-04.jpg",
+    [
+     14.55,
+     1.74,
+     0.74
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-05.jpg",
+    [
+     14.6,
+     1.74,
+     0.7
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-06.jpg",
+    [
+     15.56,
+     1.75,
+     -0.04
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-07.jpg",
+    [
+     15.59,
+     1.75,
+     -0.08
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-08.jpg",
+    [
+     15.62,
+     1.75,
+     -0.11
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-09.jpg",
+    [
+     15.66,
+     1.75,
+     -0.15
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-10.jpg",
+    [
+     15.7,
+     1.75,
+     -0.19
+    ],
+    null
+   ],
+   [
+    "times-square-windows-now-11.jpg",
+    [
+     15.73,
+     1.76,
+     -0.23
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 851,
+   "buffers": 496,
+   "most": 1353,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2&panes=flat",
+  "what": "film windows-before",
+  "engine": "chrome",
+  "shots": [
+   "times-square-windows-before-00.jpg",
+   "times-square-windows-before-01.jpg",
+   "times-square-windows-before-02.jpg",
+   "times-square-windows-before-03.jpg",
+   "times-square-windows-before-04.jpg",
+   "times-square-windows-before-05.jpg",
+   "times-square-windows-before-06.jpg",
+   "times-square-windows-before-07.jpg",
+   "times-square-windows-before-08.jpg",
+   "times-square-windows-before-09.jpg",
+   "times-square-windows-before-10.jpg",
+   "times-square-windows-before-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-windows-before-00.jpg",
+    [
+     14.36,
+     1.74,
+     0.88
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-01.jpg",
+    [
+     14.41,
+     1.74,
+     0.84
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-02.jpg",
+    [
+     14.46,
+     1.74,
+     0.8
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-03.jpg",
+    [
+     14.52,
+     1.74,
+     0.76
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-04.jpg",
+    [
+     14.57,
+     1.74,
+     0.72
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-05.jpg",
+    [
+     14.63,
+     1.74,
+     0.68
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-06.jpg",
+    [
+     15.39,
+     1.75,
+     -0.05
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-07.jpg",
+    [
+     15.43,
+     1.75,
+     -0.1
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-08.jpg",
+    [
+     15.47,
+     1.75,
+     -0.14
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-09.jpg",
+    [
+     15.51,
+     1.75,
+     -0.18
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-10.jpg",
+    [
+     15.55,
+     1.75,
+     -0.22
+    ],
+    null
+   ],
+   [
+    "times-square-windows-before-11.jpg",
+    [
+     15.6,
+     1.75,
+     -0.27
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 851,
+   "buffers": 496,
+   "most": 1416,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
