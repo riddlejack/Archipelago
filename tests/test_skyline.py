@@ -204,3 +204,21 @@ def test_a_part_without_a_height_is_as_high_as_the_laser_saw_it():
     # a foot wholly under its tower is not as high as the tower
     out, _ = skyline.sort(w, [(tower([({"num_floors": 4}, tall), ({"height": 172.0, "min_height": 14.0}, tall.buffer(-1))], height=172.0), tall, True)], {})
     assert sorted(round(q["height"]) for q, *_ in out) == [14, 172]
+
+
+def test_a_part_with_nothing_under_it_comes_down_and_a_gate_keeps_its_opening():
+    room, pier, away = shapely.box(4, 4, 7, 7), shapely.box(0, 0, 1, 10), shapely.box(20, 0, 30, 10)
+    lone = skyline._upheld([({"height": 7.5, "min_height": 4.0}, room), ({"height": 4.0}, away)])
+    assert lone[0][0]["min_height"] == 0
+    onto = skyline._upheld([({"height": 7.5, "min_height": 4.0}, room), ({"height": 3.0}, shapely.box(0, 0, 10, 10))])
+    assert onto[0][0]["min_height"] == 3
+    gate = skyline._upheld([({"height": 9.0, "min_height": 5.0}, shapely.box(0, 0, 10, 10)), ({"height": 5.0}, pier), ({"height": 5.0}, shapely.box(9, 0, 10, 10))])
+    assert gate[0][0]["min_height"] == 5
+    bridge = skyline._upheld([({"height": 30.0, "min_height": 24.0}, shapely.box(10, 0, 20, 4)), ({"height": 60.0}, shapely.box(0, 0, 10, 10)), ({"height": 60.0}, shapely.box(20, 0, 30, 10))])
+    assert bridge[0][0]["min_height"] == 24
+
+
+def test_a_tower_stands_on_the_ground_round_it_and_not_on_a_hole_under_its_middle():
+    w = W()
+    w.height = lambda x, z, *a: np.where(np.hypot(np.asarray(x) - 20, np.asarray(z) - 20) < 8, -5.0, 1.0)
+    assert skyline._level(w, BASE) == 1.0
