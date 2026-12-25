@@ -46,6 +46,7 @@ export function bubbleTexture(): THREE.Data3DTexture {
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.unpackAlignment = 1;
+  t.needsUpdate = true; // (empty until they are here: for a texture that was never sent three.js puts a flat one in its place, and the card throws away every frame that reads it)
   void filled(t, out, 'bubblePixels');
   return (bubbles = t);
 }

@@ -192,7 +192,14 @@ export class Walkers {
   /** Room to stand, off the road and on ground no steeper than the pavements of San Francisco, or on the stairs. */
   private level(w: Walk, x: number, z: number, r: number): boolean {
     const B = this.walks.built, T = this.ground;
-    return w.deck || (T.classAt(x, z) !== ASPHALT && !this.grown(x, z, r) && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45));
+    // (on a bridge no further than its pavement goes: the street that comes to it is often broader, and people hung in the air beside Colmar's)
+    if (w.deck) return this.borne(x, z, r);
+    return T.classAt(x, z) !== ASPHALT && !this.grown(x, z, r) && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45);
+  }
+  /** Wholly on the pavement of a bridge's deck. */
+  private borne(x: number, z: number, r: number): boolean {
+    const D = this.roads.decks;
+    return D.paved(x, z) && [0, 1.57, 3.14, 4.71].every((a) => D.paved(x + Math.sin(a) * r, z + Math.cos(a) * r));
   }
   /** Parties leave each other room, and few share a wall: a row of people along it looks like a police line. */
   private alone(x: number, z: number, r: number, gap: number): boolean {
@@ -344,6 +351,7 @@ export class Walkers {
         const s = 2 + hash(w.id * 31 + i, 46) * (w.len - 4), side = hash(w.id * 31 + i, 47) < 0.5 ? 1 : -1, a = hash(w.id * 31 + i, 48) * 6.28, two = hash(w.id * 31 + i, 49) < 0.6;
         along(w, s, this.p);
         const x = this.p.x - this.p.dz * side * (w.half + 0.55), z = this.p.z + this.p.dx * side * (w.half + 0.55), q = 0.45;
+        if (w.deck && !this.borne(x, z, 0.5)) continue;
         put(x, z, a, 9000 + w.id * 31 + i, w.deck);
         if (two) put(x + Math.sin(a) * 2 * q, z + Math.cos(a) * 2 * q, a + Math.PI + 0.2, 9500 + w.id * 31 + i, w.deck);
       }

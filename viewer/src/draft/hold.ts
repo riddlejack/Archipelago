@@ -8,14 +8,14 @@ import { POINT, type Kerbs } from './roads-kerbs';
 import { Files, type Houses, type Side, type Way } from './roads-net';
 
 /** A wall along a way: its points in the order one drives, the way out from the street at each, the street's height there and the ground's beyond. */
-export interface Hold { p: [number, number][]; out: [number, number][]; road: number[]; far: number[]; up: boolean; /** a terrace before houses: between which of its points steps go up to it */ steps?: number[] }
+export interface Hold { p: [number, number][]; out: [number, number][]; road: number[]; far: number[]; up: boolean; /** a terrace before houses: between which of its points steps go up to it */ steps?: number[]; /** it stands between two streets whose tar meets */ cut?: boolean }
 
 /** A wall that carries a street: its outer face and its inner, metres out from the street's edge, and how far the ground goes on level. The ground is
  *  told metre by metre and falls from one point to the next: where the last level one lay inside the edge, the tar hung down the wall. */
 const BELOW = [1.55, 1.17], LEVEL = 0.9;
 /** One that holds the hill back, from its face to its back, and how far the ground is level under it: slantwise across the squares the ground is told in
  *  it begins to rise a metre and a half before the first that lies high, and came up through the pavement at the wall's foot. */
-const ABOVE = [0.3, 0.75], FOOT = 1.45, /** a terrace's, which goes with the pavement */ TERRACE = [0.1, 0.55];
+const ABOVE = [0.3, 0.75], FOOT = 1.45, /** a terrace's, which goes with the pavement */ TERRACE = [0.1, 0.55], /** and how far it lies low behind that one's face: under its row of slabs, for the same reason (gray spikes stood along the foot of a wall in Chefchaouen) */ UNDER = 1.55;
 /** How far out from the street's edge the middle of one stands. */
 export const middle = (w: Hold): number => { const [a, b] = !w.up ? BELOW : w.steps ? TERRACE : ABOVE; return (a + b) / 2; };
 const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [181, 171, 154]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
@@ -99,12 +99,81 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
       }
     }
     // (where it goes round a bend, the ground about each of its corners is its own)
-    if (!w.up) w.p.forEach(([x, z], i) => { for (let j = Math.max(0, Math.floor((z + half) / cell) - 1); j <= Math.min(n - 1, (z + half) / cell + 1); j++) for (let c = Math.max(0, Math.floor((x + half) / cell) - 1); c <= Math.min(n - 1, (x + half) / cell + 1); c++) if (Math.hypot((c + 0.5) * cell - half - x, (j + 0.5) * cell - half - z) < LEVEL) h[j * n + c] = Math.max(h[j * n + c], w.road[i]); });
+    if (!w.up) w.p.forEach(([x, z], i) => { for (let j = Math.max(0, Math.floor((z + half) / cell) - 1); j <= Math.min(n - 1, (z + half) / cell + 1); j++) for (let c = Math.max(0, Math.floor((x + half) / cell) - 1); c <= Math.min(n - 1, (x + half) / cell + 1); c++) if (Math.hypot((c + 0.5) * cell - half - x, (j + 0.5) * cell - half - z) < LEVEL && field.read((c + 0.5) * cell - half, (j + 0.5) * cell - half) >= 0.2) h[j * n + c] = Math.max(h[j * n + c], w.road[i]); });
     // nobody walks through one, or paves a lane farther than to the step before its parapet
     for (let i = 0; i + 1 < m; i++) { const t = w.up ? 0.1 : -0.5, s: Side = [w.p[i][0] + w.out[i][0] * t, w.p[i][1] + w.out[i][1] * t, w.p[i + 1][0] + w.out[i + 1][0] * t, w.p[i + 1][1] + w.out[i + 1][1] * t]; houses.edges.put(s, Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])); }
     out.push(w);
   }
   return out;
+}
+
+/** How far out from its first line the cut between two streets stands, and how far on either side of that nothing is tarred. */
+const CUT = 1.05, BARE = 0.75;
+/** Two streets the map lays side by side so close that their tar meets, one metres above the other: the wall that stands between them, on the upper one's edge. */
+export function parting(plot: Plot, ways: readonly Way[], field: Field, houses: Houses): Hold[] {
+  const land = plot.lands[0], out: Hold[] = [], TALL = 1.3, /** how low it gets where the two come together, and over how many steps */ LOW = 0.6, TAPER = 4;
+  ways.forEach((q, me) => {
+    const L = q.line.length, m = Math.max(1, Math.round(L / STEP));
+    if (L < 8) return;
+    for (const side of [-1, 1]) {
+      let run: { c: [number, number]; out: [number, number]; t: number; road: number; far: number }[] = [], gap = 0;
+      const done = (): void => {
+        const tall = run.flatMap((g, i) => (g.road - g.far > TALL ? [i] : [])), all = tall.length < 2 ? [] : run.slice(Math.max(0, tall[0] - TAPER), tall[tall.length - 1] + TAPER + 1), soft = (v: number[], k: number): number[] => v.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) if (v[i + d] !== undefined) { const f = k + 1 - Math.abs(d); a += v[i + d] * f; b += f; } return a / b; });
+        run = []; gap = 0;
+        if (all.length < 3) return;
+        const t = soft(all.map((g) => g.t), 2), p = all.map((g, i): [number, number] => [g.c[0] + g.out[0] * (t[i] - CUT), g.c[1] + g.out[1] * (t[i] - CUT)]);
+        // (inside a sharp bend it would double back)
+        const some = all.map((_, i) => i).filter((i) => !i || (p[i][0] - p[i - 1][0]) * all[i].out[1] * side - (p[i][1] - p[i - 1][1]) * all[i].out[0] * side > 0.3 * STEP), of = <T>(v: T[]): T[] => some.map((i) => v[i]);
+        if (some.length < 3) return;
+        out.push({ p: of(p), out: of(all.map((g) => g.out)), road: soft(of(all.map((g) => g.road)), 1), far: soft(of(all.map((g) => g.far)), 1), up: false, cut: true });
+      };
+      for (let i = 0; i <= m; i++) {
+        const s = (L * i) / m, [cx, cz] = q.line.at(s), w = q.line.way(s, 1.5), o: [number, number] = [-w[1] * side, w[0] * side], at = (t: number): number => heightAt(land, cx + o[0] * t, cz + o[1] * t);
+        let best = LOW, t = 0;
+        for (let u = Math.max(0.6, q.half - 2.5); u < q.half + 2; u += 0.25) { const fall = at(u - 0.6) - at(u + 0.6); if (fall > best) { best = fall; t = u; } }
+        // (tar on both sides of it, and the lower another street's)
+        const low = t ? field.read(cx + o[0] * (t + 1), cz + o[1] * (t + 1)) : 9, whose = field.who;
+        if (t && low < 0.3 && whose !== me && at(0) - at(t + 1) > LOW && Math.max(Math.abs(cx), Math.abs(cz)) < land.half - 12) { run.push({ c: [cx, cz], out: o, t, road: at(t - 0.8), far: at(t + 0.9) }); gap = 0; } else if (run.length && gap++ > 0) done();
+      }
+      done();
+    }
+  });
+  // The ground falls away under it, from under the strip along its parapet to its face: it is told metre by metre, and what fell beyond that stood as a row of teeth at its foot.
+  const { h, n, cell, half } = land, near = new Map<number, [number, number]>();
+  for (const w of out) for (let i = 0; i + 1 < w.p.length; i++) {
+    const [ax, az] = w.p[i], [bx, bz] = w.p[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, R = 3;
+    for (let j = Math.max(0, Math.floor((Math.min(az, bz) - R + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + R + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - R + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + R + half) / cell); c++) {
+      const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = (x * dx + z * dz) / l2, f = Math.max(0, Math.min(1, g)), u = x - dx * f, v = z - dz * f, d = Math.hypot(u, v), t = u * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + v * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f), o = j * n + c;
+      if ((g < 0 && i === 0) || (g > 1 && i + 2 === w.p.length) || d >= (near.get(o)?.[0] ?? R)) continue;
+      const road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
+      near.set(o, [d, t > CUT - 0.55 ? Math.min(h[o], far) : Math.max(h[o], road - 0.1)]);
+    }
+  }
+  for (const [o, [, y]] of near) h[o] = y;
+  for (const w of out) for (let i = 0; i + 1 < w.p.length; i++) { const s: Side = [w.p[i][0] + w.out[i][0] * CUT, w.p[i][1] + w.out[i][1] * CUT, w.p[i + 1][0] + w.out[i + 1][0] * CUT, w.p[i + 1][1] + w.out[i + 1][1] * CUT]; houses.edges.put(s, Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])); }
+  return out;
+}
+
+/** Where such walls stand, for whoever lays the tar. */
+export const cuts = (walls: readonly Hold[]): { lines: Float64Array; bare: number } | undefined => {
+  const lines = walls.filter((w) => w.cut).flatMap((w) => w.p.slice(1).flatMap((_, i) => [i, i + 1].flatMap((k) => [w.p[k][0] + w.out[k][0] * CUT, w.p[k][1] + w.out[k][1] * CUT])));
+  return lines.length ? { lines: Float64Array.from(lines), bare: BARE } : undefined;
+};
+export function offCut({ lines }: { lines: Float64Array }, x: number, z: number): number {
+  let d = 99;
+  for (let o = 0; o < lines.length; o += 4) { const ax = lines[o], az = lines[o + 1], dx = lines[o + 2] - ax, dz = lines[o + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
+  return d;
+}
+/** No tar runs up such a wall. */
+export function bared(walls: readonly Hold[], of: Uint8Array, half: number, n: number, cls: number): void {
+  const k = n / (2 * half);
+  for (const w of walls) if (w.cut) for (let i = 0; i + 1 < w.p.length; i++) {
+    const many = Math.ceil(Math.hypot(w.p[i + 1][0] - w.p[i][0], w.p[i + 1][1] - w.p[i][1]) / 0.25);
+    for (let a = 0; a <= many; a++) for (let t = CUT - BARE; t <= CUT + BARE; t += 0.25) {
+      const f = a / many, [x, z] = [0, 1].map((e) => (w.p[i][e] + w.out[i][e] * t) * (1 - f) + (w.p[i + 1][e] + w.out[i + 1][e] * t) * f), c = Math.floor((x + half) * k), j = Math.floor((z + half) * k);
+      if (c >= 0 && j >= 0 && c < n && j < n) of[j * n + c] = cls;
+    }
+  }
 }
 
 /** The walls themselves. */
@@ -113,13 +182,22 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
   let long = 0;
   for (const w of all) {
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e4;
+    // one that carries a street stands on a broad foot, as they do: behind it the ground comes down from the last cell that is level to the next, slantwise across the
+    // squares it is told in, and before a face straight up and down it came out in a row of teeth half as high as the wall
+    const wide = w.out.map(([x, z], i) => (w.up ? 0 : Math.max(0.1, (w.cut ? CUT - 0.55 : LEVEL) + (Math.abs(x) + Math.abs(z)) * 1.02 - BELOW[0]) * Math.min(1, Math.max(0, w.road[i] - w.far[i]) / 1.2)));
     // its ends step down to the ground
     const top = w.road.map((r, i) => (w.steps ? w.far[i] + 0.09 : w.up ? Math.max(r + 0.35, w.far[i] + 0.12) : r + 0.8)), [a, b] = !w.up ? BELOW : w.steps ? TERRACE : ABOVE, foot = w.road.map((r, i) => (w.up ? r - 0.6 : w.far[i] - 1.2));
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, out = [w.out[i][0], 0, w.out[i][1]], back = out.map((v) => -v);
       long += Math.hypot(w.p[j][0] - w.p[i][0], w.p[j][1] - w.p[i][1]);
       // the face one sees: from the street where it holds the hill, from below where it carries the street
-      quad(w.up ? back : out, [at(i, a, foot[i]), at(i, a, top[i] - 0.12), at(j, a, top[j] - 0.12), at(j, a, foot[j])], water, stuff, face, course);
+      if (w.up) quad(back, [at(i, a, foot[i]), at(i, a, top[i] - 0.12), at(j, a, top[j] - 0.12), at(j, a, foot[j])], water, stuff, face, course);
+      else {
+        const tall = Math.max(0.5, (w.road[i] - w.far[i] + w.road[j] - w.far[j]) / 2);
+        quad(out, [at(i, a, w.road[i] - 0.1), at(i, a, top[i] - 0.12), at(j, a, top[j] - 0.12), at(j, a, w.road[j] - 0.1)], water, stuff, face, course);
+        quad([out[0], (wide[i] + wide[j]) / 2 / tall, out[2]], [at(i, a + wide[i], w.far[i]), at(i, a, w.road[i] - 0.1), at(j, a, w.road[j] - 0.1), at(j, a + wide[j], w.far[j])], water, stuff, face, course);
+        quad(out, [at(i, a + wide[i], foot[i]), at(i, a + wide[i], w.far[i]), at(j, a + wide[j], w.far[j]), at(j, a + wide[j], foot[j])], water, stuff, face, course);
+      }
       if (!w.up) quad(back, [at(i, b, w.road[i] - 0.4), at(i, b, top[i] - 0.12), at(j, b, top[j] - 0.12), at(j, b, w.road[j] - 0.4)], water, stuff, face, course);
       else if (!w.steps) quad(out, [at(i, b, w.far[i] - 0.6), at(i, b, top[i] - 0.12), at(j, b, top[j] - 0.12), at(j, b, w.far[j] - 0.6)], water, stuff, face, course);
       const p = a + (w.up ? -0.05 : 0.05), q = w.steps ? DEEP : b + (w.up ? 0.03 : -0.05); // (a terrace has a row of slabs along its edge)
@@ -144,7 +222,7 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
         for (const [f, s] of [[0.04, -1], [0.96, 1]]) quad(along.map((v) => v * s), [spot(f, t0, low - 0.4), spot(f, t0, y), spot(f, t1, y), spot(f, t1, low - 0.4)], water, STONE, cap, 0);
       }
     }
-    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) quad([w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]], [at(i, a, foot[i]), at(i, a, top[i]), at(i, b, top[i]), at(i, b, foot[i])], water, stuff, face, course);
+    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) quad([w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]], [at(i, a + wide[i], foot[i]), at(i, a, top[i]), at(i, b, top[i]), at(i, b, foot[i])], water, stuff, face, course);
   }
   return long;
 }
@@ -205,7 +283,7 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
       const u = x - ax - dx * f, v = z - az - dz * f, d = Math.hypot(u, v), t = u * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + v * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f) < 0 ? -d : d;
       if (t < -SET || t > 9.5 || d >= (near.get(o)?.[0] ?? 1e9)) continue;
       const road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
-      near.set(o, [d, t < 1.1 ? road : Math.max(far, Math.min(was[o], far + (t - 1) * 0.4))]);
+      near.set(o, [d, t < UNDER ? road : Math.max(far, Math.min(was[o], far + (t - 1) * 0.4))]);
     }
     const s: Side = [ax + w.out[i][0] * 0.1, az + w.out[i][1] * 0.1, bx + w.out[i + 1][0] * 0.1, bz + w.out[i + 1][1] * 0.1];
     houses.edges.put(s, Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3]));

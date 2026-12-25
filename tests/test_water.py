@@ -465,6 +465,8 @@ def test_a_lake_milky_with_flour_is_believed():
     assert water._flour(np.array([.013, .066, .092])) == 1  # Moraine Lake in July
     assert water._flour(np.array([.008, .021, .025])) == 0  # deep and clear
     assert water._flour(np.array([.021, .035, .014])) == 0  # green with weed
+    assert water._flour(np.array([.024, .077, .079])) > .95  # the Aare between its lakes in July
+    assert water._flour(np.array([.02, .032, .027])) < .05  # the Bow under them, clear over its stones
 
 
 def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():
@@ -641,7 +643,7 @@ def test_no_sheet_reaches_over_a_neighbours_stone(monkeypatch):
     canal, tank = shapely.box(-3, -40, 3, 14.2), shapely.box(-18, 14.3, 18, 50)
     has = [shapely.contains_xy(p, x, z) for p in (canal, tank)]
     of = lambda p, i, level, **k: dict(poly=p, kind="pond", cls="pond", name=None, id=i, level=level, runs=False, **k)
-    w = SimpleNamespace(grids=[g] * 3, data=dict(water=[of(canal, "told/a", -.97, stone=True), of(tank, "b", -.75)], masoned=[canal], water_wet=[has[0] | has[1], None, None],
+    w = SimpleNamespace(grids=[g] * 3, ground=[np.zeros_like(x)] * 3, data=dict(water=[of(canal, "told/a", -.97, stone=True), of(tank, "b", -.75)], masoned=[canal], water_wet=[has[0] | has[1], None, None],
                                                  water_level=[np.where(has[1], -.75, -.97).astype(np.float32), None, None], water_sea=[None] * 3, wet={}))
     kept = {}
     water.pack(w, SimpleNamespace(bin=lambda name, v, *a, **k: kept.update({name: v}) or name))
@@ -649,3 +651,29 @@ def test_no_sheet_reaches_over_a_neighbours_stone(monkeypatch):
     sheets = [shapely.union_all([shapely.Polygon(P[t][:, [0, 2]]) for t in T.reshape(-1, 3) if B[t[0]] == i]) for i in (0, 1)]
     high, low = sorted(sheets, key=lambda p: -p.area)
     assert high.intersection(canal).area < .1 and low.intersection(canal).area > .97 * canal.area and high.contains(tank.buffer(-.5))
+
+
+def test_a_brook_keeps_its_own_level_where_the_ring_outside_has_no_water_near():
+    """The level that a brook leaves the near square with was that of the nearest water on the middle ring, though that be half a mile off and five hundred metres higher (the Grand Canyon)."""
+    n = 80
+    r, c = np.mgrid[:n, :n]
+    wet, ground = abs(c - 40) < 3, np.where(abs(c - 40) < 3, .1 * r, .1 * r + 4).astype(np.float32)
+    lev, _, _ = water._run(wet, ground, 1.0, np.full((n, n), np.nan))
+    assert np.isfinite(lev[wet]).all() and abs(lev - ground)[wet].max() < 1.5
+    lev, _, _ = water._run(wet, ground, 1.0, np.where(r < 40, .1 * r + .5, np.nan))  # what is known at one end is held there
+    assert abs(np.median(lev[0][wet[0]]) - .5) < .3 and abs(lev - ground)[wet].max() < 1.6
+
+
+def test_no_sheet_of_water_hangs_out_over_the_slope_below_a_brook():
+    """A sheet is laid four cells under its banks; below a brook that runs across a hillside there is no bank (blue ribbons in the Grand Canyon, up to six metres in the air)."""
+    g = Grid(16, 32)
+    x, z = g.centres()
+    G = (.8 * x).astype(np.float32)  # the hillside climbs to the east
+    level = np.full(G.shape, .8 * .5 + .3, np.float32)  # the brook runs along its middle
+    w = SimpleNamespace(grids=[g], ground=[G], data={})
+    hung = water._hung(w, 0, level)
+    assert hung[x < -1].all() and not hung[x > 0].any()
+    # but behind a quay, where the ground is dug away beside the wall, the sheet still reaches the wall
+    w.data["embanked"] = [(np.array([[-4.0, -20], [-4, 20]]), None, None, True, False)]
+    hung = water._hung(w, 0, level)
+    assert not hung[abs(x + 4) < 3].any() and hung[x < -9].all()

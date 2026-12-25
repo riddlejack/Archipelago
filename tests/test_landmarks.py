@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import math
 import numpy as np
 import shapely
 
@@ -392,3 +393,65 @@ def test_a_great_dome_on_a_drum_means_columns_not_buttresses():
         l, _ = landmarks.look("church", p, where, 3000, 5, cc, 48.85, 2.31)
         assert l.grand and l.order and l.arch != 3 and not l.buttress
         assert not landmarks.look("church", {**p, "parts": p["parts"][1:]}, where, 3000, 5, cc, 48.85, 2.31)[0].grand
+
+
+def test_a_neighborhoods_flat_mosque_gets_no_great_dome():
+    over = lambda area, **p: landmarks.look("mosque", p, "levant", area, 7, "IL", 32.05)[0].dome
+    assert over(500, roof_shape="flat") == "" and over(180) == "low" and over(1200) == "dome"
+
+
+def test_an_angel_has_wings_and_is_of_marble():
+    from photocopy import towers
+    who = lambda n, **k: towers.of_whom({"name": n, **k})
+    assert {who(n) for n in ("Angelo con la croce", "Statua dell'Angelo", "Friedensengel", "Archangel Michael", "Vittoria Alata")} == {"a"}
+    assert who("Friedrich Engels") == who("Los Angeles pioneers") == who("Angelo Brofferio") == "m" and who("San Pietro") == "robed"
+
+
+def test_lvivs_churches_are_baroque_and_kyivs_wear_onions():
+    def look(lat, lon):
+        return landmarks._church("Церква Успіння", {}, "east_europe", 600, np.random.default_rng(3), lambda *a: a[0], landmarks.fa.FAMILIES["civic"], "UA", lat, lon)[0]
+    assert look(49.84, 24.03).cap == "baroque" != look(50.45, 30.52).cap
+
+
+def test_a_town_hall_that_only_its_name_gives_away():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    at = lambda x, s: shapely.box(x, 0, x + s, s)
+    raw = lambda: [({"name": "Stadhuis Brugge", "subtype": "entertainment"}, at(0, 36), True), ({"class": "church", "name": "Basiliek"}, at(60, 25), True), ({"name": "Stadhuisbrouwerij"}, at(200, 20), True),
+                   ({"name": "Stadhuis", "class": "office"}, at(300, 40), True)]
+    r = raw()
+    assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), r) == 1
+    hall = r[0][0]
+    assert hall["class"] == "townhall" and hall["castle"] and hall["facade_material"] == "stone" and 15 < hall["height"] < 20 and r[2][0] == raw()[2][0]
+    r = raw()
+    landmarks.town_halls(SimpleNamespace(place={"cc": "FR"}), r)
+    assert r[0][0]["class"] == "townhall" and "castle" not in r[0][0]
+
+
+def test_a_small_palace_in_the_river_is_a_stronghold():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    from photocopy.raster import Grid
+    g = Grid(64, 128)
+    X, Z = g.centres()
+    w = SimpleNamespace(place={"cc": "FR"}, grids=[g], data={"wet": {0: np.abs(Z) < 20}})
+    raw = [({"name": "Palais de l'Isle"}, shapely.box(-15, -8, 15, 8), True), ({"name": "Palais de Justice"}, shapely.box(-15, 30, 15, 50), True)]
+    assert landmarks.in_the_stream(w, raw) == 1 and raw[0][0]["castle"] and "castle" not in raw[1][0]
+
+
+def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
+    from photocopy import masses as ms, landmarks
+    at = lambda a, h, s=None: ({"height": h, **({"roof_shape": s} if s else {})}, shapely.Point(0, 0).buffer((a / math.pi) ** .5))
+    hall = ({"height": 30}, shapely.box(-80, -30, 80, 30))
+    havana = [hall, at(568, 70), at(.4, 92), at(872, 65), at(40, 90, "dome"), at(80, 85), at(491, 75, "dome"), at(207, 80, "dome"), at(970, 60)]
+    got = ms.ringed(havana)
+    dome = max((t for t in got if t[0].get("roof_shape") == "dome"), key=lambda t: t[1].area)
+    assert 78 < dome[0]["height"] < 85 and 30 < dome[0]["min_height"] < 60 and len(got) < 7
+    lamp = min((t for t in got if t[0].get("roof_shape") == "dome"), key=lambda t: t[1].area)
+    assert lamp[0]["height"] == 90 and 75 < lamp[0]["min_height"] < dome[0]["height"]
+    assert any(q["height"] == dome[0]["min_height"] for q, _ in got)  # and its drum stands on something
+    assert landmarks._on_a_drum({"parts": havana}, 10000)
+    steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
+    assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)

@@ -68,6 +68,7 @@ import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
 import { Pacer, Tardy, Whole, cardTime, due, strain, type Look } from './pacing';
+import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -286,7 +287,7 @@ export class App {
   /** THE LAST SECOND OF AN OPENING DONE IN THE SECONDS BEFORE. For as long as a rough copy's maps are on their way the page has nothing to do, and once they were there it wrote the
    *  shaders of the sky, the clouds and the lens, forty of them, while somebody waited (2026-12-25). None of those hangs on the place but for its hour and its weather, which the kit
    *  tells. So they are made as soon as that is there, a slice in each of the screen's frames, until the papers come. Switch: ?dawn=off. */
-  dawn(eve: Eve, { facing, city }: Pick<Coming, 'facing' | 'city'>): void {
+  dawn(eve: Eve, { facing, materials, city }: Pick<Coming, 'facing' | 'materials' | 'city'>): void {
     if (App.come || this.eve || this.q.get('dawn') === 'off' || this.q.has('hold') || this.q.has('still')) return;
     const enough = (): boolean => App.come;
     this.eve = (async () => {
@@ -314,6 +315,11 @@ export class App {
         this.walls = new Walls(await App.shared(), this.sky, this.skins.lent, eve, city);
         this.blind = this.walls.blind();
         this.scene.add(this.blind);
+        await breath();
+        this.plain = Bridges.ahead(await App.shared(), this.sky);
+        this.blind.add(this.plain.blind);
+        this.soil = await this.bare(materials, eve.ground);
+        if (this.soil) this.scene.add(this.soil.land.group);
       }
       await this.shaders.begin(() => this.pipeline.render(), enough);
       Raised.note(`dawn ${this.shaders.told()}`);
@@ -324,6 +330,23 @@ export class App {
   private skins: { as: string; lent: Surfaces } | null = null;
   private walls: Walls | null = null;
   private blind: THREE.Object3D | null = null;
+  private plain: ReturnType<typeof Bridges.ahead> | null = null;
+  /** The ground with nothing known of it but what covers it in that region (Terrain.ahead), and all that hangs on; `as`: what of a place it hangs on. */
+  private soil: { as: string; land: Terrain; surfaces: Surfaces; grain: Grain | null; lying: Floor | null; afar: Afar | null } | null = null;
+  private async bare(of: Coming['materials'], g: Eve['ground']): Promise<App['soil']> {
+    if (!g || !of.list.length || this.q.get('soil') === 'off' || this.q.get('rock') === 'old') return null;
+    const surfaces = Surfaces.load(new Source(''), of.list, of.steep, g.cliffs?.kind), grain = this.grained(surfaces, g.cliffs), lying = g.floor ? new Floor(surfaces, g.floor, this.sky.sunDir, g.plants?.sward) : null;
+    const afar = await this.fromAfar(new Source(''), g, surfaces);
+    return { as: App.soilAs(of, g), surfaces, grain, lying, afar, land: Terrain.ahead(g.rings, await App.shared(), afar, lying, grain) };
+  }
+  private static soilAs(of: Coming['materials'], { cliffs: c, floor, plants }: Pick<WorldDoc, 'cliffs' | 'floor' | 'plants'>): string { return JSON.stringify([of.list, of.steep, c?.kind, c?.lie, c?.nature, c?.bedded, c?.whole, floor, plants?.kind, plants?.clings]); }
+  private async fromAfar(src: Source, { column, cliffs, plants, snow }: Pick<WorldDoc, 'cliffs' | 'plants'> & Partial<Pick<WorldDoc, 'column' | 'snow'>>, s: Surfaces | null): Promise<Afar | null> {
+    if (this.q.get('afar') === 'off') return null;
+    const out = await Afar.load(src, column, s, cliffs?.kind, plants?.kind ?? '', plants?.bushes, this.sky.sunDir, snow, cliffs?.bedded, cliffs?.whole);
+    out.clings = (plants?.clings ?? 0) > 0.3;
+    return out;
+  }
+  private grained(s: Surfaces | null, c: WorldDoc['cliffs']): Grain | null { return s && c?.kind && s.at(c.kind) >= 0 ? new Grain(s, c.kind, c.lie, c.nature, this.sky.sunDir) : null; }
 
   /** once all of its papers are here: a draft may stand before they are (`lies`, load.ts), and whoever reads its sources or its stories waits for this */
   entire: Promise<void> = Promise.resolve();
@@ -358,23 +381,26 @@ export class App {
     if (this.pipeline) this.sky.of(doc); else { this.heaven(doc); this.lens(); }
     if (this.walls && !this.sky.shade.fits(doc.rings.slice(1, 4))) this.walls = null;
     // each asks at once for its work to be done aside (aside.ts), and what needs it waits; the longest wait, the trees, comes last
-    const lent = doc.facing && (doc.buildings?.rows || lies?.houses) ? this.skins?.as === JSON.stringify([doc.facing.list, doc.facing.steep]) ? this.skins.lent : Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
+    const lent = doc.facing && (doc.buildings?.rows || lies?.houses) ? this.skins?.as === JSON.stringify([doc.facing.list, doc.facing.steep]) ? this.skins.lent : Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, soil = this.soil && doc.materials && this.soil.as === App.soilAs(doc.materials, doc) ? this.soil : null, surfaces = soil ? soil.surfaces : doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
     if (lent) lent.footing = doc.facing!.foot;
-    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie, doc.cliffs.nature, this.sky.sunDir) : null;
+    const grain = soil ? soil.grain : this.grained(surfaces, doc.cliffs);
     const trees = told('trees').then(() => Trees.load(this.src, doc, this.sky, this.renderer));
     trees.catch(() => undefined);
     const tiles = Cliffs.tiles(this.src, doc, !!grain, column);
     tiles.catch(() => undefined);
     const [layers, reliefs] = await Promise.all([App.shared(), Relief.load(this.src, doc)]);
     Raised.note('layers');
-    const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
+    if (soil?.lying) soil.lying.grown(doc.plants?.sward ?? []);
+    const lying = soil ? soil.lying : surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
-    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
+    const same = soil && !doc.column && !doc.snow, afar = same ? soil.afar?.grown(doc.plants?.bushes) ?? null : await this.fromAfar(this.src, doc, surfaces);
     Raised.note('afar');
-    if (afar) afar.clings = (doc.plants?.clings ?? 0) > 0.3;
-    const rest = Promise.all(([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky), trees] as const).map((q, i) => q.then((v) => { Raised.note(['cliffs', 'walls', 'bridges', 'trees'][i]); return v; })) as unknown as [Promise<Cliffs>, Promise<Buildings>, Promise<Bridges>, Promise<Trees>]);
+    const rest = Promise.all(([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky, this.plain), trees] as const).map((q, i) => q.then((v) => { Raised.note(['cliffs', 'walls', 'bridges', 'trees'][i]); return v; })) as unknown as [Promise<Cliffs>, Promise<Buildings>, Promise<Bridges>, Promise<Trees>]);
     rest.catch(() => undefined);
-    this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
+    const land = same && soil.land.fits(doc) ? soil.land : null;
+    if (!land) this.soil?.land.group.removeFromParent();
+    this.soil = null;
+    this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain, land);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
     this.up.done('ground');
     await breath();
@@ -461,7 +487,7 @@ export class App {
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
     const first = told('views', 'stands', 'folk', 'time', 'sun', 'moon');
-    if (!above) { await Promise.all([first, this.terrain.there]); await (this.furnished = this.furnish()); }
+    if (!above) { await Promise.all([first, this.terrain.there]); await (this.furnished = this.furnish()); this.full = true; }
     for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     together(this.buildings.group, this.buildings.casters, this.bridges.group);
     // (the longest shader first, always: three.js writes what two of them share as the first of them has it, and in another order none of them is the one that was made ahead)
@@ -533,7 +559,7 @@ export class App {
   private bring(): void {
     if (this.furnished) return;
     livingIn(true);
-    this.furnished = this.furnish().catch((e: unknown) => { console.error('not all of the place is there:', e); }).finally(() => livingIn(false));
+    this.furnished = this.furnish().catch((e: unknown) => { console.error('not all of the place is there:', e); }).finally(() => { livingIn(false); this.shaders.written?.again(); this.full = true; });
   }
 
   /** Once everything is there: for whoever needs the whole street (Ride), or looks at all there is (tests/shaders.mjs). */
@@ -714,14 +740,29 @@ export class App {
       this.show?.update(dt);
       if (this.here < 1) this.here = this.show?.rig.flying ? 0 : this.here + Math.min(dt, 0.1);
       if (this.pieces) this.follow(dt);
+      this.settled(dt);
+      const wrote = writing.ms, stood = this.wrote / 1000;
       panesNear.value = this.apace && RIDES ? 10 : 0;
-      this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
+      this.govern(stood ? Math.max(dt - stood, Math.min(dt, this.going.beat)) : dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
       if (this.odd) this.odd = false; else this.card?.ask(!this.anew);
-      this.work = performance.now() - from;
+      this.wrote = writing.ms - wrote;
+      this.work = performance.now() - from - this.wrote;
     });
+  }
+  /** ms of the last frame that went to shaders for later (written.ts): no measure of what a picture costs */
+  private wrote = 0;
+  /** all of the place is there; seconds that the camera has rested, and where */
+  private full = false;
+  private calm = { s: 0, at: new THREE.Vector3(), look: new THREE.Quaternion() };
+  /** Somebody stands and looks: the time for shaders that will be wanted when they go on. */
+  private settled(dt: number): void {
+    const k = this.calm, c = this.camera, still = this.full && !this.street.rider && !this.show?.rig.flying && c.position.distanceToSquared(k.at) < (0.02 * dt) ** 2 && 1 - Math.abs(c.quaternion.dot(k.look)) < 1e-9;
+    k.at.copy(c.position); k.look.copy(c.quaternion);
+    k.s = still ? k.s + Math.min(dt, 0.1) : 0;
+    this.shaders.rest(k.s > 0.7 ? Math.min(dt * 1000, 100) : 0);
   }
   /** ms the page itself had to do in the last frame */
   private work = 0;
@@ -751,7 +792,7 @@ export class App {
     const c = this.camera, r = this.rest;
     c.updateMatrixWorld();
     if (!r.at.equals(c.matrixWorld) || !r.lens.equals(c.projectionMatrix)) { r.at.copy(c.matrixWorld); r.lens.copy(c.projectionMatrix); r.worlds = 0; r.shown = false; }
-    if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1) { this.pacer?.idle(dt); return; }
+    if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1 && !(this.full && this.shaders.written?.left)) { this.pacer?.idle(dt); return; }
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
@@ -1345,7 +1386,7 @@ export class App {
     this.rocks?.update(camera, true); // (and a stone laid down half way through is the ghost of one)
     await this.cliffs.ready(camera.position); // (the ledges are cut aside, and a picture taken before they were there was of another mountain)
     try {
-      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) { await this.shaders.whole(() => this.draw()); this.sky.street?.again(); } // (all at once, a first frame can keep the card so long that it is taken away)
+      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) { const mirrors = (): void => { this.sky.street?.again(); this.bridges.shine?.stale(); }; mirrors(); await this.shaders.whole(() => this.draw(), mirrors); mirrors(); } // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();

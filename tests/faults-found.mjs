@@ -67,6 +67,14 @@ const bad = await page.evaluate(async () => {
   await broken('scrap of tar', ['scraps'], sx, sz, scrap, 3);
   const ring = a.terrain.rings[0], n = ring.ring.height.n, at = Math.floor((sz - ring.ring.cz + ring.ring.half) / ring.ring.cell) * n + Math.floor((sx - ring.ring.cx + ring.ring.half) / ring.ring.cell);
   await broken('spike in the land', ['land'], sx, sz, () => { ring.h[at] += 6; return () => { ring.h[at] -= 6; }; });
+  { // a block fourteen metres broad and four high, and before one side of it every other metre of the ground drawn a step higher
+    const m = a.terrain.all.find((q) => q.holds(sx, sz)), { cx, cz, half, cell, height: { n: N } } = m.ring, H = m.heightTex.image.data, col = (x) => Math.floor((x - cx + half) / cell), row = Math.floor((sz + 7 - cz + half) / cell);
+    await broken('teeth before a wall', ['teeth'], sx, sz + 7, () => {
+      const was = H.slice(), undo = built(box(sx, g(sx, sz) - 1, sz, 14, 5))();
+      for (let i = col(sx - 7); i <= col(sx + 7); i++) for (let j = row - 3; j <= row + 3; j++) H[j * N + i] = g(sx, sz) + (Math.floor((i - col(sx - 7)) * cell / 1.5) % 2 ? 1.5 : 0);
+      return () => { undo(); H.set(was); };
+    }, 9);
+  }
   const road = a.paving.group.children.find((m) => m.geometry.attributes.who && [...m.geometry.attributes.who.array].some((v, i) => i % 4 === 3 && v < 2)), Q = road?.geometry.attributes.position.array, I = road?.geometry.index.array;
   if (road) { const v = [...I.slice(0, 30)], x = Q[v[0] * 3], z = Q[v[0] * 3 + 2]; await broken('road in the air', ['paving'], x, z, () => { const was = Q.slice(); for (const k of new Set(v)) Q[k * 3 + 1] += 1; return () => Q.set(was); }, 14); }
   const d = a.doc.paving, K = new Float32Array(await home(d.kerbs)), of = K.length / d.points, run = d.runs.map(([f, n]) => { let s = 0; for (let i = f + 1; i < f + n; i++) s += Math.hypot(K[i * of] - K[(i - 1) * of], K[i * of + 1] - K[(i - 1) * of + 1]); return { f, n, s }; }).sort((p, q) => q.s - p.s)[0];

@@ -37,13 +37,13 @@ def _streams(w):
     return lines, points
 
 
-def _running(w) -> float:
+def _running(w, over: float = 0.0) -> float:
     """How much of its water a stream that dries up for part of the year has now, 0 to 1: the rain and snow of this month and the
-    last, against what the warmth takes."""
+    last, against what the warmth takes; `over`: metres over the middle of the place, for down in a canyon it is hotter than on its rim."""
     if not getattr(w, "when", None) or not getattr(w, "frame", None):
         return .5
     from .sources import climate
-    m, now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation), w.when.month - 1
+    m, now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation + over), w.when.month - 1
     w.credits["climate"] = climate.CREDIT
     dry = float(m["warm"][now]) / 25 - 3.2 * float((m["wet"][now] + m["wet"][now - 1]) / 2)
     return float(np.clip((.7 - dry) / .5, 0, 1))

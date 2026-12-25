@@ -19,7 +19,7 @@ import shapely.ops
 from . import nd as ndimage
 
 from . import folk_tables as T
-from . import crush, garden, gatherings, geysers, surface, things
+from . import crush, garden, gatherings, geysers, marvels, surface, things
 from .surface import ASPHALT, BED, FIELD, PITCH, ROCK, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -59,6 +59,8 @@ class Ground:
         self.wet = (wet if wet is not None else np.zeros((n, n), bool)) | (k == BED)
         pools = [(f.geom, 1) for f in self.map.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("class") not in ("dock",) and not (wet is not None and f.props.get("subtype") == "ocean")]  # (the sea ends where the ground says it does: the map's coast may run behind the beach)
         fine = surface.rasterize(pools, g) > 0
+        for q in marvels.basins(w):  # (the Trevi's)
+            fine |= surface.rasterize([(q.buffer(1.2), 1)], g) > 0
         self.wet |= fine
         ice = (w.data.get("ice") or [None])[0]
         self.ice = np.zeros((n, n), bool) if ice is None else ice

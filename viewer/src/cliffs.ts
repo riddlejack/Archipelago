@@ -375,7 +375,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
       const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(fell.tint.mul(b.tint));
-      col.assign(mix(col, vec3(...afar.brush.colour).mul(b.lit), b.on));
+      col.assign(mix(col, afar.brush.now.colour.mul(b.lit), b.on));
       looks.assign(normalize(mix(mix(looks, fell.n, fell.on), b.n, b.on)));
     }
     pR.assign(laid.rough);

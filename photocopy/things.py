@@ -122,7 +122,7 @@ import shapely
 from . import nd as ndimage
 
 from . import arena
-from . import fountains
+from . import floodlight, fountains
 from . import hellas
 from . import standing
 from . import ironwork
@@ -1623,6 +1623,10 @@ def treads(w, n: int = 2048) -> np.ndarray | None:
         from . import stairs
         climbs = stairs.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
         up = climbs if up is None else np.maximum(up, climbs)
+    if w.data.get("ghats"):
+        from . import ghats
+        climbs = ghats.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
+        up = climbs if up is None else np.maximum(up, climbs)
     if up is None:
         return None
     r, c = np.nonzero(up > -1e3)
@@ -2147,6 +2151,8 @@ def stand(w, out: K.Kit) -> list[str]:
             told = [p for p in parts if p["is"] != "jet" and not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
             M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
             out.join(M)
+            if not any(p["is"] in ("bulbs", "jet") for p in parts):  # (one with lights of its own needs none)
+                floodlight.add(w, str(t["thing"]), M, spot[1])
             if w.grids[0].contains(x, z, 0):
                 beds = [p["line"] for p in parts if p["is"] == "flowers" and not p.get("turn") and not p.get("times")]
                 beds = [shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q[:2], turn) for q in line)]) for line in beds]

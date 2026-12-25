@@ -230,6 +230,20 @@ export function mended(was: Kerbs, from: [number, number][], again: number[], no
   return out;
 }
 
+/** The kerbs without those that stand where `gone` says. */
+export function without(k: Kerbs, gone: (x: number, z: number) => boolean): Kerbs {
+  const out: Kerbs = { p: [], runs: [], mats: k.mats };
+  for (const [first, many, ...rest] of k.runs) {
+    let from = -1;
+    for (let i = first; i <= first + many; i++) {
+      const keep = i < first + many && !gone(k.p[i * POINT], k.p[i * POINT + 1]);
+      if (keep && from < 0) from = i;
+      if (!keep && from >= 0) { if (i - from > 2 || i - from === many) { out.runs.push([out.p.length / POINT, i - from, ...rest]); for (let o = from * POINT; o < i * POINT; o++) out.p.push(k.p[o]); } from = -1; }
+    }
+  }
+  return out;
+}
+
 /** Where the lanes between the houses are of tar like any street. */
 const TARRED = /^(JP|KR|TW|US|CA|AU|NZ)$/;
 /** What a street with no kerb is laid with from wall to wall, or null if it is none of those. */

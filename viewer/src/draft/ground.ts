@@ -32,6 +32,8 @@ const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT
 /** where a suburb is its houses on their lawns, and its shops are halls behind parking lots on the main road, like anywhere else's */
 export const LAWNED = /^(US|CA|AU|NZ)$/;
 /** Where people have lawns: streets of houses lie as thick there as a small town's middle does elsewhere, and are none. */
+/** A village of Europe's green country, which has grass between its houses and right up to the walls. */
+const verdant = (plot: Plot): boolean => plot.kit.kind === 'country' && !plot.old && plot.kit.biome !== 12 && /^(CH|AT|LI|DE|FR|IT|SI|AD|ES|NO|SE|FI|IS|PL|CZ|SK|LU|GB|IE)$/.test(plot.kit.cc);
 export const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
 /** short grass that somebody cuts */
 const CUT = new Set(['grass', 'park', 'garden', 'lawn', 'village_green', 'cemetery', 'grave_yard', 'golf_course', 'fairway', 'green', 'pitch', 'recreation_ground']);
@@ -55,6 +57,8 @@ export function warmth(lat: number, month: number, elevation: number): number {
   return year + swing * Math.cos(((month - peak) / 12) * 2 * Math.PI) - 0.0065 * Math.max(elevation, 0);
 }
 
+/** The rings of every rough copy, before anything is known of how the ground lies there. (No files: whoever hears of one goes and fetches it.) */
+export const bareRings = (): Ring[] => RINGS.map(({ half, n }, r) => ({ half, cx: 0, cz: 0, cell: (2 * half) / n, height: { file: '', min: 0, max: 0, n }, colour: '', classes: { file: '', n: r === 0 ? 2048 : n }, sky: null }));
 export interface Grounds { /** the rock's beds, for the near square's picture */ beds: Beds | null; files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
 
 /** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
@@ -163,7 +167,7 @@ export function early(plot: Plot, layer: Shape[], sat: Seen | null, houses: Roof
   return { lies, low, ...begun(plot, 0, layer, sat, lies, low) };
 }
 function begun(plot: Plot, r: number, layer: Shape[], s: Seen | null, { thick, dry, from }: Lie, low: Uint8Array): Bare {
-  const { kit } = plot, city = plot.living === 'city', earthen = EARTHEN.test(kit.cc), sandy = city && SANDY.test(kit.cc), lat = plot.frame.lat, prairie = kit.biome === 8 && lat > 0, [ex, ez] = plot.frame.corner, H = RINGS[0].half;
+  const { kit } = plot, city = plot.living === 'city', earthen = EARTHEN.test(kit.cc), sandy = city && SANDY.test(kit.cc), lat = plot.frame.lat, prairie = kit.biome === 8 && lat > 0, grassy = verdant(plot), [ex, ez] = plot.frame.corner, H = RINGS[0].half;
   const l = plot.lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 && !prairie ? SCRUB : GRASS), told = new Uint8Array(n * n);
   const cover = new Uint8Array(n * n);
   for (const q of layer) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
@@ -178,7 +182,7 @@ function begun(plot: Plot, r: number, layer: Shape[], s: Seen | null, { thick, d
     const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
     k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : (sandy ? wob > 0.2 + t * 0.45 : city && earthen && t < 0.3 && wob > 0.5) ? SOIL : PAVING;
     // (round the houses of a suburb where it rains enough lie lawns, whatever a dot of the satellite's saw of drives and shade there)
-    if (k[o] === SOIL && plot.living === 'suburb' && !dry && !earthen) k[o] = GRASS;
+    if (k[o] === SOIL && (plot.living === 'suburb' || grassy) && !dry && !earthen) k[o] = GRASS;
     if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
   }
   // ---- what the map says, the widest first
@@ -280,6 +284,11 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
         // (not in an old downtown, shop beside shop: there it is walked on right up to the windows)
         const downtown = (q: number): boolean => { const a = (q & 1023) >> 4, b = q >> 14, i = b * 64 + a; if (many[i] < 0) { const x = a * 16 - 504, z = b * 16 - 504; let c = 0; for (const p of trade) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < 2300) c++; many[i] = c > 7 ? 1 : 0; } return many[i] === 1; };
         for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255 && !downtown((o >> 12) * 1024 + ((o & 2047) >> 1))) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 2.4 && e > 0.4 && d + e > 5.4 && !over[q]) k[o] = dry ? SOIL : GRASS; if (k[o] === GRASS) low[q] = 254; }
+      }
+      // (nor is a mountain village paved between its houses, close as they stand: there is grass up to the walls, and stone only on the ways and before the shops. Zermatt's slopes were poured gray)
+      if (verdant(plot) && !dry) {
+        const shops = shopfronts(plot);
+        for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 1.1 && e > 0.4 && d + e > 2.6 && !(d + e < 12 && shops((q & 1023) - 511.5, (q >> 10) - 511.5))) { k[o] = GRASS; low[q] = 254; } }
       }
       // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
       const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };

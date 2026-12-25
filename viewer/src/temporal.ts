@@ -799,13 +799,14 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // Whoever turns faster than worlds are drawn looks past the edge of the last. Its last row of pixels, drawn out to there, was bars across a fifth of the screen (Chicago on
       // GitHub's Mac beside other work, 2026-12-25). What lies as far within the edge stands there instead, the softer the farther out.
       const out: N = max(abs(past.x), abs(past.y)).toVar();
-      If(out.greaterThan(1e-3), () => {
+      // (from the first pixel on: mixed in little by little, the strips of a hundredth of the window that are let through still had bars in them, on the water at Skógafoss)
+      If(out.greaterThan(1e-4), () => {
         const sum: N = vec3(0).toVar(), wide: N = vec2(uOut.y.div(uOut.x), 1).mul(out.mul(0.45).min(0.12)).toVar(), turn: N = fract(fract(where.mul(uOut).floor().dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)).mul(6.2832);
         for (let i = 0; i < SOFT; i++) {
           const a = turn.add(i * 2.39996), q: N = at.sub(past).add(vec2(cos(a), sin(a)).mul(wide).mul(Math.sqrt((i + 0.5) / SOFT))).toVar();
           sum.addAssign(squeeze(shown.sample(abs(float(1).sub(abs(float(1).sub(q)))).clamp(0, 1)).level(0).rgb));
         }
-        seen.assign(mix(seen, sum.div(SOFT), smoothstep(1e-3, 0.012, out)));
+        seen.assign(mix(seen, sum.div(SOFT), smoothstep(1e-4, 8e-4, out)));
       });
       return vec4(open(seen), 1);
     }) as N)();
