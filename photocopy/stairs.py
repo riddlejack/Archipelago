@@ -522,7 +522,7 @@ def fronts(w) -> int:
     r, c = np.nonzero(on)
     d, i = cKDTree(at).query(np.column_stack([X[r, c], Z[r, c]]), distance_upper_bound=7.5)
     r, c, d, i = (v[np.isfinite(d)] for v in (r, c, d, i))
-    was, most = h[r, c], w.height(*at[i].T) + .15 + LEAN * d
+    was, most = h[r, c], w.height(*at[i].T) + .03 + LEAN * d  # (under the nose of every tread, or it lies over their ends in slivers)
     h = w.ground[0] = h.copy()
     before = w.ground[0].copy()
     h[r, c] = np.minimum(was, most)

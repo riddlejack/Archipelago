@@ -914,6 +914,57 @@ def joined(w, most: float = 9.0) -> None:
     w.data["embanked"] = [*runs, *more]
 
 
+def returned(w, most: float = 4.5, side: float = 1.6) -> int:
+    """Where a wall that holds up the ground before a house ends beside it, it turns the corner and runs back to the house. The survey gives such a wall its long side alone, and at its end the
+    ground stood open, as a slab of black rock as high as the wall between it and the door (Lombard Street). Gives how many corners were turned."""
+    runs, more = w.data.get("embanked") or [], []
+    houses = [q for f in w.data["near"].get("building", []) for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 30]
+    if not runs or not houses:
+        return 0
+    tree = shapely.STRtree(houses)
+    ends = np.array([np.asarray(q[0], float)[e, :2] for q in runs for e in (0, -1)])
+    for n, (q, top, foot, under, way, *far) in enumerate(runs):
+        if under or far or len(q) < 3:
+            continue
+        q, top, foot = np.asarray(q, float), np.asarray(top, float), np.asarray(foot, float)
+        for e in (0, -1):
+            p, high = q[e], top[e] - foot[e]
+            if high < 1.2 or (np.hypot(*(ends - p).T) < 1.5).sum() > 1:
+                continue
+            on = p - q[min(2, len(q) - 1) if e == 0 else max(-3, -len(q))]
+            on = on / max(np.hypot(*on), 1e-6)  # out past the end
+            up = np.array([on[1], -on[0]]) * (1 if e else -1)  # (where the high ground is)
+
+            def back(s: float) -> float:
+                """How far behind the wall's line the house stands, `s` metres past its end."""
+                line = shapely.LineString([p + on * s, p + on * s + up * most])
+                met = [line.intersection(houses[i]) for i in tree.query(line, predicate="intersects")]
+                return min((shapely.Point(p + on * s).distance(m) for m in met if not m.is_empty), default=np.inf)
+            deep = back(0)
+            if not .4 < deep < most:
+                continue
+            s, b = np.arange(-.6, side + 1.01, .2), np.linspace(.4, max(deep - .2, .5), 4)
+            at = p + on * s[:, None, None] + up * b[:, None]
+            y = np.median(w.height(at[..., 0].ravel(), at[..., 1].ravel()).reshape(at.shape[:2]), 1)
+            low = np.flatnonzero(y < (top[e] + foot[e]) / 2)
+            if y[:3].min() < top[e] - .35 * high or not len(low) or s[low[0]] > side or y[low[0]:].max() > top[e] - .4 * high:
+                continue  # (nothing stands behind it, or it goes on past the wall's end)
+            s0 = max(float(s[low[0]]), 0) + .1
+            if not .4 < (deep := back(s0)) < most:
+                continue
+            c = p + on * s0
+            line = c + up * np.linspace(0, deep + .15, max(3, int(deep / .7) + 2))[:, None]
+            beside = line + on * .6
+            feet = np.minimum(w.height(beside[:, 0], beside[:, 1]), top[e] - .3)
+            new = (line, np.full(len(line), top[e]), feet)
+            more.append((*(v if e else v[::-1] for v in new), False, False))
+            add = (lambda v, u: np.concatenate([v, [u]])) if e else (lambda v, u: np.concatenate([[u], v]))
+            q, top, foot = add(q, c), add(top, top[e]), add(foot, feet[0])
+        runs[n] = (q, top, foot, under, way, *far)
+    w.data["embanked"] = [*runs, *more]
+    return len(more)
+
+
 def _bridged(D: np.ndarray, shore: np.ndarray, town: np.ndarray, g, most: float = 900.0) -> np.ndarray:
     """The shore of the town itself, and between two such stretches the piece where a broad square or an esplanade comes down to the river: the Seine had grassy slopes for half a mile
     before the Place de la Concorde, where hardly a house stands near."""

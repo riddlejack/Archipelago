@@ -893,3 +893,27 @@ def test_two_streets_side_by_side_at_two_heights_have_a_wall_between_them_and_a_
     got = shapely.union_all([shapely.LineString(q[0]) for q in w.data["embanked"]])
     assert got.intersection(shapely.box(27, -180, 33, 180)).length > 320
     assert got.intersection(shapely.box(-33, -4, -27, 4)).length < 1
+
+
+def test_a_wall_before_a_house_turns_the_corner_and_runs_back_to_it():
+    g = Grid(64, 256)
+    x, z = g.centres()
+    terrace = (abs(x) < 10.6) & (z < 0) & (z > -3)  # a house stands behind it, and beside it the ground is as low as before it
+    w = SimpleNamespace(grids=[g], ground=[np.where(terrace, 4., 0.).astype(np.float32)], data={"near": {"building": [Feature(shapely.box(-20, -30, 20, -2), {})]}})
+    w.height = lambda x, z: g.sample(w.ground[0], np.asarray(x, float), np.asarray(z, float))
+    along = np.arange(-10, 10.1, 1.0)
+    line = np.column_stack([along, np.zeros_like(along)])
+    v, _ = embank._signed([line], g, 2)
+    assert v[(abs(x) < 9) & (z < 0) & (z > -1.5)].min() > 0  # (that is the side where such a line has its high ground)
+    flat = lambda v: np.full(len(line), float(v))
+    w.data["embanked"] = [(line, flat(4), flat(0), False, False)]
+    assert embank.returned(w) == 2
+    wall, *corners = w.data["embanked"]
+    assert 20.4 < np.ptp(wall[0][:, 0]) < 23 and len(wall[0]) == len(wall[1]) == len(wall[2])
+    for q, top, foot, *_ in corners:
+        assert np.ptp(q[:, 0]) < .01 and 10.3 < abs(q[0, 0]) < 11.5 and q[:, 1].max() == 0 and -2.4 < q[:, 1].min() < -2
+        assert (top == 4).all() and (foot < .5).all()
+        v, near = embank._signed([q], g, 1.5)
+        assert v[near & terrace & (z < -.6) & (z > -1.6)].min() > -.3  # and so do they
+    w.data["embanked"] = [(line, flat(4), flat(0), True, False)]
+    assert embank.returned(w) == 0  # a river's wall goes on elsewhere
