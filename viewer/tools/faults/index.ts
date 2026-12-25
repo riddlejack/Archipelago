@@ -409,6 +409,7 @@ class Checks {
       const k = `${kind},${Math.floor(x / 4)},${Math.floor(z / 4)}`, q = spots.get(k);
       if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill, lo, hi }); else { q.area += area; q.lo = Math.min(q.lo, lo); q.hi = Math.max(q.hi, hi); if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
     };
+    const lidded = (x: number, y: number, z: number): boolean => { let lid = false; this.soup.plumb(x, z, (q) => { if (q > y && q < y + 1.2) lid = true; }); return lid; };
     for (const m of a.paving.group.children as unknown as M[]) {
       const G = m.geometry.attributes, P = G.position.array, ix = m.geometry.index.array, what = G.who ? 'road' : G.grid ? 'pavement' : 'paint';
       if (what === 'paint') continue;
@@ -425,7 +426,7 @@ class Checks {
         if (up > 0.5) note(`${what} in the air`, x, y, z, up, flat);
         const through = this.shown(x, z) - y;
         if (through > 0.02) note('ground comes through', x, y, z, through, flat);
-        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill, Math.min(P[o + 1], P[p + 1], P[q + 1]), Math.max(P[o + 1], P[p + 1], P[q + 1])); }
+        if (tilt > 0.3 && !a.street.plan?.solid(x, z) && !lidded(x, y, z) /* (what runs on under a house, or under the shelf of a wall, nobody sees) */) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill, Math.min(P[o + 1], P[p + 1], P[q + 1]), Math.max(P[o + 1], P[p + 1], P[q + 1])); }
       }
     }
     // (what leans no farther up than a kerb is high is one more kerb to whoever walks there)
