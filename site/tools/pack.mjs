@@ -22,6 +22,7 @@ if (await stat(join(arg('data'), 'half')).catch(() => null)) await cp(join(arg('
 if (await stat(join(arg('data'), 'lineup')).catch(() => null)) await cp(join(arg('data'), 'lineup'), join(site, 'data', 'lineup'), { recursive: true }); // the network that helps to line up a photo (tools/network.mjs)
 if (await stat(join(arg('data'), 'street')).catch(() => null)) await cp(join(arg('data'), 'street'), join(site, 'data', 'street'), { recursive: true }); // what a town's streets are told by in a photo (locate/browser.py)
 if (await stat(join(arg('data'), 'cost')).catch(() => null)) await cp(join(arg('data'), 'cost'), join(site, 'data', 'cost'), { recursive: true }); // what a place costs, as measured (src/cost.ts)
+if (await stat(join(arg('data'), 'skies')).catch(() => null)) await cp(join(arg('data'), 'skies'), join(site, 'data', 'skies'), { recursive: true }); // which satellite pictures are clear (tools/skies.mjs)
 if (await stat(join(arg('data'), 'tall')).catch(() => null)) await cp(join(arg('data'), 'tall'), join(site, 'data', 'tall'), { recursive: true }); // the towers behind the drafts
 for (const d of ['worlds', 'earth']) if (arg(d) && await stat(arg(d)).catch(() => null)) await cp(arg(d), join(site, d), { recursive: true });
 // what `photocopy publish` laid out: worlds/, files/ and atlas.json beside each other, as they name one another
