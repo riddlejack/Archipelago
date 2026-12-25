@@ -208,3 +208,20 @@ def test_one_steps_up_to_the_parapet_over_a_deep_drop():
     assert -3.4 < frame.over_the_fence(w, V)["z"] < -2.9
     w.data["embanked"] = [(np.array([[-20.0, -4.0], [20.0, -4.0]]), np.full(2, 0.0), np.full(2, -.8), False, False)]  # a kerb has none
     assert frame.over_the_fence(w, V) == V
+
+
+def test_the_wall_one_stands_beside_goes_out_of_the_picture():
+    w = _world()
+    g = w.grids[0]
+    x, z = g.centres()
+    top = np.where((x > 4) & (x < 14) & (z > -8) & (z < 6), 9.0, 0).astype(np.float32)
+    ground = w.height
+
+    def height(X, Z, what="ground"):
+        out = ground(X, Z)
+        return out if what != "top" else np.maximum(out, np.where(g.contains(X, Z, 1), g.sample(top, np.atleast_1d(X), np.atleast_1d(Z)), 0))
+    w.height = height
+    v = dict(V, lens=40.0)
+    now = frame.off_the_wall(w, v)
+    assert 345 < now["yaw"] < 359 and now["x"] == v["x"]
+    assert frame.off_the_wall(w, dict(v, yaw=60.0))["yaw"] == 60.0  # it is what one looks at, and no edge
