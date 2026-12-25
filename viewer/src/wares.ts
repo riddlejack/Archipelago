@@ -229,6 +229,8 @@ export class Wares {
           // (and one blackboard, one table: the same one before every third shop gave drafts away)
           if ((w === 'board' || w === 'folded' || w === 'table') && !open && this.list.some((o) => o.what === w && Math.hypot(o.x - mx, o.z - mz) < 38)) w = 'planter';
           if (w === 'cases' && (k || hash(seed, 11) < 0.5)) w = k > 1 ? 'planter' : 'few';
+          // (nor the same tub of leaves every few steps)
+          if (w === 'planter' && this.list.some((o) => o.what === 'planter' && Math.hypot(o.x - mx, o.z - mz) < 24)) return;
           if (year < 1965 && (w === 'plastics' || w === 'cases' || w === 'few')) w = 'baskets';
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step

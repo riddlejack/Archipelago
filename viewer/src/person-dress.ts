@@ -82,15 +82,20 @@ export function unlike(a: Person, b: Person): number {
   const [p, q] = [a, b].map((w) => { const c = rgb(w.row[TOP_HUE]), m = (c[0] + c[1] + c[2]) / 3, v = c.map((x) => x - m), l = Math.hypot(...v) || 1; return v.map((x) => x / l); });
   return (1 - p[0] * q[0] - p[1] * q[1] - p[2] * q[2]) / 2;
 }
-/** The same person with the `n`th other colour of top out of the wardrobe. */
+/** The same person with the `n`th other colour of top out of the wardrobe: three bright ones, then one that doesn't stand out. */
 export function otherwise(who: Person, n: number, seed: number): Person {
-  const dye = mulberry(Math.imul(Math.floor(seed) + 7, 2654435761) ^ 0x51c7), first = dye(), c = tinged(TOPS_LOUD[(Math.floor(first * TOPS_LOUD.length) + n * 5) % TOPS_LOUD.length], [dye(), dye(), dye()]), row = who.row.slice(), was = row[TOP_HUE];
+  const dye = mulberry(Math.imul(Math.floor(seed) + 7, 2654435761) ^ 0x51c7), first = dye(), l = n <= BRIGHTER ? TOPS_LOUD : TOPS_QUIET;
+  const c = tinged(l[(Math.floor(first * l.length) + n * 5) % l.length], [dye(), dye(), dye()]), row = who.row.slice(), was = row[TOP_HUE];
   for (const i of CLOTHS) if (row[i] === was) row[i] = pack(c);
   return { ...who, row };
 }
+/** How many bright ones are tried. Whoever goes on until one is free ends in the colour hardly anybody wears: purple stood before the eye in every sixth town. */
+export const BRIGHTER = 3;
 /** Tops that shops anywhere sell in any colour. What a people wears in its own colours is not among them, nor what a job hands out. */
 const SHOPS = /^[mfc](Tee|Tank|Polo|Shirt|Blouse|Short|Sport|LongSport|Knit|Hood|Roll|Jacket|Zip|Rain|Cardigan|Coat|Trench|Puffer|Park|Down|Ski|Dress|Sun|Shift|Midi|Tunic)(Wide|In|Short|Open|ShortIn)?$/;
-const TOPS_LOUD = [0xb3402f, 0xc9772e, 0xd0aa40, 0x3f7f55, 0x2f7596, 0x2f4d86, 0x76508a, 0xc26a80, 0x3a9088, 0x8a3040, 0x7d8a4a, 0x7f9cc0, 0xb98a78];
+/** each as often as it is met (a prime number of them, so that steps of five reach all): reds, blues, greens, pinks, yellows and rusts, one purple */
+const TOPS_LOUD = [0xb3402f, 0x2f4d86, 0xc9772e, 0x3f7f55, 0xc26a80, 0x2f7596, 0x8a3040, 0x7f9cc0, 0xd0aa40, 0x7d8a4a, 0x9c3a34, 0x4a76a8, 0xb98a78, 0x3a9088, 0xd6a0a4, 0x35588f, 0xa85a3a, 0x4f6f4a, 0x6b5478, 0x7a2a36, 0x8fb0cf, 0xb8923c, 0x2f6b8a];
+const TOPS_QUIET = [0x1d2026, 0xe6e2d8, 0x2a3448, 0x8b8e92, 0xcfc6b5, 0x4a5a70, 0x23252a, 0xf0eee8, 0x5d6166, 0x3a4438, 0xb8b4aa];
 type Hues = readonly (readonly [number, number])[];
 const hues = (s: string): Hues => s.split(' ').map((q) => { const [h, w] = q.split(':'); return [parseInt(h, 16), Number(w ?? 1)] as const; });
 // Faces at the colours measured on 960 people: L* 56 to 61, a* 11 to 12, b* 14 to 18 on average (Xiao and others, Skin

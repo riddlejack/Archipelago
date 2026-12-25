@@ -131,6 +131,24 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
+DEEP = 1.8  # what `_depth` is worth
+
+
+def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """Something near, the town in the middle and hills far off: houses at 50 to 450 m in the look, with a ridge miles behind them and water between, 0 to 1. Portree over its harbor, with the Cuillin beyond, had come fourth, behind the town as a thin line across the bay."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    q = (d > 50) & (d < 450)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    q[q] = f.sees(houses[q, :3], 0.25)
+    to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
+    within = _between(to[None], f.az[:, None]) < WIDE * .42
+    town = 1 - np.exp(-np.maximum(within.sum(1) - 8, 0) / 18)
+    ridge = (f.skyline > .4) & (f.d[f.elev.argmax(1)] > 3000)
+    far = np.array([ridge[_between(f.az, a) < WIDE / 2].mean() for a in f.az])
+    return town * (.55 * np.clip(far / .5, 0, 1) + .45 * np.clip(3 * wet, 0, 1))
+
+
 def _down(f, houses: np.ndarray, yaw: float) -> float:
     """How far under the level the houses in sight that way lie, by the middle one of them, in degrees."""
     d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
@@ -1294,6 +1312,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + .6
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
+        v = v + DEEP * _depth(f, houses, wet)
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)
