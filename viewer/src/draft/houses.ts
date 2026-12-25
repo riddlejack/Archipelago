@@ -489,7 +489,7 @@ function chooser(plot: Plot) {
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
       if (!h && !low && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
-      if (plot.old && TIMBERS.test(k.family) && guess < 13.5 && l.area < 420) s -= 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster)
+      if (plot.old && TIMBERS.test(k.family) && guess < 15.5 && l.area < 420) s -= 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster)
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
