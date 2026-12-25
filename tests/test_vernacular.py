@@ -240,6 +240,10 @@ def test_an_old_house_on_a_slope_stands_on_one_level_footing():
     assert B._footing(j, small) == pytest.approx(1.72, abs=.01)  # on a gentler slope a foot of stone makes it level
     flat = np.array([[0, 0, 0.0, 0.3, 0]] * 4, float)
     assert B._footing(j, flat) is None
+    # where the street runs along its low side, the house and its shop start at the street, not up on a wall
+    down = np.array([[B.FRONT, 0, 0.0, 0.1, 9], [B.SIDE, 0, 0.1, 2.8, 0], [B.BACK, 0, 2.8, 2.8, 0], [B.SIDE, 0, 2.8, 0.0, 0]], float)
+    j.edges = down
+    assert B._footing(j, down) < .5
     j.where = "us west"  # San Francisco steps its houses down the hill instead
     assert B._footing(j, info) is None
 

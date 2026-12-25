@@ -306,8 +306,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "palace"
         if k is None and c is None and s is None and A > 900 and h >= 12 and cc not in NEW and p.get("facade_material") in ("stone", "marble", "limestone", "sandstone") and p.get("roof_shape") in (None, "flat"):
             k = "palace"  # nobody who lives in a house has walls of stone that long: a wing of something great
-        cols = [q for q, g in p.get("parts") or [] if g.area < 14 and ((q.get("height") or 0) - (q.get("min_height") or 0)) > 4.5 * math.sqrt(g.area)]
-        if k is None and len(cols) >= 6:
+        cols = [q for q, g in p.get("parts") or [] if g.area < 14 and ((q.get("height") or 0) - (q.get("min_height") or 0)) > 4.5 * math.sqrt(g.area) and (q.get("min_height") or 0) < .45 * (h or 1e9)]  # (what stands on the roof are pinnacles: Lübeck's Holstentor was a palace for its own)
+        if k is None and len(cols) >= 6 and not GATE.search(p.get("name") or ""):
             k = "palace"
         if k == "colonnade" and not p.get("parts"):
             k = "colonnade" if A < 6000 else "palace"
@@ -330,6 +330,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
+        if k == "palace" and p.get("facade_material") in fa.LATELY and OFFICES.search(p.get("name") or ""):
+            k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
         if k == "palace" and own == "palace" and cc == "IT" and A < 6000 and not p.get("parts") and w.place.get("locality") not in ("Venice", "Venezia") and fa.TOWN_PALACE.match(p.get("name") or ""):
             k = None  # it stands in a street like its neighbours, only grander (facades.py)
         if arches.known(p, A, h):
@@ -651,6 +653,10 @@ def _weathered(c: str, most: float = 1.2) -> str:
     return "#" + "".join(f"{round(v + (y - v) * k):02x}" for v in (r, g, b))
 
 
+OFFICES = re.compile(r"\b(city|town|county|shire|civic|municipal|council)\b.*\b(halls?|cent(er|re)|offices?|building)\b|librar|rathaus|stadhuis|gemeentehuis|mairie|h[oô]tel de ville|ayuntamiento|rådhus|r[aá]dhus", re.I)
+PORCHED = re.compile(r"mus[eé]|theat|teatr|théât|op[eé]r|court|justi[czt]|parliament|parlament|librar|bibliot|universit|exchange|borse|bourse|bolsa|pantheon|madeleine|glypt|gall?er|academ", re.I)  # who built temple fronts in the old world: a town hall or a palace has its columns flat on the wall, if any (Nuremberg's became a Greek temple)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0, lon: float | None = None) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -696,7 +702,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         if p.get("arm"):
             return Look(what, order=True, columns="doric", statues=True, portico=False, ribs=True, sheet=True, arch=2, tower=None, cross="none"), f
         palazzo = what == "palace" and where == "italy"  # a town palace there is a plain block with framed windows; temple fronts are for churches and for further north
-        return Look(what, order=not palazzo, columns="doric" if palazzo else pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm and not palazzo, portico=area > 500 and not palazzo, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
+        return Look(what, order=not palazzo, columns="doric" if palazzo else pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm and not palazzo, portico=area > 500 and not palazzo and (where not in fa.OLD_WORLD or bool(PORCHED.search(f"{p.get('class')} {p.get('name')}"))), ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
     if what == "civic tower":  # as its town hall is: brick up north, ashlar further south
         base = look("palace", p, where, area, seed, cc, lat)[1]
         if where in ("north", "low", "britain"):

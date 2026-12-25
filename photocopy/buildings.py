@@ -704,6 +704,11 @@ def _footing(j, info) -> float | None:
         return None
     top, floor = hi + .12, max(j.family.fh, 2.6)
     level = top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
+    if level - lo > 1.3 and (info[:, 0] == FRONT).any() and len(info) == len(j.edges if j.edges is not None else ()):  # and where that leaves a shop up on a wall over the street it faces, the house starts at that street
+        front = info[info[:, 0] == FRONT]
+        street = float(np.min(front[:, 2:4].max(1)))
+        if street + .3 < level:
+            return min(street + .12, j.ground + j.height - floor - .3)
     return min(level, j.ground + j.height - floor - .3) if level > lo + .3 else None
 
 
