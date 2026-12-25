@@ -19,8 +19,8 @@ from . import facades as fa
 from . import apron, bridges, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
-CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
-LAID = {"paving_stones": BLOCKS, "sett": SETTS, "cobblestone": SETTS, "unhewn_cobblestone": SETTS, "concrete_plates": CONCRETE, "bricks": BLOCKS, "stone": STONE}
+CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
+LAID = {"paving_stones": BLOCKS, "sett": SETTS, "cobblestone": SETTS, "unhewn_cobblestone": COBBLES, "concrete_plates": CONCRETE, "bricks": BLOCKS, "stone": STONE}
 LOOSE = {"unpaved", "gravel", "dirt", "grass", "ground", "sand", "fine_gravel", "compacted", "earth", "mud", "wood"}
 WHITE, YELLOW = 0, 1  # the first two of markings.COLOURS
 STEP = 1.1
@@ -46,7 +46,9 @@ class Habit:
     foot: tuple = ((STONE, 2), (SETTS, 2), (BLOCKS, 1))  # streets for walking, from wall to wall
     shared: float = 0.0  # how many narrow lanes are laid like that too
     setts: int = SETTS  # what a street of stones between kerbs is laid with
+    hewn: int = SETTS  # and what the map calls setts
     sett: tuple | None = None  # their colour, where it is not a pavement's
+    cobble: tuple = (.215, .178, .137)  # and that of stones out of the river or the field, with the earth that is trodden over them
     ramps: float = .95  # how many crossings have their kerb let down
     mat: int = 0  # what the blind are told by there (MATS), and whether a line of it runs along big pavements too
     guide: float = 0.0
@@ -74,7 +76,7 @@ CHINA = Habit(((BLOCKS, 2), (SMALL, 2)), ((.32, .31, .29), (.31, .22, .18)), (.4
 HABITS: dict[str, Habit] = {
     **dict.fromkeys("US CA PR".split(), US), **dict.fromkeys("GB IE IM JE GG".split(), UK), **dict.fromkeys("AU NZ".split(), replace(US, middle=WHITE, double=False, zebra=.6, tint=(PALE,))),
     **dict.fromkeys("IT VA SM".split(), replace(SOUTH, sett=(.108, .105, .102))), **dict.fromkeys("MT GR CY HR AL ME FR MC GE AM AZ TR".split(), SOUTH), "FR": replace(SOUTH, walk=((TAR, 3), (STONE, 1)), kerb=(.31, .30, .28)), "MC": replace(SOUTH, walk=((TAR, 1),)), "ES": replace(SOUTH, walk=((SMALL, 4), (STONE, 1)), tint=((.33, .32, .30), WARM), wide=1.0), "AD": SOUTH,
-    "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8), "BR": replace(LATIN, walk=((SETTS, 4), (SMALL, 2), (CONCRETE, 1)), tint=((.36, .35, .33), (.28, .27, .25), (.25, .235, .215))),
+    "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8, setts=ROWS, hewn=ROWS), "BR": replace(LATIN, setts=ROWS, hewn=ROWS, walk=((SETTS, 4), (SMALL, 2), (CONCRETE, 1)), tint=((.36, .35, .33), (.28, .27, .25), (.25, .235, .215))),
     **dict.fromkeys("DE AT CH LI LU BE NL DK CZ SI SK HU PL".split(), CENTRE), "PL": replace(CENTRE, walk=((SLABS, 2), (SMALL, 2), (SETTS, 1))), **dict.fromkeys("SE NO FI IS EE LV LT RU UA BY MD RO BG RS BA MK XK KZ KG UZ TJ TM MN".split(), EAST), **dict.fromkeys("SE NO FI IS".split(), replace(EAST, walk=((SMALL, 4), (TAR, 2), (BLOCKS, 1)))),
     "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29), (.27, .15, .11)), setts=BLOCKS),
     **dict.fromkeys("IN PK BD LK NP BT MV AF".split(), SOUTH_ASIA), "MV": replace(SOUTH_ASIA, walk=((BLOCKS, 1),), tint=((.34, .33, .31), (.33, .22, .17)), painted=.5, wide=.6, foot=((BLOCKS, 1),), shared=1.0),
@@ -85,7 +87,7 @@ HABITS: dict[str, Habit] = {
     **dict.fromkeys("AR UY PY".split(), replace(LATIN, walk=((SMALL, 5), (CONCRETE, 1)), tint=((.285, .27, .235), (.25, .235, .21), (.27, .22, .185)), kerb=(.30, .29, .27))), "CL": replace(LATIN, walk=((SMALL, 4), (CONCRETE, 1)), tint=((.30, .29, .27), (.29, .25, .215))),
     "CO": replace(LATIN, walk=((BLOCKS, 3), (SMALL, 2)), tint=((.235, .13, .095), (.27, .255, .235))), "EC": replace(LATIN, walk=((SMALL, 3), (BLOCKS, 2), (CONCRETE, 1))), **dict.fromkeys("JP KR".split(), JAPAN), "KR": replace(JAPAN, middle=YELLOW, walk=((BLOCKS, 9), (TAR, 1))),
     **dict.fromkeys("CN HK MO".split(), CHINA), "HK": replace(UK, walk=((SMALL, 1),), tint=((.32, .28, .26), GREY), edge=.7), "KP": CHINA,
-    **dict.fromkeys("ZA NA BW".split(), replace(AFRICA, painted=.1)),
+    **dict.fromkeys("ZA NA BW".split(), replace(AFRICA, painted=.1)), "CV": replace(AFRICA, painted=.1, setts=COBBLES, foot=((COBBLES, 6), (SETTS, 1)), shared=.9, cobble=(.128, .124, .117)),  # (every road of Cape Verde was laid by hand in broken basalt)
 }
 WALK = {"motorway": 0, "trunk": 2.4, "primary": 4.2, "secondary": 3.8, "tertiary": 3.4, "residential": 2.9, "unclassified": 2.6}
 BIG = ("motorway", "trunk", "primary", "secondary", "tertiary")
@@ -116,8 +118,36 @@ MIDDLE = (
     (51.7530, -1.2550, 1.2, YORK), (52.2050, .1180, 1.0, YORK), (53.9590, -1.0810, 1.0, YORK), (53.3440, -6.2620, 1.2, YORK),  # Oxford, Cambridge, York, Dublin
 )
 
+# Towns whose streets never got anything but the stones that lay about, and whose map only says "paving stones": latitude, longitude, kilometres
+# round it, and how many of the lanes it says nothing of are laid like that. viewer/src/draft/roads-net.ts has the same.
+_BROWN, _GREYISH, _PALE = (.215, .178, .137), (.20, .185, .163), (.30, .272, .23)
+COBBLED = (
+    # the gold towns of Brazil and their harbour: Paraty, Ouro Preto, Mariana, Tiradentes, Diamantina, Goiás, Pirenópolis, Lençóis, and Salvador's Pelourinho
+    *((la, lo, km, .85, _BROWN) for la, lo, km in ((-23.2195, -44.7135, .6), (-20.3856, -43.5035, 1.4), (-20.3778, -43.4160, .8), (-21.1100, -44.1780, .8), (-18.2440, -43.6000, 1.0), (-15.9340, -50.1400, .9), (-15.8520, -48.9590, .8), (-12.5630, -41.3890, .7), (-12.9715, -38.5085, .5))),
+    # Mexico: Puerto Vallarta, Tapalpa, Mascota, San Sebastián del Oeste, Ajijic, San Miguel de Allende, Taxco, Valle de Bravo, Pátzcuaro, Real de Catorce, Bernal
+    *((la, lo, km, .85, _GREYISH) for la, lo, km in ((20.6080, -105.2340, 1.2), (19.9440, -103.7590, 1.0), (20.5260, -104.7890, 1.0), (20.7610, -104.8530, .6), (20.2990, -103.2610, 1.2), (20.9140, -100.7440, 1.6), (18.5560, -99.6050, 1.2), (19.1920, -100.1330, 1.0), (19.5150, -101.6090, 1.0), (23.6910, -100.8860, .6), (20.7410, -99.9420, .6))),
+    # Antigua Guatemala, Copán, Suchitoto, Trinidad in Cuba, Villa de Leyva, San Blas above Cusco, Ollantaytambo, Colonia del Sacramento
+    *((la, lo, km, .85, _GREYISH) for la, lo, km in ((14.5570, -90.7340, 1.3), (14.8390, -89.1560, .6), (13.9380, -89.0280, .7), (21.8050, -79.9830, .8), (5.6330, -73.5240, .9), (-13.5145, -71.9735, .3), (-13.2580, -72.2630, .6), (-34.4720, -57.8530, .4))),
+    # Acorn Street in Boston, Main Street on Nantucket; Rye and Clovelly
+    *((la, lo, km, 0, _GREYISH) for la, lo, km in ((42.3576, -71.0688, .09), (41.2840, -70.0985, .25), (50.9500, .7310, .3), (50.9990, -4.4000, .3))),
+    # Visby, Ærøskøbing, Kazimierz Dolny, the citadel of Sighișoara
+    *((la, lo, km, .4, _GREYISH) for la, lo, km in ((57.6400, 18.2950, .6), (54.8900, 10.4110, .4), (51.3220, 21.9470, .5), (46.2190, 24.7930, .3))),
+    # Pérouges, Albarracín, Óbidos, Marvão, Mostar, Berat, Gjirokastër, old Plovdiv, Koprivshtitsa, Makrinitsa, Molyvos, Safranbolu, Cumalıkızık, Sighnaghi
+    *((la, lo, km, .7, _PALE) for la, lo, km in ((45.9030, 5.1790, .3), (40.4080, -1.4440, .5), (39.3620, -9.1570, .4), (39.3940, -7.3760, .4), (43.3373, 17.8150, .35), (40.7060, 19.9470, .7), (40.0740, 20.1400, .7), (42.1490, 24.7530, .5), (42.6370, 24.3570, .9), (39.4010, 22.9880, .5), (39.3680, 26.1740, .5), (41.2450, 32.6930, .7), (40.1760, 29.1720, .4), (41.6200, 45.9220, .6))),
+)
+
 
 def habit(w) -> Habit:
+    at, h = getattr(w, "frame", None), _habit(w)
+    for la, lo, km, share, c in COBBLED if at is not None else ():
+        if math.hypot(la - at.lat, (lo - at.lon) * math.cos(math.radians(at.lat))) * 111.2 < km:
+            if share > .8:  # beside them flags out of the same hill, no kerb painted
+                h = replace(h, walk=((STONE, 3), (CONCRETE, 1)), tint=(tuple(v * 1.12 for v in c), tuple(v * 1.3 for v in c)), kerb=tuple(v * 1.2 for v in c), high=.11, painted=.0)
+            return replace(h, setts=COBBLES, foot=((COBBLES, 3 * sum(n for _, n in h.foot)), *h.foot), shared=max(h.shared, share), cobble=c)
+    return h
+
+
+def _habit(w) -> Habit:
     at = getattr(w, "frame", None)
     for la, lo, km, h in MIDDLE if at is not None else ():
         if math.hypot(la - at.lat, (lo - at.lon) * math.cos(math.radians(at.lat))) * 111.2 < km:
@@ -128,12 +158,12 @@ def habit(w) -> Habit:
     if necropolis.dug(w):  # among Egypt's tombs visitors walk on the same limestone, from the same hills
         h = replace(h, slab=(.40, .335, .235), tint=((.38, .315, .22), (.42, .35, .25)))
     if embank.village(w):  # sawn slabs are for cities: a village has setts or blocks under its feet, and tar beside its road
-        h = replace(h, foot=tuple(q for q in h.foot if q[0] in (SETTS, BLOCKS)) or h.foot, walk=tuple(q for q in h.walk if q[0] not in (SLABS, STONE)) or h.walk)
+        h = replace(h, foot=tuple(q for q in h.foot if q[0] in (SETTS, BLOCKS, COBBLES)) or h.foot, walk=tuple(q for q in h.walk if q[0] not in (SLABS, STONE)) or h.walk)
     return h
 
 
 # what each is made of out of the library (library/make/paving.py), and where that is something of the country's own
-SKIN = {CONCRETE: "pave-concrete", SLABS: "pave-slabs", SMALL: "pave-small", SETTS: "pave-setts", TAR: "pave-asphalt-fine", BLOCKS: "pave-brick", STONE: "pave-flagstone", HERRING: "pave-klinker"}
+SKIN = {CONCRETE: "pave-concrete", SLABS: "pave-slabs", SMALL: "pave-small", SETTS: "pave-setts", TAR: "pave-asphalt-fine", BLOCKS: "pave-brick", STONE: "pave-flagstone", HERRING: "pave-klinker", COBBLES: "pave-cobbles", ROWS: "pave-setts"}
 OWN = {**{c: {SETTS: "pave-calcada"} for c in ("PT", "BR", "MO")}, **{c: {SETTS: "pave-setts-fan"} for c in ("DE", "AT", "CZ", "CH", "IT", "VA")}, **dict.fromkeys(("ES", "AR", "UY", "PY"), {SMALL: "pave-panot"}), "CO": {BLOCKS: "pave-brick"}, "NL": {BLOCKS: "pave-klinker"}, **{c: {BLOCKS: "pave-brick", HERRING: "pave-brick-herringbone"} for c in ("US", "CA", "GB", "IE", "BE", "DE", "DK", "FR", "AU", "NZ")}}
 
 
@@ -148,7 +178,18 @@ def laid_in(w) -> list[str | None]:
         own[SETTS] = "pave-sampietrini"
     if cc == "ES" and "arcelona" in (w.place.get("locality") or ""):
         own[SMALL] = "pave-panot-flor"
-    return [own.get(k, SKIN[k]) if k in met else None for k in range(8)]
+    return [own.get(k, SKIN[k]) if k in met else None for k in KINDS]
+
+
+def said_to_be(said: str, h: Habit) -> int:
+    """What a street or a square is laid with that the map calls `said`."""
+    kind = MAPPED[said]
+    return COBBLES if said == "paving_stones" and h.setts == COBBLES else h.hewn if kind == SETTS else kind
+
+
+def _hue(h: Habit, laid: int) -> tuple | None:
+    """The colour of small stones, where they have their own."""
+    return h.cobble if laid == COBBLES else (h.sett or GREY) if laid == ROWS else h.sett if laid == SETTS else None
 
 
 def _pick(options, u):
@@ -616,7 +657,7 @@ def stones(w, plan: Plan) -> dict[int, tuple]:
     if getattr(plan, "stones", None) is not None:
         return plan.stones
     cc, h, told = w.place.get("cc"), habit(w), {}
-    usual = STREET.get(w.place.get("rc")) or STREET.get(cc) or (h.setts, (h.sett or GREY) if h.setts == SETTS else h.tint[0])
+    usual = h.setts == COBBLES and (COBBLES, h.cobble) or STREET.get(w.place.get("rc")) or STREET.get(cc) or (h.setts, _hue(h, h.setts) or (GREY if h.setts == SETTS else h.tint[0]))
     redder = red(w, plan) if cc in STREET else {}
     name = lambda s: (s.props.get("names") or {}).get("primary") or id(s)
     said = lambda s: {r.get("value") for r in s.props.get("road_surface") or [] if not (redder and r.get("guessed"))}  # where one can look there is no need to guess
@@ -625,12 +666,16 @@ def stones(w, plan: Plan) -> dict[int, tuple]:
         if "bricks" in said(s) or s.props.get("road_colour") and "paving_stones" in said(s):  # somebody has looked: only they say bricks
             told[id(s)] = BLOCKS if "bricks" in said(s) else usual[0], _dyed(s) or BRICK
             continue
+        if (stone := said(s) & {"sett", "cobblestone", "unhewn_cobblestone"}) and not said(s) - stone - {"paving_stones", "unknown"}:
+            kind = said_to_be(sorted(stone)[-1], h)
+            told[id(s)] = kind, _dyed(s) or _hue(h, kind) or GREY
+            continue
         if s.props["class"] in ("motorway", "trunk") or said(s) - {"paving_stones", "unknown"}:
             continue
         if name(s) in bricks:
             told[id(s)] = BLOCKS, BRICK
         elif "paving_stones" in said(s):
-            told[id(s)] = (SETTS, GREY) if redder else usual
+            told[id(s)] = (SETTS, GREY) if redder and h.setts != COBBLES else usual
     plan.stones = told
     return told
 
@@ -692,7 +737,7 @@ def unkerbed(w, plan: Plan) -> list[tuple]:
         if s.props.get("subtype") != "road" or s.geom.geom_type != "LineString" or s.geom.length < 6 or surface.raised(s) or s.props.get("country"):
             continue
         said, narrow = tags(s), c in ("residential", "unclassified", "living_street", "service", "tertiary", "secondary") and surface.width_of(s) < 6.5
-        stones = next((LAID[v] for v in said if v in LAID), None)
+        stones = next((said_to_be(v, h) for v in said if v in LAID), None)
         if c == "pedestrian" and not said & LOOSE or narrow and s not in plan.kerbed and not said & LOOSE:
             if stones is None:  # tar, but for the streets that never got any
                 stones = _pick(h.foot, _seed(s)) if c == "pedestrian" or (_seed(s) * 5.3) % 1 < h.shared * (1.5 if c == "living_street" else 1) else TAR
@@ -811,7 +856,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
             u = _seed(s)
             fired = laid == BLOCKS and any(r.get("value") == "bricks" for r in s.props.get("road_surface") or [])
-            tint = _dyed(s) or (BRICK if fired else h.sett if laid == SETTS and h.sett else h.tint[int(u * 97) % len(h.tint)] if laid == TAR else town(w, h))
+            tint = _dyed(s) or (BRICK if fired else _hue(h, laid) if _hue(h, laid) else h.tint[int(u * 97) % len(h.tint)] if laid == TAR else town(w, h))
             for a, b in zip(e[::2], e[1::2]):
                 if b - a < 4:
                     continue
@@ -1196,13 +1241,14 @@ def sections(w, plan: Plan) -> None:
 
 
 def _inlaid(w, found: list) -> list[tuple]:
-    """A way of other stone across a square, as somebody has told it: it is cut out of the square, and laid as told."""
+    """A way of other stone across a square, or a lawn on it, as somebody has told it: it is cut out of the square, and laid as told."""
     parts = lambda g: [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1]
     for q in w.data.get("grounds") or []:
         kind = TAR if q["laid"] == "asphalt" else MAPPED.get(q["laid"])
-        if kind is None or not (on := [g for g, _ in found if g.intersects(q["geom"])]):
+        bare = kind is None and q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")  # a lawn on a square: no stone lies under it
+        if kind is None and not bare or not (on := [g for g, _ in found if g.intersects(q["geom"])]):
             continue
-        found = [(p, k) for g, k in found for p in (parts(g.difference(q["geom"])) if g.intersects(q["geom"]) else [g])] + [(p, kind) for p in parts(shapely.union_all(on).intersection(q["geom"]))]
+        found = [(p, k) for g, k in found for p in (parts(g.difference(q["geom"])) if g.intersects(q["geom"]) else [g])] + ([] if bare else [(p, kind) for p in parts(shapely.union_all(on).intersection(q["geom"]))])
     return found
 
 
@@ -1222,7 +1268,7 @@ def walks(w, plan: Plan, found: list) -> list[tuple]:
         for line, said in surface.pieces(s, {"paved", *LAID, *LOOSE}):
             if said in LOOSE or line.geom_type != "LineString" or line.length < .5:
                 continue
-            kind = LAID[said] if said in LAID else _pick(h.walk, _seed(s))
+            kind = said_to_be(said, h) if said in LAID else _pick(h.walk, _seed(s))
             if kind == BLOCKS and bond is not None and bond.value == "herringbone":
                 kind = HERRING
             # in stretches that are next to straight, so that its joints lie across it
@@ -1265,7 +1311,7 @@ def _stone(w, plan: Plan | None = None):
             return OLD_BRICK
         if laid in (BLOCKS, HERRING) and (blocks or ours):
             return blocks or BRICK
-        return h.sett if laid == SETTS and h.sett else h.slab if laid == SLABS and h.slab else town(w, h)
+        return _hue(h, laid) or (h.slab if laid == SLABS and h.slab else town(w, h))
     small = w.place.get("cc") in surface.SMALL_STONES
     ours = w.place.get("cc") in STREET  # where the picture from the air tells brick from all else
 
@@ -1276,8 +1322,8 @@ def _stone(w, plan: Plan | None = None):
         if small:
             return SETTS
         if ours and plan is not None:
-            return BLOCKS if _brick(w, plan, place) else _pick([q for q in h.foot if q[0] not in (TAR, BLOCKS)] or [(CONCRETE, 1)], luck(c.x, c.y))
-        return _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(c.x, c.y))
+            return BLOCKS if _brick(w, plan, place) else _pick([q for q in h.foot if q[0] not in (TAR, BLOCKS, COBBLES)] or [(CONCRETE, 1)], luck(c.x, c.y))
+        return _pick([q for q in h.foot if q[0] not in (TAR, COBBLES)] or h.foot, luck(c.x, c.y))  # (the squares of a cobbled town were what it had slabs for)
 
     pick.sees = ours and plan is not None or court is not None  # it knows each piece for itself
     return pick, tint, h
@@ -1516,7 +1562,7 @@ def lay(w) -> None:
     w.data["laid"] = [(q, surface.PAVING) for q in strips]  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w, plan)
-    found = squares.find(w, plan, {k: v for k, v in MAPPED.items() if k != "paving_stones"} if w.place.get("cc") in STREET else MAPPED, stone)
+    found = squares.find(w, plan, {k: said_to_be(k, h) for k in MAPPED if k != "paving_stones" or w.place.get("cc") not in STREET}, stone)
     found = _inlaid(w, found)
     points, runs = border(w, points, runs, found, tint)
     if found and runs:

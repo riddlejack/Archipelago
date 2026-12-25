@@ -63,3 +63,15 @@ def test_a_still_lake_is_told_to_the_page(world):
     doc = dict(water=dict(wind=4.0, bodies=[dict(kind="lake", level=-3.9, area=9e5, fetch=.9), dict(kind="lake", level=60, area=9e5, fetch=.9), dict(kind="river", level=-4, area=9e5, fetch=.9)]))
     calm.lay(SimpleNamespace(data=dict(calm=dict(a=dict(level=-4.0, slope=.001, sure=.8)))), doc)
     assert [b["fetch"] < .01 for b in doc["water"]["bodies"]] == [True, False, False]
+
+
+def test_a_breeze_shows_though_the_record_knows_of_none(lake, shore):
+    c, floor, sky, dry, rng = shore
+    rows = ndimage.gaussian_filter(rng.normal(size=dry.shape), (.5, 3))  # crests lie across the look
+    image = np.repeat(np.clip(90 * np.exp(.16 * rows / rows.std()), 0, 255)[..., None], 3, -1).astype(np.uint8)
+    got = calm.read(lake, c, image, sky)
+    assert got and got["slope"] is None and got["broken"] > calm.BROKEN
+    from types import SimpleNamespace
+    doc = dict(water=dict(wind=.3, bodies=[dict(kind="lake", level=-3.9, area=9e5, fetch=0.0)]))
+    calm.lay(SimpleNamespace(data=dict(calm=dict(a=got))), doc)
+    assert doc["water"]["wind"] == calm.BREEZE and doc["water"]["bodies"][0]["fetch"] > .5

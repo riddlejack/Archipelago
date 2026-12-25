@@ -63,6 +63,19 @@ def test_a_coarse_survey_gets_its_cliff_back():
     assert any(r["part"].startswith("cliff") for r in w.receipt)
 
 
+def test_ground_told_level_keeps_its_height_beside_a_cliff():
+    w = world()
+    shelf = shapely.box(-50, 30, -25, 60)  # someone looked, and laid a ledge half way up the face
+    coast.shape(w)
+    for grid, h in ((w.grids[0], w.ground[0]), (w.data["sheet"]["grid"], w.data["sheet"]["ground"])):
+        h[surface.rasterize([(shelf, 1)], grid) > 0] = -20
+    w.data["told_level"] = [shelf]
+    cliffs.sharpen(w)
+    x, z = w.grids[0].centres()
+    on = (x > -48) & (x < -27) & (z > 32) & (z < 58)
+    assert np.abs(w.ground[0][on] + 20).max() < 1  # (it was lifted by 17 m)
+
+
 def test_dry_sand_in_front_of_the_mapped_coast():
     w = world()
     w.ground = [np.where(g.centres()[0] < -40, -3 - w.origin_elevation, a).astype(np.float32) for g, a in zip(w.grids, w.ground)]
@@ -667,3 +680,48 @@ def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
         column.find(w)
         return w.data["layered"]
     assert of(dict(granite=.64, gneiss=.25, slate=.11)) == 0 and of(dict(sandstone=.7, limestone=.3)) == .45
+
+
+def test_the_fine_sheet_prefers_named_towers_in_view_to_a_longer_wall_behind_a_hill():
+    from photocopy.raster import Grid
+
+    near, g = Grid(512, 1024), Grid(4096, 256)
+    x, z = g.centres()
+    h = np.zeros((256, 256), np.float32)
+    h[(np.abs(z - 3000) < 300) & (np.abs(x) < 1800)] = 300  # a long mesa to the south
+    h[(np.abs(z - 1500) < 200) & (np.abs(x) < 2500)] = 260  # with a hill of soft slopes before it
+    h = np.where(np.abs(z - 1500) < 700, np.maximum(h, 260 * np.clip(1 - np.abs(z - 1500) / 700, 0, 1) * (np.abs(x) < 2500)), h).astype(np.float32)
+    towers = [(1500.0, -1400.0), (2300.0, -900.0)]
+    for a, b in towers:
+        h[np.hypot(x - a, z - b) < 160] = 300
+    cx, cz = relief.stage(h, near, 4096, None, towers)
+    assert all(abs(a - cx) < 1800 and abs(b - cz) < 1800 for a, b in towers)
+    seen = relief._seen(h, g.cell)
+    assert seen[np.hypot(x - 1500, z + 1400) < 160].max() == 1 and seen[(np.abs(z - 3000) < 250) & (np.abs(x) < 1000)].mean() < .2
+
+
+def test_one_sandstone_at_two_heights_is_one_wall_in_the_pile():
+    g = Grid(4096, 1024)
+    x, z = g.centres()
+    h = np.zeros((1024, 1024), np.float32) + 3 * np.sin(x / 90) * np.sin(z / 70)
+    for a, b, foot, wide in ((-2600, -1800, 260, 700), (-2500, 1500, 260, 800), (-100, 3300, 260, 600), (-300, -3300, 260, 600), (3300, -3000, 40, 400), (1500, -1000, 40, 260), (2300, 600, 40, 300), (1700, 2400, 40, 280)):
+        d = np.hypot(x - a, z - b)
+        h = np.maximum(h, np.where(d < wide, foot + 110 * np.clip((wide - d) / 40, 0, 1), foot * np.clip(1 - (d - wide) / (foot * 1.7), 0, 1)))
+    c = column.learn(h.astype(np.float32), x, z, g.cell)
+    tall = column.walls(c["hard"])
+    assert (np.diff(np.concatenate([[0], tall > 50])) > 0).sum() == 1
+    on = lambda a, b, y: column.stands(dict(c, grid=g), np.array([a]), np.array([y]), np.array([b]))[0]
+    assert on(1500, -1000 + 240, 100) > 80 and on(-2600, -1800 + 680, 320) > 80
+
+
+def test_two_surveys_meet_along_the_edge_of_the_finer():
+    g, q = Grid(4096, 256), Grid(1024, 256, 512, 0)
+    wall = lambda gr, off: np.where(gr.centres()[1] < off, 600.0, 0.0).astype(np.float32)
+    h, inner = wall(g, 40), wall(q, 0)
+    out = relief.joined(h, g, inner, q)
+    z = np.arange(-300, 300, 32.0) + 16
+    x = np.full(len(z), q.cx + q.half - q.cell / 2)
+    assert np.abs(g.sample(out, x, z) - q.sample(inner, x, z)).max() < .5 * np.abs(g.sample(h, x, z) - q.sample(inner, x, z)).max()
+    x, z = g.centres()
+    away = np.maximum(abs(x - q.cx), abs(z - q.cz)) > q.half + 140
+    assert (out[away] == h[away]).all()

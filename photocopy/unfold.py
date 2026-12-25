@@ -1148,6 +1148,65 @@ def bushes(u: dict, world, reach: float = 32.0, image: np.ndarray | None = None)
     return np.column_stack([out, _lush(out, c, world, image)]).astype(np.float32)
 
 
+def reeds(u: dict, world, image: np.ndarray | None, reach: float = 26.0) -> np.ndarray:
+    """Where the photo shows a bed of reeds at the edge of still water: x, z, height of each stand. On open ground what stands before the lens is a bush, and
+    before a lake in Bavaria there had been golden bushes where the photo has a belt of rushes: stalks beside stalks, of straw and olive."""
+    from .water import _spread
+    none = np.zeros((0, 3), np.float32)
+    wet, level, g, c = (world.data.get("water_wet") or [None])[0], (world.data.get("water_level") or [None])[0], world.grids[0], u["camera"]
+    if image is None or image.ndim < 3 or u.get("leafy") is None or wet is None or not wet.any() or not g.contains(c.x, c.z, reach + 10):
+        return none
+    r0, c0 = (int(round(float(v))) for v in g.rc(c.x, c.z))
+    k = int((reach + 10) / g.cell)
+    box = np.s_[r0 - k:r0 + k + 1, c0 - k:c0 + k + 1]
+    if not wet[box].any() or (world.data.get("water_sea") or [np.zeros_like(wet)])[0][box].any():
+        return none
+    stands = _spread(level[box], wet[box])
+    off = ndimage.distance_transform_edt(~wet[box]) * g.cell - ndimage.distance_transform_edt(wet[box]) * g.cell  # below nought: out in the water
+    rng = np.random.default_rng(11)
+    n = int(2 * reach / .45)
+    X, Z = (v + rng.uniform(-.2, .2, v.shape) for v in np.meshgrid(c.x - reach + (np.arange(n) + .5) * .45, c.z - reach + (np.arange(n) + .5) * .45))
+    away = np.hypot(X - c.x, Z - c.z)
+    x, z = (v[(away < reach) & (away > 1.2)] for v in (X, Z))
+    i, j = (np.clip(np.round(v).astype(int) - o, 0, 2 * k) for v, o in zip(g.rc(x, z), (r0 - k, c0 - k)))
+    foot, top = np.asarray(world.height(x, z, "ground")), stands[i, j]
+    ok = (off[i, j] < 7) & (off[i, j] > -7) & (foot < top + 1.1) & (foot > top - 1.2)
+    x, z, foot, y = x[ok], z[ok], foot[ok], np.maximum(foot, top)[ok]
+    if not len(x):
+        return none
+    h, w = u["leafy"].shape
+    c = c.scaled(w)
+    on, seen, go, tall = u["leafy"] > .5, np.zeros(len(x), bool), np.ones(len(x), bool), np.zeros(len(x))
+    for up in np.arange(.1, 2.6, .1):  # (a foot below the lower edge of the frame is behind the stalks one does see)
+        px, d = c.project(np.column_stack([x, y + up, z]))
+        inside = (d > .3) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
+        go &= ~inside & ~seen | inside & on[a[:, 1], a[:, 0]]
+        seen |= inside
+        tall = np.where(go & inside, up, tall)
+    ok = (tall > .5) & (tall < 2.45)
+    if ok.sum() < 25:
+        return none
+    x, z, y, tall, deep = (v[ok] for v in (x, z, y, tall, y - foot))
+    # stalks: what changes from left to right far more than up and down, in straw and olive
+    px, d = c.project(np.column_stack([x, y + .8 * tall, z]))
+    H, W = image.shape[:2]
+    a = np.clip(px * (W / w), 0, (W - 1, H - 1)).astype(int)
+    lin = cv2.blur((image.astype(np.float32) / 255) ** 2.2, (5, 5))
+    grey = np.log(cv2.GaussianBlur(image.astype(np.float32).mean(2), (0, 0), max(W / 2000, .6)) + 8)
+    wide = max(5, round(W / 60)) | 1
+    across, along = (cv2.blur(np.asarray(v) ** 2, (wide, wide)) for v in (np.gradient(grey, axis=1), np.gradient(grey, axis=0)))
+    stalks = across[a[:, 1], a[:, 0]] / np.maximum(along[a[:, 1], a[:, 0]], 1e-6)
+    red, green, blue = lin[a[:, 1], a[:, 0]].T
+    good = (stalks > 1.5) & (red / np.maximum(green, 1e-4) > .7) & (blue < .75 * green)
+    # a bed, and not one tuft: most of what stands about each is the same
+    pal = np.array([good[np.hypot(x - p, z - q) < 1.6].mean() for p, q in zip(x, z)])
+    x, z, tall, deep = (v[pal > .5] for v in (x, z, tall, deep))
+    if len(x) < 25:
+        return none
+    return np.column_stack([x, z, tall * rng.uniform(.85, 1.05, len(x)) + deep]).astype(np.float32)  # (they root in its bed)
+
+
 def _lush(at: np.ndarray, c: Camera, world, image: np.ndarray | None) -> np.ndarray:
     """How green each of these bushes (x, z, height, breadth) is beside the rest of them, as a logarithm: a rose among sagebrush is by a third."""
     if image is None or image.ndim < 3 or not len(at):

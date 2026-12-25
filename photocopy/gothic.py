@@ -503,6 +503,15 @@ def tracery(x, w, y0, y1, many=2, bar=.13, foil=True):
     n = max(1, many)
     one = w / n
     head = y1 - min(w * .95, (y1 - y0) * .8)
+    if n >= 6:  # three windows of two lights in one, the middle one taller, and wheels of leaves over them
+        k, holes = w / 3, []
+        for i, up in ((-1, .62), (0, 1.0), (1, .62)):
+            q = (x + i * k, k - bar * 1.6, y0, head + up * k)
+            holes.append(lancet(*q).difference(tracery(*q, 2, bar * .8)))
+        r = k * .52
+        holes += [foils(x + s * k * .62, head + k * 1.33, r * .8, 6, 0, 3) for s in (-1, 1)] + [foils(x, head + k * 1.95, r, 6, math.pi / 6, 3)]
+        holes += [foils(x, head + k * 1.95 + r * 1.55, r * .3, 3, math.pi / 2, 2)] + [foils(x + s * k * 1.22, head + k * .78, r * .3, 3, math.pi / 2, 2) for s in (-1, 1)]
+        return whole.difference(shapely.union_all(holes).intersection(whole.buffer(-bar * .8)))
     holes = []
     spring = head + (one * .30 if n > 1 else 0)
     for i in range(n):

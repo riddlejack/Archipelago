@@ -213,6 +213,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       const far = earthen ? 42 : /^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc) ? 16 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far), paved = earthen && !plot.old ? forecourts(plot, thick, sandy && plot.kit.cc !== 'IN') : null;
       if (paved) for (let o = 0; o < k.length; o++) if (!told[o] && laid.of[o] === 255 && (k[o] === PAVING || k[o] === SOIL || k[o] === GRASS || k[o] === SCRUB)) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (paved[q]) { k[o] = PAVING; low[q] = 0; } else if (k[o] === PAVING) k[o] = SOIL; }
       for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && (!earthen || (paved ? paved[q] > 0 : thick[q] > 0.3))))) { k[o] = PAVING; low[q] = 0; } }
+      // (in an old town of India or Morocco the shops go right to the street: what lies between is trodden hard, never a patch of waste ground)
+      if (earthen && plot.old) for (let o = 0; o < k.length; o++) if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (wall[q] + way[q] < 13) { k[o] = PAVING; low[q] = 0; } }
       // Where streets are wide nobody paves the whole way from the kerb to the wall: past the walk lies a planted bed, and before the shops a second walk, with a way across to each door.
       if (/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
         const over = ways(plot), trade = (plot.map.place ?? []).flatMap((p) => (p.p[0] ? [p.p[0]] : [])), many = new Int8Array(64 * 64).fill(-1);
@@ -353,8 +355,8 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? (cell < 4 ? 0.35 : 0.75) : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
       // (and even those hold some of what is built round them: take that share out again, and give back the light it took)
       if (LEAFY.has(v) && built > 0.08 && street) {
-        const share = Math.min(0.28, built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
-        for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.33 : 0.5));
+        const share = Math.min(0.19, 0.75 * built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
+        for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.4 : 0.58));
       }
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);

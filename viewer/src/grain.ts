@@ -204,12 +204,14 @@ export class Grain {
   private weathered(now: Side[], dx: N, dy: N): N {
     const wet = float(0).toVar(), pale = float(0).toVar(), rust = float(0).toVar(), crust = float(0).toVar();
     for (const q of now) If(q.w.greaterThan(0.02), () => {
-      const cloud = (wide: number, tall: number, over: number) => { const m = vec2(wide, tall); return texture(noiseTexture(), q.uv.div(m).add(over)).grad(along(q, dx).div(m), along(q, dy).div(m)); };
-      const run = cloud(17, 118, 0.13).toVar(), patch = cloud(61, 74, 0.47).toVar(), spot = cloud(7.3, 8.9, 0.71).toVar();
-      wet.addAssign(smoothstep(0.53, 0.70, run.r.mul(0.6).add(run.b.mul(0.4))).mul(smoothstep(0.42, 0.58, patch.r)).mul(q.w));
+      // (each square of the noise lies higher than the one beside it, and what makes a streak comes from two of them: side by side at one height, the same streak every seventeen metres was a row of
+      //  dashes, and row over row El Capitan was sackcloth)
+      const cloud = (wide: number, tall: number, over: number, up: number) => { const at = (v: N) => vec2(v.x.div(wide), v.y.div(tall).add(v.x.mul(up / wide))); return texture(noiseTexture(), at(q.uv).add(over)).grad(at(along(q, dx)), at(along(q, dy))); };
+      const run = cloud(17, 118, 0.13, 0.618).toVar(), patch = cloud(61, 74, 0.47, 0.276).toVar(), spot = cloud(7.3, 8.9, 0.71, -0.382).toVar();
+      wet.addAssign(smoothstep(0.53, 0.68, run.r.mul(0.6).add(cloud(26.3, 151, 0.57, -0.382).b.mul(0.4))).mul(smoothstep(0.42, 0.56, cloud(83, 470, 0.31, 0.171).r)).mul(q.w)); // (they hang in curtains, a few hundred metres long, with clean wall between)
       pale.addAssign(smoothstep(0.52, 0.66, patch.b.mul(0.7).add(spot.r.mul(0.3))).mul(q.w));
       rust.addAssign(smoothstep(0.55, 0.72, run.g.mul(0.5).add(spot.b.mul(0.5))).mul(smoothstep(0.48, 0.62, patch.g)).mul(q.w));
-      crust.addAssign(spot.g.sub(0.5).add(cloud(1.9, 2.3, 0.29).r.sub(0.5).mul(0.6)).mul(q.w));
+      crust.addAssign(spot.g.sub(0.5).add(cloud(1.9, 2.3, 0.29, 0.44).r.sub(0.5).mul(0.6)).mul(q.w));
     });
     return exp(crust.mul(0.55)).mul(pale.mul(0.24).add(1)).mul(mix(vec3(1), vec3(0.42, 0.42, 0.43), wet.mul(0.85))).mul(this.iron ? mix(vec3(1), vec3(1.10, 0.90, 0.68), rust.mul(0.6)) : vec3(1));
   }

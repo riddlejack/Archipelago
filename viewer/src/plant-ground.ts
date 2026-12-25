@@ -240,6 +240,7 @@ export class PlantGround {
 
   /** Sand that storms still turn over, where nothing takes root. */
   /** Is there a sea so sheltered that rushes and drift wood lie along it? */
+  get tide(): [number, number] | null { const s = this.sea; return s && [s.level + 0.1 + 0.8 * s.swell, s.level + 0.5 + 1.6 * s.swell]; }
   get sheltered(): boolean { return !!this.sea && this.sea.swell < 0.45; }
   /** Does any wood stand here, that could send its dead to the shore? */
   get wooded(): boolean { return this.classes.includes(FOREST); }

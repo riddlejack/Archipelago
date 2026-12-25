@@ -241,3 +241,10 @@ def test_a_scrap_of_dusk_can_only_say_that_nothing_burned():
     assert "cover" not in skies.scrap(im, -1.8, there).doc()
     im[there] = (230, 150, 120)
     assert skies.scrap(im, -1.8, there) is None and skies.scrap(im, 30, there) is None
+
+
+def test_a_sky_that_pales_toward_the_land_is_open():
+    im = photo(np.zeros((H, W), np.float32)).astype(np.float32)
+    low = np.clip((np.arange(H) / LINE.min() - .5) * 2, 0, 1)[:, None, None] ** 2 * .3
+    s = skies.read(np.where(np.arange(H)[:, None, None] < LINE.min(), im * (1 - low) + 235 * low, im).astype(np.uint8), LINE, CAM)
+    assert s.kind == "heap" and s.cover < .02 and s.high < .1

@@ -15,10 +15,15 @@
 // Frames are judged by what one of a spell (SPELL) takes on average, without those that waited for a shader (WAITED times the middle one), for
 // they say nothing of the others. Not by the middle one itself: a screen shows a frame at its next beat, so where each takes 19 ms, six of
 // seven come after 16.7 and one after 33, and the middle one is in time until every second beat is missed. Twelve of thirteen places stood
-// at 18 to 25 ms a frame on a MacBook that way (2026-12-24), as sharp as could be and never smooth. The first spell after a step is not judged: the picture is built anew in it. `?govern=down` is the old rule, `?pixels=1.2` holds it at that many a side. tests/govern.mjs
+// at 18 to 25 ms a frame on a MacBook that way (2026-12-24), as sharp as could be and never smooth.
+//
+// Nor is the average all: 60 frames a second with every twelfth a beat late are five jerks a second (the same MacBook, once the average was the rule).
+// So how far frames outlast BEAT, on average, counts beside it (`jerk`, over some spells, for one spell has too few of them): over JERKY a little is
+// given up, over CALM no more is tried. Late beats that stay after a quarter of the pixels is gone (GIVEN) are not the card's; the pixels come back. The first spell after a step is not judged: the picture is built anew in it. `?govern=down` is the old rule, `?pixels=1.2` holds it at that many a side. tests/govern.mjs
 // tries it on imitated computers.
 
 const SPELL = 0.7, WAITED = 2.5, LATE = 18, GOOD = 17.2, PAYS = 0.86, FREE = 1.05, SUM = 1.12, HOLD = 15, LONGEST = 600, SUDDEN = 1.6;
+const BEAT = 20, JERKY = 0.2, CALM = 0.12, GIVEN = 0.75, FEW = 20;
 
 export class Governor {
   private readonly each: number[] = [];
@@ -48,6 +53,15 @@ export class Governor {
   private before = 1e9;
   private sudden = false;
 
+  /** by how many ms a frame outlasts BEAT, on average since the last step, and over how many spells */
+  private jerk = 0;
+  private spells = 0;
+  /** what there was before pixels were given up for that, and until when it is let be */
+  private smooth: number | null = null;
+  /** how long it then stays there */
+  private rest = 5;
+  private bear = { until: 0, wait: 60 };
+
   /** pixels a CSS pixel, a side */
   ratio: number;
   private readonly lo: number;
@@ -67,10 +81,14 @@ export class Governor {
     const middle = this.each.sort((a, b) => a - b)[this.each.length >> 1], told = this.each.filter((t) => t < middle * WAITED), ms = told.reduce((a, b) => a + b, 0) / told.length, was = this.ratio;
     this.each.length = this.spell = 0;
     if (this.skip) { this.skip--; return false; }
-    this.judge(ms);
+    this.jerk += (told.reduce((a, t) => a + Math.max(0, t - BEAT), 0) / told.length - this.jerk) * Math.max(0.25, 1 / (++this.spells + 1));
+    // late by a beat missed now and then, while all other frames are in time: that is for the count over several spells, not for this one
+    const rest = told.filter((t) => t < BEAT), even = rest.length ? rest.reduce((a, b) => a + b, 0) / rest.length : ms;
+    this.judge(ms > FEW || even > GOOD ? ms : this.now < this.bear.until ? even : Math.min(ms, LATE));
     if (this.ratio === was) return false;
     if (this.trail.push([Math.round(this.now), +was.toFixed(2), Math.round(ms)]) > 60) this.trail.shift();
     this.skip = 1;
+    this.jerk = this.spells = 0;
     return true;
   }
 
@@ -93,6 +111,24 @@ export class Governor {
         return;
       }
       this.next = now;
+    }
+    const eager = now < this.bear.until || this.jerk < CALM;
+    if (this.spells > 5 && this.jerk < CALM) this.smooth = null; // it helped
+    if (ms <= LATE && !this.from && this.jerk > JERKY && now >= this.bear.until) {
+      this.smooth ??= this.ratio;
+      const less = Math.max(lo, this.ratio * 0.92);
+      if (less < this.smooth * GIVEN || less === this.ratio) { // it is not the card
+        this.ratio = this.smooth;
+        this.smooth = null;
+        this.top.until = now;
+        this.bear = { until: now + this.bear.wait, wait: Math.min(LONGEST, this.bear.wait * 2) };
+      } else {
+        this.top = { ...this.top, ratio: less * 1.01, until: now + this.rest };
+        this.rest = Math.min(LONGEST, this.rest * 2);
+        this.ratio = less;
+      }
+      this.next = now;
+      return;
     }
     if (ms > LATE) {
       const calm = !this.from && now < this.held && ms < this.let * 1.7;
@@ -120,6 +156,6 @@ export class Governor {
     }
     if (this.from) { this.top = { ratio: this.from.ratio * 0.97, until: now + this.top.wait, wait: Math.min(LONGEST, this.top.wait * 2) }; this.from = null; this.next = now + this.pause; }
     const most = now < this.top.until ? Math.min(hi, this.top.ratio) : hi;
-    if (ms < GOOD && now >= this.next && this.ratio < most * 0.999) { this.trying = { ratio: this.ratio, ms }; this.ratio = Math.min(most, this.ratio * 1.1); }
+    if (ms < GOOD && eager && now >= this.next && this.ratio < most * 0.999) { this.trying = { ratio: this.ratio, ms }; this.ratio = Math.min(most, this.ratio * 1.1); }
   }
 }
