@@ -82,7 +82,8 @@ export function nearby(k: Kerbs, runs: number, plot: Plot, views: readonly { x: 
     const put = (kind: string, c: (typeof spots)[0], more = 0): void => { const x = c.x + c.u * more, z = c.z + c.w * more; out.push([kind, +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]); };
     const open = (c: (typeof spots)[0], r: number): boolean => ![-r, 0, r].some((e) => keep(c.x - c.w * e, c.z + c.u * e, c.u, c.w));
     let from = 6.5 + 2 * dice(Math.round(v.x * 3), Math.round(v.z * 3), 'near');
-    if (bins) { const c = spots.find((c) => c.on > from && open(c, 1)); if (c && !near(c.x, c.z, 14, 'bin')) { put('bin', c, OUT.bin - OUT.bollard); from = c.on + 1.6; } }
+    // (a bin no nearer than nine steps and not in every town: the same one stood before the eye in thirteen of forty)
+    if (bins && dice(Math.round(v.x * 3), Math.round(v.z * 3), 'bin') < 0.5) { const c = spots.find((c) => c.on > from + 3.5 && open(c, 1)); if (c && !near(c.x, c.z, 14, 'bin')) { put('bin', c, OUT.bin - OUT.bollard); from = c.on + 1.6; } } // (posts go on behind it)
     if (posts && !spots.some((c) => near(c.x, c.z, 1.5, 'bollard'))) for (let i = 0; i < 6; i++) { const c = spots.find((c) => c.on >= from); if (!c) break; if (open(c, 0.6) && !near(c.x, c.z, 1.2)) put('bollard', c); from = c.on + ROW; }
   }
   return out;
