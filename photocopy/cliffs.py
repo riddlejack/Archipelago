@@ -132,6 +132,8 @@ def sharpen(w) -> None:
             open_ = crags.fingers(h, g.cell, *g.centres(), crags.built(w, g))
             cleft += float((h - open_ > 3).sum()) * g.cell**2 / 1e4 if r == WIDE else 0
             h = open_
+        if level := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:
+            h = np.where(surface.rasterize(level, g) > 0, ground(w, r), h)  # someone looked, and laid it level: a higher rock across a cleft would have lifted it
         put(w, r, h)
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
         done |= _crags(w)
@@ -214,6 +216,7 @@ def _crags(w) -> bool:
         scope = w.data["near" if r == 0 else "mid"]
         keep = [(q.geom.buffer(surface.width_of(q) / 2 + 5), 1) for q in scope.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
         keep += [(q.geom.buffer(6), 1) for q in scope.get("building", [])]
+        keep += [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]
         much *= surface.rasterize(keep, g) == 0
         for k in ("sand", "sea"):
             m = w.data.get(k, {}).get(r)

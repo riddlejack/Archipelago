@@ -75,7 +75,7 @@ def views(w, reach: float, free=None) -> list[tuple]:
     """The best spot beside the edge that was asked for, or else beside a cliff near by, as views._found takes them. `free(x, z)` says where one can stand."""
     if got := rim(w):
         return _beside(w, got, free, 3.2)
-    some = [r for at in _brinks(w, min(reach, 460)) if (got := rim(w, at, 40)) for r in _beside(w, got, free, 2.9)]
+    some = [r for at in _brinks(w, min(reach, 460)) if (got := rim(w, at, 40)) for r in _beside(w, got, free, 3.2)]
     return [max(some, key=lambda r: r[0] - .3 * math.hypot(r[1], r[2]) / reach)] if some else []
 
 
@@ -102,7 +102,7 @@ def _beside(w, got: tuple, free, base: float) -> list[tuple]:
     def worth(x, z, g, up, more=0.0):
         eye = np.array([x, g + EYE + more, z])
         a, b = sees(w, eye, T + [0, .6, 0]), sees(w, eye, W)
-        if b.mean() < .12 or a.mean() < .15:
+        if b.mean() < .12 or a.mean() < .15:  # (it is the wall that one comes for)
             return 0.0, None
         Q = np.concatenate([T[a], W[b]])
         az = np.degrees(np.arctan2(Q[:, 0] - x, -(Q[:, 2] - z)))
@@ -112,7 +112,8 @@ def _beside(w, got: tuple, free, base: float) -> list[tuple]:
         wide = (hi - lo) / 72  # of the breadth of a picture
         good = min(b.mean() / .45, 1) + .5 * min(a.mean() / .6, 1) + .8 * float(np.interp(wide, [.08, .25, .5, .85], [0, 1, 1, .3])) + .4 * float(np.interp(up, [-14, 0, 30, 60], [0, 1, 1, .2]))
         drop = np.degrees(np.arctan2(Q[:, 1] - eye[1], np.hypot(Q[:, 0] - x, Q[:, 2] - z)))
-        return good, (mid + (lo + hi) / 2, *np.percentile(drop, [90, 12]))
+        high, low = np.percentile(drop, [90, 12])
+        return good + .8 * float(np.interp((high + low) / 2, [-34, -10], [0, 1])), (mid + (lo + hi) / 2, high, low)  # along the wall and not down it
 
     t = np.arange(-FAR, FAR + 1, 9.0)
     # from anywhere near a brink the wall shows only to who goes up to it: first the likely corners, as if one were taller, and then each to the step
@@ -127,7 +128,8 @@ def _beside(w, got: tuple, free, base: float) -> list[tuple]:
     if best is None:
         return []
     good, x, z, (yaw, high, low) = best
+    great = float(np.interp(np.max(top[which, 1] - w.height(top[which, 0] + RUN * way[:, 0], top[which, 2] + RUN * way[:, 1])), [100, 150], [0, 1.4]))  # one that is as high as Moher's is what the place is known for
     out = way.mean(0)  # the open side has the greater part of what is left of the picture
     yaw += 11 * math.copysign(1, math.sin(math.atan2(out[0], -out[1]) - math.radians(yaw)))
     pitch = max(min((high + low) / 2, high - 6), -18.0)  # (a strip of sky over it)
-    return [(base + 2.4 * good / 2.7 * (1.25 if np.hypot(top[:, 0], top[:, 2]).min() < 45 else 1), float(x), float(z), yaw % 360, float(pitch), None, "", True)]
+    return [(base + great + 2.4 * good / 3.5 * (1.25 if np.hypot(top[:, 0], top[:, 2]).min() < 45 else 1), float(x), float(z), yaw % 360, float(pitch), None, "", True)]
