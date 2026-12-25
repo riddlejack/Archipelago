@@ -279,13 +279,13 @@ def combed(h: np.ndarray, cell: float) -> np.ndarray:
 def meet(w) -> None:
     """The two rings about the middle, made to meet once more. They were laid to when their heights came, and since then each has had its own roads cut, quays walled, hills under great buildings taken
     away and cliffs stood up: in one place out of three a step of 2 to 20 m was left along the near ground's edge."""
-    if not w.data.get("pillars") and w.data.get("fins") is None:  # (a country of needles has them)
+    if not w.data.get("pillars") and w.data.get("fins") is None and not w.data.get("old_men"):  # (a country of needles has them, and so has a pillar that stands free: the Old Man of Storr)
         w.ground[0] = combed(w.ground[0], w.grids[0].cell).astype(w.ground[0].dtype)
     was = w.ground[1]
     now = joined(was, w.grids[1], w.ground[0], w.grids[0], 40.0)
-    wet, level = (w.data.get(k) for k in ("wet", "water_level"))
-    if wet is not None and level is not None and wet[1] is not None and level[1] is not None:  # (no quay runs out into the water there)
-        now = np.where(wet[1], np.minimum(now, np.maximum(was, level[1] - .6)), now)
+    wet, level = ((k.get(1) if isinstance(k, dict) else k[1] if k is not None and len(k) > 1 else None) for k in map(w.data.get, ("wet", "water_level")))
+    if wet is not None and level is not None:  # (no quay runs out into the water there)
+        now = np.where(wet, np.minimum(now, np.maximum(was, level - .6)), now)
     w.ground[1] = now.astype(was.dtype)
 
 

@@ -116,8 +116,9 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
  *  black. Each bed breaks a little to one side of the one above it, and what stands between two of them leans and has weathered as one. `dip` is how the beds fall to x and z,
  *  `wall` how the wall stands as a whole: by the side of one ledge or another a joint would come and go in dashes. `lit` is how open to the sky the
  *  stone lies already: under a lip the ledge's own shade covers the joint. `bound`: in a land of ledges nine joints in ten end where their bed does, and the next bed has its own elsewhere. `great`: how much it is one
- *  great wall of one stone there, which no bed interrupts: its joints run from top to foot with bare faces between them, and short ones would make bricks of it. */
-export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[], wall: N = n, lit: N = float(1), bound = false, great: N = float(0)): { tint: N; lean: N; open: N } {
+ *  great wall of one stone there, which no bed interrupts: its joints run from top to foot with bare faces between them, and short ones would make bricks of it. `pale`: 1 in rock as light as chalk,
+ *  where a joint is no black line, for its two walls send the light on to one another. */
+export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[], wall: N = n, lit: N = float(1), bound = false, great: N = float(0), pale = 0): { tint: N; lean: N; open: N } {
   const tint = float(1).toVar(), lean = vec3(0).toVar(), open = float(1).toVar(), w = on.mul(smoothstep(0.8, 0.25, foot)).mul(smoothstep(0.75, 0.5, abs(n.y))).toVar();
   const { axes } = layOut(undefined, dip);
   If(w.greaterThan(0.01), () => {
@@ -140,8 +141,8 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
       // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth, and from near one looks into it: one of its walls has light on it, the other ends at a sharp edge. As a black line it was drawn with ink
       const out = far.div(wide).toVar(), turned = q.side.greaterThan(0);
       const side = mix(smoothstep(0.35, 0.95, out).mul(select(turned, float(0.45), float(0.14))), select(turned, smoothstep(0.02, 0.75, out).mul(0.8), smoothstep(0.75, 1, out).mul(0.4)), near).toVar();
-      tint.mulAssign(line.mul(side.negate().add(mix(float(0.96), float(0.84), near))).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
-      open.mulAssign(line.mul(deep).mul(mix(float(0.97), side.oneMinus().mul(0.97), near)).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
+      tint.mulAssign(line.mul(side.negate().add(mix(float(0.96), float(0.84), near))).mul(deep).mul(1 - 0.45 * pale).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      open.mulAssign(line.mul(deep).mul(mix(float(0.97), side.oneMinus().mul(0.97), near)).mul(1 - 0.4 * pale).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
       const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
       lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)))));
     });

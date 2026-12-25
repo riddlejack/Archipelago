@@ -1,0 +1,27 @@
+# Shapes drawn jointly, on a real graphics card. Runs only when that part changes.
+name: Joint shapes
+on:
+  push:
+    paths: [viewer/src/joint.ts, tests/joint.mjs, .github/workflows/joint.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: joint-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, sparse-checkout: "viewer\ntests" }
+      - uses: actions/setup-node@v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: viewer/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+        working-directory: viewer
+      - run: npm install -g --no-audit --no-fund playwright-core@1.63.0
+      - run: CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" OUT=joint node tests/joint.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: joint, path: joint, if-no-files-found: ignore, retention-days: 5 }
