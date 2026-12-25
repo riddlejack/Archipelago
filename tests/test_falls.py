@@ -184,6 +184,28 @@ def test_a_horseshoe_is_followed_along_its_brink():
         assert np.hypot(*(p[0, [0, 2]] - q[-1, [0, 2]])) < 14 and abs(p[0, 3] - q[-1, 3]) < 4
 
 
+def test_the_steep_bank_of_a_river_is_no_great_fall():
+    """A coarse survey lets a gorge's wall hang out over the river the map draws below it."""
+    w = Place()
+    w.data["near"]["water"].append(Feature(shapely.box(-18, -120, 18, 124), id="r", subtype="river", **{"class": "river"}))
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        w.ground[i] = (1.4 * np.clip(x + 6, 0, None)).astype(np.float32)
+    falls.plunge(w)
+    assert not w.data["great"]
+
+
+def test_a_river_does_not_climb_to_its_own_fall():
+    """The map's line strays onto the bank and comes down again."""
+    w = Place()
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        w.ground[i] = (30 * np.clip((x - 10) / 8, 0, 1)).astype(np.float32)
+    down = [(shapely.LineString([(0, -120), (0, -40), (30, -20), (30, 20), (0, 40), (0, 120)]), "river")]
+    assert not falls._drops(w, down, [])
+    assert falls._drops(w, [(shapely.LineString([(30, -120), (30, 20), (0, 40), (0, 120)]), "river")], [])
+
+
 def test_rapids_among_boulders_are_no_great_fall():
     w = Place()
     w.data["near"]["water"].append(Feature(shapely.box(-14, -120, 14, 124), id="r", subtype="river", **{"class": "river"}))

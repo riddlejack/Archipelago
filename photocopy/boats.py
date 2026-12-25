@@ -164,6 +164,9 @@ def lanes(w) -> list[dict]:
                 over[under] = np.fmin(over[under], b.deck(s) - bridges.depth(b) - y[under])
         # (a stone or a barge the survey met in the water stops nobody)
         ok = ndimage.binary_closing(np.pad((wide >= least) & ~np.isnan(y), 4), iterations=3)[4:-4] & ~shut & (np.hypot(*c.T) < FAR) & (over > HIGH["launch"] + .3)
+        for f in w.data.get("falls") or []:  # nobody rows below a great fall, or above it
+            if f.get("great") or f["high"] > 10 and f["wide"] > 12:
+                ok &= np.hypot(c[:, 0] - f["foot"][0], c[:, 1] - f["foot"][2]) > 1000
         # a weir, or rapids: no boat goes over it (the laser's own mistakes on still water come to a metre over a hundred)
         if (dry := np.isnan(y)).all():
             continue
