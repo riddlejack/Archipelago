@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
-  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
+  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -164,7 +164,7 @@ class RingMesh {
         const much = grain.near(vec3(w.x, h, w.y)).toVar();
         If(much.greaterThan(0), () => {
           const s = Math.max(1, ring.cell), up = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([a, b]) => this.heightNode(w.add(vec2(a * s, b * s)))).reduce((a, b) => max(a, b)).sub(h).div(s).toVar();
-          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(grain.most));
+          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(uniform(grain.most)));
         });
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
@@ -422,7 +422,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
-        const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
+        const q = select(abs(cls.sub(11)).lessThan(0.5), uniform(bed), cls).toVar(); // a bed is the sand or the stones of its shore
         const s = tiles.element(int(q)).toVar();
         const old = (i: number, share: N) => {
           if (g.index > 1 ? grain : g.index > 0 && lying && grain) { // (rock, snow and what lies on the ground have taken the two places these would need: no more than a speckle is left for roads and squares out there)
@@ -663,7 +663,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.brush, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, vec3(...wild.brush.colour).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, (uniform(new THREE.Vector3(...wild.brush.colour)) as N).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's
@@ -678,10 +678,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(fresh).mul(0.7)));
     });
     // a steep pasture is all steps a foot or two high, trodden level by sheep or slipped so of itself, and between them it is mossy or worn
+    // (each runs nearly level, for some paces, and gives out: when they rose and fell by a man's height and never ended, the bank was sand with ripples in it)
     const turfy = same(float(1)).add(same(float(10)).mul(0.6)).min(1).mul(smoothstep(0.95, 0.84, n.y)).mul(smoothstep(0.42, 0.6, n.y)).toVar();
     If(turfy.greaterThan(0.01), () => {
-      const n3 = texture(noiseTexture(), p.xz.div(19)).toVar(), at = p.y.add(n3.r.mul(2.6)).add(n3.g.mul(0.7)).div(0.62).toVar(), fine = smoothstep(0.55, 0.12, max(abs(dx.y), abs(dy.y)).div(0.62));
-      const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(turfy).toVar();
+      const n3 = texture(noiseTexture(), p.xz.div(19)).toVar(), at = p.y.add(n3.r.mul(0.7)).add(n3.g.mul(0.25)).div(0.62).toVar(), ends = smoothstep(0.4, 0.62, texture(noiseTexture(), vec2(p.x.add(p.z.mul(0.6)).div(6.7), at.floor().mul(0.381966).add(p.z.sub(p.x.mul(0.6)).div(13)))).level(1).g), fine = smoothstep(0.55, 0.12, max(abs(dx.y), abs(dy.y)).div(0.62));
+      const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(ends).mul(turfy).toVar();
       col.mulAssign(tread.mul(0.34).add(1));
       up.assign(normalize(up.add(vec3(0, tread.mul(0.5), 0))));
       col.assign(mix(col, col.mul(vec3(1.34, 1.02, 0.80)), smoothstep(0.48, 0.66, texture(noiseTexture(), p.xz.add(p.y).div(71)).g.mul(0.6).add(n3.b.mul(0.4))).mul(turfy).mul(fresh).mul(0.75)));
