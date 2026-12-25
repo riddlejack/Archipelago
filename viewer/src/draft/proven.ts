@@ -11,17 +11,15 @@ const PROVEN: [lat: number, lon: number, yaw: number][] = [
   [41.03172, 28.97608, 13], // İstiklal Caddesi, Istanbul
   [35.65999, 139.66734, 175], // 下北沢南口商店街, Tokyo
   [-33.92804, 18.41261, 212], // Kloof Street, Cape Town
-  [-37.79775, 144.97849, 178], // Brunswick Street, Melbourne
+  [-37.79844, 144.97892, 88], // Johnston Street, Melbourne
   [-13.51733, -71.97974, 140], // Plaza Kusipata, Cusco
   [31.62897, -7.9872, 99], // Placette Arrahba, Marrakech
   [-1.03882, 37.08358, 89], // Kenyatta Highway, Thika
-  [14.58773, 120.98383, 206], // Ayala Boulevard, Manila
   [45.51212, -122.62515, 260], // Southeast Hawthorne Boulevard, Portland
   [0.31513, 32.57435, 314], // Nakivubo Road, Kampala
   [40.01809, -105.27871, 156], // 13th Street, Boulder
   [33.41499, -111.83329, 90], // West Main Street, Mesa
   [41.75251, -88.16025, 282], // Appomattox Circle, Naperville
-  [26.92093, 75.82201, 14], // Chaura Rasta, Jaipur
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */
