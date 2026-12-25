@@ -632,6 +632,100 @@ def lion(P):
     return np.maximum(d, -y + .002)
 
 
+def merlion(P):
+    """The beast of Singapore's bay: a lion's head with a mane in three tiers like cloth, on the scaly body of a fish that stands on its tail. One high from the
+    foot of the tail to the crown, its mouth open and wide enough for a jet of water. Proportions read off open photos of the one in Merlion Park."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    a = np.arctan2(x, z)  # nought in front, half a turn at the back
+    back = np.abs(a) / np.pi
+    at = lambda Y, V: np.interp(y, Y, V)
+
+    def column(rx, rz, cz, grow=0.0):
+        """How far outside an upright oval pillar whose half axes change with the height."""
+        q = np.hypot(x / (rx + grow), (z - cz) / (rz + grow))
+        return (q - 1) * np.minimum(rx, rz)
+
+    # the body, and rows of scales that hang over one another, each lifted at its round lower edge
+    rx, rz, cz = at((0, .06, .2, .45, .7), (.092, .110, .122, .136, .136)), at((0, .06, .2, .45, .7), (.100, .118, .127, .140, .140)), at((0, .2, .45), (.0, -.012, -.010))
+    d = np.maximum(column(rx, rz, cz), y - .76)
+
+    def shingled(u, v, wide, tall):
+        out, done = np.zeros_like(u), np.zeros(u.shape, bool)
+        for j in (2, 1, 0):  # the row above lies on top
+            r = np.floor(v / tall) + j
+            du = (u / wide + .5 * (r % 2)) % 1 - .5
+            tip = r * tall - .62 * tall * np.sqrt(np.clip(1 - (du / .5) ** 2, 0, 1))
+            on = (v >= tip) & ~done
+            out = np.where(on, np.clip(1 - (v - tip) / (1.5 * tall), 0, 1) * (1 - .55 * (du / .5) ** 2), out)
+            done |= on
+        return out
+
+    many = 17
+    scale = shingled(a / (2 * np.pi) * many * .052, y, .052, .036)
+    front = np.clip((.34 - back) / .06, 0, 1) * np.clip((y - .16) / .04, 0, 1)  # the belly has none
+    d = d - .017 * scale * np.clip((.60 - y) / .03, 0, 1) * (1 - front)
+    for k in (-2, -1, 0, 1, 2):  # long folds down the belly
+        d = np.where(front > 0, blend(d, limb(P, (k * .034, .24, .118), (k * .030, .50, .150), .012, .017), .010), d)
+    # the tail comes round to the front and curls up, open in the middle
+    tail = np.full_like(d, 9.0)
+    way = [(0, .040, .070), (0, .034, .150), (0, .085, .215), (0, .165, .225), (0, .225, .195), (0, .255, .150)]
+    for i, (p, q) in enumerate(zip(way, way[1:])):
+        tail = np.minimum(tail, limb(P, p, q, .070 - .006 * i, .064 - .006 * i))
+    curl = np.arctan2(y - .13, z - .12)
+    tail = tail - .010 * shingled(x + .5, curl * .10 + 1, .040, .034)
+    d = blend(d, tail, .012)
+    d = cut(d, limb(P, (-.2, .140, .128), (.2, .140, .128), .026, .026), .012)
+    for s in (-1, 1):  # fins fanned over the hip
+        for k in range(4):
+            t = .5 + k * .28
+            d = blend(d, limb(P, (s * .108, .17, .075), (s * (.120 + .004 * k), .17 + .150 * np.sin(t + .4), .085 - .125 * np.cos(t + .2) * .7), .010, .013), .012)
+
+    # the mane: three tiers, each a hanging cloth with a zigzag hem that stands out from what is under it
+    strands = ridge(a * 7.5 + 1.3 * np.sin(y * 8 + np.abs(a) * 1.4), .8)
+    hem = np.abs(((a - np.pi) / (np.pi / 4.6)) % 1 - .5) * 2  # 0 to 1 and back over every lock
+    for low, grow, rag, over in ((.375, .006, .038, .66), (.560, .016, .034, .80), (.735, .028, .040, 1.02)):
+        foot = low + rag * hem + np.clip(.50 - back, 0, 1) * .16 * (low > .4)
+        fall = np.clip(1 - (y - foot) / .17, 0, 1)
+        round_ = np.clip(1 - (np.clip(y - .80, 0, None) / .205) ** 2.5, .001, 1) ** .45
+        mx, mz = at((.35, .6, .8), (.148, .150, .154)) * round_, at((.35, .6, .8), (.150, .150, .152)) * round_
+        c = column(mx, mz, at((.4, .8), (-.012, -.020)), (grow + .022 * fall ** 1.6) * round_) + .0075 * (1 - strands) + .006 * (1 - np.clip(hem * 5, 0, 1))
+        c = np.maximum(np.maximum(c, foot - y), y - over)
+        c = np.maximum(c, (.30 if low > .4 else .24) - back - .10 * np.clip((.62 - y) / .2, 0, 1) - np.abs(x) * 0) if low < .7 else np.maximum(c, np.clip(.30 - (y - .86) * 2.2, 0, .30) - back)
+        d = np.minimum(d, c)
+    # the bib under the chin, cut to points
+    bib = column(at((.4, .7), (.142, .140)), at((.4, .7), (.158, .158)), -.004, .012) + .004 * (1 - ridge(a * 9, .7))
+    d = np.minimum(d, np.maximum(np.maximum(bib, .425 + .055 * np.abs((a / .52) % 1 - .5) * 2 - y), np.maximum(y - .74, back - .33)))
+    for s in (-1, 1):  # two fins that turn up before the chest
+        d = blend(d, limb(P, (s * .062, .475, .135), (s * .078, .560, .190), .034, .026), .02)
+        d = blend(d, limb(P, (s * .078, .560, .190), (s * .072, .600, .182), .026, .018), .01)
+
+    # the head
+    head = blend(egg(P, (0, .850, .045), (.150, .130, .140)), slab(P, (0, .800, .165), (.082, .048, .070), soft=.042), .05)
+    head = blend(head, limb(P, (0, .905, .130), (0, .838, .225), .040, .034), .035)  # the ridge of the nose
+    head = blend(head, slab(P, (0, .826, .240), (.046, .020, .016), soft=.018), .014)
+    for s in (-1, 1):
+        head = blend(head, egg(P, (s * .044, .782, .218), (.050, .036, .040)), .014)  # lips
+        head = blend(head, egg(P, (s * .108, .800, .090), (.052, .062, .070)), .03)  # cheeks
+        head = blend(head, limb(P, (s * .024, .905, .158), (s * .104, .908, .118), .019, .016), .014)  # brows
+        head = cut(head, egg(P, (s * .070, .877, .158), (.030, .017, .022)), .010)
+        head = blend(head, egg(P, (s * .068, .876, .142), (.019, .015, .016)), .004)
+        head = cut(head, egg(P, (s * .022, .822, .262), (.011, .009, .014)), .006)
+        for k in range(3):  # whiskers
+            head = blend(head, limb(P, (s * .088, .806 - .017 * k, .196), (s * .124, .812 - .020 * k, .120), .0045, .004), .005)
+        ear = cut(egg(P, (s * .124, .930, .030), (.030, .042, .022)), egg(P, (s * .127, .926, .052), (.018, .028, .018)), .008)
+        head = blend(head, ear, .015)
+    jaw = blend(slab(P, (0, .684, .140), (.070, .030, .072), soft=.034), limb(P, (-.10, .74, .04), (.10, .74, .04), .05, .05), .04)
+    jaw = blend(jaw, limb(P, (0, .690, .120), (0, .600, .100), .060, .050), .05)  # the chin runs down into the bib
+    head = blend(head, jaw, .012)
+    mouth = np.maximum(slab(P, (0, .740, .180), (.064, .024, .110), soft=.014), .06 - z)
+    head = cut(head, mouth, .010)
+    for s in (-1, 1):
+        head = blend(head, limb(P, (s * .040, .768, .205), (s * .040, .742, .208), .009, .004), .004)
+        head = blend(head, limb(P, (s * .038, .708, .180), (s * .038, .730, .184), .008, .004), .004)
+    d = blend(d, head, .010)
+    return np.maximum(np.maximum(d, -y + .002), y - 1)
+
+
 def daylight(p, n, solid, reach=1.1, rays=48):
     """How much of the day reaches each point, 0 to 1: the share of ways out, the squarer the more, that meet no stone within reach."""
     k = np.arange(rays) + .5
@@ -889,7 +983,7 @@ def tiny(got: dict, most=320) -> None:
 
 
 def main():
-    """All of them, or those named: 0 to 5 are figures, c the capital, q a flat column's, v a panel of scrolls, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion."""
+    """All of them, or those named: 0 to 5 are figures, c the capital, q a flat column's, v a panel of scrolls, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion, e the Merlion."""
     want = sys.argv[1:]
     got = dict(np.load(OUT)) if want else {}
     jobs = [(str(i), 1, lambda P, who=who: figure(P, **who), (-.30, -.02, -.19), (.24, 1.09, .23), 1 / FINE) for i, who in enumerate(CAST)]
@@ -899,6 +993,7 @@ def main():
     jobs.append(("r", .5, rider, (-.20, -.02, -.44), (.20, 1.02, .50), 1 / 170, 1, 5200, 1500))
     jobs.append(("d", 1, dog, (-.28, -.02, -.46), (.28, 1.02, .40), 1 / 120, 1, 2000, 700))
     jobs.append(("l", .5, lion, (-.46, -.02, -1.06), (.46, 1.06, .90), 1 / 110, 1, 4200, 1200))
+    jobs.append(("e", 1, merlion, (-.27, -.02, -.27), (.27, 1.04, .33), 1 / 270, 1, 22000, 4000))
     solid = None
     for i, scale, *job in [*jobs, ("c", .1), ("q", .1), ("v", 1)]:
         if want and i not in want:

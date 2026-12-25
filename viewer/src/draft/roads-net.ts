@@ -38,8 +38,20 @@ function found(plot: Plot): number {
   if (of > Math.max(150, much.get('sett') ?? 0)) return of / [...much.values()].reduce((a, b) => a + b);
   return SEEN.some(([a, b, km]) => away(plot, a, b) < km) ? 0.5 : 0;
 }
+/** In an old town: how many of its narrow streets are laid with stone, going by those that somebody described. An old town where nobody did is mostly stone on
+ *  the continent of Europe and in what Spain and Portugal built overseas; elsewhere it is as its country has it. */
+const HEWN = /^(IT|SM|VA|MT|ES|PT|FR|BE|LU|NL|DE|AT|CH|CZ|SK|PL|HU|SI|HR|BA|ME|AL|MK|GR|RS|RO|BG|EE|LV|LT|UA|MX|GT|NI|CU|DO|PA|CO|EC|PE|BO|BR|UY)$/;
+function stony(plot: Plot, plain: number): number {
+  let stone = 0, tar = 0;
+  for (const s of plot.map.segment ?? []) if (s.props.subtype === 'road' && /^(residential|living_street|unclassified|service)$/.test(roadClass(s))) for (const r of told<Rule[]>(s.props, 'road_surface') ?? []) {
+    const v = String(r.value), [a, b] = r.between ?? [0, 1], is = /sett|cobble|paving_stones|brick/.test(v);
+    if (is || /asphalt|concrete/.test(v)) for (const p of s.p) if (Math.hypot(p[0], p[1]) < HEREABOUTS) { const l = ((b ?? 1) - (a ?? 0)) * lengthOf(p); if (is) stone += l; else tar += l; }
+  }
+  const share = (stone + 400 * (HEWN.test(plot.kit.cc) ? 0.75 : plain)) / (stone + tar + 400); // (a street or two prove little)
+  return share > 0.55 ? 1 : share < 0.25 ? Math.min(0.1, plain) : share;
+}
 export const quarter = (plain: Habit, plot: Plot): Habit => {
-  const h = { ...plain, ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
+  const h = { ...plain, ...(plot.old ? { shared: stony(plot, plain.shared) } : {}), ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
   const kind = (plot.kit.rock as { kind?: string } | null)?.kind, c = h.cobble ?? FIELD[kind ?? ''] ?? GREYISH, share = found(plot);
   if (!share) return { ...h, cobble: c };
   const times = (k: number): number[] => c.map((v) => v * k), foot = h.foot.filter((q) => q[0] !== 8);
@@ -183,6 +195,11 @@ export class Files<T> {
     }
     return { v, d };
   }
+  /** the same as `near`, one by one and with no list made of them */
+  each(x: number, z: number, r: number, see: (v: T) => void): void {
+    const s = this.size, i0 = Math.floor((x - r) / s), i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
+    for (let j = Math.floor((z - r) / s); j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = this.m.get(this.key(i, j)); if (l) for (let k = 0; k < l.length; k++) see(l[k]); }
+  }
   /** whatever is filed within r; some of it twice */
   near(x: number, z: number, r: number): readonly T[] {
     const s = this.size, i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
@@ -240,10 +257,10 @@ export class Houses {
   /** how far it is to the nearest wall, up to `most` */
   wall(x: number, z: number, most: number): number {
     let best = most;
-    for (const [ax, az, bx, bz] of this.sides.near(x, z, most)) {
-      const dx = bx - ax, dz = bz - az, f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    this.sides.each(x, z, most, (q) => {
+      const ax = q[0], az = q[1], dx = q[2] - ax, dz = q[3] - az, f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
       best = Math.min(best, Math.hypot(ax + dx * f - x, az + dz * f - z));
-    }
+    });
     return best;
   }
   /** how far one gets that way before a wall; Infinity if none is hit */
@@ -254,12 +271,14 @@ export class Houses {
   room(x: number, z: number, dx: number, dz: number, most: number): number { return Math.min(this.ray(x, z, dx, dz, most), this.hits(this.edges, x, z, dx, dz, most)); }
   private hits(sides: Files<Side>, x: number, z: number, dx: number, dz: number, most: number): number {
     let best = Infinity;
-    for (let s = 0; s < most + 7; s += 7) for (const [ax, az, bx, bz] of sides.near(x + dx * Math.min(s, most), z + dz * Math.min(s, most), 4)) {
-      const ex = bx - ax, ez = bz - az, det = dx * ez - dz * ex;
-      if (Math.abs(det) < 1e-9) continue;
+    const see = (q: Side): void => {
+      const ax = q[0], az = q[1], ex = q[2] - ax, ez = q[3] - az, det = dx * ez - dz * ex;
+      if (Math.abs(det) < 1e-9) return;
       const u = ((ax - x) * ez - (az - z) * ex) / det, v = ((ax - x) * dz - (az - z) * dx) / det;
       if (u >= 0 && u <= most && v >= 0 && v <= 1) best = Math.min(best, u);
-    }
+    };
+    // (a wall that is hit is filed where the ray hits it, so once one is this far behind none that is nearer is to come)
+    for (let s = 0; s < most + 7 && best > s - 4; s += 7) sides.each(x + dx * Math.min(s, most), z + dz * Math.min(s, most), 4, see);
     return best;
   }
 }

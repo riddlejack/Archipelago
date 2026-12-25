@@ -88,6 +88,12 @@ class Scheme:
     helm: float = 0.0  # the tip of a steep roof of slate on the lantern, out of which the fleche grows
 
     @property
+    def raised(self) -> list:
+        """The towers that stand over the gallery: at Troyes the money for the second ran out."""
+        lone = (self.style.get("known") or {}).get("lone")
+        return [t for t in self.towers if not lone or t.v * lone > 0]
+
+    @property
     def east(self) -> tuple[list, float, float]:
         return self.choir or (self.steps, self.eave, self.ridge)
 
@@ -1474,10 +1480,10 @@ def front(M, S: Scheme, fine: bool) -> None:
     for x in (.95, B.L - .95) if S.towers else ():  # and behind, down to the aisles' roofs
         B.box(x - .95, x + .95, S.steps[0][1] - 1, max(y0, top) + .1, 0, .95, BLANK, top=.1)
     if S.towers and max(y0, top) > t3 + .1:  # the towers' own stumps, behind the gallery
-        for t in S.towers:
+        for t in S.raised:
             M.box(S.w(t.u + .8, t.v), S.e, (t.a / 2 - .8, t.b / 2), S.y + t3, S.y + max(y0, top), BLANK)
     _slope(M, S, [((0, -wide), t3 + .05), ((0, wide), t3 + .05), ((S.deep, wide), t3 + .05), ((S.deep, -wide), t3 + .05)], LEVEL)
-    for t in S.towers:
+    for t in S.raised:
         tower(M, S, t, max(y0, top) if kind == "tier" else y0, fine)
 
 

@@ -39,7 +39,7 @@ def test_a_maps_words_find_their_kind():
 
 
 def place(lat, lon, colour, bedded, notes, **told):
-    known = rock.at(lat, lon)
+    known = dict(kinds={None: 1}, sure=0) if "rock" in told else rock.at(lat, lon)  # (which would ask the network)
     facts = {"rock": dossier.Fact(value=next(iter(known["kinds"])), how="counted", sure=known["sure"], source="GLiM", shares=known["kinds"])} | told
     return SimpleNamespace(frame=SimpleNamespace(lat=lat, lon=lon), note=lambda *a: notes.append(a), fact=facts.get, data=dict(cliffs=[(None, None, np.full((50, 3), colour, np.float32), None, None)], rock=SimpleNamespace(bedded=bedded)))
 
