@@ -1,7 +1,7 @@
 // WHAT LIES BETWEEN A PAVEMENT AND THE HOUSES when a town is paved there too: forecourts, corners, set-back fronts. It lies as high as the
 // pavement and is laid with the same stone, or every pavement would be a dam with a hollow behind it (squares.rest in photocopy/paving.py).
 import { blur, distance } from './raster';
-import { BLOCKS, CONCRETE, POINT, TAR, dyed, pick, type Kerbs } from './roads-kerbs';
+import { BLOCKS, CONCRETE, POINT, TAR, dyed, pick, type Kerbs, type Square } from './roads-kerbs';
 import { clipped, fill } from './roads-field';
 import { Files, type Habit, type Way } from './roads-net';
 import type { Land } from './plot';
@@ -21,7 +21,7 @@ function plain(u: number, h: Habit, paved = false): Laid {
 const SOFT = new Set([0, 1, 2, 5, 6, 7, 8, 10]);
 
 /** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. `bare`: the streets without any; `luck`: a number for the quarter a spot lies in, for what lies side by side was mostly laid alike. */
-export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
+export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number, squares: Square[] = []): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
   k.runs.forEach(([first, many, stone, r0, g0, b0, ...more], r) => {
     made.push(stone === TAR || habit.rough ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit, stone !== TAR) : [stone, r0, g0, b0]);
@@ -98,10 +98,21 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   // streets laid alike are one to what lies between them
   const like = made.map((m, r) => { const w = ((way[r] % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); return made.findIndex((q, i) => q.every((v, k) => Math.abs(v - m[k]) < 1e-3) && Math.abs(Math.sin(2 * (way[i] - w))) < 0.05); });
   // (a small piece has one owner and one stone, whichever street most of it lies on)
-  const piece = new Uint16Array(n * n), stoneOf: number[] = [-1];
+  const piece = new Uint16Array(n * n), stoneOf: number[] = [-1], ofSquare = new Map<number, number>();
   for (let o = 0, heap: number[] = []; o < n * n && stoneOf.length < 65000; o++) if (!piece[o] && yard(o)) {
     heap.length = 0; heap.push(o); piece[o] = stoneOf.length;
     for (let i = 0; i < heap.length; i++) for (const q of [heap[i] - 1, heap[i] + 1, heap[i] - n, heap[i] + n]) if (q >= 0 && q < n * n && !piece[q] && yard(q)) { piece[q] = stoneOf.length; heap.push(q); }
+    // (what lies open along a square goes on in the square's stone, up to the walls round it)
+    const by = new Map<number, number>();
+    let rim = 0;
+    for (const c of heap) for (const q of [c - 1, c + 1, c - n, c + n]) if (q >= 0 && q < n * n && !yard(q)) { rim++; const v = own[q]; if (v > 0 && v < 65535) by.set(v - 1, (by.get(v - 1) ?? 0) + 1); }
+    const [sq_, touch] = [...by].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], to = squares[sq_];
+    if (to?.tint && to.stone !== TAR && to.area > 150 && touch > 0.12 * rim && (touch > 5 * cells || touch > 0.22 * rim) && heap.length < 2500 * cells * cells) {
+      let r = ofSquare.get(sq_);
+      if (r === undefined) { ofSquare.set(sq_, (r = made.length)); made.push([to.stone, ...to.tint] as Laid); way.push(to.way ?? 0); like.push(r); }
+      stoneOf.push(r);
+      continue;
+    }
     const votes = new Map<number, number>();
     if (heap.length < 900 * cells * cells) for (let i = 0; i < heap.length; i += Math.max(1, heap.length >> 5)) {
       const x = ((heap[i] % n) + 0.5) / cells - half, z = (Math.floor(heap[i] / n) + 0.5) / cells - half, q = runOf(nearest(x, z)[0], x, z);
