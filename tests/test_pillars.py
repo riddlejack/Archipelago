@@ -56,3 +56,24 @@ def test_behind_a_coarse_skin_the_ground_goes_further_back():
     assert (low[fine] == h[fine]).all()
     assert rim.any() and (low[rim] < 5).all()
     assert (low[(np.abs(x + 64) < 5) & (np.abs(z) < 5)] == 100).all()
+
+
+def test_heads_far_off_wear_a_wood():
+    from types import SimpleNamespace
+
+    from photocopy.raster import Grid
+    g = Grid(1000, 1000, 0, 0)
+    x, z = (np.broadcast_to(q, (1000, 1000)) for q in g.centres())
+    heads = [(700., 0.), (-650., 300.), (0., -800.), (0., 0.)]
+    h = np.zeros((1000, 1000), np.float32)
+    for a, b in heads:
+        h[np.hypot(x - a, z - b) < 16] = 120
+    w = SimpleNamespace(grids=[Grid(200, 200, 0, 0)], data={"pillars": True, "sheet": {"grid": g, "ground": h}})
+    rng = np.random.default_rng(1)
+    trees = [np.column_stack([rng.uniform(-10, 10, (80, 2)), np.full(80, 9.), np.full(80, 4.), np.full(80, 3.), np.zeros(80)])]
+    new = pillars.crowned(w, trees, rng)
+    for a, b in heads[:3]:
+        assert (np.hypot(new[:, 0] - a, new[:, 1] - b) < 18).sum() > 10
+    assert (np.min([np.hypot(new[:, 0] - a, new[:, 1] - b) for a, b in heads[:3]], 0) < 18).all() and (new[:, 4] == 3).all()
+    w.data["pillars"] = False
+    assert pillars.crowned(w, trees, rng) is None
