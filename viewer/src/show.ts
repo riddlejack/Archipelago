@@ -2,12 +2,14 @@
 import { Weather, moment, words } from './weather';
 import * as THREE from 'three/webgpu';
 import type { App } from './app';
-import { Rig, type Mode } from './controls';
+import { broad, Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
+import { Guide } from './guide';
 import { Marks } from './marks';
 import { standing } from './photo';
 import { upright } from './upright';
 import { Errands } from './errands';
+import { Horizon } from './horizon';
 import { Stories } from './stories';
 import { Clip, clipType } from './clip';
 import { Ride } from './ride';
@@ -28,6 +30,7 @@ export class Show {
   readonly ride: Ride;
   private readonly errands: Errands;
   readonly stories: Stories;
+  readonly guide: Guide;
   private readonly taken: number;
   private ms: number;
   private stick = false;
@@ -54,8 +57,10 @@ export class Show {
       const walls = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => !this.rig.room(x + Math.sin(k * 0.785) * 4, z + Math.cos(k * 0.785) * 4)).length;
       return walls * 2 + ([0, 2, 4, 6, 8, 10].some((d) => !app.street.clear(x + fx * d, z + fz * d, d ? 0.4 + d * 0.12 : 1.5)) ? 8 : 0);
     };
+    this.rig.over = (x, z) => Math.max(app.street.plan?.top(x, z) ?? -Infinity, Horizon.roofs?.at(x, z) ?? -Infinity);
+    this.rig.onDid = (what) => this.guide.did(what, this.rig.mode);
     let warned = -1e9;
-    this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say('That\u2019s the edge. Press F to fly', 3200); } };
+    this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say(`That\u2019s the edge. ${this.ui.touch ? 'Tap Fly to go on' : 'Hold Space to fly on'}`, 3200); } };
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.sound = new Sound(app);
@@ -67,7 +72,6 @@ export class Show {
     errands.onSay = (t, ms) => this.ui.say(t, ms);
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { if (this.hop) return this.carried(dt, y, p); this.ride.glance(y, p); this.ride.update(dt); };
-    this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
     if (!doc.year) { // (one that brings no year along reads each day from the public archive)
@@ -79,7 +83,9 @@ export class Show {
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
       view: (v) => void this.visit(v),
-      mode: (m) => { if (m !== 'ride') return this.go(m); if (this.hop) this.rig.setMode('walk'); void this.mountUp(); },
+      mode: (m) => this.go(m),
+      thumb: (x, y) => { this.rig.thumb.x = x; this.rig.thumb.y = y; },
+      rise: (up) => { this.rig.thumb.up = up; },
       stick: (on) => { this.stick = on; },
       people: (on) => { app.photo.people.value = on ? 1 : 0; },
       unfold: (on) => { app.photo.up.value = on ? 1 : 0; },
@@ -98,9 +104,9 @@ export class Show {
       board: () => (this.hop ? this.rig.setMode('walk') : this.board()),
       sound: (on) => { if (on) void this.sound.start(); else this.sound.stop(); },
     }, url, back);
+    this.guide = new Guide(this.ui);
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
-      this.ui.mode(m);
       if (m !== 'ride' && this.ride.on && !this.mounting) this.dismount();
       if (m !== 'ride' && this.hop) this.alight();
       if (m !== 'stand' && this.comparing) this.leave();
@@ -120,9 +126,9 @@ export class Show {
       else if (e.code === 'KeyE' && this.rig.mode !== 'air') void this.errand();
       else if (e.code === 'KeyB' && !this.ride.on) { if (this.hop) app.street.trams?.bell(); else this.board(); }
       else if (this.hop && /^(Key[WASD]|Escape)$/.test(e.code)) this.rig.setMode('walk');
-      else if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else { if (this.hop) this.rig.setMode('walk'); void this.mountUp(); } }
+      else if (e.code === 'KeyR') this.go(this.ride.on ? 'walk' : 'ride');
       else if (this.ride.on && this.riding(e.code)) e.preventDefault();
-      else if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
+      else if (e.code === 'KeyF') this.go(this.rig.heading === 'air' ? 'walk' : 'air');
       else if (e.code === 'KeyP') this.ui.pressed('photo');
       else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
@@ -133,7 +139,7 @@ export class Show {
       else if (e.code === 'KeyK') this.ui.pressed('rain');
       else if (e.code === 'KeyO') this.ui.pressed('when');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
-      else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
+      else if (e.code === 'Space' && this.comparing) { this.rig.drop('Space'); void this.sweep(this.lampAt > 0.5 ? 0 : 1); } // (elsewhere it takes one up: controls.ts)
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
       else if (n >= 1 && doc.views?.[n - 1 - doc.photos.length]) void this.visit(doc.views[n - 1 - doc.photos.length]);
     });
@@ -334,7 +340,7 @@ export class Show {
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly(upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }), 'walk', seconds);
+    await this.rig.fly(upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: broad(v.lens ?? 48, a.camera.aspect) }), 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;
@@ -381,7 +387,7 @@ export class Show {
     if (d.shutter && !calm) { this.ui.tip(`The shutter is open, as it was for ${Math.round(d.shutter) || 'half a'} second${d.shutter >= 1.5 ? 's' : ''}.`); await a.expose(d.shutter); }
     if (this.run !== id) return;
     await this.sweep(1);
-    if (this.comparing) this.ui.tip('Drag the light across. Scroll or press F to step back.');
+    if (this.comparing) this.ui.tip('Drag the light across. Scroll back or press F to rise up from here.');
   }
 
   /** Off the spot: the photo stays on what it saw, and thins as one goes. */
@@ -397,19 +403,19 @@ export class Show {
     this.marks.through = null;
   }
 
+  /** Walk, ride or fly from here on: what the switch, F and R do. In mid-flight too; one never waits to land. */
   private go(m: Mode): void {
-    if (this.rig.flying) return;
-    if (this.hop) this.rig.setMode('walk');
-    if (m === 'air') {
-      const p = this.rig.pose(), y = (p.yaw * Math.PI) / 180, up = Math.max(28, p.position[1] - this.app.terrain.height(p.position[0], p.position[2]) + 22);
-      this.leave();
-      const x = p.position[0] - Math.sin(y) * up * 1.3, z = p.position[2] + Math.cos(y) * up * 1.3;
-      void this.rig.fly({ position: [x, Math.max(p.position[1], this.app.terrain.height(x, z)) + up, z], yaw: p.yaw, pitch: -24, roll: 0, vfov: 48 }, 'air', 2);
-    } else {
-      this.leave();
-      if (this.rig.mode === 'air') this.rig.comeDown(this.rig.focus);
-      else this.rig.setOff(true);
+    const { rig } = this;
+    if (m === 'ride') { if (this.hop) rig.setMode('walk'); return void this.mountUp(true); }
+    if (rig.flying) {
+      this.awaited = false;
+      if (rig.heading === m) return;
+      rig.halt();
+      if (m === 'air') return this.leave();
     }
+    if (this.hop) rig.setMode('walk');
+    this.leave();
+    if (m === 'air') { if (rig.mode !== 'air') rig.takeOff(); } else if (rig.mode === 'air') rig.comeDown(); else rig.setOff(true);
   }
 
   private mounting = false;
@@ -421,7 +427,8 @@ export class Show {
     if (this.rig.flying) { // a place begins with a long flight, and whoever asks for a ride meanwhile gets it on landing
       this.awaited = true;
       this.ui.say('You ride as soon as you land');
-      for (let i = 0; i < 100 && this.rig.flying; i++) await new Promise((r) => setTimeout(r, 200));
+      for (let i = 0; i < 100 && this.awaited && this.rig.flying; i++) await new Promise((r) => setTimeout(r, 200));
+      if (!this.awaited) return; // (it has been asked for something else since)
       this.awaited = false;
       if (this.rig.flying || this.ride.on) return;
     }
@@ -437,8 +444,7 @@ export class Show {
     this.mounting = true;
     await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined).finally(() => { this.mounting = false; });
     if (this.rig.mode !== 'ride') return void (this.ride.on && this.dismount()); // (taken somewhere else meanwhile)
-    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
-    setTimeout(() => this.ui.tip(null), 9000);
+    this.guide.start();
   }
   /** On the running board of a cable car: how one has turned one's head, and how far one has got from where one stood. */
   private hop: { yaw: number; pitch: number; in: number; from: THREE.Vector3; turn: number } | null = null;
@@ -454,7 +460,7 @@ export class Show {
     rig.setMode('ride');
     app.saddle = 0.01; // posts and people are at one's elbow: this lets one see things that near
     app.street.trams.bell();
-    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look around; the walking figure lets you off.' : 'Hold on. Drag to look around, B for the bell, W to hop off.');
+    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look around; Walk lets you off.' : 'Hold on. Drag to look around, B for the bell, W to hop off.');
     setTimeout(() => this.ui.tip(null), 7000);
   }
   private alight(): void {
@@ -470,6 +476,7 @@ export class Show {
   private carried(dt: number, dyaw: number, dpitch: number): void {
     const { rig } = this, h = this.hop!, at = this.app.street.aboard(this.app.clock), r = this.app.doc.rings[0];
     if (!at || Math.max(Math.abs(at.x - r.cx), Math.abs(at.z - r.cz)) > r.half - 60) { rig.setMode('walk'); return this.ui.say('Here the streets end. All change'); }
+    if (Math.abs(rig.thumb.y) > 0.5) return rig.setMode('walk');
     h.yaw += dyaw; h.pitch = Math.max(-70, Math.min(70, h.pitch + dpitch)); h.in = Math.min(1, h.in + dt / 1.1);
     const k = h.in * h.in * (3 - 2 * h.in), D = Math.PI / 180, to = 180 - at.yaw / D + h.yaw + at.side * 4, turn = ((((to - h.turn) % 360) + 540) % 360) - 180;
     rig.pos.set(h.from.x + (at.x - h.from.x) * k, h.from.y + (at.y - h.from.y) * k + Math.sin(Math.PI * k) * 0.12, h.from.z + (at.z - h.from.z) * k);
@@ -495,17 +502,29 @@ export class Show {
     if (code === 'KeyV') r.own = !r.own;
     else if (code === 'KeyG') { r.led = !r.led && r.leads; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.leads ? 'Yours to steer' : 'No way on from here'); }
     else if (code === 'KeyB') this.sound.bell();
-    else return code === 'Space';
+    else return false;
     return true;
   }
 
   private tap(x: number, y: number): void {
     if (this.ride.on || this.hop) return;
-    const { camera, terrain, renderer } = this.app, r = renderer.domElement.getBoundingClientRect();
+    const { camera, terrain, renderer, street } = this.app, r = renderer.domElement.getBoundingClientRect();
     const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);
-    if (!hit) return;
-    if (this.rig.mode === 'air') { this.rig.focus.copy(hit); this.go('walk'); } else this.rig.walk(hit);
+    const air = this.rig.mode === 'air', far = hit ? hit.distanceTo(camera.position) : air ? 1500 : 260, o = camera.position;
+    // who points at a house goes to the foot of its wall
+    let at = hit;
+    for (let s = 1; s < Math.min(far, 1500); s += 0.5) {
+      const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
+      if ((street.plan?.top(x, z) ?? -Infinity) < y) continue;
+      const k = s - 1.5 / Math.max(0.2, Math.hypot(d.x, d.z));
+      if (k < 1) return;
+      at = new THREE.Vector3(o.x + d.x * k, 0, o.z + d.z * k);
+      at.y = terrain.height(at.x, at.z);
+      break;
+    }
+    if (!at) return;
+    if (air) { this.leave(); this.rig.comeDown(at); this.guide.did('there', 'air'); } else this.rig.walk(at);
   }
 
   private lampHandle(): void {
@@ -524,6 +543,8 @@ export class Show {
   update(dt: number): void {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
+    this.ui.mode(this.rig.heading);
+    this.guide.update(dt, this.rig.flying ? 'stand' : this.hop ? 'stand' : this.rig.mode, this.ride.led, this.ride.on && !this.ride.led && this.ride.came > 6);
     this.elapse(dt);
     this.app.rain.step(dt, this.app.clock);
     this.app.snow.step(dt, this.app.clock);
@@ -562,7 +583,7 @@ export class Show {
   /** `cover` is lifted once the first frame behind it is drawn. */
   async intro(cover: () => void, first: PhotoDoc | null): Promise<void> {
     const { doc } = this.app, hash = this.fromLink();
-    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.lay(first); await this.app.whole(); cover(); this.ui.show(true); return; }
+    if (hash) { this.rig.set(hash, hash.position[1] - this.app.terrain.height(hash.position[0], hash.position[2]) > 7 ? 'air' : 'walk'); if (first) await this.app.lay(first); await this.app.whole(); cover(); this.ui.show(true); this.guide.start(); return; }
     if (!first) {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
@@ -573,16 +594,12 @@ export class Show {
       if (best) {
         this.ui.show(true);
         if (!(await this.visit(best, 6.5))) return;
-        this.ui.tip('Drag to look around, W A S D to walk, click the ground to go there. The compass marks are more good spots.');
-        setTimeout(() => this.ui.tip(null), 8000);
-        return;
+        return this.guide.start();
       }
       const n = 130, px = -Math.sin(y) * n, pz = Math.cos(y) * n;
       await this.rig.fly({ position: [px, Math.max(g, this.app.terrain.height(px, pz)) + 48, pz], yaw: l, pitch: -16, roll: 0, vfov: 45 }, 'air', 5);
       this.ui.show(true);
-      this.ui.tip('Drag to turn, scroll to come closer, click the ground to stand there.');
-      setTimeout(() => this.ui.tip(null), 7000);
-      return;
+      return this.guide.start();
     }
     await this.open(first, true);
     this.app.photo.fade.value = 1;
@@ -605,8 +622,7 @@ export class Show {
     void this.rig.fly({ position: [x, top, z], yaw: p.yaw - 9, pitch: -11, roll: 0, vfov: 50 }, 'air', 4.2);
     await this.animate(2.4, () => {});
     this.ui.show(true);
-    this.ui.tip('Click the photo to step back into it.');
-    setTimeout(() => this.ui.tip(null), 8000);
+    this.guide.start('Click the photo to step back into it.');
   }
 
   // ---------------------------------------------------------------- taking it away
@@ -720,8 +736,9 @@ export class Show {
       const x = p[0] - Math.sin(y) * B * 1.3, z = p[2] + Math.cos(y) * B * 1.3;
       await this.rig.fly({ position: [x, Math.max(p[1], a.terrain.height(x, z)) + B * 0.7, z], yaw: d.pose.yaw, pitch: -13, roll: 0, vfov: 50 }, 'air', 3.4);
     } else if (this.rig.mode !== 'air') this.rig.setMode('air');
-    const y0 = this.rig.yaw;
-    await this.animate(4.6, (k) => { this.rig.yaw = y0 + 34 * k; });
+    let was = 0;
+    this.rig.round(0, 0, true);
+    await this.animate(4.6, (k) => { this.rig.round(34 * (k - was)); was = k; });
     await keep();
     this.ui.show(true);
   }

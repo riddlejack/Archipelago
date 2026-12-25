@@ -23,7 +23,7 @@ const LAID: Record<string, number> = { sett: COBBLE, cobblestone: COBBLE, unhewn
 /** where much of a town's ground is bare earth */
 /** where towns are floored with earth */
 /** and where most of the town's ground is */
-const SANDY = /^(A[FO]|B[DFIJW]|C[DFGIM]|DJ|E[RT]|G[AHMNQW]|HT|IN|K[EHM]|L[ARS]|M[GLMRWZ]|N[AEGIP]|P[GK]|RW|S[DLNOSTZ]|T[DGLZ]|UG|YE|Z[MW])$/;
+export const SANDY = /^(A[FO]|B[DFIJW]|C[DFGIM]|DJ|E[RT]|G[AHMNQW]|HT|IN|K[EHM]|L[ARS]|M[GLMRWZ]|N[AEGIP]|P[GK]|RW|S[DLNOSTZ]|T[DGLZ]|UG|YE|Z[MW])$/;
 export const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT|HN|I[DNQR]|JM|K[EHMG]|L[AKRSY]|M[AGLMNRWZ]|N[AEGIP]|P[EGHKY]|RW|S[DLNOSTYZV]|T[DGJLMNZ]|U[GZ]|V[EN]|YE|Z[AMW])$/;
 /** where the ground before a bazaar's shops is a yard of worn tar between the walk and a paved step along the doors, old town or not */
 export const YARDS = /^(IN|PK|BD|NP|LK)$/;
@@ -261,7 +261,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     }
     if (r === 1 && plot.quayed) for (let o = 0; o < k.length; o++) if (plot.quayed[o] && k[o] !== ASPHALT && k[o] !== COBBLE && k[o] !== FOREST) k[o] = PAVING;
     const firm = r === 0 ? plot.shore?.firm : null;
-    if (firm) for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (firm[q] && (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB || k[o] === BED || k[o] === SAND) && !(k[o] === GRASS && told[o])) { k[o] = PAVING; low[q] = 0; } }
+    if (firm) for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (firm[q] && (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB || k[o] === BED || k[o] === SAND || k[o] === ROCK /* (steep only by the step of the quay itself) */) && !(k[o] === GRASS && told[o])) { k[o] = PAVING; low[q] = 0; } }
     if (r === 1) roads(plot, k, n, l.half);
     // (and so is what grass a metre beside a walk or a drive still has)
     if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }

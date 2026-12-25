@@ -301,7 +301,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // (?karst=1: the cape's own tile from his footage in its place, loadKarstDetail)
     const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : KARST ? loadKarstDetail() : loadRockTile('marble_cliff_03');
     const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
-      load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`),
+      load(`${dir}/masks.png`), load(`${dir}/extra.png`), load(`${dir}/normal.png`),
       // (the grown ripples serve only the worm's sand: none on the cape alone)
       capeOnly ? Promise.resolve<THREE.Texture>(new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1)) : load(`${ROOT}/ripples.png`),
       // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)

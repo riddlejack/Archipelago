@@ -198,7 +198,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
       const c = fract(gait.add(own).add(mix(off.negate().sub(0.25), off, hind).mul(oneMinus(hop)))).toVar(), q = clamp(c.sub(duty).div(oneMinus(duty)), 0, 1).toVar(), reach = duty.mul(stride).mul(0.5).toVar();
       const back = select(c.lessThan(duty), c.div(duty).mul(2).sub(1), oneMinus(q.mul(q).mul(q.mul(-2).add(3)).mul(2))).mul(reach).toVar(), swing = sin(q.mul(Math.PI)).mul(go).toVar();
       const z = float(rest.z).toVar(), bent = curve.mul(S).toVar();
-      const fx = F0.x.sub(back.mul(oneMinus(bent.mul(z)))).toVar(), foot = vec2(fx, F0.y.add(swing.mul(mix(float(0.10), float(0.16), hop))).add(rise.mul(fx)).add(across.mul(z))).toVar();
+      const fx = F0.x.sub(back.mul(oneMinus(bent.mul(z)))).toVar(), foot = vec2(fx, F0.y.add(swing.mul(mix(float(0.10), float(0.30), hop))).add(rise.mul(fx)).add(across.mul(z))).toVar();
       const hip = trunk(H0).toVar(), tilt = swing.mul(-0.95).toVar();
       // a hopper's hands hang when it sits up
       const hang = smoothstep(0.08, 0.5, rear.add(go)).mul(hop).mul(oneMinus(hind)).toVar();
@@ -325,7 +325,7 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.M
     const turnOf = clock.div(max(C.z, 1)).add(seed), breath = clamp(fract(turnOf).div(float(2.6).div(max(C.z, 1))), 0, 1).toVar(), rise = sin(breath.mul(Math.PI)).toVar(), arch = rise.mul(rise).mul(dives).toVar();
     const jump = step(0.86, fract(sin(floor(turnOf).mul(12.99).add(seed.mul(78.2))).mul(4375.85))).mul(step(S, 4)).mul(arch).toVar();
     If(dives.greaterThan(0.5), () => {
-      const aft = max(p.x.negate(), 0).toVar(), beatOf = sin(clock.mul(5.5).add(seed.mul(40)).add(p.x.mul(4))).mul(aft).mul(aft).mul(oneMinus(arch).mul(0.32)), nose = sin(breath.mul(6.2832)).mul(jump.mul(0.25).add(0.36)).toVar();
+      const aft = max(p.x.negate(), 0).toVar(), beatOf = sin(clock.mul(5.5).add(seed.mul(40)).add(p.x.mul(4))).mul(aft).mul(aft).mul(oneMinus(arch).mul(0.32)), nose = sin(breath.mul(6.2832)).mul(jump.mul(0.12).add(0.26)).toVar();
       p.y.addAssign(beatOf.sub(p.x.mul(p.x).mul(arch).mul(0.42)));
       n.xy.assign(spin(n.xy, p.x.mul(arch).mul(-0.84)));
       p.xy.assign(spin(p.xy, nose)); n.xy.assign(spin(n.xy, nose));
@@ -396,6 +396,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
           .ElseIf(kind.lessThan(3.5), () => { // spots in broken rows
             const g = P.xy.mul(vec2(15, 17)).add(vec2(floor(P.y.mul(17)).mul(0.5), 0)).toVar(), c = floor(g), j = fract(sin(dot(c, vec2(12.99, 78.23))).mul(4375.5)).sub(0.5);
             on.assign(oneMinus(smoothstep(0.18, 0.30, length(fract(g).sub(0.5).add(vec2(j.mul(0.35), j.mul(-0.3)))))).mul(smoothstep(0.62, 0.70, P.y)).mul(body));
+            If(other.r.lessThan(0.2), () => { on.assign(smoothstep(0.50, 0.64, mid.add(hair.sub(0.5).mul(0.5))).mul(smoothstep(-0.02, 0.45, P.y)).mul(0.72)); }); // dark ones are a seal's: blotches of every size, thickest on the back
           }).ElseIf(kind.lessThan(4.5), () => { on.assign(smoothstep(0.255, 0.285, t.add(mid.sub(0.5).mul(-0.44))).mul(oneMinus(smoothstep(0.42, 0.45, t.add(mid.sub(0.5).mul(-0.44))))).mul(step(v.pos.w, 0.5))); }) // a band along the flank
           .ElseIf(kind.lessThan(5.5), () => { // a net of pale lines round dark patches
             const g = vec2(P.x.add(P.z.mul(0.8)), P.y).mul(9).add(mid.mul(1.1)).toVar(), c = floor(g).toVar(), f = fract(g).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar();

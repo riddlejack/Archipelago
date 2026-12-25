@@ -400,6 +400,19 @@ def test_a_bush_the_photo_shows_is_planted_and_a_wall_is_not():
     assert len(U.bushes(u | dict(land=near * 2), world)) == len(B)  # (a network that takes a near bank for a far one is no reason to clear it)
 
 
+def test_a_bush_is_no_broader_than_its_leaves_in_the_photo():
+    c = Camera(width=1000, height=750, pitch=0, f=800)
+    on = np.zeros((750, 1000), bool)
+    on[:, 520:] = True  # leaves from there to the edge of the frame, and beside them the verge
+    side = np.array([1.0, 0.0])
+    (px, *_), _ = c.project(np.array([[.3, c.y, -6.]]))
+    assert px[0] > 520
+    aside, broad = U._room(c, on, np.array([.3, c.y, -6.]), side, 1.5)
+    (a, *_), _ = c.project(np.array([[.3 + aside - broad / 2, c.y, -6.]]))
+    assert a[0] > 505 and .7 < broad < 1.5 and aside > 0
+    assert U._room(c, np.ones_like(on), np.array([.3, c.y, -6.]), side, 1.5) == (0.0, 1.5)
+
+
 def test_what_stands_on_a_lip_is_not_planted_on_the_slope_behind_it():
     from types import SimpleNamespace
 

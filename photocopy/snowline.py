@@ -69,6 +69,21 @@ def _lay_of(w, r: int) -> np.ndarray:
     return np.stack([np.ones_like(y), up, up * up, np.minimum(steep, 3), np.minimum(steep, 3) ** 2, south, west, np.clip(hollow, -1.5, 1.5)], -1).astype(np.float32)
 
 
+def _melted(w, image: np.ndarray, seen: dict, on: np.ndarray) -> bool:
+    """Whether the ground that a satellite had under snow is no lighter in a photo than the bare rock beside it: by then it had gone."""
+    v = np.sqrt(image[..., :3].astype(np.float32) / 255 @ LUMA)
+    white, bare = [], []
+    for r, (i, q, _, _) in seen.items():
+        k, x, y = w.data["classes"][r].ravel()[i], q[:, 0].astype(int), q[:, 1].astype(int)
+        there = on[y, x]
+        white.append(v[y, x][there & (k == SNOW)])
+        bare.append(v[y, x][there & np.isin(k, (ROCK, GRAVEL))])
+    white, bare = np.concatenate(white), np.concatenate(bare)
+    if min(len(white), len(bare)) < LEAST / 4 or np.subtract(*np.percentile(bare, [90, 10])) < .12 * np.median(bare):  # (all of one shade is haze, or snow from top to foot)
+        return False
+    return np.median(white) < 1.12 * np.median(bare) and np.percentile(white, 90) < 1.12 * np.percentile(bare, 90)
+
+
 def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: np.ndarray | None = None) -> dict | None:
     """The share of each cell that is snow, by ring, from one photo; None where it has nothing to say. `free` is how
     near what each pixel shows is, one over metres (unfold.py): a tree in front of a mountain is no rock on it."""
@@ -115,9 +130,10 @@ def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: n
     wide = int(np.ceil(max((w.grids[r].cell * h / 2 / np.tan(np.radians(c.vfov) / 2) / np.median(d) for r, (i, q, d, _) in seen.items() if len(i)), default=1)))
     on = ndimage.binary_closing(np.pad(on, 2 * wide), np.ones((2 * wide + 1,) * 2))[2 * wide:-2 * wide, 2 * wide:-2 * wide]
     on = cv2.erode(on.astype(np.uint8), np.ones((2 * round(wd / 700) + 1,) * 2), borderValue=1).astype(bool) & free  # (the sky shines over the edge)
+    gone = lambda: dict(share={r: np.where(q[3], 0, 255).astype(np.uint8) for r, q in seen.items()}, cells=int(sum(len(q[0]) for q in seen.values())), fit=1.0, mean=0.0) if _melted(w, image, seen, on) else None
     white = whiteness(image, on)
     if white is None:
-        return None
+        return gone()
     for r, (i, q, d, zone) in seen.items():
         if len(i) < LEAST:
             continue
@@ -142,7 +158,7 @@ def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: n
         say[r] = np.where(zone, np.rint(share * 254), 255).astype(np.uint8)
         rows.append(len(i)), vals.append((fit, float(v.mean())))
     if vals and max(f for f, _ in vals) < .4:  # snow keeps to the heights and out of the walls: light that does not is something else
-        return None
+        return gone()
     return dict(share=say, cells=int(sum(rows)), fit=max(f for f, _ in vals), mean=float(np.average([m for _, m in vals], weights=rows))) if say else None
 
 

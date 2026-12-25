@@ -509,6 +509,11 @@ def reeds(realm: str) -> list[dict]:
     return out
 
 
+def reed_top(realm: str) -> str:
+    """What stands over the leaves of a reed bed: a cattail's brown `head`, or the feathery `plume` of the common reed, of papyrus and of bulrush."""
+    return "head" if reeds(realm)[0]["latin"].startswith("Typha") else "plume"
+
+
 def _street(town: str, p: Place, elev: float) -> str:
     """What is planted in a town where its flora alone would say the wrong thing: one flora goes from Ankara to Kabul, one from Kyiv to Novosibirsk."""
     if town == "af" and elev > 1350:

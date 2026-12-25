@@ -103,10 +103,11 @@ def lay(w) -> dict:
     dry = straw > .5 or kind in ("desert", "steppe")
     grass = k[::k.shape[0] // len(d["low"]), ::k.shape[0] // len(d["low"])] == GRASS if "low" in d else None
     mown = float((d["low"][grass] == 254).mean()) if grass is not None and grass.any() else 0.  # (nobody rakes a meadow, and twigs lie in it)
+    bald = shares(k).get(FOREST, 0.) < .005  # no wood far and wide, as over the last trees or on a moor: then no twigs and no oak leaves lie in the grass
     out = {
         FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
-        GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["turf", "thin-turf", .40, .15],
-        SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .15],
+        GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
+        SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
         SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, 0.],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
     }
