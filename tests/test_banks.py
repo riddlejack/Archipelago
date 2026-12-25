@@ -131,3 +131,18 @@ def test_the_edge_at_the_water_makes_no_rock_of_a_plain_seen_from_orbit():
     seen = lambda metres: cliffs.banks(w, g, h, {}, np.full(h.shape, metres >= 20))[by].mean()
     assert seen(30) > .99  # nothing else says that this is rock
     assert seen(1) < .5  # a laser has seen it stand like that
+
+
+def test_a_hillside_over_the_gorge_is_no_bank():
+    # the same slope of earth at the water's edge, and on top of a wall forty metres above it
+    g = Grid(64, 128)
+    x, _ = g.centres()
+    for lift in (0, 40):
+        h = (np.clip((x - 5) * 1.1, 0, 15.4) + lift * (x > 3)).astype(np.float32)
+        w = N(grids=[g], ground=[h], data={"bank": {0: (x > 6) & (x < 21)}, "wet": {0: x < 3}, "sand": {}, "aerial": None})
+        assert (cliffs.raw(w) is not None) == (lift == 0)
+    # and where the satellite sees a broad bank green, it has grown over
+    sat = np.full((128, 128, 3), (.08, .13, .07), np.float32)
+    h = np.clip((x - 5) * 1.1, 0, 15.4).astype(np.float32)
+    w = N(grids=[g], ground=[h], data={"bank": {0: (x > 3) & (x < 21)}, "wet": {0: x < 3}, "sand": {}, "aerial": None, "sats": [sat]})
+    assert cliffs.raw(w) is None

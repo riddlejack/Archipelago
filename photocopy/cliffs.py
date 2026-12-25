@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, relief, steepwood, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -75,11 +75,17 @@ def over_sheet(w, a: np.ndarray | None) -> np.ndarray | None:
 def sharpen(w) -> None:
     """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
     are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
-    done, was = False, ground(w, WIDE)
+    done, was, mapped = False, ground(w, WIDE), 0.0
     for r in SHEETS:
         g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
         if np.median(nat) < 3 or g.cell > 1.2 * np.max(nat):
             continue
+        upright = np.zeros(h.shape, np.float32)  # what the map drew needs no guess
+        if (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
+            h, new = crags.stand(h, blur, *seen, g.cell)
+            if new.any():
+                mapped += int(new.sum()) * g.cell**2 if r == WIDE else 0
+                upright = np.clip(ndimage.gaussian_filter(new.astype(np.float32), blur / 2 / g.cell) * 2, 0, 1)
         for n in np.unique(nat[nat >= 3]):
             R = max(1.6 * float(n), 2.5 * g.cell)
             k = int(round(R / g.cell)) * 2 + 1
@@ -96,6 +102,7 @@ def sharpen(w) -> None:
             c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
             for hx, hz, wide in w.data.get("horns") or []:  # nor on a summit put back (summits.py): it has its walls already, and would lose its point
                 c = c * np.clip(np.hypot(x - hx, z - hz) / wide * 2 - 1.6, 0, 1)
+            c = c * (1 - upright)
             # a fan of fallen rock at the foot, a face, and a rounded lip
             u = np.clip((t - .5) / .30 + .5, 0, 1)
             u = u * u * (3 - 2 * u)
@@ -112,7 +119,9 @@ def sharpen(w) -> None:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
     done |= _crags(w)
-    if done:
+    if mapped > 2000:
+        w.note("cliffs on the map", "inferred", "OpenStreetMap", "brinks and bare rocks drawn there stand up as walls, as high as the survey says the ground lies on either side")
+    if done or mapped:
         # the middle ring moves with the sheet that lies on it
         w.ground[1] = (w.ground[1] + under_sheet(w, ground(w, WIDE) - was, "mean")).astype(np.float32)
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
@@ -325,7 +334,8 @@ def raw(w) -> np.ndarray | None:
     if bank is None or wet is None or not (bank & ~wet).any():
         return None
     s = np.hypot(*np.gradient(ndimage.gaussian_filter(h, .8), g.cell))
-    by = ndimage.distance_transform_edt(~wet) * g.cell < 45
+    off, (i, j) = ndimage.distance_transform_edt(~wet, return_indices=True)
+    by, over = off * g.cell < 45, h - h[i, j]  # (and how far above that water)
     if w.data.get("sand", {}).get(0) is not None:
         by &= ~w.data["sand"][0]
     air = w.data.get("aerial")
@@ -347,7 +357,11 @@ def raw(w) -> np.ndarray | None:
     at = np.arange(1, n + 1)
     tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
     sheer = (ndimage.mean(s > 1.5, lab, at) > .3) & (ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 5)  # no earth stands like that: it is the wall of a gorge
-    m = np.r_[False, tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40)][lab]
+    torn = tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40) & (ndimage.minimum(over, lab, at) < 6)  # what begins high above the water no water is eating: it is a hillside
+    sat = (w.data.get("sats") or [None])[0]
+    if air is None and sat is not None:  # where the satellite could see it, it saw it grown over
+        torn &= ~((ndimage.maximum(ndimage.distance_transform_edt(m), lab, at) * g.cell > 4) & (ndimage.mean(surface.greenness(sat, g.cell), lab, at) > .7))
+    m = np.r_[False, torn][lab]
     return m if m.any() else None
 
 
@@ -500,10 +514,14 @@ def find(w) -> None:
         leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
+        rooted = steepwood.met(w, 0 if r == 0 else 1)
+        if rooted is not None:  # (and what a laser met there counts for more than a map read from pictures)
+            rooted = rooted if r == 0 else over_sheet(w, rooted) > .5
+            leaf = rooted if leaf is None else (leaf > .5) | rooted
         if leaf is not None:
             if sat is not None and _desert(w):  # in dry country the map of leaves takes a crag for a tree, but no crag is green
                 leaf = leaf & (surface.greenness(sat, g.cell) > .35)
-            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, 2.4))
+            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, steepwood.CLING if steepwood.much(w) > .5 else 2.4))
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
@@ -859,11 +877,46 @@ def _lit(c: np.ndarray, on: np.ndarray, cell: float) -> None:
     c[dim, :3] += (.85 * share * (out - c[dim, :3])).astype(c.dtype)
 
 
+def _out_of_shade(w) -> None:
+    """A valley so deep that the satellite never saw its floor in the sun has slides of rubble in it as black as coal, and a little blue, for the sky was all that lit them. They are what fell from the
+    walls above, and have their colour."""
+    tint, lum = np.asarray(w.data["tint"], np.float32), np.array([.3, .6, .1], np.float32)
+    own = float(tint @ lum)
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+        k = k[np.ix_(at, at)]
+        l = c[..., :3] @ lum
+        on = np.isin(k, (surface.SOIL, surface.ROCK, surface.GRAVEL)) & (l < .4 * own) & (c[..., 2] > .92 * c[..., 0])
+        if not on.any():
+            continue
+        was, much = l[on], np.interp(l[on] / own, [.25, .4], [1, 0])[:, None]
+        new = tint * (.68 * np.clip(was / max(float(np.median(was)), 1e-4), .65, 1.5))[:, None]
+        c[on, :3] = (c[on, :3] * (1 - much) + new * much).astype(c.dtype)
+
+
+def _bleached(w) -> None:
+    """Bare limestone in the ground's own mesh is as pale as the walls that stand beside it (`_unsoiled`)."""
+    more, tint = w.data.get("rock_paler", 1.), w.data["tint"]
+    if more < 1.1:
+        return
+    lum = np.array([.3, .6, .1], np.float32)
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+        on = k[np.ix_(at, at)] == surface.ROCK
+        v = c[on, :3]
+        l = np.maximum(v @ lum, 1e-3)
+        up = np.clip(float(tint @ lum) * 1.05 / l, 1, more)[:, None]
+        grey = l[:, None] * (np.asarray(tint, np.float32) / float(tint @ lum))  # (and as grey: what made it dark was brown)
+        c[on, :3] = ((v + (grey - v) * min(1, more - 1) * .8) * up).astype(c.dtype)
+
+
 def crumbs(w) -> None:
     """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
     if tint is None:
         return
+    _out_of_shade(w)
+    _bleached(w)
     much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
     rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
     if not much + rock:
@@ -894,7 +947,9 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             own = broad[q] / (broad[q] @ lum)
             # how pale it is was seen, and its kind helps with the hue; but where moss hides it, what was seen is mostly the moss
             hid = .9 * stones.grown(w)
-            pale = np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid) * (1 - .4 * hid)
+            seen = float(np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid))
+            pale = _unsoiled(w, seen, hid) * (1 - .4 * hid)
+            w.data["rock_paler"] = _unsoiled(w, seen, hid) / max(seen, 1e-3)
             # (in a desert nothing grows on it, and every kind wears the same rust: there the eye knows best)
             says = .3 - .25 * _desert(w)
             return np.clip(_rusted((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale), .04, .62)
@@ -969,6 +1024,20 @@ def _midsummer(w, r: int, faces: np.ndarray, green: np.ndarray) -> np.ndarray:
     seen = faces & (pair[0][..., 0] > .02) & (pair[1][..., 0] > .02)
     then, now = (float(np.median(c[seen][:, 1] / c[seen][:, 0])) if seen.sum() > 100 else 1. for c in pair)
     return green * max(1., then / now)
+
+
+def _unsoiled(w, pale: float, hid: float) -> float:
+    """How pale a wall is that the map knows for limestone. From orbit a face is one pixel with its clefts, its own shade and the brush on its ledges, and all of them darken it, but nothing makes it
+    paler than it is: Dubrovnik's white cliffs came out as brown as mud."""
+    told = w.fact("rock")
+    share = (told.shares or {}) if told else {}
+    sure = sum(share.get(n, 0) for n in ("limestone", "karst", "chalk"))
+    if sure < .6:
+        return pale
+    own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"] if k["id"] in ("limestone", "karst", "chalk")]
+    own = sum(a * b for a, b in own) / sum(a for a, _ in own)
+    much = .65 * float(np.interp(sure, [.6, .9], [0, 1])) * (1 - hid) * float(np.interp(own / max(pale, 1e-3), [1.2, 1.9], [0, 1]))
+    return float(np.exp(np.log(max(pale, 1e-3)) * (1 - much) + np.log(own) * much))
 
 
 def _mountain(w, r: int) -> np.ndarray | None:

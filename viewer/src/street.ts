@@ -136,6 +136,8 @@ export class Street {
   private decks: Decks | null = null;
   /** the buildings from above */
   plan: Plan | null = null;
+  /** Does no lamp, bench or sign stand within `r` of a spot? */
+  clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;

@@ -35,7 +35,8 @@ const CITIES: Record<string, string> = { Chicago: '312 773 872', 'New York': '21
 const STATES: Record<string, string> = { AK: '907', AL: '205', AR: '501', AZ: '602 520', CA: '916 805', CO: '303 970', CT: '203 860', DC: '202', DE: '302', FL: '305 407', GA: '404 912', HI: '808', IA: '515 319', ID: '208', IL: '217 815', IN: '317 812', KS: '316 785', KY: '502 606', LA: '504 318', MA: '617 508', MD: '410 301', ME: '207', MI: '313 616',
   MN: '612 218', MO: '314 816', MS: '601', MT: '406', NC: '704 919', ND: '701', NE: '402 308', NH: '603', NJ: '201 609', NM: '505', NV: '702 775', NY: '518 716', OH: '216 614', OK: '405 918', OR: '503 541', PA: '215 717', RI: '401', SC: '803 843', SD: '605', TN: '615 901', TX: '512 915', UT: '801', VA: '804 540', VT: '802', WA: '206 509', WI: '414 608', WV: '304', WY: '307' };
 /** What one dials before a number of that town; its state's where the town isn't told. */
-export const dialled = (rc = '', town = ''): string[] => (CITIES[town] && !(town === 'Portland' && rc === 'US-ME') && !(town === 'Bloomington' && rc !== 'US-IN') ? CITIES[town] : STATES[rc.slice(3)] ?? '').split(' ').filter(Boolean);
+/** (Hong Kong, Monaco and Singapore have no regions: the file says null there, and not nothing.) */
+export const dialled = (rc?: string | null, town?: string | null): string[] => (CITIES[town ??= ''] && !(town === 'Portland' && rc === 'US-ME') && !(town === 'Bloomington' && rc !== 'US-IN') ? CITIES[town] : STATES[(rc ?? '').slice(3)] ?? '').split(' ').filter(Boolean);
 
 /** Draws them all from `top` down. `tags`: how many of them are no firm's, but a painter's of the night. */
 export function drawNames(g: OffscreenCanvasRenderingContext2D, top: number, cc: string, tags = 0, dial: string[] = []): void {
