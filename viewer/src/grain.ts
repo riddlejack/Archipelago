@@ -426,8 +426,10 @@ export class Grain {
     const even = this.beds ? this.beds(p).toVar() : this.turns ? this.whole(p) : float(1);
     const last = this.steps.length - 1, U = normalize(select(abs(face.y).lessThan(0.9), vec3(face.z, 0, face.x.negate()), vec3(1, 0, 0))).toVar(), W = cross(face, U).toVar();
     const wall = [vec3(0), U, W].map((q, i) => this.sides(i ? p.add(q.mul(gap)) : p, face, slopes, false, 0.34));
+    // (The largest square rises to its height within a few centimetres and no sooner: an edge in it that leaps up between two corners of this net was a kerb, whose side no photograph
+    //  shows. In a wall of pebbles they wound over it as pale ribbons, sawn at the edges. What is sharper than that the next square brings)
     this.steps.forEach((s, i) => i > 0 && If(show[i].greaterThan(0.01), () => {
-      const g = vec3(0).toVar(), level = max(log2(max(gap.div(s.metres / 1024), 1)), 0).toVar(), coarse = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar();
+      const g = vec3(0).toVar(), level = max(log2(max(gap.div(s.metres / 1024), 1)), i === 1 ? (this.turns ? 4 : 3) : 0).toVar(), coarse = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar();
       // how high it stands, dressed from these sides; `lean` asks for its slope as well
       const high = (sides: Side[], lean: boolean) => {
         const h = float(0).toVar();
