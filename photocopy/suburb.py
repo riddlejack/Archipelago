@@ -12,7 +12,8 @@ from collections import defaultdict
 
 import numpy as np
 import shapely
-from scipy import ndimage, spatial
+from scipy import spatial
+from . import nd as ndimage
 
 from . import lanes, surface
 from .sources.overture import Feature

@@ -169,7 +169,7 @@ function fern(seed: number, leaf: C3, o: Fern = { many: 15, half: 0.15, out: [0.
 
 /** Straps from one foot: sedge, or reeds with their brown heads. */
 function tuft(seed: number, leaf: C3, reed: boolean): Plant {
-  const r = mulberry(seed), g = new Plant(), n = reed ? 46 : 90;
+  const r = mulberry(seed), g = new Plant(), n = reed ? 58 : 90;
   for (let i = 0; i < n; i++) {
     const a = r() * 6.283, s = Math.sqrt(r()) * (reed ? 0.26 : 0.16), foot = new V(Math.cos(a) * s, -0.03, Math.sin(a) * s), b = a + (r() - 0.5) * 1.6, out = (reed ? 0.10 : 0.30) + r() * (reed ? 0.18 : 0.42), h = (0.55 + r() * 0.42) * (reed ? 1 : 0.95), k = 0.7 + r() * 0.6;
     const path = [0, 0.35, 0.65, 0.85, 1].map((t) => new V(foot.x + Math.cos(b) * out * t * t, foot.y + h * (t - 0.24 * t * t * (out > 0.3 ? 1.35 : 0.5)), foot.z + Math.sin(b) * out * t * t)), w = r() * 6.283, half = reed ? 0.0062 : 0.0068;
@@ -177,12 +177,12 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
     g.group(r(), foot);
     g.strap(path, (t) => half * (1 - t ** 3), new V(Math.cos(w), 0, Math.sin(w)), (t) => (dry ? scale([.24, .19, .10], k * (0.6 + t * 0.6)) : scale(leaf, k * (0.5 + 0.8 * t), t * 0.12)), (t) => 0.3 + 0.7 * t);
   }
-  if (reed) for (let i = 0; i < 6; i++) {
+  if (reed) for (let i = 0; i < 2; i++) { // one stem in twenty or thirty carries a head, and it is as thick as a thumb
     const a = r() * 6.283, s = Math.sqrt(r()) * 0.2, h = 0.82 + r() * 0.18, foot = new V(Math.cos(a) * s, 0, Math.sin(a) * s), top = foot.clone().add(new V((r() - 0.5) * 0.08, h, (r() - 0.5) * 0.08));
-    g.group(i * 0.09, foot);
+    g.group(0.12 + i * 0.5, foot);
     g.tube([foot, top], 0.0035, 0.0028, 3, scale(leaf, 1.1), 0.8);
     const lo = foot.clone().lerp(top, 0.83), hi = foot.clone().lerp(top, 0.94);
-    g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0125, 0.0115, 6, [.058, .034, .019], -0.9);
+    g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0072, 0.0066, 6, [.058, .034, .019], -0.9);
   }
   return g;
 }

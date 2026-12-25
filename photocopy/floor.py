@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import flora, geysers, library, necropolis
 from .surface import ASPHALT, BED, COBBLE, FIELD, FOREST, GRASS, GRAVEL, PAVING, SAND, SCRUB, SOIL

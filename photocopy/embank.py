@@ -14,7 +14,7 @@ from dataclasses import replace
 import numpy as np
 import shapely
 import shapely.ops
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import bridges, quays, surface
 
@@ -690,11 +690,10 @@ def joined(w, most: float = 9.0) -> None:
     near, every = shapely.STRtree(walks), shapely.STRtree([f.geom for f in ways])
     houses = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])])
     more, used = [], set()
-    for far, i, j in sorted((float(np.hypot(*(np.asarray(b[0])[0] - np.asarray(a[0])[-1]))), i, j) for i, a in enumerate(runs) for j, b in enumerate(runs) if i != j):
-        if not 1 < far < most:  # (the high ground is to the right of both, so one's end meets the other's beginning)
-            if far >= most:
-                break
-            continue
+    first, last = (np.array([np.asarray(a[0], float)[k] for a in runs]) for k in (0, -1))
+    gaps = np.hypot(first[None, :, 0] - last[:, None, 0], first[None, :, 1] - last[:, None, 1])  # (the high ground is to the right of both, so one's end meets the other's beginning)
+    np.fill_diagonal(gaps, 0)
+    for far, i, j in sorted((float(gaps[i, j]), int(i), int(j)) for i, j in np.argwhere((gaps > 1) & (gaps < most))):
         a, b = runs[i], runs[j]
         p, q = np.asarray(a[0], float), np.asarray(b[0], float)
         if (i, 1) in used or (j, 0) in used or abs(a[1][-1] - b[1][0]) > 1.6:

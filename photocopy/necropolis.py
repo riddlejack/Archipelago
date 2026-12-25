@@ -125,7 +125,7 @@ def dug(w) -> list:
 
 
 def _noise(rng, shape, size: float) -> np.ndarray:
-    from scipy import ndimage
+    from . import nd as ndimage
     a = ndimage.gaussian_filter(rng.standard_normal([n + 8 for n in shape]), size)[4:-4, 4:-4]
     return a / max(float(a.std()), 1e-6)
 
@@ -163,7 +163,7 @@ def _bench(M, height, q: dict, rng) -> None:
     low = float(land[used].min()) - .6
     course = rng.uniform(.95, 1.2) if temple else rng.uniform(.55, .95)
     size = math.sqrt(poly.area)
-    from scipy import ndimage
+    from . import nd as ndimage
     inward = ndimage.distance_transform_cdt(pad, "chessboard")[1:-1, 1:-1]
     worn = float(q.get("worn", rng.beta(1.6, 2.2)))  # 0 as it was built, 1 a heap
     big, small = _noise(rng, on.shape, 2.2), _noise(rng, on.shape, .7)

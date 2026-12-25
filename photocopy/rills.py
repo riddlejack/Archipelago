@@ -5,7 +5,7 @@ comes together, and runs again. The brush of such a land stands along them, for 
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import knolls, surface
 

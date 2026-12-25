@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import channel, surface
 

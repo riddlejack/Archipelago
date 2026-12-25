@@ -46,11 +46,12 @@ def water_at(w, poly) -> float:
     for g, wet, level in zip(w.grids[:2], w.data.get("water_wet") or [], w.data.get("water_level") or []):
         if wet is None or level is None:
             continue
-        x, z = g.centres()
         x0, z0, x1, z1 = poly.buffer(6).bounds
-        near = (x > x0) & (x < x1) & (z > z0) & (z < z1) & (np.asarray(wet) > 0)
+        (r0, r1), (c0, c1) = g.rc(np.zeros(2), np.array([z0, z1]))[0], g.rc(np.array([x0, x1]), np.zeros(2))[1]
+        here = slice(max(int(np.floor(r0)) + 1, 0), max(int(np.ceil(r1)), 0)), slice(max(int(np.floor(c0)) + 1, 0), max(int(np.ceil(c1)), 0))  # (a corner of the ground, and not all of it for each of a town's quays)
+        near = np.asarray(wet)[here] > 0
         if near.sum() > 3:
-            return float(np.median(np.asarray(level)[near]))
+            return float(np.median(np.asarray(level)[here][near]))
     return float(np.ravel(w.height(np.array([c.x]), np.array([c.y])))[0])
 
 

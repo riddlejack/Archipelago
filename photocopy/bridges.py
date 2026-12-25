@@ -14,7 +14,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
-from scipy import ndimage, sparse
+from scipy import sparse
+from . import nd as ndimage
 from scipy.sparse.linalg import splu
 
 from . import lanes, surface

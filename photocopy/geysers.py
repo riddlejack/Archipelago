@@ -12,7 +12,7 @@ import re
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import geo, surface
 from .raster import Grid

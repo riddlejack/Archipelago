@@ -10,9 +10,9 @@ const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eat
   'pharmacy drugstore optician optical laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'bank atm post_office hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
 export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
-/** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
 /** who writes this into a shop's own name has found it shut for good */
-export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vacant|relocated|moved to|coming soon)\b/i;
+export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vacant|relocated|moved to|coming soon)\b|^(piazz(a|etta|ale)|largo|pra(ç|c)a|pla(ç|z)a|place) (d[aeio]|del|dell[aeo]|do|dos|das|des|du|de (la|los|las)) ?[\p{L}' ]{3,24}$/iu; // (or that are the name of the square they stand on)
+/** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
 export function windowed(s: Shape): boolean {
   return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && !GONE.test(String(s.props['@name'])) && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }

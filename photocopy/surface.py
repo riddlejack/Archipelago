@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import geo
 from .raster import Grid, closed
@@ -40,7 +40,7 @@ ROAD_WIDTH = {"motorway": 15, "trunk": 13, "primary": 12, "secondary": 10.5, "te
 WIDE = {"residential": 11, "tertiary": 13, "secondary": 15, "primary": 17, "unclassified": 8}
 WIDE_LANDS = {"US", "CA", "AU", "NZ", "MX", "AR", "UY", "PY", "ZA"}
 CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
-SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
+SURFACE = {"paved": ASPHALT, **dict.fromkeys(("paving_stones", "sett", "cobblestone", "unhewn_cobblestone"), PAVING), "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
 
 
 # what the map says an open place is laid with, and the lands whose squares are laid with small stones where it says nothing

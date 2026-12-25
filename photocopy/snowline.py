@@ -8,7 +8,7 @@ the height, the steepness, the side the slope faces, and with how white the sate
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from .surface import ALBEDO, GRASS, GRAVEL, ROCK, SCRUB, SNOW, SOIL, patchy
 

@@ -187,6 +187,15 @@ def hemmed(f, yaw: float) -> float:
     return float(np.clip(((up.max(1) > 20).mean() - .08) / .22, 0, 1)) if up.size else 0.0
 
 
+def walled(f, yaw: float, ends: tuple[float, float]) -> float:
+    """How much of a wide picture beside its subject, which lies between `ends` in degrees from `yaw`, is a high wall across the street, 0 to 1 (a third of Cologne Cathedral's was a hotel)."""
+    off = (f.az - yaw + 180) % 360 - 180
+    wide = np.abs(off) < 38
+    m = wide & ((off < ends[0] - 2) | (off > ends[1] + 2))
+    up = f.elev[np.ix_(m, (f.d > 1.5) & (f.d < 45))]
+    return float(np.clip((up.max(1) - 24) / 25, 0, 1).sum() / max(wide.sum(), 1)) if up.size else 0.0
+
+
 def better(w, v: dict, stand=None, walk: bool = True, beside: float = 0.0) -> tuple[dict, float]:
     """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on; `beside`: what a house right next to the eye costs."""
     y0 = float(w.height(v["x"], v["z"])[0])
@@ -317,6 +326,32 @@ def past_the_post(w, v: dict, posts: np.ndarray, stand, far: float = 22.0, clear
         return v
     i = int(ok.argmax())
     return dict(v, x=round(float(x[i]), 2), z=round(float(z[i]), 2), y=round(v["y"] + float(y[i]) - y0, 2))
+
+
+def over_the_brink(w, v: dict, turn: bool = True) -> dict:
+    """From the rim of a canyon the place lies below: a quarter of the picture is sky, and not half; and the slope at one's feet, which no survey tells to the pebble,
+    fills as little of it as a small turn can help (Bryce)."""
+    if not -6 < v["pitch"] < 4:
+        return v
+    look, lens = Look(w, (v["x"], v["y"], v["z"]), v["yaw"]), v.get("lens") or LENS
+    half = math.degrees(math.atan(math.tan(math.radians(lens / 2)) * ASPECT))
+    inside = lambda yaw: np.abs((look.f.az - yaw + 180) % 360 - 180) < half
+    top = float(np.quantile(look.f.skyline[inside(v["yaw"])], .8))
+    m = inside(v["yaw"])[look.i] & ~look.stands & (look.lo > top - 18)
+    deep = (look.d > 120) & (look.d < 6000) & (look.P[:, 1] < v["y"] - 25) & ~look.wet
+    tall = look.hi - look.lo
+    if top > 3 or not m.any() or float(tall[m & deep].sum()) < max(.5 * float(tall[m].sum()), 3 * int(inside(v["yaw"]).sum())):
+        return v
+    pitch = round(max(top - .24 * lens, -14.0), 1)
+    if pitch > v["pitch"] - 2:
+        return v
+
+    def slope(yaw: float) -> float:
+        q = look.seen(yaw, pitch, lens)
+        d = np.hypot(q.P[:, 0] - v["x"], q.P[:, 2] - v["z"])
+        return float(q.share[d < 60].sum()) + 1 - float(q.share.sum()) - q.sky
+    best = min(((slope(v["yaw"] + a) + .0035 * abs(a), a) for a in ((0, -5, 5, -10, 10, -15, 15, -20, 20) if turn else (0,))))[1]
+    return dict(v, pitch=pitch, yaw=round((v["yaw"] + best) % 360, 1))
 
 
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:

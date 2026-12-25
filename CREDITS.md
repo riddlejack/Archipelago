@@ -214,6 +214,7 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | People to the square kilometre | Meta and CIESIN, Columbia University, High Resolution Settlement Layer; source imagery © 2016 DigitalGlobe | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-hrsl/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
+| Which stones streets are laid with | OpenStreetMap contributors, the planet file of December 2026, packed small in `photocopy/sources/laid.xz` and `viewer/src/draft/laid-table.ts` | [ODbL](https://www.openstreetmap.org/copyright) |
 | Where the world's towns are | GeoNames, places with over 15,000 people, packed small in `photocopy/sources/towns.xz` | [CC BY 4.0](https://www.geonames.org/) |
 | Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |

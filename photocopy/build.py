@@ -18,9 +18,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage, special
+from scipy import special
+from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, ironarch, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -409,6 +410,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.data["near"], w.data["mid"] = {}, {}
         log(f"no map ({e})")
     if w.data["near"]:
+        windowrock.find(w, log)
         try:
             if sky := heights.maps(fr, w.grids):
                 near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
@@ -513,7 +515,7 @@ def _skies(w: World, when: datetime, chosen: bool):
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
     try:
         w.data["air"], same = air.at(*at, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
-        w.credits["air"] = air.CREDIT
+        w.credits["haze"] = air.CREDIT  # ("air" is the picture from an aeroplane)
         w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
     except net.Unavailable as e:
         w.data["air"] = None
@@ -582,6 +584,7 @@ def _classes(w: World):
         if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
             dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
             k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
+        k = cliffs.bald(w, r, k, slope, grid.cell) if r < 2 else k
         if (held := (w.data.get("steepwood") or {}).get(r)) is not None:  # whatever the map calls it, a wood is where the trees are
             k[(np.kron(held, np.ones((2, 2), bool)) if r == 0 else held) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.ROCK, surface.GRAVEL))] = surface.FOREST
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
@@ -664,6 +667,11 @@ def _classes(w: World):
             if r and snow.any() and cov is not None:  # (a glacier hangs as steep as it likes)
                 snow &= _hollows(ground, slope, g.cell) | (cov == 70) | (surface.warmth(w.frame.lat, w.when.month, ground + w.origin_elevation) < 1)
                 snow = ndimage.binary_closing(snow, iterations=1)
+            if r == 0 and snow.any():  # (near by one sees that a wall holds none: a few cells of it, drawn out down the rock, were rows of white icicles)
+                upright_ = slope > .95 if face is None else (slope > .95) | (ndimage.maximum_filter(np.kron(w.data["cliff_steep"][0], np.ones((2, 2), np.float32)), 7) > .25)
+                snow = ndimage.binary_opening(snow & ~upright_, iterations=2)
+                lab, n = ndimage.label(snow)
+                snow &= (np.bincount(lab.ravel(), minlength=n + 1) * grid.cell**2 >= 60)[lab]
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
             k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
@@ -1794,6 +1802,7 @@ def build(w: World, log=None) -> World:
     apron.even(w)
     log("ground painted")
     column.find(w, log)
+    bands.find(w, log)
     blocks.crags(w)
     relief.cleave(w)
     rills.cut(w)

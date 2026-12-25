@@ -159,6 +159,14 @@ def test_the_months_turn_things():
     assert not [q for q in _chosen(lat, lon, elev, 1, there)[2]]  # nothing flowers on the moor in January
 
 
+def test_a_bush_has_turned_as_far_as_the_photo_of_that_day_shows():
+    hawthorn = next(q for q in flora.catalogue() if "aut" in q.known and q.known.get("bare"))
+    red = lambda c: c[0] / c[1]
+    some = [red(flora.dressed(hawthorn, 10, .5, t)[0]) for t in (None, .1, .5, .9)]
+    assert some[1] < some[2] < some[3] and some[1] < some[0]
+    assert flora.dressed(hawthorn, 11, .5)[0] == flora.TWIG != flora.dressed(hawthorn, 11, .5, .4)[0]
+
+
 def test_what_people_recorded_counts_for_more():
     """A made-up list of records: what was met rises, its genus a little, and what many people never met falls."""
     lat, lon, elev, month, there, *_ = PLACES["Jackson Hole"]

@@ -126,6 +126,8 @@ export class Layout {
   }
   private at(u: number, out: number): [number, number] { const w = this.w; return [w.x0 + w.dx * u - w.dz * out, w.z0 + w.dz * u + w.dx * out]; }
   private level(u: number, out: number): number { const [x, z] = this.at(u, out); return this.ground.height(x, z); }
+  /** Would this hang right over whoever has just come to a rough draft? The eyes of its first views are put where there is room, before anybody knows what hangs there. */
+  private lens(u: number, r: number): boolean { const [x, z] = this.at(u, 0.8); return this.doc.views?.slice(0, 3).some((v) => v.score !== undefined && Math.hypot(v.x - x, v.z - z) < r) ?? false; }
   /** Is there air in front of this stretch of wall, so many metres out? Asked beyond the cornices, which look solid from above. */
   private free(u0: number, u1: number, out: number): boolean {
     const n = Math.max(1, Math.ceil((u1 - u0) / 0.9));
@@ -925,7 +927,7 @@ export class Layout {
       // the top of an old shopfront is a cornice of its own
       if (lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
       const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.05 : 1);
-      if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
+      if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
         // (cloth on a frame with cheeks belongs to America and the far East; elsewhere it is rolled out on arms, flatter and farther, and is open at the sides)
         const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(cheeks ? 0.85 : 0.5, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
         this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, (cheeks ? 0.95 : 1.15) + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
