@@ -151,6 +151,9 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
     for q, poly in parts:
         h, lo = q.get("height"), q.get("min_height") or 0.0
         side = math.sqrt(poly.area)
+        if h and h < (q.get("roof_height") or 0) < 3 * h and q.get("roof_shape") in ("pyramidal", "cone", "dome", "onion"):  # somebody wrote down how high its tip is: a spire of 48 m on 31 m of tower
+            q = {**q, "height": q["roof_height"], "roof_height": q["roof_height"] - h}
+            h = q["height"]
         if h is None:
             h = (q["num_floors"] * 3.4 if q.get("num_floors") else None)
         if h is None:
@@ -247,7 +250,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         lows = [m.foot - ground for m in out if m.foot > ground + 2]
         h = min(min(lows, default=99), guess if not j.tags.get("height") else min(j.tags["height"], guess))
         for p in roofs._parts(shapely.make_valid(rest.buffer(-0.2, join_style="mitre").buffer(0.2, join_style="mitre")) if not grounded else rest.buffer(-0.4, join_style="mitre").buffer(0.4, join_style="mitre"), 10):
-            p = j.poly if not grounded else p
+            p = j.poly if not grounded else max(roofs._parts(shapely.make_valid(p.buffer(.7, join_style="mitre").intersection(j.poly)), 10), key=lambda q: q.area, default=p)  # (into the wall beside it: one saw daylight between a church's aisles and its towers in New Orleans)
             ang, L, W = roofs.principal(p)
             if p.area > .8 * p.minimum_rotated_rectangle.area:
                 out.append(gable(p, j.base - 0.4, ground + max(h * 0.72, 3), min(0.4 * W, 5.0), ang))

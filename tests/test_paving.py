@@ -481,6 +481,14 @@ def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)
 
 
+def test_a_lawn_told_of_on_a_square_has_no_stone_over_it():
+    square, lawn = shapely.box(0, 0, 40, 40), shapely.box(10, 10, 30, 30)
+    laid = lambda what: paving._inlaid(SimpleNamespace(data={"grounds": [dict(geom=lawn, laid=what, colour=None, along=None)]}), [(square, paving.SETTS)])
+    for what in ("grass", "dirt", "sand", "gravel"):
+        assert [(round(g.area), k) for g, k in laid(what)] == [(1200, paving.SETTS)], what
+    assert sorted((round(g.area), k) for g, k in laid("bricks")) == [(400, paving.BLOCKS), (1200, paving.SETTS)]
+
+
 def test_a_highway_past_a_village_has_a_verge_and_no_slabs():
     w = town("CA", [road([(-100, -110), (100, -110)], "secondary")])
     g = Grid(120, 240)

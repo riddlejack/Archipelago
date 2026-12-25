@@ -347,9 +347,11 @@ export class Rig {
     // roll and a photo's lens ease away once one looks about
     const settle = Math.exp(-dt * 2.2);
     this.roll *= settle;
-    this.off = [this.off[0] * settle, this.off[1] * settle];
+    const risen = () => Math.atan(-2 * this.off[1] * Math.tan((this.fov * D) / 2)) / D, was = risen();
+    if (!this.looking) this.off = [this.off[0] * settle, this.off[1] * settle];
     const want = this.mode === 'air' ? 45 : 60;
     if (!this.looking) this.fov = want + (this.fov - want) * settle;
+    this.pitch = clamp(this.pitch + was - risen(), -85, 85); // (as a risen lens comes down the head goes up, and one goes on looking at the same tower)
 
     if (this.mode === 'walk') {
       this.pitch = clamp(this.pitch + dp, -85, 85);

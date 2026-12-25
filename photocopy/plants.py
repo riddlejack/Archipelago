@@ -759,6 +759,13 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    if beds := [m["reeds"] for m in w.data.get("gone", {}).values() if m.get("reeds") is not None and len(m["reeds"])]:  # and reeds, where it has a bed of them
+        p["reeds"] = [[round(float(v), 2) for v in q] for q in np.concatenate(beds)]
+        p["edge"] = p["edge"] or dict(reed=0.0, sedge=0.0, h=(1.1, 2.1), leaf=_reeds(p["season"], 1.0))
+        i, j = np.round(w.grids[0].rc(*np.concatenate(beds)[:, :2].T)).astype(int)
+        for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)):
+            at = np.clip(i + a, 0, n - 1), np.clip(j + b, 0, n - 1)
+            low[at] = np.where(low[at] <= 250, 251, low[at])
     middles = w.grids[0].centres()
     for x, z, r in w.data.get("cleared") or ():  # nor any low growth where somebody saw that nothing grows, or only a tree
         i, j = (int(np.round(v)) for v in w.grids[0].rc(x, z))

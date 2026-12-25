@@ -42,7 +42,7 @@ def stand(w) -> None:
     for q in {id(f.geom): f.geom for r in waters for f in waters[r]}.values():
         shapely.prepare(q)
         for k in tree.query(q, "dwithin", 25):
-            wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(shapely.clip_by_rect(q, *houses[k].bounds))).area / houses[k].area)
+            wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(surface.cut(q, *houses[k].bounds))).area / houses[k].area)
             if wet[k] <= .03 and houses[k].distance(q) < 25:  # beside it, but on ground the tide would stand on: the survey has the mud under it
                 x, z = np.array(houses[k].segmentize(6).exterior.coords if houses[k].geom_type == "Polygon" else houses[k].convex_hull.exterior.coords).T
                 y = np.percentile(w.height(x, z), 25)

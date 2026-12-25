@@ -454,7 +454,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // run down and give out, no two as long; washed pale where nothing hangs over it; gray with lichen on what faces the sky; and here and there a patch of new stone
       const aged = step(foot, -1.0199e4).mul(step(-1.03e4, foot)).mul(flag(stuff, STONE)).toVar();
       If(aged.greaterThan(0.5), () => {
-        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar(), dirt = soiled(u, v, foot.negate().sub(1.02e4).max(0), n.y, fresh1);
+        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar(), dirt = soiled(u, v, foot.negate().sub(1.02e4).max(0), n.y, fresh1, mix(float(1), float(0.5), smoothstep(0.52, 0.62, dot(tone, vec3(0.30, 0.59, 0.11))))); // (white marble is washed by its masons year after year)
         col.mulAssign(dirt.tint);
         rough.assign(max(rough, dirt.crust.mul(0.95)));
       });

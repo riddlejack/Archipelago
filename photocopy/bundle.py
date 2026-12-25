@@ -112,6 +112,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
+        if far := next((m["turned"] for m in w.data.get("gone", {}).values() if m.get("turned")), None):  # how far along autumn is, and at what height, as a photo has it
+            doc["trees"]["turned"] = [round(far[0], 2), round(far[1])]
         if held:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size

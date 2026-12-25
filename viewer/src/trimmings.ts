@@ -28,9 +28,9 @@ type N = any;
 const CELL = 24, FAR = 150, STEP = 4, /** balconies and fire escapes shape a front from farther off: they alone are laid beyond FAR */ SIGHT = 250;
 /** how many of each at most: the nearest squares come first, so what is left out is the farthest */
 const MOST: Record<Part, number> = {
-  box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, ghost: 90, pool: 700,
+  box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, blind: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, ghost: 90, pool: 700,
 };
-const SHADOWS: Part[] = ['box', 'awning', 'sheet'];
+const SHADOWS: Part[] = ['box', 'awning', 'blind', 'sheet'];
 
 interface Square { x: number; z: number; walls: number[]; parts: Record<Part, Float32Array> | null; /** only its balconies and fire escapes are laid */ bare: boolean; d: number }
 /** not laid yet, or come so near that the rest of it shows */
@@ -81,7 +81,7 @@ export class Trimmings {
     this.notes.push({ part: 'balconies, fire escapes, awnings and signs', how: 'invented', source: 'Photocopy', detail: 'hung where such buildings have them; the names on the signs are the map\'s, their boards and lettering are not' });
 
     const wall = this.solid(layers, true, false), shape = this.solid(layers, false, false), thing = this.solid(layers, false, true), cloth = this.solid(layers, false, false, true), sheet = this.sheets(), board = this.boards(), ghost = this.ghosts(), pool = this.pools();
-    const mats: Record<Part, THREE.Material> = { box: wall, ledge: wall, moulding: shape, arch: shape, peak: shape, bracket: shape, post: shape, pole: shape, windowUnit: thing, fanUnit: thing, awning: cloth, dish: thing, lantern: thing, swanNeck: thing, leaves: cloth, sheet, board, ghost, pool };
+    const mats: Record<Part, THREE.Material> = { box: wall, ledge: wall, moulding: shape, arch: shape, peak: shape, bracket: shape, post: shape, pole: shape, windowUnit: thing, fanUnit: thing, awning: cloth, blind: cloth, dish: thing, lantern: thing, swanNeck: thing, leaves: cloth, sheet, board, ghost, pool };
     for (const part of PARTS) {
       const shapeOf = part === 'pool' || part === 'ghost' ? S.sheet() : S[part](), g = new THREE.InstancedBufferGeometry(), data = new Float32Array(MOST[part] * EACH), buf = new THREE.InstancedInterleavedBuffer(data, EACH, 1);
       for (const k of ['position', 'anchor', 'normal', 'stuff']) g.setAttribute(k, shapeOf.attributes[k]);
@@ -148,9 +148,8 @@ export class Trimmings {
   /** The awnings one can stand under within `r` metres: the middle of each where it meets its wall, which way it looks, how wide and how deep it is. Those of squares not worked out yet are left out. */
   awnings(x: number, z: number, r: number, each: (x: number, y: number, z: number, yaw: number, wide: number, deep: number) => void): void {
     for (const s of this.near) {
-      const a = s.parts?.awning;
       // (those over windows high up are of no use to anybody down here)
-      if (a) for (let i = 0; i < a.length; i += EACH) if (Math.hypot(a[i] - x, a[i + 2] - z) < r && a[i + 15] < 256 * 14) each(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]);
+      for (const a of [s.parts?.awning, s.parts?.blind]) if (a) for (let i = 0; i < a.length; i += EACH) if (Math.hypot(a[i] - x, a[i + 2] - z) < r && a[i + 15] < 256 * 14) each(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]);
     }
   }
 

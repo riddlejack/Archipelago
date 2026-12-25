@@ -84,6 +84,8 @@ def plan(j, look, rng) -> list[Mass]:
     is_tower = [g is not None and not a and square(g) and g.bounds[3] - g.bounds[1] < 0.72 * w for g, a in zip(ends, is_apse)]
     west = 0 if P(1, 0)[0] > 0 else 1  # which end looks west
     front = 1 if is_apse[0] and not is_apse[1] else 0 if is_apse[1] and not is_apse[0] else 0 if is_tower[0] and not is_tower[1] else 1 if is_tower[1] and not is_tower[0] else None
+    if front is None and (way := j.tags.get("faces")):  # (landmarks.faces: the square or the street it turns to)
+        front = int(way[0] * c + way[1] * s > 0)
     if front is None:  # a new-world church turns to its street, an old one to the west
         front = west
         if j.edges is not None and not look.old:
@@ -291,6 +293,8 @@ def from_laser(j, look, rng) -> list[Mass]:
         t = -(E[1][:, 1] * d[0] - E[1][:, 0] * d[1])
         score = [float((E[2] * (j.edges[:, 0] == B.FRONT) * np.clip(q * t, 0, 1)).sum()) for q in (1, -1)]
         front = d if score[0] >= score[1] else (-d[0], -d[1])
+    if way := j.tags.get("faces"):
+        front = d if way[0] * d[0] + way[1] * d[1] > 0 else (-d[0], -d[1])
     for m in out:
         m.tags = {**m.tags, "front": front}
     big.role = "nave"
@@ -687,8 +691,11 @@ def facade(j, M, A, m, s, look, rng, towers):
     w = float(np.clip(0.17 * L, 1.2, 4.2))
     h = min(w * 2.0, H * 0.52)
     o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=look.hood and h < H * 0.5, y_ground=j.base)
+    under = [any(t.poly.buffer(0.3).intersects(shapely.Point(o.at(a, d, L * u, -1))) for t in towers) for u in (0.2, 0.8)]  # a tower stands there and has its own door and windows
     if L > 17 and H > 9:
-        for u in (0.19, 0.81):
+        for u, taken in zip((0.19, 0.81), under):
+            if taken:
+                continue
             o.door(M, a, d, L * u, w * 0.62, g + 0.3, h * 0.72, look.arch, steps=1, y_ground=j.base)
             o.opening(M, a, d, L * u, w * 0.45, g + H * 0.5, g + H * 0.78, look.arch)
     y = g + 0.3 + h + w * (0.55 if look.hood else 0.3)
@@ -703,7 +710,9 @@ def facade(j, M, A, m, s, look, rng, towers):
         else:
             o.opening(M, a, d, L / 2, min(L * 0.12, 1.8), y + room * 0.12, y + room * 0.12 + min(room * 0.62, 4.2), look.arch, frame=0.2)
             if L > 7 and not look.order and H > 5:
-                for u in (0.22, 0.78):
+                for u, taken in zip((0.22, 0.78), under):
+                    if taken:
+                        continue
                     o.opening(M, a, d, L * u, min(L * 0.08, 1.1), g + H * 0.42, g + H * 0.42 + min(H * 0.36, 3.2), look.arch, frame=0.15)
     if G > 3.2 and not look.rose:
         o.wheel(M, a, d, L / 2, s.eave + G * 0.62, min(G * 0.10, 0.8), 0)
@@ -819,9 +828,9 @@ def _cote(j, M, m, look):
 
 # ------------------------------------------------------------------------------------------------ towers
 
-def stage(j, M, m, others, front):
-    """One storey of a great pointed tower whose map outline shows its piers: a tall window with a gable in every face, blind panels
-    where it has none, a rail, and a spike on every corner, which hides how the next storey steps back (Vienna's St Stephen)."""
+def stage(j, M, m, others, front, part="middle"):
+    """One storey of a great pointed tower whose map outline shows its piers, with blind panels, a rail, and a spike on every corner, which hides how the next storey steps back (Vienna's St Stephen).
+    No storey is like the next: the `part` "foot" is nearly closed, with one window high up; the "middle" has a tall window with a gable in every face; the "bells" hang behind tall openings side by side."""
     from . import gothic
     P = ms.corners(m.poly)
     side, n = math.sqrt(m.poly.area), len(P)
@@ -840,15 +849,37 @@ def stage(j, M, m, others, front):
             continue
         rows = max(1, round((y1 - lo) / (1.7 * side))) if y1 - lo > 4 and W.L > .26 * side and W.L > 2.4 else 0
         wall, taken = shapely.box(0, m.foot, W.L, y1), []
+        if part != "middle" and rows:
+            h, bells = y1 - lo, lo
+            if part == "foot":  # (one that the map draws in a single piece, sixty metres high, is three storeys all the same: Zagreb)
+                tall = h > 3 * side
+                a, bells = (lo + .36 * h, lo + .64 * h) if tall else (lo + .52 * h, y1)
+                w = min(W.L * .46, (bells - a) * .42)
+                q = (W.L / 2 - w * .72, W.L / 2 + w * .72, a + .10 * (bells - a), a + (.70 if tall else .84) * (bells - a))
+                wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
+                gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .9)
+                taken += [q, (0, W.L, lo, a - min(.12 * h, 3.5))]  # (and below it the bare wall of the foot)
+                for y in (a, bells) if tall else (a,):
+                    W.ledge(y, .5, .45)
+            if bells < y1 - 3:
+                many = 2 if W.L < 9 else 3
+                w = min(W.L * .74 / many, (y1 - bells) * .3)
+                for k in range(many):
+                    x = W.L / 2 + (k - (many - 1) / 2) * w * 1.24
+                    q = (x - w * .56, x + w * .56, bells + (y1 - bells) * .10, y1 - 1.5 - .06 * (y1 - bells))
+                    wall = wall.difference(gothic.lancet(x, w, q[2], q[3]))
+                    gothic.window(W, x, w, q[2], q[3], 2, 1.0, glass=SHEET)
+                    taken.append(q)
+            rows = 0
         for k in range(rows):
             h, y0 = (y1 - lo) / rows, lo + (y1 - lo) * k / rows
             w = min(W.L * .56, h * .42)
             q = (W.L / 2 - w * .72, W.L / 2 + w * .72, y0 + h * .12, y0 + h * .80)
             wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
-            gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .7, gable=w * 1.5)
+            gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .7, gable=w * 1.5 if w < 3 else 0)
             taken.append(q)
         W.plate(wall, 0, -.9, BLANK)
-        if W.L > 1.1 and y1 - lo > 3:
+        if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3:  # (a buttress at the foot is a plain block)
             gothic.clad(W, .1, W.L - .1, lo + .3, y1 - .7, taken, step=max(.9, W.L / 7), proud=.16)
     if m.foot < j.ground + 2:
         i = max(range(n), key=lambda i: float(np.dot(o.out(P[(i + 1) % n] - P[i]), front)))
@@ -892,7 +923,9 @@ def tower(j, M, A, m, look, front, rng):
     P = ms.corners(m.poly)
     if m.tags.get("stage") and m.tags.get("carries") and look.arch == 3 and near and len(P) != 8 and math.sqrt(m.poly.area) > 5:
         c = m.poly.centroid
-        return stage(j, M, m, [q for q in A if q is not m and q.foot < m.eave - 4 and q.role not in ("pole", "column") and q.poly.distance(m.poly) < 2], front)
+        pile = sorted((q for q in A if q.tags.get("stage") and q.tags.get("carries") and q.poly.distance(c) < 1), key=lambda q: q.eave)
+        part = "bells" if len(pile) > 1 and m is pile[-1] else "foot" if m is pile[0] and m.foot < j.ground + 2 and m.eave - m.foot > 1.4 * math.sqrt(m.poly.area) else "middle"
+        return stage(j, M, m, [q for q in A if q is not m and q.foot < m.eave - 4 and q.role not in ("pole", "column") and q.poly.distance(m.poly) < 2], front, part)
     c = np.array([m.poly.centroid.x, m.poly.centroid.y])
     side = math.sqrt(m.poly.area)
     ground, y1 = j.ground, m.eave

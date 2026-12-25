@@ -745,6 +745,9 @@ def fill(w) -> None:
                 held = g, ndimage.binary_dilation(still, iterations=3), stands
             if still.any() and town:  # between walls the map drew its edge, and the holes in the scan run on under the houses
                 lab = np.where(still, mapped, np.where(np.isin(lab, river) & (mapped == 0), 0, lab))
+            if town and (dug := [i + 1 for i, q in enumerate(out) if q["kind"] == "canal" and q["poly"].area > 1000]):
+                # a canal's edge is a wall, and the map has it to the foot; houseboats and their moorings gave the laser back, and half of the Prinsengracht was a paved slope
+                lab = np.where(np.isin(mapped, dug), mapped, np.where(np.isin(lab, dug) & (mapped == 0), 0, lab))
             for i, q in enumerate(out):  # a great lake gives the laser back in some strips and swallows it in others
                 if "level" in q and q["level"] is not None and "far" not in q:
                     lab[(mapped == i + 1) & (open_ + curve < q["level"] + .6)] = i + 1

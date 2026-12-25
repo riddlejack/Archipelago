@@ -12,7 +12,7 @@ export const STONES: Ring[] = [
 ];
 /** The same three on a river's bar, where they lie packed: radii from and to, metres, and the smallest that has a shape of its own and not just a top. */
 const LEVEL = 0.058; // metres over the ground at which the small ones among them come to lie
-const HEAPS = [{ from: 0.012, to: 0.19, whole: 0.05 }, { from: 0.034, to: 0.19, whole: 9 }, { from: 0.070, to: 0.19, whole: 9 }];
+const HEAPS = [{ from: 0.012, to: 0.23, whole: 0.05 }, { from: 0.034, to: 0.23, whole: 9 }, { from: 0.070, to: 0.23, whole: 9 }];
 
 /** A tile's corners, by name with how many numbers each has, and its faces. */
 export interface Cut { a: Record<string, [Float32Array<ArrayBuffer>, number]>; idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> }
@@ -79,7 +79,7 @@ export function heaped(size: number, from: number, to: number, r: () => number):
     // a curve without a break in it, and more tries the smaller they get: gaps are many and hard to hit
     const q = to * (from / to) ** (k / STEPS), tries = Math.round((size * size * 0.9) / (q * q));
     // a river's gravel has every size, and most of it is of the middling ones; the smallest take what is left
-    const part = k === STEPS ? 1e9 : size * size * 0.115 * Math.exp(-((Math.log(q / 0.062) / 0.85) ** 2));
+    const part = k === STEPS ? 1e9 : size * size * 0.105 * Math.exp(-((Math.log(q / 0.045) / 1.05) ** 2));
     for (let i = 0, lain = 0; i < tries && lain < part; i++) {
       const x = r() * size, y = r() * size, rad = q * (0.88 + r() * 0.24), a = Math.floor(x / c), b = Math.floor(y / c);
       let free = true;

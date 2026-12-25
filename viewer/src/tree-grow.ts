@@ -401,12 +401,26 @@ export function flowering(id: number, lat: number, elevation: number, day: numbe
 /**
  * How far leaves have turned, whether they are down, and how new they are, 0 to 1 each. Spring comes a day and a half later at first, and
  * three by the Arctic, and autumn's colour under two days sooner, for every degree toward the pole, and 125 m up the hill counts as a degree.
- * Japan lies in a warm sea that keeps its autumn back: its weather service has the maples of Kyoto red about the first of December, Tokyo's on 28 November, Sapporo's at the end of October.
+ * Europe has the Gulf Stream at its door: where the German weather service has beeches color about 12 October and drop their leaves in the first days of November, New England
+ * as far north is bare by then; the lead is gone by Lapland and by Moscow. Japan lies in a warm sea that keeps its autumn back: its weather service has the maples of Kyoto red about the first of December, Tokyo's on 28 November, Sapporo's at the end of October.
  */
 export function season(lat: number, elevation: number, day: number, lon = 0): { autumn: number; bare: number; fresh: number } {
   const a = Math.abs(lat) + Math.max(0, elevation) / 125, d = (((lat < 0 ? day + 182.5 : day) % 365) + 365) % 365;
   if (a < 28) return { autumn: 0, bare: 0, fresh: 0 };
-  const japan = lat > 28 && lat < 46 && lon > 129.3 && lon < 146, peak = japan ? 326 - 3.6 * (a - 35) : 314 - 1.7 * (a - 35), leafing = 84 + 1.35 * (a - 35) + 0.022 * (a - 35) ** 2, ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
+  const japan = lat > 28 && lat < 46 && lon > 129.3 && lon < 146, mild = lat > 34 && lon > -12 && lon < 45 ? 17 * Math.min(1, Math.max(0, (66 - lat) / 12)) * Math.min(1, (45 - lon) / 30) : 0;
+  const peak = japan ? 326 - 3.6 * (a - 35) : 314 - 1.7 * (a - 35) + mild, leafing = 84 + 1.35 * (a - 35) + 0.022 * (a - 35) ** 2, ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
   return { autumn: d > 200 ? ramp(d, peak - 22, peak + 4) : 0, bare: d > 200 ? ramp(d, peak + 8, peak + 22) : 1 - ramp(d, leafing - 12, leafing + 6), fresh: d > 200 ? 0 : 1 - ramp(d, leafing + 12, leafing + 45) };
+}
+/** How many days this year's autumn is ahead of the usual one, by how far it had come in a photo of the world's own day; two weeks at most, and none where nothing is told. */
+export function ahead(doc: { anchor: { lat: number; lon: number }; time: { utc: string }; trees?: { turned?: [number, number] } }): number {
+  const { lat, lon } = doc.anchor, turned = doc.trees?.turned;
+  if (!turned) return 0;
+  const t = new Date(doc.time.utc), day = (t.getUTCMonth() + t.getUTCDate() / 31) * 30.42;
+  let best = 0, off = Infinity;
+  for (let d = -14; d <= 14; d++) { // of days that look alike the one nearest the usual
+    const miss = Math.abs(season(lat, turned[1], day + d, lon).autumn - turned[0]) + Math.abs(d) * 0.001;
+    if (miss < off) { off = miss; best = d; }
+  }
+  return best;
 }
 const parents: { p: V3; d: V3; limb: number; k: number; run: number }[] = [];

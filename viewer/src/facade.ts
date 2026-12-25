@@ -1088,9 +1088,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         If(figured.greaterThan(0.5), () => {
           const down2 = p.y.div(oneMinus(n.y.mul(n.y)).max(0.05).sqrt()).negate(), at2 = vec2(floor(dot(p, T).div(0.21)).add(0.5).mul(0.21), floor(down2.div(0.2)).add(0.5).mul(0.2)).toVar();
           const own3 = h2(floor(dot(p, T).div(0.21)), floor(down2.div(0.2))), black2 = vec3(0.022, 0.020, 0.018), gold2 = vec3(0.47, 0.30, 0.055), white2 = vec3(0.60, 0.56, 0.45), green2 = vec3(0.050, 0.125, 0.060), rust2 = vec3(0.20, 0.052, 0.024);
-          const step2 = floor(fract(at2.y.add(abs(fract(at2.x.div(4.6)).sub(0.5)).mul(7.4)).div(8.8)).mul(10)).toVar(); // ten bands to a zigzag
-          const is2 = (a: number) => step(abs(step2.sub(a)), 0.5);
-          const zig = black2.mul(is2(0).add(is2(5)).add(is2(9))).add(gold2.mul(is2(1).add(is2(2)))).add(green2.mul(is2(3).add(is2(4)))).add(white2.mul(is2(6).add(is2(8)))).add(rust2.mul(is2(7)));
+          const step2 = floor(fract(at2.y.add(abs(fract(at2.x.div(2.52)).sub(0.5)).mul(6.0)).div(5.6)).mul(14)).toVar(); // fourteen narrow bands to a zigzag, steep ones, more white than anything
+          const is2 = (a: number, b = a) => step(float(a - 0.5), step2).mul(step(step2, b + 0.5));
+          const zig = black2.mul(is2(0, 1).add(is2(5)).add(is2(8, 9))).add(white2.mul(is2(2, 4).add(is2(10, 11)).add(is2(13)))).add(green2.mul(is2(6, 7))).add(gold2.mul(is2(12)));
           const q2 = vec2(at2.x.div(3.4).add(at2.y.div(5)), at2.x.div(3.4).sub(at2.y.div(5))).toVar(), in2 = abs(fract(q2).sub(0.5)).toVar(), rim2 = max(in2.x, in2.y).toVar(), odd2 = mod(floor(q2.x).add(floor(q2.y)), 2).abs();
           const loz = mix(mix(mix(gold2, mix(rust2, green2, step(0.5, odd2)), step(0.10, rim2)), black2, step(0.36, rim2)), gold2, step(0.42, rim2));
           const fig2 = mix(zig, loz, step(0.32, told2)), much2 = mix(float(0.86), float(0.70), smoothstep(0.45, 0.85, wash)); // (rain, soot and lost glaze)
@@ -1356,6 +1356,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = pR;
   mat.metalnessNode = pM;
   mat.emissiveNode = pE;

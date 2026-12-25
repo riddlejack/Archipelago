@@ -488,7 +488,7 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         plain = c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan", "boathouse")
         small = plain or lone and height < 12 or area < 180 and height < 10.5 or not town and area < 700 and height < 10.5
         if height > home.most * 3.3 + 2 and where + "+" in MIX:  # higher than anything of the region's own
-            return FAMILIES[pick(lean(MIX[where + "+"], "flats"), r)]
+            return FAMILIES[pick(lean(tuple(q for q in MIX[where + "+"] if q[0] != "canal house"), "flats"), r)]  # (no canal house has seven floors)
         mix = low if small else high
         grand = not wooden and (area > 240 or c in ("apartments", "dormitory", "hotel", "public", "government", "school"))
         if height + fall > (11 if wooden else 8.5) or grand:  # nobody builds as high or as wide as that of boards; `fall` is how far the ground drops under it
