@@ -736,7 +736,7 @@ export class Layout {
     for (const [i0, i1] of runs) {
       const a = Math.max(0.1, i0 * w.bw + 0.14), b = Math.min(w.L - 0.1, (i1 + 1) * w.bw - 0.14);
       if (b - a < 1 || !this.free(a, b, depth)) continue;
-      for (let k = lace || w.balcony === 6 ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < w.floors; k++) {
+      for (let k = lace || w.balcony === 6 ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < (lace && w.floors > 2 ? 1 : w.floors); k++) { // (iron lace went up two floors, hardly ever more: a taller house has it over its shops)
         if (got[(k + 1) * n + i0] || got[(k + 1) * n + i1]) continue;
         if (w.balcony === 6 && this.house(70 + k) < 0.2) continue;
         const y = w.first + k * w.storey;

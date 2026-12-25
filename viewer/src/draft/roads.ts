@@ -15,7 +15,7 @@ import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerb
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
-import { evened, flush, rest } from './roads-rest';
+import { eased, evened, flush, rest } from './roads-rest';
 import { layTar } from './roads-tar';
 import { borders } from './plantings';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
@@ -189,7 +189,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   if (sq.index.length) { paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' }; files['p_squares.gzb'] = new Float32Array(sq.at); files['p_squares_i.gzb'] = new Uint32Array(sq.index); }
   if (tar.index.length) { paving.carriage = { points: tar.at.length / 11, at: 'p_road.gzb', index: 'p_road_i.gzb', streets: tar.streets }; files['p_road.gzb'] = new Float32Array(tar.at); files['p_road_i.gzb'] = new Uint32Array(tar.index); }
   doc.paving = paving;
-  if (plot.living !== 'city') flush(K, of, N, plot.lands[0]); else { held.push(...terraces(K, of, N, solid, plot, houses, PAVING)); evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]); }
+  if (plot.living !== 'city') { eased(K, of, N, solid, plot.lands[0], [...walked, ...drive_.rings]); flush(K, of, N, plot.lands[0]); } else { held.push(...terraces(K, of, N, solid, plot, houses, PAVING)); evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]); }
   let climbs = 0, walls = 0, plots: Fronts | null = null;
   if (plot.living === 'city') { // (a pavement runs level to the edge of a quay)
     const high = new Filed<number>(8);

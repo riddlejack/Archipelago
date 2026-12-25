@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
+from . import bagan, cloister, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -1460,6 +1460,16 @@ def _one_roof(sub: list) -> list:
     return sub
 
 
+def _carried(sub: list) -> list:
+    """A stage of a tower on which the next one stands has no roof of its own: out of the tower at the end of Prague's Charles Bridge a second roof stuck halfway up."""
+    out = []
+    for q, g in sub:
+        on = [a for r, a in sub if a is not g and q.get("height") and abs((r.get("min_height") or -9) - q["height"]) < 1.2 and a.intersects(g)]
+        flat = on and not q.get("roof_shape") and shapely.union_all(on).intersection(g).area > .5 * g.area
+        out.append(({**q, "roof_shape": "flat"} if flat else q, g))
+    return out
+
+
 def _winged(w, p: dict, poly, sub) -> bool:
     """A great house of wings and towers, each drawn on the map and each of a height of its own. One roof fitted over them all would lie flat, so the laser measures them one at a time."""
     if not (p.get("castle") or p.get("railway") or p.get("class") == "palace") or len(sub) < 4 or sum(g.area for _, g in sub) < .4 * poly.area:
@@ -1497,7 +1507,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             out.append((p, poly, near))
         elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway", "untoothed") if p.get(k)}}
-            sub = _one_roof(_body(poly, sub))
+            sub = _carried(_one_roof(_body(poly, sub)))
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
@@ -1799,6 +1809,7 @@ def raise_all(w, log) -> None:
     castles.old_town(w, found)
     eastern.mark(w, found)
     dzong.mark(w, found)
+    cloister.mark(w, found)
     bagan.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for

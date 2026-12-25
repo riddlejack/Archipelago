@@ -1414,6 +1414,8 @@ def canopy(j, M, look, rng):
     return top, j.laser is not None, True
 
 def water_tower(j, M, look, rng):
+    if not ms.rounded(j.poly) and j.poly.geom_type == "Polygon" and 25 < j.poly.area < 260 and j.where not in ("us_east", "us_west", "mountain", "nyc", "sf", "australia"):  # a square one stood at the river before there were pumps (Prague's four)
+        return castle_tower(j, M, look, rng)
     c, r0 = middle(j)
     g = j.ground
     H = mapped(j) or (j.height if j.laser is not None else float(np.clip(r0 * 6, 16, 38)))

@@ -39,7 +39,7 @@ const LUM = [0.3, 0.6, 0.1];
 const EARTH: Rgb = [0.30, 0.215, 0.15];
 /** Where the ground is red, deeply weathered and full of iron (ferralsols, nitisols and red luvisols on the soil map of the world): south, north, west, east. As it lies
  *  bare beside a road in Thika. */
-const RED: Rgb = [0.30, 0.115, 0.05], IRON = [[-1.7, 1.3, 34, 38], [-4.6, 2.6, 28.8, 34], [4.6, 11, -15, 15], [-13, 4.6, 12.5, 28.8], [-16.5, -9, 28.8, 36], [-22.5, -13, 45.5, 50], [8.3, 18.6, 73.2, 76.5], [12, 18.6, 76.5, 79.6], [11.2, 15, 106.2, 108.8],
+const RED: Rgb = [0.30, 0.148, 0.08] /* (dusty and trodden, as in a town) */, IRON = [[-1.7, 1.3, 34, 38], [-4.6, 2.6, 28.8, 34], [4.6, 11, -15, 15], [-13, 4.6, 12.5, 28.8], [-16.5, -9, 28.8, 36], [-22.5, -13, 45.5, 50], [8.3, 18.6, 73.2, 76.5], [12, 18.6, 76.5, 79.6], [11.2, 15, 106.2, 108.8],
   [-26, -20, -54, -46.8], [-20, -12.5, -53, -44], [-28, -24, -57.4, -53.5], [2, 7.5, 95.2, 99.5]];
 const iron = (lat: number, lon: number): boolean => IRON.some(([a, b, c, d]) => lat > a && lat < b && lon > c && lon < d);
 /** what shows the beds under it on a slope */
