@@ -48,11 +48,19 @@ class Bench {
     await this.sky.ready();
     this.sky.bake();
     (this.sky.sun as unknown as { shade?: unknown }).shade = undefined; // no hills here, and no clouds to wait for
+    if (this.q.has('houses')) { // the world's own houses, statues and bridges instead, on nothing: one material in a quarter of the time that a whole world takes to open
+      const [{ detailLayers }, { Surfaces }, { Buildings }, { Bridges }] = await Promise.all([import('./load'), import('./materials'), import('./facade'), import('./bridges')]);
+      const layers = await detailLayers(new Source('')), lent = doc.facing && doc.buildings?.rows ? await Surfaces.load(src, doc.facing.list, doc.facing.steep) : null;
+      if (lent) lent.footing = doc.facing!.foot;
+      const [houses, spans] = await Promise.all([Buildings.load(src, doc, layers, this.sky, lent), Bridges.load(src, doc, layers, this.sky)]);
+      this.scene.add(houses.group, spans.group);
+      this.town = () => spans.update(this.camera.position, (this.camera.fov * Math.PI) / 180 / 900);
+    }
     const D = Number(this.q.get('far') ?? 9), H = Number(this.q.get('high') ?? 10), add = (g: THREE.BufferGeometry, c: number[], x = 0, y = 0, z = 0) => {
       const m = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ color: new THREE.Color(c[0], c[1], c[2]), roughness: 0.92 }));
       m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; this.scene.add(m); return m;
     };
-    add(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), [0.095, 0.092, 0.088]);
+    add(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), [0.095, 0.092, 0.088], 0, Number(this.q.get('floor') ?? 0));
     const walls = [[0.42, 0.37, 0.3], [0.24, 0.13, 0.09], [0.5, 0.49, 0.46], [0.36, 0.40, 0.41]];
     if (H) for (let i = -8; i < 8; i++) for (const s of [-1, 1]) { const h = H * (0.8 + 0.3 * (((i * 7 + s * 3) % 5 + 5) % 5) / 5); add(new THREE.BoxGeometry(10, h, 7.6), walls[(((i + s) % 4) + 4) % 4], s * (D + 5), h / 2, i * 7.7); }
     if (H) for (const s of [-1, 1]) add(new THREE.BoxGeometry(3, 0.15, 130), [0.27, 0.262, 0.25], s * (D - 1.5), 0.0);
@@ -96,7 +104,32 @@ class Bench {
     return [...all, ...drive].map((x) => ({ design: c.look(x.kind, x.seed).design, kind: x.kind }));
   }
 
+  private town: (() => void) | null = null;
+  private stuff: THREE.Group | null = null;
+  private each: (() => void)[] = [];
+  /** Stand street furniture there, or what people have with them: by the name props.ts or doings-props.ts gives it, for a country and its region. */
+  async things(list: { name: string; cc?: string; rc?: string; x: number; z: number; y?: number; yaw?: number; one?: number; two?: number; far?: boolean }[]): Promise<number> {
+    const P = (await import('./props')) as unknown as Record<string, unknown>, { Glow, Stock, propMaterial } = await import('./instances'), { Things } = await import('./doings-gear'), { GEAR } = await import('./doings-props');
+    if (this.stuff) this.scene.remove(this.stuff);
+    const g = (this.stuff = new THREE.Group()), glow = new Glow(this.sky, 0, false), mat = propMaterial(glow), glass = propMaterial(glow, true), gear = new Things(), dir = new THREE.Vector3();
+    this.each = []; this.scene.add(g); g.add(gear.group);
+    let n = 0;
+    const put: Parameters<typeof gear.put>[] = [];
+    for (const a of list) {
+      if (a.name in GEAR) { gear.need(a.name as keyof typeof GEAR); put.push([a.name as keyof typeof GEAR, a.x, a.y ?? 0, a.z, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.yaw ?? 0), a.one ?? 0xffffff, a.two ?? 0xffffff]); continue; }
+      const f = P[a.name] as (...q: unknown[]) => import('./props').Prop, s = new Stock(f(a.cc ?? 'US', a.rc ?? 'US-IL'));
+      s.add(a.x, a.y ?? 0, a.z, a.yaw ?? 0, { tint: 0xfff4e2, power: 0.35 });
+      s.build(a.name.endsWith('Glass') ? glass : mat, g);
+      this.each.push(() => { this.camera.getWorldDirection(dir); s.fill(this.camera.position, dir, -1, a.far ? 0.01 : 1); });
+      n += s.prop.near.index!.count / 3;
+    }
+    this.each.push(() => { gear.begin(this.camera); for (const q of put) gear.put(...q); gear.end(); });
+    return n;
+  }
+
   private draw(): void {
+    for (const f of this.each) f();
+    this.town?.();
     this.sky.update(this.camera);
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
     this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });
