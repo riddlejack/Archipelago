@@ -46,7 +46,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...brushOf(climate, bushes), bare: whole }, sun, snow ?? null, !column && bedded < 0.5, whole);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...brushOf(climate, bushes), bare: whole && climate === 'desert' }, sun, snow ?? null, !column && bedded < 0.5, whole);
   }
 
   /** What a full byte of `lay` is, in metres (ground-sums.ts). */

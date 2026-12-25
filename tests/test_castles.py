@@ -318,3 +318,9 @@ def test_a_dome_drawn_in_slices_is_a_dome_and_its_drum_carries_it():
     up = V[(np.hypot(V[:, 0], V[:, 2]) < 4) & (V[:, 1] > 19), 1]
     assert not (np.diff(np.unique(np.round(np.sort(up), 1))) > 9).any()  # no drum is left out under it
     assert V[K == 8, 1].min() > 30  # and no roof of its own between the two
+
+
+def test_a_castle_in_the_south_has_low_roofs_of_clay():
+    f = lambda where: fa.choose({"castle": True}, 12, 600, where, np.random.default_rng(0), .5)
+    assert f("iberia").pitch < .45 and f("iberia").roof_skin == fa.TILE and not f("iberia").dormers
+    assert f("france").pitch > 1 and f("france").roof_skin == fa.SLATE

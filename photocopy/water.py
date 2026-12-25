@@ -964,6 +964,10 @@ def fill(w) -> None:
         if line is not None:  # and the ground crosses the water where the line does; a quay near by stays sheer
             low = L + np.maximum(-out_ * g.cell, .02) * np.clip(s, .06, 1.5) * (1 if r else 1.6)
             G = np.where(line & ~both & ~air, np.where(G < L + .02, low, np.where((s < .8) | (r > 0), np.minimum(G, low), G)), G)
+        for f in over if r == 0 else []:  # and whatever else has moved the shore since, the pool under a fall lies level and climbs no rock at its rim
+            if f["ring"] == 0 and f["high"] > 5:
+                flat = both & (np.hypot(x - f["foot"][0], z - f["foot"][2]) < .5 * f["wide"] + .25 * f["high"]) & (lev + curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2) < f["foot"][1] + 3)
+                lev = np.where(flat, np.minimum(lev, f["foot"][1] + .08 - curve + geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)), lev)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea

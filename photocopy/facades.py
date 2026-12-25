@@ -401,7 +401,10 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["railway chateau"]
     if p.get("castle"):  # (castles.py)
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
-        return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
+        f = FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
+        if where in ("iberia", "italy", "greece", "balkans", "latin", "levant"):  # low roofs of clay there, and no windows in them (under steep slate the Alhambra was a castle on the Loire)
+            f = replace(f, pitch=.38, roof=("#a8623f", "#b0704c", "#9a5a3c", "#a56a48"), roof_skin=TILE, dormers=0, chimney=.3)
+        return f
     if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
         if home is not None and home.name.startswith("Florence") and m in (None, "stone"):
             # the great ones there are of brown sandstone in blocks, windows round-headed under a cornice as deep as a balcony; the lesser of straw-colored plaster
