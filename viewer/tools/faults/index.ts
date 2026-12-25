@@ -148,10 +148,13 @@ class Checks {
         if (some) on++;
       }
       if (all < 6 || on > 0.6 * all) continue;
-      // a hollow shaft carries by its walls alone
-      let rim = 0, about = 0;
-      hull.forEach(([ax, az], e) => { const [bx, bz] = hull[(e + 1) % hull.length], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3)); for (let q = 0; q < m; q++) { about++; if (s.touching(ax + ((bx - ax) * q) / m, y0 - 0.2, az + ((bz - az) * q) / m, 0.29, (t) => of[t] !== k) >= 0) rim++; } });
-      if (rim > 0.6 * about) continue;
+      // a hollow shaft carries by its walls alone, and a lantern is let into the dome whose top closes round it a little higher
+      const closed = [y0 - 0.2, y0 + h * 0.08, y0 + h * 0.16, y0 + h * 0.24].some((y) => {
+        let rim = 0, about = 0;
+        hull.forEach(([ax, az], e) => { const [bx, bz] = hull[(e + 1) % hull.length], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3)); for (let q = 0; q < m; q++) { about++; if (s.touching(ax + ((bx - ax) * q) / m, y, az + ((bz - az) * q) / m, 0.29, (t) => of[t] !== k) >= 0) rim++; } });
+        return rim > 0.6 * about;
+      });
+      if (closed) continue;
       // and a spire stands within the parapet or the walls of its tower
       let round = 0;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -267,6 +270,8 @@ class Checks {
           const g = this.floor(x, z), d = this.deep(x, z, g);
           if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
+          // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)
+          if (d > 0.05 || plan?.solid(x, z) || !(drives || this.paved(x, z) || [0, 5].includes(this.a.terrain.classAt(x, z)))) { was = null; continue; }
           if (was !== null && Math.abs(g - was) > jump) { jump = Math.abs(g - was); jx = x; jz = z; }
           was = g;
         }
@@ -380,6 +385,8 @@ class Checks {
         if (l < 5.5) continue; // (round a corner)
         // (the same lists tell where a pavement ends at a wall or a lawn, which nobody sees as a line)
         if (![0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const u = w[8].x + Math.cos(k * 0.785) * 0.7, v = w[8].z + Math.sin(k * 0.785) * 0.7; return a.paving.crown(u, v) > 0 || a.terrain.classAt(u, v) === 3; })) continue;
+        // (a lane paved from wall to wall ends under the walls, and jumps where a house stands farther back)
+        if (K[from * of + 5] < 0.05 && w.filter((k) => [0, 1, 2, 3].some((e) => a.street.plan?.solid(k.x + Math.cos(e * 1.57) * 0.45, k.z + Math.sin(e * 1.57) * 0.45))).length > 3) continue;
         const side = w.map((k) => ((k.x - p.x) * (q.z - p.z) - (k.z - p.z) * (q.x - p.x)) / l), off = (v: number[], least: number): { most: number; turns: number } => {
           // take away the best line and arc
           const T = v.map((_, k) => (k - 8) / 8), m = v.length, S = [0, 1, 2, 3, 4].map((e) => T.reduce((c, t) => c + t ** e, 0)), B = [0, 1, 2].map((e) => v.reduce((c, y, k) => c + y * T[k] ** e, 0)), D = S[2] * S[0] - S[1] ** 2;

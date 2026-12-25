@@ -147,10 +147,9 @@ def plots(m: Heights, buildings: list[Feature], segments: list[Feature], keep_of
     return out
 
 
-def fill(maps: list[Heights | None], near: dict, mid: dict, told: list = ()) -> int:
-    """Add the missing houses to the map of the near ring, and to that of the next as far as a walk takes you. Returns how many. None is
-    guessed on ground that somebody has `told` of, nor right beside it."""
-    water = [q.buffer(20) for q in told] + [f.geom for f in mid.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+def fill(maps: list[Heights | None], near: dict, mid: dict) -> int:
+    """Add the missing houses to the map of the near ring, and to that of the next as far as a walk takes you. Returns how many."""
+    water = [f.geom for f in mid.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     made = []
     if maps[0]:
         made = plots(maps[0], near["building"], near.get("segment", []), water, 512)
@@ -158,3 +157,18 @@ def fill(maps: list[Heights | None], near: dict, mid: dict, told: list = ()) -> 
     more = plots(maps[1], mid["building"], mid.get("segment", []), water, 1200, maps[0].grid if maps[0] else None) if maps[1] else []
     mid["building"] += more
     return len(made) + len(more)
+
+
+def yield_to(told: list, *scopes: dict) -> int:
+    """Take the guessed houses away again from ground that somebody has `told` of, and from right beside it: whoever told what stands there
+    has seen that nothing else does. (The guess is made while the place is gathered, before anything told is read.)"""
+    if not told:
+        return 0
+    ground, gone = shapely.union_all(told).buffer(20), 0
+    shapely.prepare(ground)
+    for scope in scopes:
+        old = scope.get("building", [])
+        kept = [f for f in old if not f.props.get("plot") or not ground.intersects(f.geom)]
+        gone += len(old) - len(kept)
+        old[:] = kept
+    return gone

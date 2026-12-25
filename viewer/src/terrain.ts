@@ -52,6 +52,7 @@ export class Streets {
   readonly both: THREE.DataTexture;
   private readonly n: number;
   private laid = false;
+  get here(): boolean { return this.laid; }
   constructor(private readonly ring: Ring, classes: Uint8Array, readonly tar: readonly number[], sheet: Promise<Uint8Array>) {
     const cn = ring.classes.n, all = new Uint8Array(cn * cn * (1 + TIMES * TIMES)).fill(255);
     this.n = cn * TIMES;
@@ -293,8 +294,9 @@ export function sampleLayer(layers: Layers, uv: N, id: N, slope?: [N, N]): { tin
 /** How green the satellite saw a place, over 1 for leaves. Rock in the shade is greener than red too, but bluer than green. */
 const green = (seen: N): N => seen.g.div(max(max(seen.r, seen.b), 0.004));
 
-/** Slope across, slope down and depth of the crags at a place, laid in the direction the ground falls. */
-function crags(map: THREE.Texture, xz: N, n: N): N {
+/** Slope across, slope down and depth of the crags at a place, laid in the direction the ground falls. (Down it they are told by the metres one climbs as well as by those on the map: by the
+ *  map alone each of them ran on unchanged from the brink of a wall to its foot, and all of Half Dome's great face hung in folds like a curtain.) */
+function crags(map: THREE.Texture, p: N, n: N): N {
   const S = 16;
   const turn = atan(n.z, n.x).div(Math.PI * 2).mul(S).toVar(); // which way is down, in sixteenths
   // an even and an odd direction, each changed only while it does not show
@@ -302,7 +304,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   const w = abs(turn.sub(even)).clamp(0, 1);
   const lay = (k: N) => {
     const a = k.mul((Math.PI * 2) / S), c = cos(a), s = sin(a);
-    const uv = vec2(dot(xz, vec2(s, c.negate())), dot(xz, vec2(c, s)));
+    const uv = vec2(dot(p.xz, vec2(s, c.negate())), dot(p.xz, vec2(c, s)).sub(p.y));
     const at = (size: number) => texture(map, uv.div(size).add(mod(k.add(S), S).mul(0.37))).rgb.sub(0.5);
     return at(1300).add(at(290));
   };
@@ -392,11 +394,18 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (g.index > 0) still.assign(smoothstep(260, 120, dist));
     // the gravel of a road's shoulder is crushed fine
     const wayside = float(0).toVar();
-    if (lying?.verges && g.index === 0) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
-      for (let q = 0; q < 8; q++) {
-        const r = q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
+    if (lying?.verges && g.index < 2) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
+      for (let q = 0; q < 8; q += g.index ? 2 : 1) { // (out there a square of the map is eight metres wide, and the next one is near enough)
+        const r = g.index ? 8 : q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
         wayside.assign(max(wayside, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(3)), 0.5)));
       }
+      if (!lying.lanes) return;
+      const shore = float(0).toVar();
+      for (let q = 0; q < 16; q++) {
+        const r = q % 2 ? 24 : 12, at = uv.add(vec2(Math.cos(q * 0.393) * r, Math.sin(q * 0.393) * r).div(half * 2));
+        shore.assign(max(shore, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(11)), 0.5)));
+      }
+      wayside.assign(max(wayside, oneMinus(shore)));
     });
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
@@ -464,7 +473,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const tint = mix(M.tint, O.tint, k).toVar(), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar(), hides = float(1).toVar(), turns = vec3(0).toVar();
 
-    const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
+    // (with its height in it, twice over and each time another way: laid out on the map alone, a patch on a wall is a stripe from its brink to its foot)
+    const big = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, 0.8))).div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
@@ -558,9 +568,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const up = n.toVar(), chute = float(0).toVar(), opens = float(0).toVar(), timber = same(float(2)).toVar();
     if (g.index > 0 && !(stone && grain) && has('crags')) { // (the photographed stone takes its place among sixteen textures)
       // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
-      const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).mul(known.mul(-0.75).add(1)).toVar(); // woods hide most of it
+      const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).mul(known.mul(-0.75).add(1)).mul(afar?.massive ? smoothstep(0.25, 0.7, n.y) : float(1)).toVar(); // woods hide most of it (and a wall of one stone has none: what cuts it are its clefts, afar.ts)
       If(n.y.lessThan(0.97), () => {
-        const c = crags(L.crag, p.xz, n).toVar();
+        const c = crags(L.crag, p, n).toVar();
         up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
         col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
         gully.assign(c.z.mul(cut).negate());

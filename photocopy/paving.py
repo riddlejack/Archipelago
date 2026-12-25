@@ -339,7 +339,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 continue
             s = _bent(ring)
             n = len(s)
-            at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+            at = _spots(ring, s)
             t = np.roll(at, -1, 0) - np.roll(at, 1, 0)
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
@@ -476,12 +476,19 @@ def _eased(area):
     return shapely.make_valid(shapely.multipolygons(parts).simplify(.002))
 
 
+def _spots(ring, s: np.ndarray) -> np.ndarray:
+    """The points `s` metres along a line, in one walk along it. (Shapely starts from the first corner for every one of them: a minute for an old town's kerbs.)"""
+    c = shapely.get_coordinates(ring)
+    far = np.r_[0, np.hypot(*np.diff(c, axis=0).T).cumsum()]
+    return np.stack([np.interp(s, far, c[:, 0]), np.interp(s, far, c[:, 1])], 1)
+
+
 def _bent(ring) -> np.ndarray:
     """How far along a ring its points are: a step apart where it runs straight, three or six to a step round a corner, that no kerb is seen
     to be made of pieces."""
     n = max(8, round(ring.length / STEP)) * 6
     s = np.arange(n) * ring.length / n
-    at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+    at = _spots(ring, s)
     way = np.unwrap(np.arctan2(*(np.roll(at, -1, 0) - at).T))
     turn = np.abs(np.roll(way, -4) - np.roll(way, 4))
     turn = np.minimum(turn, np.abs(2 * np.pi - turn))
@@ -1027,7 +1034,7 @@ def level(w, plan: Plan) -> None:
     w.ground[0] = (y + np.clip(smooth - y, -.5, .5) * k).astype(y.dtype)
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize(shapes, fine["grid"]).astype(np.float32), 4))
-    _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
+    _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)], mouths=True)
 
 
 DROP = 1.2  # metres: more than this between one cell and the next, by a wall that is known, is that wall
@@ -1041,7 +1048,15 @@ def _squares(w, far: float = 4.0, step: float = .45) -> None:
     shapes = [f.geom.buffer(1) for f in near.get("land_use", []) + near.get("land", []) + near.get("infrastructure", []) if (f.props.get("class") or f.props.get("subtype")) in squares.OPEN and
               f.geom.geom_type in ("Polygon", "MultiPolygon") and (f.props.get("surface") or "") not in ("grass", "dirt", "sand", "gravel", "unpaved", "ground")]
     g, y = w.grids[0], w.ground[0]
-    if not shapes or (on := surface.rasterize([(q, 1) for q in shapes], g) > 0).shape != y.shape or not on.any():
+    if shapes and (on := surface.rasterize([(q, 1) for q in shapes], g) > 0).shape == y.shape:
+        _true(w, on, on, far, step)
+
+
+def _true(w, on: np.ndarray, mine: np.ndarray, far: float = 4.0, step: float = .45) -> None:
+    """The paved ground `on` laid as `_squares` says, wherever it is `mine`: the rest of it is only what that has to meet."""
+    g, y = w.grids[0], w.ground[0]
+    all_ = mine is on
+    if not (on & mine).any():
         return
     n, s = 2 * round(1.5 / g.cell) + 1, far / g.cell
     slope = np.minimum(np.hypot(*np.gradient(ndimage.gaussian_filter(y, s), g.cell)), .12)
@@ -1062,7 +1077,10 @@ def _squares(w, far: float = 4.0, step: float = .45) -> None:
     off = apron.lies(y, calm > .5, s, step)[0] - y
     count = np.where(held, calm, 1.0)  # it ends at its wall, and does not fade out towards it
     soft = ndimage.gaussian_filter(calm * count, .8 / g.cell) / np.maximum(ndimage.gaussian_filter(count, .8 / g.cell), 1e-3)
-    trust = (soft * calm * np.clip((step - np.abs(off)) / .15, 0, 1)).astype(np.float32)
+    trust = soft * calm * np.clip((step - np.abs(off)) / .15, 0, 1)
+    if not all_:
+        trust = trust * ndimage.gaussian_filter(ndimage.binary_dilation(mine, iterations=round(1 / g.cell)).astype(np.float32), .8 / g.cell)
+    trust = trust.astype(np.float32)
     w.ground[0] = (y + off * trust).astype(y.dtype)
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - np.clip(g.sample(trust, *fine["grid"].centres()), 0, 1))
@@ -1135,12 +1153,30 @@ def _climbs(y: np.ndarray) -> np.ndarray:
     return np.repeat([q for q, _ in kept], [n for _, n in kept])
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = ()) -> None:
+MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that comes into it still leans as that climbs, and what of that is its pavement
+
+
+def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
+    """Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: each lying level across itself, they met
+    in a step as high as the street climbs in the alley's breadth. For every cell half the breadth of the broadest street within MOUTH, and how far off its edge is."""
+    broadest, off = np.zeros((g.n, g.n), np.float32), np.full((g.n, g.n), MOUTH, np.float32)
+    by = {}
+    for q, half in streets:
+        if half > 2:
+            by.setdefault(round(half * 2) / 2, []).append((q.buffer(half, cap_style="flat"), 1))
+    for half in sorted(by):
+        d = ndimage.distance_transform_edt(surface.rasterize(by[half], g) == 0) * g.cell
+        on = d < MOUTH
+        broadest[on], off[on] = half, d[on]
+    return broadest, off
+
+
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = (), mouths: bool = False) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
-    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say."""
-    at, up, broad = [], [], []
+    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say; `mouths`: whether a narrow street that comes into a broad one gives way to it (_broader)."""
+    at, up, broad, halves = [], [], [], []
     tips = [(b.c[-e], float(b.y[-e]), float(np.asarray(b.half)[-e])) for b in w.data.get("bridges") or [] if b.road is not None and not b.rail for e in (0, 1)]
     tree_ = shapely.STRtree([shapely.Point(*c) for c, _, _ in tips]) if tips else None
 
@@ -1185,7 +1221,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
             y = y + ends
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
-        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
+        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach)), halves.append(np.full(n, surface.width_of(s) / 2 if mouths else 0))
     if not at:
         return
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
@@ -1199,6 +1235,14 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     k = 1 / np.maximum(d, .3) ** 3
     target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
+    if mouths:
+        halves, (wide, off) = np.concatenate(halves), (q[near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
+        here = np.flatnonzero((halves[i] < wide[:, None] - .8).any(1))
+        for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
+            c = here[a:a + 40000]
+            d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(30, len(at)))
+            k = np.where(halves[i] < wide[c, None] - .8, np.clip((off[c, None] - WALKED) / (MOUTH - WALKED), 0, 1) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
+            target[c], t[c] = (up[i] * k).sum(1) / np.maximum(k.sum(1), 1e-12), np.clip((broad[i] + soft - d) / soft, 0, 1).max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
@@ -1495,7 +1539,7 @@ def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, 
     on = lambda some, **more: surface.rasterize([(q, 1) for q in some], grid, **more) > 0 if len(some) else np.zeros(k.shape, bool)
     reach, keep = ndimage.binary_dilation(grit, iterations=round(1.5 / grid.cell)), []
     for g in left:
-        rim = shapely.line_interpolate_point(g.exterior, np.arange(0, g.exterior.length, .5))
+        rim = shapely.points(_spots(g.exterior, np.arange(0, g.exterior.length, .5)))
         x, z = shapely.get_coordinates(rim).T
         loose = reach[tuple(np.clip(((v - c + grid.half) / grid.cell).astype(int), 0, grid.n - 1) for v, c in ((z, grid.cz), (x, grid.cx)))].mean()
         hard = len(np.unique(tree.query(rim, predicate="dwithin", distance=.6)[0])) / len(rim)
@@ -1547,6 +1591,13 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
     k, left = _loose(w, k, grid, left)
     k, left, hems = _to_the_edge(w, k, grid, left)
+    if left:  # paviors laid these too
+        g = w.grids[0]
+        on = [surface.rasterize([(q, 1) for q in some if not q.is_empty], g) > 0 for some in (left, [*w.data["paved"], *left])]
+        if (told := w.data.get("floored")) is not None:  # (under a floor of a place's own the ground is out of sight)
+            on = [q & ~told for q in on]
+        if on[0].shape == w.ground[0].shape:
+            _true(w, on[1], on[0])
     _, tint, h = _stone(w)
     laid = [q for q in h.foot if q[0] == SETTS and embank.village(w)] or [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
@@ -1557,7 +1608,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     kinds = squares.as_beside(left, beside, lambda i, g: _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1))
     kinds = [CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else k for i, (g, k) in enumerate(zip(left, kinds))]
     squares.lay(w, houses, list(zip(left, kinds)), tint, h.high, poured=ramps_, like=like, edge=tuple(v * .8 for v in h.kerb))
-    if hems := [(q, p) for q in hems for p, _ in squares.apart([(q.buffer(squares.EDGE / 2, cap_style="flat"), 0)], w.data["paved"] + left)]:
+    if hems := [(hems[i], p) for i, p in squares.free_of([q.buffer(squares.EDGE / 2, cap_style="flat") for q in hems], w.data["paved"] + left)]:
         squares.lay(w, houses, [(p, CONCRETE) for _, p in hems], lambda *_: tuple(v * .8 for v in h.kerb), h.high, along=[q for q, _ in hems])
     w.data.pop("manners", None)
     join(w, left)

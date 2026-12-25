@@ -5,9 +5,35 @@ import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
 import type { Land, Plot } from './plot';
 
 const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
+/** How far beside a broad street, in metres, a narrow one that comes into it still leans as that climbs. */
+const MOUTH = 6, /** and what of that is its pavement, which goes with it */ WALKED = 2.2;
+
+/** How much a way has to say in the height of what it crosses: as much as it is broad, and what is only walked on next to nothing. */
+export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half : Math.min(q.half, 1));
+
+/** Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: what is narrower has no say in
+ *  the tar of a broader street, and little beside it. (Each lying level across itself, they met in a step as high as the street climbs in the alley's
+ *  breadth.) Tells how much say something of such `might` has in a cell, from 0 to 1. */
+export function yields(ways: Way[], land: Land): (o: number, half: number) => number {
+  const { n, cell, half } = land, broadest = new Float32Array(n * n), beside = new Float32Array(n * n).fill(MOUTH);
+  for (const q of ways) if (CARRIAGE.has(q.cls) && q.half > (q.cls === 'service' ? 2 : 1.7)) {
+    const m = Math.max(2, Math.ceil(q.line.length / 6) + 1), far = q.half + MOUTH;
+    for (let i = 0; i + 1 < m; i++) {
+      const [ax, az] = q.line.at((q.line.length * i) / (m - 1)), [bx, bz] = q.line.at((q.line.length * (i + 1)) / (m - 1)), dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+      const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, bz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, bz) + far + half) / cell - 0.5));
+      for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d2 = (x - dx * g) ** 2 + (z - dz * g) ** 2, o = j * n + c;
+        if (d2 >= far * far || q.half < broadest[o] - 0.4) continue;
+        const d = Math.max(0, Math.sqrt(d2) - q.half);
+        if (q.half > broadest[o] + 0.4 || d < beside[o]) { broadest[o] = Math.max(broadest[o], q.half); beside[o] = d; }
+      }
+    }
+  }
+  return (o, h) => (h < broadest[o] - 0.8 ? Math.max(0, (beside[o] - WALKED) / (MOUTH - WALKED)) ** 2 : 1);
+}
 
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = [], squares: ArrayLike<number>[][] = []): Uint8Array {
+export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = [], squares: ArrayLike<number>[][] = [], say: ReturnType<typeof yields> = yields(ways, land)): Uint8Array {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
@@ -26,7 +52,7 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
   const across = (q: Way): boolean => { let c = 0; for (let k = 0; k < 9; k++) { const [x, z] = q.line.at((q.line.length * (k + 0.5)) / 9), i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); if (i >= 0 && j >= 0 && i < n && j < n && mark[j * n + i]) c++; } return c > 4; };
   for (const q of ways) {
     if (squares.length && !CARRIAGE.has(q.cls) && across(q)) continue; // (it is part of the square, and lies as that does)
-    const street = CARRIAGE.has(q.cls), L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
+    const street = CARRIAGE.has(q.cls), L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), strong = might(q), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
     for (let i = 0; i < m; i++) {
       const s = (L * i) / (m - 1), v = [-1, 0, 1].map((t) => ground(...q.line.at(s, t))).sort((a, b) => a - b), w = q.line.way(s, 0.75);
       p.push(q.line.at(s)); y.push(v[1]); r.push([-w[1], w[0]]);
@@ -46,7 +72,9 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
           if (d2 >= f2 || (!street && kept[o])) continue;
           const over = ox * rx + oz * rz > 0, ends = over ? (right ? r0 * (1 - g) + r1 * g : reach) : left ? l0 * (1 - g) + l1 * g : reach, d = Math.sqrt(d2), t_ = (ends + soft - d) / soft;
           if (t_ <= 0) continue;
-          const t = t_ < 1 ? t_ : 1, e = d > 0.5 ? d : 0.5, w = t / (e * e * e) / (1 + 4 * Math.abs(f - g));
+          const t = t_ < 1 ? t_ : 1, e = d > 0.5 ? d : 0.5, own = say(o, strong);
+          if (own < 0.001) continue;
+          const w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own;
           sum[o] += (u0 * (1 - g) + u1 * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
         }
       }
@@ -86,18 +114,18 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
 }
 
 /** The ground under lanes that are paved from wall to wall, level across all their breadth: the stones lie on it, and a hump would come through.
- *  `lanes`: along each, a point of its left edge, the way across and how broad it is. */
-export function even(lanes: number[][][], land: Land, ground: Plot['ground']): void {
+ *  `lanes`: along each, a point of its left edge, the way across and how broad it is. `mights`: that of the street each belongs to. */
+export function even(lanes: number[][][], land: Land, ground: Plot['ground'], say: ReturnType<typeof yields>, mights: number[]): void {
   const { n, cell, half, h } = land, sum = new Map<number, [number, number, number]>(), rim = 0.8, soft = 1.6;
-  for (const p of lanes) {
+  for (const [k, p] of lanes.entries()) {
     const raw = p.map(([x, z, ox, oz, w]) => { const y = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => ground(x + ox * w * t, z + oz * w * t)).sort((a, b) => a - b); return (y[1] + y[2] + y[3]) / 3; });
     const up = raw.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (raw[i + d] !== undefined) { const f = 3 - Math.abs(d); a += raw[i + d] * f; b += f; } return a / b; });
     for (let i = 0; i + 1 < p.length; i++) {
       const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, far = Math.max(q[4], r[4]) / 2 + rim + soft;
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - far + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + far + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - far + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + far + half) / cell); c++) {
-        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, t = Math.min(1, (wide + rim + soft - d) / soft);
-        if (t <= 0) continue;
-        const o = j * n + c, w = t / (0.5 + d) ** 2, e = sum.get(o), y = up[i] * (1 - g) + up[i + 1] * g;
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, o = j * n + c, t = Math.min(1, (wide + rim + soft - d) / soft) * say(o, mights[k]);
+        if (t <= 0.001) continue;
+        const w = t / (0.5 + d) ** 2, e = sum.get(o), y = up[i] * (1 - g) + up[i + 1] * g;
         if (e) { e[0] += y * w; e[1] += w; if (t > e[2]) e[2] = t; } else sum.set(o, [y * w, w, t]);
       }
     }

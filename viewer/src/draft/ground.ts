@@ -455,9 +455,9 @@ function sky(h: Float32Array, n: number, cell: number, roof: Uint8Array | null, 
 export type GroundDoc = Pick<WorldDoc, 'rings'>;
 
 /** Every square runs out on the next coarser one's surface: on a cliff the two lie tens of metres apart, and one saw the sky between them. */
-export function join(lands: Plot['lands']): void {
-  for (let r = lands.length - 2; r >= 0; r--) {
-    const { h, n, half, cell } = lands[r], o = lands[r + 1], band = Math.min(n >> 2, Math.ceil((2.5 * o.cell) / cell));
+export function join(lands: Plot['lands'], from = lands.length - 2, wide = 2.5): void {
+  for (let r = from; r >= 0; r--) {
+    const { h, n, half, cell } = lands[r], o = lands[r + 1], band = Math.min(n >> 2, Math.ceil((wide * o.cell) / cell));
     const under = (x: number, z: number): number => {
       const u = Math.min(o.n - 1.001, Math.max(0, (x + o.half) / o.cell - 0.5)), v = Math.min(o.n - 1.001, Math.max(0, (z + o.half) / o.cell - 0.5)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * o.n + i;
       return (o.h[q] * (1 - a) + o.h[q + 1] * a) * (1 - b) + (o.h[q + o.n] * (1 - a) + o.h[q + o.n + 1] * a) * b;

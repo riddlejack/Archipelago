@@ -70,7 +70,16 @@ def test_missing_houses_are_put_between_the_drawn_ones():
     assert all(b.buffer(.01).contains(a) for a, b in zip(was, (f.geom for f in drawn)))
     assert infill.plots(m, [box(0, z, 200, 60, str(z)) for z in (-40, 40)], [street], [], 128) == []  # a town that is mapped is left alone
     near, mid = dict(building=list(drawn), segment=[street]), dict(building=[], segment=[])
-    assert infill.fill([m, None], near, mid, [shapely.box(-300, -300, 300, 300)]) == 0  # nor is one that somebody has told of
+    n = infill.fill([m, None], near, mid)
+    assert n > 20 and len(near["building"]) == len(drawn) + n
+
+
+def test_a_guessed_house_yields_to_what_somebody_told_of():
+    """Eleven shophouses stood beside Singapore's ArtScience Museum, on a promenade that a place file had told of."""
+    near, mid = dict(building=[box(0, 0, 10, 10, "drawn")] + [Feature(shapely.box(x, 0, x + 9, 9), dict(id=f"plot/{x}", plot=True)) for x in (-5, 25, 60)]), {}
+    assert infill.yield_to([], near, mid) == 0
+    assert infill.yield_to([shapely.box(-10, -10, 10, 10)], near, mid) == 2
+    assert [f.props["id"] for f in near["building"]] == ["drawn", "plot/60"]
 
 
 def test_every_country_has_streets():
@@ -101,3 +110,18 @@ def test_a_bell_tower_drawn_in_parts_is_as_tall_as_its_parts_say():
     assert 32 <= top < 36
     x, z, side, _, eave, peak = j.tags["towers"][0]
     assert (side, eave, peak) == pytest.approx((9, 26, 32), abs=0.1)
+
+
+def test_a_block_of_flats_on_a_hill_is_no_pyramid():
+    """A house goes down its slope floor by floor; a block of six floors has one roof, or two on a long steep plot."""
+    from photocopy import landmarks
+    from photocopy.buildings import Job, terraces
+    family = landmarks.look("bell tower", {}, "caucasus", 400, 7, "GE", 41.7)[1]
+
+    def steps(deep, high, fall=.25):
+        x, z = (v.ravel() for v in np.meshgrid(np.linspace(0, 20, 6), np.linspace(0, deep, 12)))
+        j = Job(shapely.box(0, 0, 20, deep), 0.0, fall * deep / 2, high, 0, None, None, family, 7, True, {}, relief=np.stack([x, z, fall * z], 1))
+        return len({round(q.planes[0][2], 1) for q in terraces(j, np.random.default_rng(1))})
+    assert steps(24, 6) >= 2
+    assert steps(30, 18) == 0
+    assert steps(60, 18) == 2

@@ -7,6 +7,8 @@ import type { Furniture } from './furniture';
 
 /** countries whose stones have a coloured head; anywhere else they are left out */
 const STONES: Record<string, number> = { FR: 0xd9a81c, TH: 0xd8d5c8, VN: 0xb02a22, IN: 0xd9a81c, PK: 0xd9a81c, BD: 0xd9a81c, LK: 0xd8d5c8, ES: 0xb02a22, MA: 0xd9a81c, TN: 0xb02a22, DZ: 0xd9a81c, KH: 0xb02a22, LA: 0xb02a22 };
+/** what stands along highways alone */
+const HIGHWAY = new Set(['concrete', 'thrie']);
 const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, q: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
 /** One over the radius of a road's bend here: more than nothing where it bends to the right of its line. */
@@ -25,7 +27,8 @@ export function openRoad(f: Furniture): void {
     if (r.rank < 2 || r.deck || r.line.len < 20) continue;
     const m = along(r.line, r.line.len / 2, p);
     if (built.density(m.x, m.z) > 0.03) continue;
-    const [s0, s1] = f.span(r, 2), out = r.rank >= 5 ? 0.75 : 0.45, big = r.rank >= 3;
+    const [s0, s1] = f.span(r, 2), out = r.rank >= 5 ? 0.75 : 0.45, slow = r.limit ? r.limit <= 50 : r.rank < 4 && !r.open, big = r.rank >= 3 && !(slow && HIGHWAY.has(side.rail));
+    const rail = slow && HIGHWAY.has(side.rail) ? 'wood' : side.rail; // no road where one drives at 30 has a highway's barrier: a rail of timber, and only where one would fall
     // rails first: posts and boards keep clear of them
     const railed: [boolean[], boolean[]] = [[], []];
     if (side.rail !== 'none') for (const e of [0, 1] as const) {
@@ -40,7 +43,7 @@ export function openRoad(f: Furniture): void {
       for (let i = 0; i < need.length;) {
         let j = i;
         while (j < need.length && need[j]) j++;
-        if (j - i > 3) beam.run(f, r, s0 + i * 4, s0 + (j - 1) * 4, d, r.w / 2 + out); else for (let t = i; t < j; t++) need[t] = false;
+        if (j - i > 3) beam.run(f, r, s0 + i * 4, s0 + (j - 1) * 4, d, r.w / 2 + out, rail); else for (let t = i; t < j; t++) need[t] = false;
         i = j + 1;
       }
     }
@@ -118,8 +121,8 @@ class Beam {
   }
 
   /** From s0 to s1 along a road, on side d, its face `off` from the middle. */
-  run(f: Furniture, r: Road, s0: number, s1: number, d: number, off: number): void {
-    const { kind } = this, solid = kind === 'concrete' || kind === 'stone';
+  run(f: Furniture, r: Road, s0: number, s1: number, d: number, off: number, kind = this.kind): void {
+    const solid = kind === 'concrete' || kind === 'stone';
     // the outline of what runs along: metres back from the face, and up; and whether it goes round
     const W: [number, number][] = [[0.045, 0.31], [0.0, 0.345], [0.0, 0.385], [0.07, 0.435], [0.07, 0.475], [0.0, 0.525], [0.0, 0.565], [0.045, 0.60]];
     const out: [number, number][] = kind === 'thrie' ? [...W.map(([a, y]): [number, number] => [a, y - 0.05]), [0.07, 0.61], [0, 0.66], [0, 0.70], [0.045, 0.74]] : kind === 'box' ? [[0, 0.45], [0, 0.6], [0.15, 0.6], [0.15, 0.45], [0, 0.45]] : kind === 'tube' ? Array.from({ length: 9 }, (_, i): [number, number] => [0.05 - Math.cos(i * Math.PI / 4) * 0.05, 0.6 + Math.sin(i * Math.PI / 4) * 0.05])

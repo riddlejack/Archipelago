@@ -98,7 +98,7 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { FOLLOWED, last as before, packed, unpacked } from './motion';
-import { Fn, If, abs, bool, context, dot, exp, exp2, float, floor, ivec2, length, log2, max, min, mix, output, outputStruct, property, screenUV, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, bool, context, cos, dot, exp, exp2, float, floor, fract, ivec2, length, log2, max, min, mix, output, outputStruct, property, screenUV, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -144,6 +144,8 @@ export interface Temporal {
   ahead: { lit: (renderer: WebGPURenderer) => void; resolve: (renderer: WebGPURenderer) => void };
   /** Show the last picture from where `from` stands now, `steps` times as far on as what moves went in it. Null: as it was drawn. */
   late: (from: PerspectiveCamera | null, steps?: number) => void;
+  /** How far the camera is from where the picture shown was seen: metres, and the turn in radians. */
+  away: (camera: PerspectiveCamera) => { metres: number; turn: number };
   /** Metres off the eye within which all goes with the eye, as one's own hands on the bars do, 0 for none. */
   own: number;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
@@ -242,6 +244,8 @@ class TemporalPasses extends TempNode {
   }
 }
 
+/** How many places are looked at for what lies past the edge of the last picture. */
+const SOFT = 16;
 /** Where beside a thing to look for what is behind it, and how far off, of the way that things near by have gone. */
 const BESIDE = [[1, 0, 0.25], [-1, 0, 0.25], [0, 1, 0.25], [0, -1, 0.25], [1, 0, 0.7], [-1, 0, 0.7], [0, 1, 0.7], [0, -1, 0.7]] as const;
 /** Where round a pixel to look for somebody who will have come to it, pixels. */
@@ -627,19 +631,22 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   const uDeep = uniform(new Vector2(1, 1));
   const uSteps = uniform(0);
   /** where in the picture that there is, 0..1 from the top left, to look for what is to be seen at `at` */
-  const found = (at: N): N => {
+  const found = (at: N): { u: N; past: N } => {
     const u: N = vec2(at).toVar();
+    /** how far past the edge of that picture it lies, 0 within it */
+    const past: N = vec2(0).toVar();
     If(uLate.greaterThan(0.5), () => {
       const said = (p: N): N => shownDeep.load((ivec2(p.mul(uDeep) as N) as N).clamp(ivec2(0), (ivec2(uDeep) as N).sub(1))).a;
       const metres = (a: N): N => exp2(farOf(a).min(20));
       const ray: N = vec3(at.x.mul(2).sub(1).add(uNow.z).div(uNow.x), float(1).sub(at.y.mul(2)).add(uNow.w).div(uNow.y), -1).toVar();
       const z: N = metres(said(at)).toVar();
       // where what stands so far along the ray was to be seen, and how far along it what was seen there is now
-      const was = (far: N): N => {
+      const lies = (far: N): N => {
         const p: N = uThere.mul(vec4(ray.mul(far), 1)).toVar();
         const w: N = p.z.negate().max(1e-3);
-        return vec2(p.x.div(w).mul(uThen.x).sub(uThen.z).mul(0.5).add(0.5), float(0.5).sub(p.y.div(w).mul(uThen.y).sub(uThen.w).mul(0.5))).clamp(0, 1);
+        return vec2(p.x.div(w).mul(uThen.x).sub(uThen.z).mul(0.5).add(0.5), float(0.5).sub(p.y.div(w).mul(uThen.y).sub(uThen.w).mul(0.5)));
       };
+      const was = (far: N): N => lies(far).clamp(0, 1);
       const now = (q: N): N => {
         const p: N = vec3(q.x.mul(2).sub(1).add(uThen.z).div(uThen.x), float(1).sub(q.y.mul(2)).add(uThen.w).div(uThen.y), -1).mul(metres(said(q)));
         return uHere.mul(vec4(p, 1)).z.negate().max(0.02);
@@ -659,7 +666,9 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           If(abs(n2.sub(near)).lessThan(near.mul(0.04)).and(n2.lessThan(z.mul(0.93))), () => { z.assign(n2); });
         });
       });
-      u.assign(was(z));
+      u.assign(lies(z));
+      past.assign(u.sub(u.clamp(0, 1)));
+      u.assign(u.clamp(0, 1));
       // what is to be seen now was behind something then: nobody knows what it looks like, and what lies beside that will do
       const before: N = now(u).toVar();
       If(before.lessThan(z.mul(0.88)), () => {
@@ -693,12 +702,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       If(uOwn.greaterThan(0).and(min(metres(said(at)), metres(said(u))).lessThan(uOwn)), () => { u.assign(at); });
       u.assign(u.clamp(0, 1));
     });
-    return u;
+    return { u, past };
   };
   const picture = (where: N): N =>
     (Fn(() => {
       const go: N = ran.toVar();
-      const at: N = found(where);
+      const { u: at, past } = found(where);
       const px: N = vec2(1).div(uOut).toVar();
       const mid: N = squeeze(shown.sample(at).rgb).toVar();
       const round: N[] = ([[0, -1], [-1, 0], [1, 0], [0, 1]] as const).map(([x, y]) => squeeze(shown.sample(at.add(px.mul(vec2(x, y)))).rgb).toVar());
@@ -707,7 +716,19 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const mean: N = round[0].add(round[1]).add(round[2]).add(round[3]).mul(0.25);
       const contrast: N = hi.sub(lo).div(hi.add(lo).add(1e-4)).toVar();
       const gain: N = float(1).sub(max(max(contrast.x, contrast.y), contrast.z)).clamp(0, 1).mul(u.sharpen).mul(go);
-      return vec4(open(mid.add(mid.sub(mean).mul(gain)).clamp(lo, hi)), 1);
+      const seen: N = mid.add(mid.sub(mean).mul(gain)).clamp(lo, hi).toVar();
+      // Whoever turns faster than worlds are drawn looks past the edge of the last. Its last row of pixels, drawn out to there, was bars across a fifth of the screen (Chicago on
+      // GitHub's Mac beside other work, 2026-12-25). What lies as far within the edge stands there instead, the softer the farther out.
+      const out: N = max(abs(past.x), abs(past.y)).toVar();
+      If(out.greaterThan(1e-3), () => {
+        const sum: N = vec3(0).toVar(), wide: N = vec2(uOut.y.div(uOut.x), 1).mul(out.mul(0.45).min(0.12)).toVar(), turn: N = fract(fract(where.mul(uOut).floor().dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)).mul(6.2832);
+        for (let i = 0; i < SOFT; i++) {
+          const a = turn.add(i * 2.39996), q: N = at.sub(past).add(vec2(cos(a), sin(a)).mul(wide).mul(Math.sqrt((i + 0.5) / SOFT))).toVar();
+          sum.addAssign(squeeze(shown.sample(abs(float(1).sub(abs(float(1).sub(q)))).clamp(0, 1)).level(0).rgb));
+        }
+        seen.assign(mix(seen, sum.div(SOFT), smoothstep(1e-3, 0.012, out)));
+      });
+      return vec4(open(seen), 1);
     }) as N)();
 
   // ---- the frame
@@ -849,6 +870,10 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     uHere.value.multiplyMatrices(from.matrixWorldInverse, seenFrom);
     uSteps.value = steps;
   };
+  const away = (camera: PerspectiveCamera): { metres: number; turn: number } => {
+    const a = camera.matrixWorld.elements, b = seenFrom.elements;
+    return { metres: Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]), turn: Math.acos(Math.min(1, Math.max(-1, a[8] * b[8] + a[9] * b[9] + a[10] * b[10]))) };
+  };
 
   return {
     picture,
@@ -870,6 +895,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       uOwn.value = m;
     },
     late,
+    away,
     reset: () => {
       forget = true;
       count = 0;

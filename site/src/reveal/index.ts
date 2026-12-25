@@ -9,17 +9,25 @@ import type { Shot } from '../photo';
 import { where } from '../world';
 import { Known, camera, cool, look } from './auto';
 import { Cone } from './cone';
-import { hills, type Hills } from './hills';
+import { hills, street, type Hint } from './hills';
 import { Plan } from './plan';
+import { prune } from './leaves';
 import { Sheet, type Look } from './sheet';
 import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
 const ROUND = Number(new URLSearchParams(location.search).get('round'));
+/** The year a photo was taken, where the picture says so. A print was copied long after, and a camera whose clock was never set says the first of January. */
+const year = (s: Shot): number | null => {
+  const day = s.old ? null : s.clock ?? (s.ms === null ? null : new Date(s.ms).toISOString()), y = Number(day?.slice(0, 4));
+  return day && y > 1990 && y <= new Date().getFullYear() && day.slice(5, 10) !== '01-01' ? y : null;
+};
 /** So far from where a photo is said to be taken its camera is looked for, meters (?round=60). A phone writes how sure it is of its spot, or at least a height;
  *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago half were 30 to 90 m off. */
 const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 60);
+/** Many a place on a map is wrong by more than that: where nothing fits well, it is looked for once more this far round. A phone knows better where it was. */
+const WIDE = 300, wide = (s: Shot): boolean => !ROUND && !(s.placed && (s.near || typeof s.high === 'number'));
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
 const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
@@ -103,7 +111,8 @@ export class Reveal {
 
   constructor(private readonly ask: Ask) {
     this.spotted = new Promise((f, no) => { this.tell = f; this.stop.signal.addEventListener('abort', () => no(new DOMException('', 'AbortError')), { once: true }); });
-    this.spotted.catch(() => undefined);
+    const taken = year(ask.shot);
+    this.spotted.then((s) => (taken ? this.parts.since(taken, s).then(() => { this.fade(); this.draw(); }) : undefined)).catch((e) => { if (!this.stop.signal.aborted) console.warn('no years', e); });
     this.plan = new Plan({
       move: (x, z) => { this.quiet(); this.remember(); const c = this.camera, high = c.y - this.ground(c.x, c.z); this.camera = { ...c, x, z, y: this.ground(x, z) + high }; this.hold(); this.draw(); },
       turn: (yaw) => { this.quiet(); this.remember(); this.pins = []; this.faced = true; this.camera = { ...this.camera, yaw }; this.draw(); },
@@ -129,9 +138,11 @@ export class Reveal {
     this.aspect = ok ? im.naturalWidth / im.naturalHeight : 1.5;
     this.image = ok ? im : null;
     const [, long] = shot.fov ?? [2 * Math.atan(12 / 27) / D, 2 * Math.atan(18 / 27) / D]; // (what most phones take in)
-    // (the lens is told for the whole negative: a photo that is no 3 by 2 was cut, or has a sensor of another shape; the longer side is held to be right)
-    const tall = this.aspect < 1, t = Math.tan((long * D) / 2), v = tall ? 2 * Math.atan(t) : 2 * Math.atan(t / this.aspect);
-    this.first = this.camera = { ...this.camera, yaw: shot.bearing ?? 0, vfov: v / D };
+    // (the lens is told for the whole negative: a photo that is no 3 by 2 was cut, or has a sensor of another shape; the longer side is held to be right. One that is
+    // nearly square lost the ends of its longer side: there the shorter one is, three quarters of the longer on a phone and two thirds on most other cameras)
+    const tall = this.aspect < 1, shape = tall ? 1 / this.aspect : this.aspect, cut = shape < 1.3, up = (short: number): number => { const t = Math.tan((long * D) / 2) * (cut ? short * shape : 1); return (2 * Math.atan(tall ? t : t / this.aspect)) / D; };
+    this.first = this.camera = { ...this.camera, yaw: shot.bearing ?? 0, vfov: up(0.75) };
+    this.lenses = shot.fov ? (cut ? [up(0.75), up(2 / 3)] : [up(1)]) : null;
     this.trust = { ground: typed ? 14 : 9, height: 0.5, yaw: shot.bearing === null ? 90 : 14, pitch: 14, roll: 2, lens: shot.fov ? 0.05 : 0.3 };
     this.faced = shot.bearing !== null;
     if (ok) this.root.append(this.print = el('div', { class: 'print' }, im));
@@ -139,7 +150,9 @@ export class Reveal {
     if (typed) this.choose(); else { this.tell(this.ask.spot); this.does('wait'); }
   }
   private image: HTMLImageElement | null = null;
-  /** so far off the spot may be, meters, where the hills told it */
+  /** what the photo's lens may have taken in of its height, degrees, where the file tells */
+  private lenses: number[] | null = null;
+  /** so far off the spot may be, meters, where the hills or other photos told it */
   private room = 0;
 
   /** On the plan of the streets: where in the place one stood, and which way one looked. */
@@ -150,35 +163,40 @@ export class Reveal {
     this.root.prepend(this.cone.root);
     globe.pin(true);
     this.does('spot');
-    void this.byHills();
+    void this.hinted();
   }
-  /** what the line of hills in the photo says of its spot, and which of its guesses the map shows; -1: none */
-  private ridge: Hills | null = null;
+  /** what other photos of the town or the line of hills say of the photo's spot, and which of their guesses the map shows; -1: none */
+  private hint: Hint | null = null;
   private guess = -1;
-  private async byHills(): Promise<void> {
-    const { globe, shot, spot, signal } = this.ask, from = globe.view, stop = AbortSignal.any([signal, this.stop.signal, this.hand.signal]);
-    if (!this.image) return;
+  private looking = false;
+  private async hinted(): Promise<void> {
+    const { image } = this, { globe, shot, spot, signal } = this.ask, from = globe.view, stop = AbortSignal.any([signal, this.stop.signal, this.hand.signal]);
+    if (!image) return;
+    this.looking = true;
+    this.does('spot');
     try {
-      const h = await hills(this.image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop);
-      if (!h || this.doing !== 'spot') return;
-      this.ridge = h;
-      // (whoever has moved the map already is asked first)
+      const h = (await street(image, spot, stop).catch((e: unknown) => { if (stop.aborted) throw e; return null; })) ?? (await hills(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop));
+      this.looking = false;
+      if (this.doing !== 'spot') return;
+      if (!h) return this.does('spot');
+      this.hint = h;
+      // (whoever has moved the map already is asked first; and any street like it is a better guess than the middle of the town)
       const now = globe.view;
-      if (h.sure === 'yes' && !this.cone?.turned && Math.abs(now.lat - from.lat) + Math.abs(now.lon - from.lon) < 1e-5) this.toHills(0); else this.does('spot');
-    } catch (e) { if (!stop.aborted) console.warn('no hills', e); }
+      if ((h.sure === 'yes' || h.by === 'street') && !this.cone?.turned && Math.abs(now.lat - from.lat) + Math.abs(now.lon - from.lon) < 1e-5) this.show(0); else this.does('spot');
+    } catch (e) { if (!stop.aborted) console.warn('no hint', e); this.looking = false; }
   }
-  private toHills(i: number): void {
-    const s = this.ridge!.spots[(this.guess = i)];
+  private show(i: number): void {
+    const s = this.hint!.spots[(this.guess = i)];
     this.ask.globe.glide(s);
-    this.cone!.turn(s.bearing);
+    if (s.bearing !== undefined) this.cone!.turn(s.bearing);
     this.does('spot');
   }
   private chosen(): void {
-    const { globe } = this.ask, c = this.cone!, { lat, lon } = globe.view, s = this.ridge?.spots[this.guess];
+    const { globe } = this.ask, c = this.cone!, { lat, lon } = globe.view, s = this.hint?.spots[this.guess];
     this.hand.abort();
     this.hand = new AbortController();
     // (as it was found, or nearly: then its lens holds as well, and how far off it may be)
-    if (s && Math.hypot(lat - s.lat, (lon - s.lon) * Math.cos(lat * D)) * 111195 < Math.max(200, s.error)) { this.room = Math.max(30, Math.min(150, s.error)); if (!this.ask.shot.fov) { this.camera.vfov = s.vfov; this.trust.lens = 0.12; } }
+    if (s && Math.hypot(lat - s.lat, (lon - s.lon) * Math.cos(lat * D)) * 111195 < Math.max(200, s.error)) { this.room = Math.max(30, Math.min(150, s.error)); if (!this.ask.shot.fov && s.vfov) { this.camera.vfov = s.vfov; this.trust.lens = 0.12; } }
     globe.pin(false);
     c.root.remove();
     this.cone = null;
@@ -197,6 +215,7 @@ export class Reveal {
     if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.parts.floor(60, 3, (x, z) => { const g = this.ground(x, z); return this.deck(x, z, g) ? this.ground(0, 0) : NaN; }); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.parts.add(p);
+    if (p.houses || p.far) this.fade();
     void this.search();
     this.plan.add(p);
     if (p.houses) {
@@ -209,6 +228,12 @@ export class Reveal {
     this.draw();
   }
   private houses: Blocks | null = null;
+  /** some houses close by were built after the photo */
+  private newer = false;
+  /** What is younger than the photo comes off the paper. */
+  private fade(): void {
+    this.sheet?.without((b) => { const out = this.parts.young(b); this.newer ||= !!out?.some((v, i) => v && Math.hypot(b.ring[2 * b.start[i]], b.ring[2 * b.start[i] + 1]) < 400); return out; });
+  }
   /** how high over the ground the camera was, meters */
   private eye = EYE;
   /** `sea`: how high the spot lies. Where the photo says it was taken well above that, it was taken from a roof, a window or the air. */
@@ -226,6 +251,8 @@ export class Reveal {
   /** where the photo says it was taken, facing north where it doesn't say which way: how one starts by hand */
   private start: Camera | null = null;
   private seeking: 'soon' | 'now' | 'done' = 'soon';
+  /** nothing fitted well close to the spot, and it looks farther round */
+  private wider = false;
   /** other cameras that may be the right one */
   private others: Camera[] = [];
   /** Look for the camera, as soon as there is enough to tell it by. A hand on the drawing ends it. */
@@ -244,7 +271,17 @@ export class Reveal {
     if (this.doing === 'line') this.does('line');
     const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
     try {
-      const r = await look(this.image, this.parts, { x: 0, z: 0, error: this.room || round(shot), bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
+      const image = this.image, at = (error: number, onGuess: (c: Camera) => void) => look(image, this.parts, { x: 0, z: 0, error, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, onGuess);
+      let r = await at(this.room || round(shot), (g) => { best = g; void this.glide(g); });
+      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'street') && wide(shot)) {
+        best = camera(r.pose);
+        this.wider = true;
+        this.does('line');
+        // (what fits no better than the first is only one more guess; and what isn't found in time is not waited for)
+        const far = await at(WIDE, () => undefined).catch((e: unknown) => { if (late.signal.aborted && !this.touched && !this.stop.signal.aborted) return null; throw e; });
+        if (far && (far.sure === 'yes' || (far.sure === 'maybe' && r.sure === 'no'))) r = far;
+        else if (far && far.sure === r.sure && Math.hypot(far.pose.position[0] - r.pose.position[0], far.pose.position[2] - r.pose.position[2]) > 20) r = { ...r, others: [...r.others, far.pose] };
+      }
       this.seeking = 'done';
       // (also what it calls the best of nothing is shown: of the first three such, two looked the right way. Where it says yes, it was right
       // in every one of the photos of Chicago it was tried on)
@@ -313,11 +350,12 @@ export class Reveal {
     this.go.hidden = d === 'wait' || d === 'in';
     this.go.disabled = false;
     if (d === 'spot') {
-      const { ridge: far, guess } = this, more = far ? far.spots.length : 0;
-      this.head.textContent = guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? 'The hills fit here' : 'The hills may fit here';
-      this.says(guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' : 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.');
-      if (far && guess < 0) this.more.append(word('Show me where the hills fit', () => this.toHills(0)));
-      else if (more > 1) this.more.append(word('Next guess', () => this.toHills((this.guess + 1) % more)));
+      const { hint: far, guess } = this, more = far ? far.spots.length : 0, hill = far?.by === 'hills', by = far?.spots[guess]?.credit?.[0];
+      this.head.textContent = guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? (hill ? 'The hills fit here' : 'It looks like this street') : hill ? 'The hills may fit here' : 'It may be here';
+      this.says(guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
+      if (far && guess < 0) this.more.append(word(hill ? 'Show me where the hills fit' : 'Show me a street like it', () => this.show(0)));
+      else if (more > 1) this.more.append(word('Next guess', () => this.show((this.guess + 1) % more)));
+      if (by) this.more.append(el('span', { class: 'like' }, 'Like ', /^https:\/\//.test(by.page) ? el('a', { class: 'word', href: by.page, target: '_blank', rel: 'noopener' }, `a photo by ${by.author}`) : `a photo by ${by.author}`, `, ${by.license}`));
       this.go.textContent = 'Look from here';
       this.go.onclick = () => this.chosen();
     } else if (d === 'wait') {
@@ -326,7 +364,7 @@ export class Reveal {
     } else if (d === 'line') {
       const { seeking, maybe } = this;
       this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? (this.unsure ? 'This is as close as it came' : 'Is this the spot?') : 'Make the lines meet';
-      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
+      this.says(seeking === 'now' ? (this.wider ? 'Nothing fits well right there. Looking farther round.' : 'Your photo is being compared with the drawing. It never leaves your browser.') : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
@@ -353,7 +391,7 @@ export class Reveal {
     if (this.doing !== 'slide') return;
     this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. Step in and walk around.`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
@@ -557,7 +595,7 @@ export class Reveal {
     await this.glide(c);
     if (this.touched || this.stop.signal.aborted) return;
     if (sure !== 'no') this.settle();
-    if (sure === 'yes') { this.does('line'); await wait(calm ? 0 : 700); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+    if (sure === 'yes') { this.does('line'); this.head.textContent = 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
   }
   /** What was found counts as known, and corners pulled from now on change it only a little. */
   private settle(): void {
@@ -583,6 +621,7 @@ export class Reveal {
   private fits(): void {
     if (this.seeking === 'now') { this.gliding++; this.hand.abort(); }
     this.lined = true;
+    this.prune();
     this.does('slide');
     this.range.focus({ preventScroll: true });
     this.sweep({ split: 0.5, over: 0, lamp: 1 }, 1100);
@@ -620,6 +659,7 @@ export class Reveal {
     this.app = app;
     this.off = [x, app.terrain.height(x, z) - this.ground(0, 0), z];
     this.exactly();
+    if (this.lined) this.prune();
     this.follow();
     if (!this.sheet) { uncover(); return this.end(); } // (nothing to draw a photo with)
     const done = new Promise<void>((f) => { this.stepIn = f; this.stop.signal.addEventListener('abort', () => f(), { once: true }); });
@@ -631,6 +671,12 @@ export class Reveal {
     this.sweep({ paper: 0 }, 900);
     if (this.doing === 'slide') this.does('slide');
     return done;
+  }
+  /** Trees of a rough copy that hide what the photo shows go. (A finished place has its trees from people who looked.) */
+  private prune(): void {
+    if (!this.app?.trees || !this.image || this.ask.finished()) return;
+    const n = prune(this.app.trees, this.image, this.there(this.camera));
+    if (n) console.debug('trees:', n, 'that the photo does not have');
   }
   /** Where the camera is known beforehand. */
   private exactly(): void {

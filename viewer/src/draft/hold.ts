@@ -13,6 +13,8 @@ export interface Hold { p: [number, number][]; out: [number, number][]; road: nu
 /** A wall that carries a street: its outer face and its inner, metres out from the street's edge, and how far the ground goes on level. The ground is
  *  told metre by metre and falls from one point to the next: where the last level one lay inside the edge, the tar hung down the wall. */
 const BELOW = [1.55, 1.17], LEVEL = 0.9;
+/** How far out from the street's edge the middle of one stands. */
+export const middle = (w: Hold): number => (w.up ? 0.32 : (BELOW[0] + BELOW[1]) / 2);
 const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [181, 171, 154]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
 
 /** How high the ground lies at a spot. */
@@ -22,8 +24,8 @@ function heightAt(l: Land, x: number, z: number): number {
 }
 
 /** Finds them, once the streets lie level, and makes the ground stand up behind them and fall away below. `was`: the ground before; `driven`: whether
- *  these are the ways of `field`, and no walks. */
-export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: Houses, was: Float32Array, driven: boolean): Hold[] {
+ *  these are the ways of `field`, and no walks; `walks`: what people go on on foot, who need a way through. */
+export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: Houses, was: Float32Array, driven: boolean, walks: readonly Way[]): Hold[] {
   const land = plot.lands[0], { h, n, cell, half } = land, out: Hold[] = [], wet = plot.shore?.wet, old: Land = { ...land, h: was };
   const cellOf = (x: number, z: number): number => { const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
   const read = heightAt;
@@ -31,15 +33,22 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
   // (before a shop nobody walls off the pavement over a step or two: its forecourt climbs to the door)
   for (const q of plot.map.place ?? []) if (q.kind === 1) trades.put(q.p[0], q.p[0][0], q.p[0][1]);
   const open = (x: number, z: number): boolean => trades.near(x, z, 13).some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 170);
+  // where a path goes through one there is none, and the path climbs as the ground does
+  const gaps = new Files<[Way, number, number, number, number]>(8);
+  for (const q of walks) for (let s = 0; s <= q.line.length; s += 0.8) { const [x, z] = q.line.at(s); gaps.put([q, x, z, ...(q.line.way(s, 1) as [number, number])], x, z); }
+  const through = (me: Way, x: number, z: number, ox: number, oz: number): boolean => gaps.near(x, z, 6).some(([q, a, b, u, v]) => q !== me && Math.abs(ox * u + oz * v) > 0.5 && Math.hypot(a - x, b - z) < q.half + STEP / 2 + 0.6);
   ways.forEach((q, me) => {
-    const L = q.line.length, m = Math.max(1, Math.round(L / STEP)), least = q.town ? 1 : 1.7, e = q.half + (q.kerbed ? 1.7 : driven ? 0.45 : 0.3);
+    const L = q.line.length, m = Math.max(1, Math.round(L / STEP)), least = q.town ? 1 : 1.7, e = q.half + (q.kerbed ? 1.7 : driven ? 0.95 : 0.3); // (the edge of an open road crumbles half a metre out)
     if (L < 8) return;
     for (const side of [-1, 1]) {
       const got: ({ x: number; z: number; ox: number; oz: number; road: number; far: number } | null)[] = [];
       for (let i = 0; i <= m; i++) {
         const s = (L * i) / m, [cx, cz] = q.line.at(s), w = q.line.way(s, 1.5), ox = -w[1] * side, oz = w[0] * side, x = cx + ox * e, z = cz + oz * e;
         got.push(null);
-        if (Math.max(Math.abs(x), Math.abs(z)) > half - 12 || houses.ray(cx, cz, ox, oz, e + 3.5) < Infinity) continue;
+        if (Math.max(Math.abs(x), Math.abs(z)) > half - 12 || houses.ray(cx, cz, ox, oz, e + 3.5) < Infinity || through(q, x + ox * 0.8, z + oz * 0.8, ox, oz)) continue;
+        // (nor does one stand on the pavement of a broader street that runs beside)
+        const by = field.read(x, z);
+        if (by < 2.2 && field.who >= 0 && !(driven && field.who === me) && (!driven || field.ways[field.who].half > q.half + 0.8)) continue;
         const shut = q.town && houses.ray(cx, cz, ox, oz, e + 7) < Infinity; // (a house a few steps back has its door there)
         // (another street is there, or this one coming round a bend)
         const d = field.read(cx + ox * (e + 2.2), cz + oz * (e + 2.2));
@@ -73,8 +82,10 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
     for (let i = 0; i + 1 < m; i++) {
       const [ax, az] = w.p[i], [bx, bz] = w.p[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - 5 + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + 5 + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - 5 + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + 5 + half) / cell); c++) {
-        const x = (c + 0.5) * cell - half, z = (j + 0.5) * cell - half, f = ((x - ax) * dx + (z - az) * dz) / l2;
-        if (f < 0 || f > 1) continue;
+        const x = (c + 0.5) * cell - half, z = (j + 0.5) * cell - half, r = ((x - ax) * dx + (z - az) * dz) / l2, next = w.p[i + 2];
+        // (outside a bend there is a wedge that lies beside neither piece: it goes with the corner)
+        if (r < 0 || (r > 1 && !(next && (x - bx) * (next[0] - bx) + (z - bz) * (next[1] - bz) < 0))) continue;
+        const f = Math.min(1, r);
         const t = (x - ax - dx * f) * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + (z - az - dz * f) * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f), o = j * n + c, road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
         if (t < -1.5 || t > 4 || field.read(x, z) < 0.2) continue;
         if (w.up) h[o] = t < 1.1 ? road : Math.max(far - 0.08, Math.min(was[o], far + (t - 1) * 1.1));

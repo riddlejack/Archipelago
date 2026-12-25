@@ -595,15 +595,15 @@ async function globe(place, engine) {
     await shot('0-whole');
     const [x, y] = await page.evaluate(() => { const e = window.photocopySite.earth, [a, b] = e.shift; return [e.w / 2 + a, Math.min(innerHeight - 160, e.h / 2 + b)]; }), { mouse } = page;
     await part('dragged round', async () => { await mouse.move(x, y); await mouse.down(); for (let i = 0; i < 90; i++) { await mouse.move(x + 130 * Math.sin(i / 14), y + 30 * Math.sin(i / 9)); await rest(16); } await mouse.up(); });
-    await page.evaluate(([la, lo]) => { const e = window.photocopySite.earth; return e.fly(la, lo, e.whole, 0.6); }, [lat, lon]);
+    await page.evaluate(([la, lo]) => { const e = window.photocopySite.earth; return e.fly(Math.max(-40, la - 28), lo, e.whole, 0.6); }, [lat, lon]); // (its lower half lies below the window)
     const [mx, my] = await page.evaluate(([la, lo]) => window.photocopySite.earth.project(la, lo), [lat, lon]);
     await mouse.move(mx, Math.min(my, 780));
     const wheel = async (n, by) => { for (let i = 0; i < n; i++) { await mouse.wheel(0, by); await rest(45); } };
-    await part('wheel down to a country', () => wheel(24, -100)); await shot('1-country');
-    await part('on to the city', () => wheel(24, -100)); await shot('2-city');
-    await part('on to its streets', () => wheel(24, -100)); await part('at rest there', () => rest(2500)); await shot('3-streets');
+    await part('wheel down to a country', () => wheel(24, -30)); await shot('1-country');
+    await part('on to the city', () => wheel(24, -30)); await shot('2-city');
+    await part('on to its streets', () => wheel(24, -30)); await part('at rest there', () => rest(2500)); await shot('3-streets');
     await part('about over it', async () => { await mouse.move(720, 400); await mouse.down(); for (let i = 0; i < 90; i++) { await mouse.move(720 + 260 * Math.sin(i / 14), 400 + 160 * Math.sin(i / 9)); await rest(16); } await mouse.up(); }); await shot('4-moved');
-    await part('out again', () => wheel(72, 100)); await shot('5-out');
+    await part('out again', () => wheel(72, 30)); await shot('5-out');
     const stops = []; for (const f of page.frames()) stops.push(...((await within(20, f.evaluate(() => window.__card?.stops?.slice())).catch(() => null)) ?? []));
     return { parts, stops, metresAcross: await page.evaluate(() => { const e = window.photocopySite.earth; return Math.round(e.w / e.px); }), trouble };
   } catch (e) { return { parts, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }

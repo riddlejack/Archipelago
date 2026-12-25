@@ -14,6 +14,8 @@ export interface Blocks {
   sure: Uint8Array;
   /** the corners of the outlines, x and z, with where each house begins among them (one more than there are houses), and its foot and roof */
   ring: Float32Array; start: Uint32Array; foot: Float32Array; roof: Float32Array;
+  /** where the triangles of each house begin in `index`, and their end */
+  from: Uint32Array;
 }
 /** What is drawn flat on the ground of the near and the middle square: water in red, streets in green, 0 to 255, row after row from the northwest. */
 export interface Marks { half: number; n: number; px: Uint8Array }
@@ -76,7 +78,7 @@ function blocks(shapes: Shape[], reach: number): Block[] {
 }
 
 function raise(all: Block[], ground: (x: number, z: number) => number): Blocks {
-  const position: number[] = [], index: number[] = [], sure: number[] = [], ring: number[] = [], start: number[] = [0], foot: number[] = [], roof: number[] = [];
+  const position: number[] = [], index: number[] = [], sure: number[] = [], ring: number[] = [], start: number[] = [0], from: number[] = [0], foot: number[] = [], roof: number[] = [];
   for (const b of all) {
     let low = Infinity, x0 = 0, z0 = 0;
     const o = b.rings[0];
@@ -92,9 +94,9 @@ function raise(all: Block[], ground: (x: number, z: number) => number): Blocks {
     }
     for (const t of cut(flat, holes, true)) index.push(...t.map((i) => first + 2 * i + 1));
     if (b.from > 1) for (const t of cut(flat, holes, false)) index.push(...t.map((i) => first + 2 * i));
-    ring.push(...o); start.push(ring.length / 2); foot.push(low + b.from); roof.push(y1);
+    ring.push(...o); start.push(ring.length / 2); foot.push(low + b.from); roof.push(y1); from.push(index.length);
   }
-  return { position: Float32Array.from(position), index: Uint32Array.from(index), sure: Uint8Array.from(sure), ring: Float32Array.from(ring), start: Uint32Array.from(start), foot: Float32Array.from(foot), roof: Float32Array.from(roof) };
+  return { position: Float32Array.from(position), index: Uint32Array.from(index), sure: Uint8Array.from(sure), ring: Float32Array.from(ring), start: Uint32Array.from(start), from: Uint32Array.from(from), foot: Float32Array.from(foot), roof: Float32Array.from(roof) };
 }
 
 const WIDE: Record<string, number> = { motorway: 13, trunk: 12, primary: 11, secondary: 10, tertiary: 9, residential: 7.5, unclassified: 6.5, living_street: 6, pedestrian: 6, service: 4, track: 3, footway: 1.8, path: 1.4, steps: 2, cycleway: 2.2 };

@@ -33,6 +33,10 @@ def test_wide_points_leave_no_stripes_down_a_wall():
     assert across(out) < .35 * across(c)
     assert np.allclose(out[30], c[30])  # and the plain is as it was seen
 
+    sky = weathered.evenly(c[..., 1], h, CELL, 10 / CELL)  # and so with whatever else is told of it from above
+    assert sky.shape == h.shape and np.abs(np.diff(sky[120, 20:220])).mean() < .5 * across(c)
+    assert np.allclose(sky[30], c[30, :, 1])
+
 
 def test_water_hangs_its_curtains_where_it_runs():
     h = _wall()

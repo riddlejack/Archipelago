@@ -12,6 +12,8 @@ const ALWAYS: [string, string, string][] = [
   ['Ansel Adams, The Tetons and the Snake River, 1942', 'https://catalog.archives.gov/id/519904', 'the photo on the front page, National Archives, public domain'],
   ['BD TOPO, © IGN', 'https://geoservices.ign.fr/bdtopo', 'age, floors and walls of houses in France, Licence Ouverte 2.0'],
   ['Kadaster', 'https://www.pdok.nl', 'age of houses in the Netherlands, public domain'],
+  ['Building Footprints, City of Chicago', 'https://data.cityofchicago.org', 'age of houses there, to match older photos'],
+  ['Building Footprints, City of New York', 'https://data.cityofnewyork.us', 'age of houses there, to match older photos'],
   ['Depth Anything V2', 'https://github.com/DepthAnything/Depth-Anything-V2', 'the small network in your browser that helps line up a photo, Apache 2.0'],
   ['libheif', 'https://github.com/strukturag/libheif', 'opens iPhone photos, LGPL 3'],
   ['Natural Earth', 'https://www.naturalearthdata.com', 'coasts on the globe'],

@@ -323,7 +323,7 @@ def finish(b: Build, rays=48, seen=None, right: Build | None = None, shift=0.):
         c, e, g = right.corners(True)
         q, m, j = np.concatenate([p, (c * [-1, 1, 1])[:, ::-1], q]), np.concatenate([n, (e * [-1, 1, 1])[:, ::-1], m]), np.concatenate([k, g, j])
         p, n, k = p[:0], n[:0], k[:0]
-    solid = lambda t: ~np.isin(t, [ID[g] for g in ("glass", "tinted", "lens")])
+    solid = lambda t: ~np.isin(t, [ID[g] for g in ("glass", "tinted", "lens", "chrome")])  # (what is bright gives back what light it takes: a chrome blade shades no wing behind it)
     sc = [p[solid(k)], (p * [-1, 1, 1])[solid(k)][:, ::-1], q[solid(j)] if right else q] + ([seen] if seen is not None else [])
     sc = np.concatenate([s for s in sc if len(s)])
     B = b.b

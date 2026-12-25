@@ -1,6 +1,7 @@
 // The shared world's one page. The globe lies on the glass; choosing a place is one fall down to its street plan, which is drawn
 // from the open map while the draft is being made; then the copier's lamp crosses the glass and the plan has become the place.
 import type { App } from '../../viewer/src/app';
+import { sun } from '../../viewer/src/astro';
 import { weak } from '../../viewer/src/less';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
@@ -19,7 +20,7 @@ import { Makers } from './makers';
 import { ahead, rest } from '../../viewer/src/ahead';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
-import { lens, print, shot, stand, type Shot } from './photo';
+import { byDay, lens, print, shot, stand, type Shot } from './photo';
 import { Plate } from './plate';
 import { norm } from './search';
 import { strips, wordmark } from './sheet';
@@ -62,9 +63,10 @@ const finder = new Finder({
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
   tag: (p) => (p.kind !== 'point' && places.world(p) ? places.done(p) ? 'Finished' : 'Not finished yet' : ''),
+  // (a photo is looked for from the town that was typed, not from the one place in it that is finished)
   built: (text) => {
     const t = norm(text);
-    return t.length < 2 ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
+    return t.length < 2 || waiting ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
   },
 });
 /** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore. Asked for already while it is only looked at. */
@@ -342,7 +344,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   (document.activeElement as HTMLElement | null)?.blur?.();
   goingName.focus({ preventScroll: true });
   earth.asleep = false;
-  const fall = earth.down(spot, across(), !places.world(spot)?.picture);
+  const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
@@ -403,6 +405,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
+    // (many a camera's clock was never set, or stands on another continent's time: what is bright was not taken at night, and gets the noon of that day)
+    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await byDay(photo.url).catch(() => false))) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {
@@ -411,6 +415,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
       if (gone()) return;
       row('weather', had && a.now ? Object.values(words(a.now, a.show.ui.miles)).slice(0, 2).join(', ') : 'No record of that day', had);
     }
+    // the plants, the cars and the people wait behind the lamp: made while it passes, they held it up for more than a second
+    let passed = (): void => {};
+    if (!reveal) a.curtain = new Promise<void>((f) => { passed = f; });
     await a.whole();
     along_(1);
     await fall;
@@ -420,6 +427,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
+    passed();
     rise?.end();
     if (gone()) return;
     if (reveal) { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); }
@@ -530,7 +538,7 @@ function trouble(e: unknown, me: Going): void {
 
 /** The glass is lifted from the bottom upward behind the lamp, and what lay on it as a drawing stands there. */
 async function cross(): Promise<void> {
-  const ms = calm ? 1 : 1400, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
+  const ms = calm ? 1 : 1000, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
   document.body.setAttribute('data-crossing', '');
   // the glass goes up and what lies on it goes down as much, so that only its edge is seen to move. All three are layers the browser moves by itself,
   // however busy the page is with the place, and on one clock: the edge never leaves the lamp
@@ -650,7 +658,9 @@ if (q.has('at')) route();
 else {
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
   // (once the globe is there: nobody has typed a name before that)
-  setTimeout(() => { if (!now) void ready(); }, 1200);
+  // and not while somebody turns it: getting ready stops the page for a moment
+  const soon = (tries: number): void => { if (!now) { if (earth.quiet || !tries) void ready(); else setTimeout(() => soon(tries - 1), 300); } };
+  setTimeout(() => soon(20), 1200);
   // (and the globe lies still: what takes a place's first visit longest is made meanwhile)
   setTimeout(() => ahead(SHADERS), 2500);
   for (const t of ['pointerdown', 'pointermove', 'wheel'] as const) held.addEventListener(t, (e) => { if (t !== 'pointermove' || e.buttons) rest(700); }, { passive: true });
