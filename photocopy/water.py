@@ -326,6 +326,8 @@ def _bodies(w):
     out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    if ocean is not None:
+        ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
     return _joined(out, lines), ocean
 
 

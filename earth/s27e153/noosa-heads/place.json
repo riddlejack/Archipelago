@@ -24,6 +24,9 @@
     {"plant": "Cocos nucifera", "at": "-26.386158,153.090440", "height": 9, "why": "coconut palms lean over the right side of the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Cocos nucifera", "at": "-26.386221,153.090670", "height": 10, "why": "coconut palms lean over the right side of the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Cocos nucifera", "at": "-26.386294,153.090929", "height": 9.5, "why": "coconut palms lean over the right side of the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
+    {"plant": "Pandanus tectorius", "at": "-26.386008,153.089827", "height": 2.7, "crown": 2.6, "why": "screw pines hold the end of the grass bank beside the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
+    {"plant": "Pandanus tectorius", "at": "-26.386009,153.089793", "height": 3.9, "crown": 3.6, "why": "screw pines hold the end of the grass bank beside the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
+    {"plant": "Pandanus tectorius", "at": "-26.386017,153.089853", "height": 3.4, "crown": 3.2, "why": "screw pines hold the end of the grass bank beside the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Pandanus tectorius", "at": "-26.386106,153.090191", "height": 5.2, "crown": 5, "why": "screw pines between the palms; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Pandanus tectorius", "at": "-26.386117,153.090234", "height": 4.6, "crown": 5, "why": "screw pines between the palms; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Pandanus tectorius", "at": "-26.386139,153.090353", "height": 5.5, "crown": 5.5, "why": "screw pines between the palms; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
@@ -186,8 +189,14 @@
       {"is": "bar", "sort": "plank", "of": "wood", "colour": "#90877a", "from": [173.99, 0.367, 48.15], "to": [172.62, 0.367, 52.85], "wide": 0.141, "deep": 0.05, "times": {"n": 8, "step": [0.72, -0.007, 0.2099]}},
       {"is": "bar", "sort": "plank", "of": "wood", "colour": "#867e71", "from": [174.13, 0.366, 48.2], "to": [172.76, 0.366, 52.91], "wide": 0.141, "deep": 0.05, "times": {"n": 8, "step": [0.72, -0.007, 0.2099]}},
       {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [173.46, 0.2, 48.11], "to": [179.22, 0.14, 49.79], "wide": 0.12, "deep": 0.3, "sort": "plank"},
-      {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [172.14, 0.2, 52.62], "to": [177.9, 0.14, 54.3], "wide": 0.12, "deep": 0.3, "sort": "plank"},
-      {"is": "ground", "line": [[-24.58, -1.44], [-10.18, 2.76], [-12.28, 9.96], [-26.68, 5.76]], "foot": 0.84, "soft": 9}
+      {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [172.14, 0.2, 52.62], "to": [177.9, 0.14, 54.3], "wide": 0.12, "deep": 0.3, "sort": "plank"}
+    ]},
+    {"thing": "The boardwalk of Main Beach, garden wall", "at": "-26.386045,153.089945", "turn": 0, "why": "a low wall of field stones holds the upper lawn beside the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo", "parts": [
+      {"is": "wall", "of": "rubble", "stones": 0.34, "colour": "#8d8478", "from": [-8.11, -5.75], "to": [-6.14, -5.02], "foot": -0.5, "tall": 1.56, "thick": 0.55},
+      {"is": "wall", "of": "rubble", "stones": 0.34, "colour": "#8d8478", "from": [-6.14, -5.02], "to": [-5.76, -4.18], "foot": -0.5, "tall": 1.58, "thick": 0.55},
+      {"is": "wall", "of": "rubble", "stones": 0.34, "colour": "#8d8478", "from": [-5.76, -4.18], "to": [-6.38, -1.34], "foot": -0.5, "tall": 1.55, "thick": 0.55},
+      {"is": "wall", "of": "rubble", "stones": 0.34, "colour": "#8d8478", "from": [-6.38, -1.34], "to": [-7.03, 1.6], "foot": -0.5, "tall": 1.5, "thick": 0.55},
+      {"is": "wall", "of": "rubble", "stones": 0.34, "colour": "#8d8478", "from": [-7.03, 1.6], "to": [-7.19, 4.67], "foot": -0.5, "tall": 1.2, "thick": 0.55}
     ]},
     {"thing": "The boardwalk of Main Beach, stone edge", "at": "-26.386003,153.090000", "turn": 0, "why": "a knee-high edge of field stones between the boards and the lawn; photos Noosa Heads Main Beach 08 and 09 by Kgbo", "parts": [
       {"is": "block", "of": "rock", "colour": "#8d8478", "size": [0.53, 0.45, 0.44], "top": 0.83, "at": [1.12, 0.35, 3.32], "turn": 2.39},
