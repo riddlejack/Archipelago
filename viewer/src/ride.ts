@@ -160,9 +160,16 @@ export class Ride {
     return is;
   }
 
+  /** How many metres of street one gets to from this one, counted up to 250: a stub behind a house is no place to begin. */
+  private reach(l: Lane): number {
+    const seen = new Set([l]);
+    let sum = 0;
+    for (const q of seen) { if ((sum += q.len) >= 250) break; for (const t of this.onward(q)) seen.add(t.to); }
+    return sum;
+  }
   /** On the closest street, and where that is shut just there the next free spot along it, before or behind. */
   private kerb(x: number, z: number, most: number): { x: number; z: number; yaw: number } | null {
-    const l = this.nearestLane(x, z, most, this.yaw);
+    const l = this.nearestLane(x, z, most, this.yaw, false, (l) => (this.reach(l) < 250 ? 80 : 0));
     if (l) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
       const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null) && this.free(q.x, q.z));
       if (a) return { x: a.x, z: a.z, yaw: Math.atan2(a.dx, a.dz) };
@@ -422,13 +429,13 @@ export class Ride {
   private picks = 0;
 
   /** The lane nearest to a spot that runs about the way one faces, whatever two wheels may use. */
-  private nearestLane(x: number, z: number, most: number, yaw: number, on = false): { lane: Lane; s: number } | null {
+  private nearestLane(x: number, z: number, most: number, yaw: number, on = false, more: (l: Lane) => number = () => 0): { lane: Lane; s: number } | null {
     let best: { lane: Lane; s: number } | null = null, bd = most;
     for (const l of this.app.street.roads?.lanes ?? []) {
       if (!(l.ridden || l.use !== 'bus') || l.pocket || l.len < 6) continue;
       const q = nearestOn(l, x, z);
       if (q.d > bd) continue;
-      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0); // (`on`: rather one that goes somewhere)
+      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0) + more(l); // (`on`: rather one that goes somewhere)
       if (k < bd) { bd = k; best = { lane: l, s: q.s }; }
     }
     return best;
