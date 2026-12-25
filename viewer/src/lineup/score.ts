@@ -7,6 +7,10 @@ import type { Fine, Small } from './find';
  *  much each further one counts. */
 export const SLACK = [2.5, 5, 1, 0.5];
 
+/** How far the depths of one drawing spread, or 0 where it is all one wall or all sky. Such a drawing is like no photo; and with a spread of next to nothing to divide by,
+ *  the graphics card's rounding alone made it out to be thousands of times too alike (c98 from a town typed, 2026-12-25: a 'yes' far off). */
+export const spread = (sum: number, squares: number, n: number): number => { const s = squares - (sum * sum) / n; return s < n * 1e-3 ? 0 : Math.sqrt(s); };
+
 const B = 16, START = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D sheet; uniform ivec2 size, cells; uniform int wide; uniform float jump;
@@ -113,8 +117,8 @@ export class Judge {
   alike(count: number, across: number, jump: number, last: number): number[] {
     const { w, h, near, skies, steps } = this.small, n = w * h;
     return this.sums('ALIKE', 3, this.draw.sheet!, { photo: this.photo, lines: this.edge }, w, h, across, count, (at) => { const gl = this.draw.gl; gl.uniform1f(at.jump, jump); gl.uniform1i(at.last, last); }).map(([s1, s2, ns, both, a0, a1, a2, edge, d1, d2]) => {
-      const g = Math.sqrt(Math.max(1e-9, s2 - (s1 * s1) / n)); let c = near ? -1 : 0;
-      if (near) [a0, a1, a2].forEach((ab, k) => { const { sums: a, squares } = this.own[k]; c = Math.max(c, (ab - (a * s1) / n) / (Math.sqrt(Math.max(1e-9, squares - (a * a) / n)) * g)); });
+      const g = spread(s1, s2, n); let c = near ? -1 : 0;
+      if (near && g) [a0, a1, a2].forEach((ab, k) => { const { sums: a, squares } = this.own[k]; c = Math.max(c, (ab - (a * s1) / n) / (Math.sqrt(Math.max(1e-9, squares - (a * a) / n)) * g)); });
       const s = skies > 20 && skies < n - 20 && ns > 0 && ns < n ? (both - (ns * skies) / n) / Math.sqrt((ns - (ns * ns) / n) * (skies - (skies * skies) / n)) : 0;
       const e = edge < 30 ? -1 : steps ? 1 - (d1 / edge / 16 + d2 / edge / 6) : 1 - d2 / edge / 3;
       return (near ? c + 0.8 * s : 1.5 * s) + 0.8 * e;

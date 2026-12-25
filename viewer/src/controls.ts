@@ -134,6 +134,7 @@ export class Rig {
   private waded = false;
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private faced: { for: number; to: number | null } = { for: 0, to: null };
+  private penned = 0; // (times in a row with no way on in any direction)
   /** One only looks about from where a view stands, high up or over water: nothing moves the eye or changes its lens until one sets off. */
   private looking = false;
 
@@ -691,6 +692,9 @@ export class Rig {
         const slow = Math.hypot(v.x, v.z) < 0.8;
         f.for = (against || slow) && this.view(px, pz, this.yaw) < 4 ? f.for + dt : slow ? f.for + dt * 0.24 : Math.min(f.for, 0);
         if (f.for > (crag(px + F.x * 2.5, pz + F.z * 2.5) ? 0.2 : 0.6)) {
+          // (a kerb or the rim of a pool: over it, rather than back)
+          const over = this.stride(F, 0.25);
+          if (over) { this.faced = { for: 0, to: null }; return this.vault(over); }
           const goes = (d: number, far: number, leaves = false): boolean => {
             const p = Math.sin((this.yaw + d) * D), q = -Math.cos((this.yaw + d) * D);
             for (let k = 0.5, y = here; k <= far; k += 0.5) {
@@ -702,7 +706,13 @@ export class Rig {
           };
           const free = (d: number, far: number): boolean => Math.min(this.view(px, pz, this.yaw + d), this.view(px, pz, this.yaw + d - 12) * 2, this.view(px, pz, this.yaw + d + 12) * 2) >= far, ways = [30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180], open = ways.filter((d) => goes(d, 4));
           const d = open.find((d) => free(d, 10)) ?? open.find((d) => free(d, 5)) ?? open[0] ?? ways.find((d) => goes(d, 3, true)) ?? ways.find((d) => goes(d, 1.5, true));
-          if (d === undefined) f.for = -1; else f.to = this.yaw + d;
+          if (d !== undefined) { f.to = this.yaw + d; this.penned = 0; }
+          else {
+            f.for = -1;
+            // (shut in on all sides, in a pit or between hedges: out to the open ground nearest, and on that way)
+            const out = ++this.penned > 1 && !this.outside(px, pz) ? this.shore(px, pz, here, 1, 40, 2) : null;
+            if (out) { this.penned = 0; this.faced = { for: 0, to: null }; this.yaw = Math.atan2(out.x - px, pz - out.z) / D; return this.hopOver(out); }
+          }
         }
       }
       const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
@@ -754,7 +764,7 @@ export class Rig {
   /** Where one stands again after a step over the kerb or the low wall ahead, if nothing of it is higher than `lift` over one's knees and there is ground behind it. */
   private stride(f: THREE.Vector3, lift: number): THREE.Vector3 | null {
     const { x, z, y } = this.pos, here = this.foot(x, z, y - EYE), wade = this.waded ? WADE : PADDLE;
-    for (let d = 0.2, free = 0; d < 2.4; d += 0.2) {
+    for (let d = 0.2, free = 0; d < 3.2; d += 0.2) {
       const u = x + f.x * d, w = z + f.z * d, g = this.floor(u, w, here + lift);
       if (this.hurdle(u, w, here + lift) || this.rail(u, w, here)) return null;
       free = this.room(u, w) && Math.abs(g - here) < 0.7 && this.depth(u, w, g) <= wade && !this.taken(u, w, g) ? free + 1 : 0;

@@ -394,8 +394,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
-    const paper = rise ? await rise.hold() : null;
-    if (gone()) return;
+    const paper = rise?.hold() ?? null;
     if (rise && !paper) earth.asleep = false;
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
@@ -437,6 +436,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await a.whole();
     along_(1);
     await fall;
+    if (paper) await rise!.stands;
     if (gone()) return;
     a.run();
     me.where ||= [a.doc.place.locality ?? a.doc.place.park ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
