@@ -182,7 +182,7 @@ body[data-at="going"]:not([data-crossing]) .rule { opacity: 1; }
 .rise[data-on] { opacity: 1; pointer-events: auto; }
 .rise[data-still] { cursor: default; }
 .rise:active:not([data-still]) { cursor: grabbing; }
-.rise canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rise canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 /* a finished place on its way: its picture as a copy, turning to color from the top down. The browser moves these by itself (plate.ts) */
 .plate { position: absolute; inset: 0; z-index: 1; overflow: hidden; visibility: hidden; background: var(--paper); }
 .plate[data-on] { visibility: visible; }
