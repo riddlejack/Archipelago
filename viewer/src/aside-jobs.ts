@@ -2,7 +2,7 @@
 // numbers, objects of them) out, and nothing else read from the page. Its file may not bring in three or the shaders, or every
 // worker would read all of them: keep the sums apart from what draws them (ground-sums.ts beside terrain.ts).
 import { airTables } from './atmosphere';
-import { bulge } from './bulge';
+import { bulge, standing } from './bulge';
 import { cliffTiles } from './cliff-sums';
 import { goodsPixels } from './goods-sums';
 import { ground } from './ground-sums';
@@ -25,6 +25,6 @@ import { soundOf } from './sound-bake';
 import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
-  ground, surface, cutLayers, goodsPixels, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
+  ground, surface, cutLayers, goodsPixels, cliffTiles, bulge, standing, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
   airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, townPlan, treeField, turnedPicture, lampsCast, letterEdges, paved, leans,
 };

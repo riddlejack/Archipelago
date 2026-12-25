@@ -17,6 +17,6 @@ export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; r
     lean.image.data = p.lean;
     t.needsUpdate = lean.needsUpdate = true;
   });
-  later(ready);
+  later(ready, true);
   return { sheet: t, lean, rows, ready };
 }
