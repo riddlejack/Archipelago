@@ -1355,6 +1355,10 @@ def again(w) -> None:
     if len(hit):
         band &= surface.rasterize([(ways[i].geom.buffer(surface.width_of(ways[i]) / 2 + 1.5), 1) for i in hit], g) == 0
     band &= (v < 1.3) & (v > -2)
+    if (tar := w.data.get("tar")) is not None and not tar.is_empty:  # nor from under the kerb of a street that runs close behind the wall: it hung down into the ditch
+        band &= (v < .35) | (surface.rasterize([(tar.buffer(1.3), 1)], g) == 0)
+        if not band.any():
+            return
     x, z = g.centres()
     far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
     left = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
@@ -1592,6 +1596,20 @@ def _grounded(w, q: np.ndarray, y0: np.ndarray, most: float = 2.5) -> np.ndarray
     return np.where(gap > -.3, now + .6, y0)
 
 
+def _unspurred(q: np.ndarray, *more: np.ndarray, short: float = 1.5) -> tuple:
+    """A wall that steps back a pace and goes on the way it came has no such corner: where two pieces were joined end to end its flagstones stuck out over the street like a tongue."""
+    q, more = np.asarray(q, float), [np.asarray(m) for m in more]
+    while len(q) > 2:
+        d = np.diff(q, axis=0)
+        l = np.maximum(np.hypot(*d.T), 1e-6)
+        back = ((d[:-1] * d[1:]).sum(1) < -.5 * l[:-1] * l[1:]) & (np.minimum(l[:-1], l[1:]) < short)
+        if not back.any():
+            break
+        i = int(np.argmax(back)) + 1
+        q, more = np.delete(q, i, 0), [np.delete(m, i, 0) for m in more]
+    return q, *more
+
+
 def things(w):
     """(outline, tags) of each piece of wall."""
     if not w.data.get("embanked"):
@@ -1607,6 +1625,7 @@ def things(w):
     spot = lambda v: tuple(np.round(np.asarray(v, float), 2))
     comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
     for q, y1, y0, under, way, *far in w.data["embanked"]:
+        q, y1, y0 = _unspurred(q, y1, y0)
         if not under and (y0 := _grounded(w, q, y0)) is None:
             continue
         ln = shapely.LineString(q)

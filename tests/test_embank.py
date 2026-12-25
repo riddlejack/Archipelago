@@ -1101,3 +1101,26 @@ def test_a_mill_stream_between_houses_is_filled_from_wall_to_wall():
     lane = embank._dug(w(8.), g, town)
     assert lane[30:-30][:, np.abs(X[0]) < 3.5].all() and not lane[np.abs(X) > 5].any()
     assert embank._dug(w(8.), g, wild) is None and embank._dug(w(40.), g, town) is None  # not in a meadow, and no river with shores
+
+
+def test_the_ground_under_a_kerb_close_behind_a_wall_is_not_dug_away_again():
+    g = Grid(32, 64)
+    x, z = g.centres()
+    p = np.column_stack([np.zeros(61), np.arange(30., -31., -1)])
+    def after(tar):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x < 0, 2.0, .6)], data={"near": {}, "embanked": [(p, np.full(61, 2.0), np.full(61, .6), False, False)], "tar": tar,
+                            "ledges": {"lines": [p], "p": p, "up": np.tile([-1., 0.], (61, 1)), "good": np.ones(61, bool), "top": np.full(61, 2.0), "foot": np.full(61, .6)}})
+        embank.again(w)
+        return w.ground[0]
+    behind = (x > -1.2) & (x < -.4) & (abs(z) < 25)
+    dug = after(None)
+    assert dug[behind].max() < .7
+    assert after(shapely.box(-9, -32, -1.6, 32))[behind].min() > 1.9 and np.array_equal(after(shapely.box(-20, -32, -9, 32)), dug)
+
+
+def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
+    q = np.array([[325.13, -426.6], [324.66, -425.56], [325.5, -427.44], [326.3, -430.67]])
+    line, top = embank._unspurred(q, np.array([2.5, 2.6, 2.7, 2.8]))
+    assert np.array_equal(line, q[[0, 2, 3]]) and np.array_equal(top, [2.5, 2.7, 2.8])
+    square = np.array([[0., 0.], [8., 0.], [8., 1.], [16., 1.]])
+    assert embank._unspurred(square)[0].shape == (4, 2)
