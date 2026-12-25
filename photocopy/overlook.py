@@ -12,7 +12,7 @@ import re
 import numpy as np
 from . import nd as ndimage
 
-from . import fallpeak, spine
+from . import fallpeak, oldman, spine, summits
 from .geo import Frame
 from .raster import Grid
 from .sources import dem, imagery, overture
@@ -35,6 +35,8 @@ def find(lat: float, lon: float) -> dict | None:
     if high - float(np.median(h)) < .5 * STANDS:  # most places on Earth, and nothing more is fetched for them
         return None
     about = [f for f in overture.query("land", fr, 1500, overture.index(), ("peak", "volcano", *ROCKS)) if f.name]
+    if any(summits.known(f.name) and math.hypot(f.geom.centroid.x, f.geom.centroid.y) < oldman.NEAR for f in about):  # a pillar on its side is what one came for (oldman.py)
+        return None
     tops = [(math.hypot(f.geom.centroid.x, f.geom.centroid.y), f) for f in about if f.props.get("class") in ("peak", "volcano")]
     edge = _edge(small, h)
     on = [t for t in tops if t[0] < CLOSE or t[0] < WIDE and not edge and _tops(small, h, t[1].geom.centroid)]

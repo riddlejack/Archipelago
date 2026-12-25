@@ -127,11 +127,11 @@ export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture
 }
 
 /** The photographed face at a point `p` of a wall that looks towards `way` (x, z), read along whichever two of eight directions run nearest to
- *  the wall: its colour beside the whole's, how it tilts, and how open it lies. */
-export function readStone(S: StoneDoc, seen: THREE.Texture[], p: N, way: N, n: N): Seen {
+ *  the wall: its colour beside the whole's, how it tilts, and how open it lies. `along`: how `p` changes from pixel to pixel, for whoever asks inside an `If`, where the card can't tell. */
+export function readStone(S: StoneDoc, seen: THREE.Texture[], p: N, way: N, n: N, along?: [N, N]): Seen {
   const slide = uniformArray(S.slide, 'float') as N;
   const f = fract(atan(way.y, way.x).div(Math.PI).add(1.5)).mul(WAYS).toVar(), k = floor(f), t = fract(f).sub(0.5).div(0.3).add(0.5).clamp(0, 1).toVar();
-  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), foot = footOf(gx, gy), wide = broader(float(S.px), foot), more = max(wide.mul(S.px).div(foot), 1).toVar();
+  const gx = along?.[0] ?? dFdx(p).toVar(), gy = along?.[1] ?? dFdy(p).toVar(), foot = footOf(gx, gy), wide = broader(float(S.px), foot), more = max(wide.mul(S.px).div(foot), 1).toVar();
   const two = [0, 1].map((i) => {
     const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec2(cos(a), sin(a)).toVar();
     const at = vec2(dot(p.xz, T).add(slide.element(int(m))).div(S.wide), float(S.top).sub(p.y).div(S.high)).toVar();
