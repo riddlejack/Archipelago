@@ -488,8 +488,8 @@ export class Layout {
   private roof(): void {
     const { w } = this, f = w.f;
     const top = w.first + w.floors * w.storey + (f.flat ? Math.max(f.tall, 0.2) : 0);
-    // a dish near the top of a wall, looking for its satellite
-    if (DISHES.has(this.cc) && w.L > 3 && w.floors >= 1 && this.r(80) < (w.face === FRONT ? 0.14 : 0.22)) {
+    // a dish near the top of a wall, looking for its satellite (England's listed old streets are kept clear of them)
+    if (DISHES.has(this.cc) && w.L > 3 && w.floors >= 1 && this.r(80) < (w.face === FRONT ? 0.14 : 0.22) * (this.doc.old && this.cc === 'GB' ? 0.12 : 1)) {
       const u = this.r(81) < 0.5 ? 0.45 : w.L - 0.45, y = w.first + w.storey * (w.floors - 1) + w.storey * 0.62;
       if (!w.mask && !w.balcony) this.put('dish', u, y, 0, 1, 1, 1, [0.55, 0.55, 0.53], SKIN.plain, 70);
     }
