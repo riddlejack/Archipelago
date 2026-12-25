@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib
 import math
 import pkgutil
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -35,7 +36,7 @@ SEEN = {
     "Hungarian Parliament Building": (188, -34, 62, 0, 36, 74), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
     "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
     "Arc de Triomphe": (-44, -22, 8, -2, 23, 72), "Palais Garnier": (-58, -18, 4, 0, 18, 60), "Louvre Pyramid": (-36, 14, 14, 0, 7, 58),
-    "Christ the Redeemer": (-34, 6, 4, 0, 21, 66), "India Gate": (-58, 10, 8, 0, 19.5, 50), "Gateway of India": (-42, -16, 6, 0, 11, 56), "Hawa Mahal": (-26, 8, 0, 0, 13, 64),
+    "Christ the Redeemer": (-27, 5, 4, 0, 20, 72), "India Gate": (-58, 10, 8, 0, 19.5, 50), "Gateway of India": (-42, -16, 6, 0, 11, 56), "Hawa Mahal": (-26, 8, 0, 0, 13, 64),
     "Burj Khalifa": (-230, 398, 0, 0, 325, 74), "Petronas Towers": (296, 352, 0, 0, 185, 58), "Shanghai Tower": (230, -398, 0, 0, 245, 68), "Shanghai World Financial Center": (-230, -398, 0, 0, 200, 60),
     "Jin Mao Tower": (-130, -357, 0, 0, 170, 62), "Taipei 101": (357, 130, 0, 0, 205, 66), "One World Trade Center": (-192, 526, 0, 0, 235, 58),
 }
@@ -100,6 +101,33 @@ def alone(w, reach: float = 9000.0) -> list[tuple[dict, object, bool]]:
             S = scheme(w, m, 0.0)
             out.append(({"id": m["name"], "height": 30.0}, shapely.Polygon([S.w(*q) for q in S.style["outline"]]), r < 1500))
     return out
+
+
+def under(fr, horns: list) -> list:
+    """The summits that the survey from orbit cut short (summits.py), each under the statue that stands on it and not beside: such a survey has a mountain's top a street's width off."""
+    out = []
+    for q in horns:
+        for m in AT:
+            x, z = map(float, fr.xz(*m["at"]))
+            if m.get("alone") and math.hypot(q.x - x, q.z - z) < 150:
+                q = replace(q, x=x, z=z, lift=q.lift + 60, reach=max(q.reach, 240.0))
+        out.append(q)
+    return out
+
+
+def terrace(fr, h: np.ndarray, grid, horns: list, wide: float = 27.0) -> np.ndarray:
+    """The ground round such a statue made level, as its builders made it."""
+    for m in AT:
+        if not m.get("alone"):
+            continue
+        x, z = map(float, fr.xz(*m["at"]))
+        top = next((q.top for q in horns if (q.x, q.z) == (x, z)), None)
+        if top is None or not grid.contains(x, z):
+            continue
+        X, Z = grid.centres()
+        out = np.clip((np.hypot(X - x, Z - z) - wide) / 9, 0, 1)
+        h = np.where(out < 1, (top - 1.5) * (1 - out) + h * out, h).astype(h.dtype)
+    return h
 
 
 def holds(w, spot) -> bool:
