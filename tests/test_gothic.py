@@ -150,3 +150,13 @@ def test_milan_stands_whole_and_its_front_is_on_the_square():
     rough = len(M.T)
     assert rough < 170000
     assert gothic.core(S).bounds[2] < 54
+
+
+def test_where_only_one_tower_was_finished_the_other_ends_at_the_gallery():
+    def made(**known):
+        S = gothic.Scheme(np.array([0.0, 0.0]), np.array([1.0, 0.0]), 0.0, 80, 7, 26, 38, [(14, 12)], None, [gothic.Tower(6, v, 12, 12, 62, 62) for v in (-13, 13)], 20, 12,
+                          style=dict(front="gable", rose=5.0, stone="#c9c2b3", trim="#d3ccbd", lead="#7d8386", kings=-1, known=known))
+        gothic.raise_(S, False)
+        return S
+    S = made(lone=-1)
+    assert [t.v for t in S.raised] == [-13] and len(made().raised) == 2
