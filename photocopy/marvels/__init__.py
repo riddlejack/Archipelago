@@ -130,6 +130,18 @@ def terrace(fr, h: np.ndarray, grid, horns: list, e0: float = 0.0, wide: float =
     return h
 
 
+def yard(w, p: dict, poly) -> dict:
+    """A house of its precinct that the map knows by its outline alone: `yard` in a row tells how far that reaches, how high they stand, and of what (they were blocks of flats)."""
+    if p.get("height") and not p.get("seen_height") or p.get("num_floors") or p.get("parts") or getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return p
+    c = poly.centroid
+    for m in AT:
+        if "yard" in m and math.hypot(*(a - b for a, b in zip((c.x, c.y), map(float, w.frame.xz(*m["at"]))))) < m["yard"][0]:
+            reach, high, colour, of = m["yard"]
+            return {**p, "height": high, "facade_color": colour, "facade_material": of, "roof_shape": "flat", "class": "civic" if p.get("class") in (None, "house", "residential", "apartments") else p["class"]}
+    return p
+
+
 def grounds(w) -> list:
     """What ground those near by stand on."""
     if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
