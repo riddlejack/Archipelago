@@ -48,3 +48,14 @@ def test_a_ring_is_a_loop():
 def test_the_part_in_a_tunnel_is_left_to_the_ground():
     f = SimpleNamespace(props=dict(level_rules=[dict(value=1, between=[0, .4]), dict(value=1, between=[.4, .6]), dict(value=-1, between=[.6, 1])]))
     assert el._levels(f) == [(0, .6)]
+
+
+def test_a_great_bridge_carries_the_tracks_itself():
+    """New York's trains cross on the Manhattan Bridge: no low trestle a second time below its deck, across the park and into the river."""
+    s = np.arange(0, 1001, 10.0)
+    c = np.column_stack([s, 0 * s])
+    deck = lambda form, rail=False: SimpleNamespace(c=c, half=np.full(len(s), 18.0), rail=rail, length=1000.0, more=dict(form=form))
+    lines = [(shapely.LineString([(-200, 5), (900, 5)]), "along"), (shapely.LineString([(400, -300), (420, 300)]), "over")]
+    left = lambda b: [(n, round(q.length)) for q, n in el.ashore(lines, [b])]
+    assert left(deck("suspension")) == [("along", 200), ("over", 600)]
+    assert left(deck("el")) == left(deck("beam", rail=True)) == [("along", 1100), ("over", 600)]
