@@ -2,10 +2,10 @@
 
     python3 tools/bench/church.py 48.3985,9.9925 DE germany OUT.png -- -120,3,60,0,60,0,70 [another camera …]
     python3 tools/bench/church.py 50.0617,19.9373 PL east_europe=palace OUT.png -- …      the largest building there, as a palace
+    python3 tools/bench/church.py 48.4478,1.4878 FR kit OUT.png -- …                       a cathedral that has a kit of its own (gothic.py)
 
 A camera is where it stands (x, y, z), what it looks at (x, y, z) and its lens in degrees, in metres from the church's middle: x east, y up,
-z south. `germany` is a region of facades.py. Cathedrals with a kit of their own (gothic.py) are not shown here, and neither are windows that
-the viewer draws in a wall's shader: this is for shapes. Wants viewer/node_modules, and Playwright's Chromium."""
+z south. `germany` is a region of facades.py. Windows that the viewer draws in a wall's shader are not shown: this is for shapes. Wants viewer/node_modules, and Playwright's Chromium."""
 
 import hashlib
 import os
@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -20,7 +21,7 @@ import shapely
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from photocopy import buildings as B, landmarks  # noqa: E402
+from photocopy import buildings as B, gothic, landmarks, soot  # noqa: E402
 from photocopy.sources import overture  # noqa: E402
 
 RGB = {B.GLASS: (.05, .06, .09), B.PITCHED: (.32, .2, .15), B.LEVEL: (.45, .42, .38), B.TRIM: (.72, .66, .54), B.SHEET: (.25, .42, .37), B.IRON: (.08, .08, .08), B.GILT: (.7, .5, .1), B.TIMBER: (.2, .12, .07)}
@@ -66,18 +67,38 @@ def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
     return M, landmarks.build(j, M, np.random.default_rng(seed))[0]
 
 
+def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
+    """One of gothic.py's: its triangles and their colors, darker where soot lies."""
+    f, idx = overture.Frame(lat, lon), overture.index()
+    b = max(overture.query("building", f, 60, idx), key=lambda q: q.geom.area)
+    parts = [(q.props, q.geom) for q in overture.query("building_part", f, 120, idx) if q.props.get("building_id") == b.props["id"]]
+    w = SimpleNamespace(frame=f, place={"cc": cc}, data={}, height=lambda x, z: np.zeros(np.shape(x)))
+    M = gothic.raise_(gothic.find(w, b.props, b.geom, parts, 0.0))
+    P, T, hue = np.array(M.P, np.float32), np.array(M.T), {}
+    C = np.array([hue.setdefault(c, [(int(c[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)]) for c in M.C], np.float32)
+    under = np.clip(soot.CODE - np.array(M.F, np.float32), 0, 60)  # metres below the ledge
+    C *= np.where((np.array(M.F) < soot.CODE + 1) & (under < 12), .55 + .45 * under / 12, 1)[:, None]
+    c = b.geom.centroid
+    return (P - np.float32([c.x, 0, c.y]))[T].reshape(-1, 3), C[T].reshape(-1, 3)
+
+
 def main(argv: list[str]) -> None:
     cut = argv.index("--")
     (at, cc, where, out), cams = argv[:cut], [[float(v) for v in a.split(",")] for a in argv[cut + 1:]]
-    M, top = church(*map(float, at.split(",")), cc, where)
-    print(f"{top:.0f} m high, {len(M.T):,} triangles")
+    lat, lon = map(float, at.split(","))
+    if where == "kit":
+        P, C = cathedral(lat, lon, cc)
+    else:
+        M = church(lat, lon, cc, where)[0]
+        T, K = np.array(M.T), np.array(M.K)
+        K = K if K.ndim == 1 else K[:, 0]
+        P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), (.6, .53, .41)) for k in K], np.float32)[T].reshape(-1, 3)
+    print(f"{P[:, 1].max():.0f} m high, {len(P) // 3:,} triangles")
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        T, K = np.array(M.T), np.array(M.K)
-        K = K if K.ndim == 1 else K[:, 0]
-        np.array(M.P, np.float32)[T].reshape(-1, 3).tofile(d / "p.bin")
-        np.array([RGB.get(int(k), (.6, .53, .41)) for k in K], np.float32)[T].reshape(-1, 3).tofile(d / "c.bin")
+        P.astype(np.float32).tofile(d / "p.bin")
+        C.astype(np.float32).tofile(d / "c.bin")
         (d / "page.js").write_text(PAGE)
         (d / "run.cjs").write_text(RUN)
         subprocess.run([ROOT / "viewer/node_modules/.bin/esbuild", "page.js", "--bundle", "--outfile=page.out.js", "--log-level=error"], cwd=d, check=True, env=os.environ | {"NODE_PATH": str(ROOT / "viewer/node_modules")})

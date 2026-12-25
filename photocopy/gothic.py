@@ -34,7 +34,7 @@ FAMOUS = [
     dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#cfc6b1", trim="#d6cebb", lead="#83898d", fleche="#6d7274"),
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
-    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", royal=True, rose=6.0, kings=0, stone="#bcb4a3", trim="#c6beae", lead="#8d9e93"),
+    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", royal=True, rose=6.0, kings=0, stone="#b8b3a9", trim="#c2bdb3", lead="#8d9e93"),
     dict(name="Cologne", at=(50.9413, 6.9583), front="spire", single=True, rose=0, kings=-1, stone="#5f594e", trim="#827b6e", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
@@ -1047,7 +1047,10 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True, eyes=Fals
             head = foils(*at(t, .80), w * 1.04, 3, t, 2) if fine else shapely.Point(*at(t, .80)).buffer(w, quad_segs=3)
             holes.append(shapely.union_all([ray(t, r * .655, r * .80, r * .655 * math.sin(step / 4) - r * .014, w * .86), head]))
     holes += [foils(*at((i + .5) * step, .88), r * .055, 4, (i + .5) * step, 2) if eyes else shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
+    since = len(W.M.P)
     W.plate(disc.difference(shapely.union_all(holes)), -deep + .42, -deep + .04, TRIM)
+    if hasattr(W.M, "F"):  # one tone all over: told corner by corner what lies over it, a wheel of stone becomes a chessboard
+        W.M.F[since:] = [soot.CODE - 5.0] * (len(W.M.P) - since)
     for k, (r0, r1, z) in enumerate(((1.0, 1.05, -.5), (1.05, 1.10, -.25), (1.10, 1.17, .12))):
         W.plate(shapely.Point(x, y).buffer(r * r1, quad_segs=seg).difference(shapely.Point(x, y).buffer(r * r0, quad_segs=seg)), z, -deep, TRIM)
 
@@ -1214,11 +1217,17 @@ def tower(M, S, t: Tower, y0, fine):
     if spire:
         r = min(a, b) * (.80 if lace else .94)
         openwork(M, S, t.u, t.v, r, t.top, t.drum or min((t.tip - t.top) * .22, 16), t.tip, fine, leaves=lace or not royal, tracing=lace, broad=.54 if lace else .56,
-                 holes=S.style.get("name") == "Cologne", scales=S.style.get("scales", "#6d6a63") if royal and not lace else None)
+                 holes=S.style.get("name") == "Cologne", scales=S.style.get("scales", "#6d6a63") if royal and not lace else None, tiers=2 if lace else 1)
 
 
-def openwork(M, S, u, v, r, top, drum, tip, fine, leaves=True, tracing=False, broad=.56, holes=False, scales=None) -> None:
-    """Eight sides of tall open arches, a gable over each, and on them a spire of stone with holes cut in it like leaves."""
+def openwork(M, S, u, v, r, top, drum, tip, fine, leaves=True, tracing=False, broad=.56, holes=False, scales=None, tiers=1) -> None:
+    """Eight sides of tall open arches, a gable over each, and on them a spire of stone with holes cut in it like leaves. `tiers` 2: a second, narrower ring of arches on the first."""
+    if tiers > 1:
+        low = drum * .56
+        openwork(M, S, u, v, r, top, low, None, fine, leaves, tracing, broad)
+        for k in np.arange(8) * math.pi / 4 + math.pi / 8 if fine else ():
+            pinnacle(M, S, u + r * .95 * math.cos(k), v + r * .95 * math.sin(k), 1.0, top + low - .6, drum * .3, leaves=3)
+        return openwork(M, S, u, v, r * .78, top + low, drum - low, tip, fine, leaves, tracing, max(broad, .68), holes, scales)
     ring = [(u + r * math.cos(k), v + r * math.sin(k)) for k in np.arange(8) * math.pi / 4 + math.pi / 8][::-1]
     for p, q in zip(ring, ring[1:] + ring[:1]):
         W = Wall(M, S, p, q)
@@ -1232,6 +1241,8 @@ def openwork(M, S, u, v, r, top, drum, tip, fine, leaves=True, tracing=False, br
             W.flat(L, -1.2, SHEET)
         gablet(W, W.L / 2, W.L * .5, top + drum - 1.2, W.L * 1.05, 0, .35, 4 if fine else 0)
     up = top + drum
+    if tip is None:
+        return
     apex = (*S.w(u, v), 0)
     for p, q in zip(ring, ring[1:] + ring[:1]):  # eight sides of stone, holes like leaves cut in them, and leaves up every edge
         A, B = np.array(S.w(*p)), np.array(S.w(*q))
@@ -1284,7 +1295,8 @@ def front(M, S: Scheme, fine: bool) -> None:
     if royal := bool(st.get("royal")):  # three doors and three tall lights over them, side by side in the middle; the feet of the towers are plain
         g = mid / 3
         doors, pw, ph = (W2 / 2 - g, W2 / 2, W2 / 2 + g), (g * .84, g * .96, g * .84), (t1 * .48, t1 * .56, t1 * .48)
-        lights = [(x, g * (.60 if i == 1 else .50), t1 * .69, t2 + (1.0 if i == 1 else .2)) for i, x in enumerate(doors)]
+        sill = t1 * .645  # all three begin close over the doors, and the middle one is the great one
+        lights = [(x, g * (.72 if i == 1 else .46), sill, sill + (t2 + 1.0 - sill) / (1.0 if i == 1 else 1.2)) for i, x in enumerate(doors)]
     r = min(st.get("rose") or 0, mid * .42)
     cy = t2 + (t3 - t2) * .52
     # the wall, open for doors, rose and lights
