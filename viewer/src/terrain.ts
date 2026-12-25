@@ -14,7 +14,7 @@ import { downhill, glades, patches, scree, scrub, slabs, turf, type Afar, type C
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
-import { lampLight, thrownLight } from './lamplight';
+import { hollowed, lampLight, thrownLight } from './lamplight';
 import { fill as buried, walked } from './snow';
 import { ABOVE, WALKED, patches as lawns, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
@@ -396,6 +396,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // where only one of the two is seen the other is not looked up
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
     if (g.index === 0) { const trod = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(7)), 0.5)); walked.assign(mix(trod(main), trod(other), k)); } // tar, paving and gravel, where there is a path at all
+    if (g.index === 0) { // What the houses hide of the sky the finish takes from all that lies between them. Said here too, bare paving in an alley was ten times as dark as the slabs and the tar beside it.
+      const hard = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(12)), 0.5));
+      open.assign(mix(open, float(1), mix(hard(main), hard(other), k).mul(hollowed)));
+    }
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
     const over_ = smoothstep(0.06, 0.28, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();

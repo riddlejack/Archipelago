@@ -1,10 +1,12 @@
 // What the maker of drafts lets others do beside it (hand.ts, a worker): each needs nothing but what it is given, and is the same to the bit
 // wherever it is done. Pictures come back as files. (The page opens a picture of any kind, whatever its name ends in.)
+import { afield } from './afield';
 import { Frame } from './frame';
 import { bared, early, ground, work, type Aside, type Early, type Grounds, type Roofs } from './ground';
 import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
+import { housed } from './paper';
 import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
@@ -53,13 +55,24 @@ function traded({ lat, lon, far, thrifty }: Trade): Traded {
   const key = `${lat} ${lon} ${far}`, f = new Frame(lat, lon);
   let t = trades.get(key);
   if (!t) trades.set(key, (t = {
-    places: survey(f, 'places', ['place'], far, 14).catch(() => []),
+    places: survey(f, 'places', ['place'], far, 14, false, far).catch(() => []),
     // (which house a shop is in: by its house number, and by a second map of the same shops)
-    doors: survey(f, 'addresses', ['address'], far + 60, 14).catch(() => []),
+    doors: survey(f, 'addresses', ['address'], far + 60, 14, false, far + 320).catch(() => []),
     twice: thrifty ? Promise.resolve([]) : second(f, far).catch(() => []),
   }));
   return t;
 }
+
+/** The outlines of the town past the near mile: whoever fetches them keeps them for `afield`. */
+const outlines = new Map<string, Promise<Shape[]>>();
+const outer = (lat: number, lon: number, to: number): Promise<Shape[]> => {
+  const key = `${lat} ${lon} ${to}`;
+  let p = outlines.get(key);
+  if (!p) outlines.set(key, (p = survey(new Frame(lat, lon), 'buildings', ['building'], to, 13, true, to).catch(() => [])));
+  return p;
+};
+/** `had`: the houses put up in full, by their ids; `lands`: the ground past the near square. The rest as `afield` in afield.ts has it. */
+export interface AfieldAsk { lat: number; lon: number; lands: Plot['lands']; had: string[]; facts: Float32Array; stride: number; spans: Float32Array; tall: { x: number; z: number; r: number }[]; from: number; to: number }
 
 let standing: { made: ReturnType<typeof houses>; go: () => void; plot: Plot } | null = null;
 
@@ -96,6 +109,14 @@ export const JOBS = {
   beyond: (spot: Spot): Promise<void> => beyond(spot).then(() => undefined),
   /** what the maps know of the shops round the spot */
   trade: async (o: Trade): Promise<void> => { traded(o); },
+  /** the outlines of the houses past the near mile ... */
+  outer: async ({ lat, lon, to }: { lat: number; lon: number; to: number }): Promise<void> => { void outer(lat, lon, to); },
+  /** ... and the blocks that stand for them, once it is known what the near ones look like */
+  afield: async ({ lat, lon, lands, had, facts, stride, spans, tall, from, to }: AfieldAsk): Promise<Float32Array | null> => {
+    const seen = await outer(lat, lon, to);
+    outlines.clear();
+    return afield({ frame: new Frame(lat, lon), ground: overland(lands) }, new Set(had), seen, facts, stride, spans, tall, from, to);
+  },
   /** which shop is in which house (places.ts), `far` metres round the spot, with no more of the houses and streets than that takes */
   shops: async ({ buildings, streets, cc, ...o }: Trade & { buildings: Shape[]; streets: Shape[]; cc: string }): Promise<Told> => {
     const t = traded(o), [places, doors, twice] = await Promise.all([t.places, byNow(t.doors), byNow(t.twice)]);
@@ -110,6 +131,8 @@ export const JOBS = {
   level: levelOf,
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
+  /** the houses of the paper model a visitor watches meanwhile (paper.ts) */
+  blocks: async (ask: Parameters<typeof housed>[0]): Promise<ReturnType<typeof housed>> => housed(ask),
   /** the ground past the near square and the far rings' water; its pictures are asked of whoever is free (make.ts) */
   afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
     const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
