@@ -280,7 +280,7 @@ export class Plants {
     for (const [i, f] of d.flowers.entries()) { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; yield* this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); yield; }
     // For each plant of a meadow in flower several stand in leaf only: a tenth or more of what covers it is no grass at all
     const leafy = [GRASS, 2, SCRUB].map((c) => [c, Math.min(0.9, 2.2 * d.flowers.reduce((s, f) => s + (['cotton', 'mossy'].includes(f.form) ? 0 : f.per[c] ?? 0), 0))] as const).filter(([c, v]) => v > 0.05 && d.sward[c][0] > 0.09);
-    if (leafy.length && d.straw < 0.5) yield* this.kind('herb', 23, [0.052, 0.098, 0.024], null, { per: Object.fromEntries(leafy), h: [0.12, 0.30], drift: 0.6, reach: 26, clear: 0.3 });
+    if (leafy.length && d.straw < 0.5) yield* this.kind('herb', 23, [0.052, 0.098, 0.024], null, { per: Object.fromEntries(leafy), h: [0.12, 0.30].map((v) => v * Math.min(1.7, Math.max(1, (d.sward[GRASS]?.[0] ?? 0) / 0.22))) as unknown as readonly [number, number], drift: 0.6, reach: 26, clear: 0.3 }); // (as high as the grass, or two leaves of it look out and the rest is hidden)
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
@@ -466,7 +466,7 @@ export class Plants {
         if (h > most * (BULKY.includes(K.form) ? 1.3 : 2.4)) return;
         h = Math.min(h, most);
       }
-      out[k].push(x, y + (K.form === 'litter' ? 0.035 : K.bush && h > 0.35 ? -Math.min(0.10, 0.07 * h) : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      out[k].push(x, y + (K.form === 'litter' ? 0.035 : K.bush && h > 0.35 ? -Math.min(0.20, 0.04 + 0.11 * h) : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
       // what it has dropped lies under it, and trails off to the side that the wind blows to
       const lost = this.kinds.findIndex((q) => q.form === 'duff');
       if (lost < 0 || !K.bush || !K.dry || h < 0.3 || gale > 0.12 || [GRASS, FOREST].includes(c)) return;
