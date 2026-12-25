@@ -280,7 +280,7 @@ export class Water {
       w.cutSea(d.sea.level, own);
       const parts = await Promise.all((d.sea.surf ?? []).map((m) => (m ? src.bin(m.file) : null)));
       (d.sea.surf ?? []).forEach((m, i) => w.surfs.push(m ? { t: swellMap(new Uint8Array(parts[i]!), m), waves: m.waves, cx: doc.rings[i].cx, cz: doc.rings[i].cz, half: doc.rings[i].half } : null));
-      w.seaMesh = w.sea(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0), swell: d.sea.swell, ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
+      w.seaMesh = w.sea(disc(), { sea: true, back: uniform(new THREE.Vector3(...d.sea.back)), takes: uniform(new THREE.Vector3(...d.sea.takes)), fetch: uniform(Math.min(d.sea.fetch, 200)), runs: float(0), swell: d.sea.swell, ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
     }
     if (d.falls) { w.falls = await Falls.load(src, d.falls, sky, (at) => w.away(at)); w.group.add(w.falls.group); }
     w.blow(d.wind);
@@ -496,12 +496,12 @@ export class Water {
   private swellAt(p: N): N {
     const d = (this.doc.water as WaterDoc).sea!, w0 = (2 * Math.PI) / (d.period ?? 10), from = ((d.toward - 90) * Math.PI) / 180, k = (w0 * w0) / G / (2 * Math.PI);
     return Fn(() => {
-      const open = p.x.mul(Math.cos(from) * k).add(p.y.mul(Math.sin(from) * k));
+      const open = dot(p, uniform(new THREE.Vector2(Math.cos(from) * k, Math.sin(from) * k)) as N);
       const out = vec4(open, 60, 1, 0).toVar(), found = float(0).toVar();
       if (!this.surfs.length) { // a rough draft, or a world built before the swell was: how long a wave takes from here to the shore over a bed that falls as below.
         // (counted closer than they can run, the waves' fronts are thinner than the sea's grid, which cuts them into saw teeth)
         const s = this.shore(this.near(p).b).toVar();
-        out.assign(vec4(pow(s.add(1), 0.64).sub(1).div(-1.18 * (d.period ?? 10)), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
+        out.assign(vec4(pow(s.add(1), 0.64).sub(1).div(uniform(-1.18 * (d.period ?? 10))), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
       }
       for (const m of this.surfs) {
         if (!m) continue;
@@ -525,7 +525,7 @@ export class Water {
   /** The swell coming in. x how high it stands, y how white, z rise a beat, w how nearly it breaks. `blur` is what a pixel or a triangle spans, metres.
    *  It grows as the bed comes up (Green's law), leans forward, breaks where it is higher than 0.78 of the depth, and goes on as a bore. */
   private surge(p: N, m: N, blur: N): N {
-    const d = (this.doc.water as WaterDoc).sea!, T = d.period ?? 10, H0 = d.swell;
+    const d = (this.doc.water as WaterDoc).sea!, T = uniform(d.period ?? 10) as N, H0 = uniform(d.swell) as N;
     return Fn(() => {
       const deep = max(m.y, 0).toVar(), t = this.beat.sub(m.x).add(texture(noiseTexture(), p.div(83)).level(0).r.sub(0.5).mul(0.13).mul(oneMinus(smoothstep(2, 9, deep)))).toVar(), id = floor(t.add(0.5)).toVar(), u = t.sub(id).toVar(); // u: 0 at the crest, less before it comes
       const big = this.size(p, id).mul(m.z).mul(H0).mul(pow(float(12).div(max(deep, 0.6)), 0.25).clamp(0.92, 1.7)).toVar(), room = deep.add(0.06).mul(0.78).toVar();
@@ -545,7 +545,7 @@ export class Water {
 
   /** The last of each wave, up the sand and back. x how thick the water is over the ground, y how white, z what it adds to the surface's height, w how wet the sand is where it has gone. */
   private sheet(p: N, m: N, dist: N): N {
-    const d = (this.doc.water as WaterDoc).sea!, R = Math.min(1.15, 0.05 + d.swell * 0.62);
+    const d = (this.doc.water as WaterDoc).sea!, R = uniform(Math.min(1.15, 0.05 + d.swell * 0.62)) as N;
     return Fn(() => {
       const out = vec4(1, 0, 0, 0).toVar();
       If(m.y.lessThan(2.2), () => {
@@ -862,9 +862,9 @@ out.assign(vec3(e.at, 1));
         const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.7).mul(seen1).mul(shy).mul(smoothstep(4.5, 8, U)).mul(smoothstep(8, 60, K.fetch)); // and hardly any in a light wind or a fjord
 
         // where waves have been breaking the water is full of fine air, which turns it pale, and rags of foam drift about on it
-        const surf = K.swell ? oneMinus(smoothstep(0.8, 2.3, m.y.div(m.z.mul(K.swell).max(0.05)))).mul(smoothstep(0.1, 0.6, m.z.mul(K.swell))).mul(smoothstep(0.1, 0.5, m.y)).toVar() : float(0);
+        const swell = K.swell ? (uniform(K.swell) as N) : null, surf = swell ? oneMinus(smoothstep(0.8, 2.3, m.y.div(m.z.mul(swell).max(0.05)))).mul(smoothstep(0.1, 0.6, m.z.mul(swell))).mul(smoothstep(0.1, 0.5, m.y)).toVar() : float(0);
         milk.assign(surf.mul(0.4).add(b.y.mul(0.5)).min(1));
-        const w = max(b.y, film.y).max(surf.mul(texture(noiseTexture(), P.xz.div(61).add(this.clock.mul(0.002))).level(0).r.mul(0.9).add(K.swell ? smoothstep(0.8, 3, K.swell).mul(0.17).sub(0.05) : -0.05)).mul(0.55)).add(cap).toVar();
+        const w = max(b.y, film.y).max(surf.mul(texture(noiseTexture(), P.xz.div(61).add(this.clock.mul(0.002))).level(0).r.mul(0.9).add(swell ? smoothstep(0.8, 3, swell).mul(0.17).sub(0.05) : -0.05)).mul(0.55)).add(cap).toVar();
         froth.assign(0.7);
         If(w.greaterThan(0.02), () => {
           const sway = slope.mul(1.4), grain = (size: number, o: N) => texture(this.lace, P.xz.add(sway).div(size).add(o)).grad(gx.div(size), gy.div(size));

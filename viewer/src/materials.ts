@@ -79,6 +79,7 @@ export class Surfaces {
     return it;
   }
   private readonly told = new Map<string, { one: N; many: N }>();
+  private readonly facts = new Map<number[], Map<number, N>>();
 
   /** At once, for shaders to be written with. Until its pictures are in, each is one texel of the usual colour that lies flat, which is what they all are from high above
    *  (aside.ts `later`): there is a world to see seconds before a town's thirty are open. `soon`: the one whose broadest squares are waited for (`shape`). */
@@ -117,10 +118,14 @@ export class Surfaces {
     return this.lift(layer, texture(this.relief, uv).depth(shown(layer)).level(level).z);
   }
 
-  /** A number of a layer. One known beforehand is written into the shader: every array of uniforms takes one of WebGL's fourteen places. */
+  /** A number of a layer. One known beforehand is a uniform by itself: every array of them takes one of WebGL's fourteen places. */
   fact(of: number[], layer: Layer): N {
-    if (Array.isArray(layer)) return float(of[layer[0]]);
-    return typeof layer === 'number' ? float(of[layer]) : (uniformArray(of, 'float') as N).element(int(layer));
+    const i = Array.isArray(layer) ? layer[0] : layer;
+    if (typeof i !== 'number') return (uniformArray(of, 'float') as N).element(int(i));
+    const known = this.facts.get(of) ?? new Map<number, N>();
+    this.facts.set(of, known);
+    if (!known.has(i)) known.set(i, uniform(of[i]));
+    return known.get(i);
   }
 
   private lift(layer: Layer, z: N): N {
