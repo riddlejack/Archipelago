@@ -225,7 +225,8 @@ export class Furniture {
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
       // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
       if (this.small && d * ahead > 5 && d * d * (1 - ahead * ahead) > 0.8) continue;
-      if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
+      // (a bicycle right beside one shows half a wheel in the corner of the picture)
+      if (d < (this.squat ? 3.2 : 1.2) || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }
     return false;
   }
