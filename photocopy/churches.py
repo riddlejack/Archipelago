@@ -803,7 +803,12 @@ def flank(j, M, m, s, look, gabled, A=()):
         y = s.low + H * 0.24
         if look.arch == 3:
             n3 = 3 if w > 1.8 else 1
-            o.lights(M, a, d, s.L / 2, w * 1.2, y, y + min(H * 0.8, w * 3.4), n3, 3) if n3 > 1 else o.opening(M, a, d, s.L / 2, w, y, y + H * 0.55, 3)
+            if n3 > 1:
+                o.lights(M, a, d, s.L / 2, w * 1.2, y, y + min(H * 0.8, w * 3.4), n3, 3)
+            else:  # a narrow end of a high wall: a lancet to a storey, never one black slit from top to bottom (Lyon)
+                tall = min(H * .55, w * 4.6)
+                for k in range(1 if H < 2.6 * tall else 2):
+                    o.opening(M, a, d, s.L / 2, w, y + k * 1.45 * tall, y + (1 + k * 1.45) * tall, 3)
         else:
             k = max(1, round(s.L / 7))
             for i in range(k):
