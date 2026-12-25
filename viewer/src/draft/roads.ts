@@ -7,13 +7,14 @@ import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
-import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
+import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ashore, decks, settle, shy, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, might, yields, surface } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
+import { pitches } from './pitches';
 import { fronts, type Fronts } from './fronts';
 import { eased, evened, flush, laneOf, rest, trim, type Lane, type Yard } from './roads-rest';
 import { onDecks, tarAsk, type TarAsk, type TarGot } from './roads-tar';
@@ -211,7 +212,7 @@ export async function roads(plot: Plot, lay: (o: TarAsk) => Promise<TarGot>): Pr
   const planted = borders(plot, plot.yards ?? {}, inside, (x, z) => { const o = Math.floor(((z + HALF) * N) / (2 * HALF)) * N + Math.floor(((x + HALF) * N) / (2 * HALF)); return of[o] !== 255 || own[o] > 0; });
   const parks = carparks(plot, all, K, sheet, solid, own, of, HALF, N);
   if (parks.bays.length) doc.bays = parks.bays;
-  const rows = Float32Array.from([...lines, ...parks.paint]);
+  const rows = Float32Array.from([...lines, ...parks.paint, ...pitches(plot, inside)]);
   const yards_ = plot.living === 'city' ? setbacks(K, strip.first, field, plot, (x, z) => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells), o = j * N + i; return i >= 0 && j >= 0 && i < N && j < N && !solid[o] && !own[o] && of[o] === 255 && sheet[o] > 0.6 && !parks.taken(x, z); }, passed) : null;
   yards_?.rings.forEach((r, i) => area(of, [r], yards_.of[i], HALF, N));
   for (const more of [strip, yards_]) if (more) { const first_ = planted.kinds.length; planted.kinds.push(...more.kinds); more.rows.forEach((v, i) => planted.rows.push(i % 7 ? v : v + first_)); }
@@ -377,13 +378,15 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
   }
   // (the wires of a street hang on the side toward this way, all of it: `poles` in furniture.ts. Nobody should begin right under them)
   const wired = wiresOf(plot) > 0.25;
+  // (where galleries on posts run over the pavements one stands at the kerb: a post before one's nose is all one sees of the street)
+  const kerbside = plot.kit.houses.some((k) => k.family in GALLERIES || k.family === 'terrace lace') ? 0.55 : 1.4;
   for (const { r, l, s, kind } of maybe.sort((a, b) => b.kind - a.kind).slice(0, 220)) {
     const m = l.at(s);
     for (const way of [1, -1]) {
       const u = l.way(s, 3).map((v) => v * way), cars = CARRIAGE.has(r.cls), aside = r.w / 2 + 0.6, room = !r.kerbed && !inside(m[0] - u[1] * aside, m[1] + u[0] * aside) && houses.wall(m[0] - u[1] * aside, m[1] + u[0] * aside, 1.1) >= 0.9;
       // (where there is no kerb one steps out of the cars' way as far as the walls let one)
       // (nor over the wall into the river beside the street)
-      const t0 = cars ? Math.max(0.9, r.kerbed ? r.w / 2 + 1.4 : room ? aside : r.w / 2 - 0.7) : 0, t = t0 ? Math.min(t0, houses.room(m[0], m[1], -u[1], u[0], t0 + 0.8) - 0.8) : 0, x0 = m[0] - u[1] * t * (cars ? 1 : 0), z0 = m[1] + u[0] * t * (cars ? 1 : 0), [x, z] = bed(x0, z0) ?? [x0, z0]; // (behind the planting and not in it)
+      const t0 = cars ? Math.max(0.9, r.kerbed ? r.w / 2 + kerbside : room ? aside : r.w / 2 - 0.7) : 0, t = t0 ? Math.min(t0, houses.room(m[0], m[1], -u[1], u[0], t0 + 0.8) - 0.8) : 0, x0 = m[0] - u[1] * t * (cars ? 1 : 0), z0 = m[1] + u[0] * t * (cars ? 1 : 0), [x, z] = bed(x0, z0) ?? [x0, z0]; // (behind the planting and not in it)
       if (inside(x, z) || wet(x, z) || driven(x, z, r.kerbed) || houses.wall(x, z, 1.1) < 0.8) continue;
       // (nor on the island between two carriageways, among its poles)
       const isle = cars && [0, 11, 22].filter((f) => { for (let k = 2; k < 14; k += 1.5) { const a = x + u[0] * f - u[1] * k, b = z + u[1] * f + u[0] * k; if (inside(a, b)) return false; if (driven(a, b, true)) return true; } return false; }).length > 1;

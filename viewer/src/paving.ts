@@ -191,11 +191,16 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       .mul(mix(vec3(1), mix(vec3(1.025, 1, 0.965), vec3(0.98, 1, 1.02), fract(J.id.mul(41.3).add(P.id))), is(0)))
       .mul(T.on ? T.tint : mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).mul(mix(float(1), batch, is(1))).toVar();
     // trodden dark, dirt gathered along walls, and old gum
-    const feet = is(0).add(is(1)).add(is(2)).add(is(6)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), 
+    const feet = is(0).add(is(1)).add(is(2)).add(is(6)).add(is(5).mul(0.8)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), 
       // people stand and wait in some places, by a door, a corner, a stop, and that is where it lies thick; most of a pavement has hardly any
       busy = smoothstep(0.5, 0.8, n4.g).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), p.xz.div(1.7).add(0.37)).b)).mul(0.6).mul(step(0.35, fract(J.id.mul(29.3)))).add(0.002).mul(oneMinus(garden.mul(0.9)));
     const gum = gums(p.xz, busy.mul(feet), fwidth(p.xz).length()), spilt = smoothstep(0.74, 0.78, texture(noiseTexture(), p.xz.div(2.9)).g.add(n3.sub(0.5).mul(0.06))).mul(smoothstep(0.5, 0.56, n3.mul(0.3).add(n4.r.mul(0.7)))).mul(feet).toVar(); // (what dried there has a rim)
     walk.assign(mix(walk, vec3(0.052, 0.052, 0.054).mul(rock.tint), tarred));
+    // small stones taken up for a pipe go back a little proud or sunk, some of them from another load: a patch of its own tone every dozen steps, square with the courses
+    const plot_ = floor(G.div(6.4)), luck = fract(sin(vec4(dot(plot_, vec2(12.99, 78.23)), dot(plot_, vec2(39.35, 11.13)), dot(plot_, vec2(73.16, 52.24)), dot(plot_, vec2(27.17, 91.37)))).mul(43758.5453)).toVar(),
+      inn = G.sub(plot_.mul(6.4)).sub(luck.xy.mul(3.2)).toVar(), wide_ = vec2(luck.z.mul(2.1).add(0.6), luck.w.mul(1.1).add(0.6)), rim_ = min(min(inn.x, inn.y), min(wide_.x.sub(inn.x), wide_.y.sub(inn.y))).toVar(),
+      relaid = is(5).add(is(3)).add(is(2)).min(1).mul(step(0.42, fract(luck.x.add(luck.w).mul(7.3)))).toVar();
+    walk.mulAssign(mix(float(1), mix(float(0.74), float(1.2), step(0.45, fract(luck.y.mul(13.7)))), smoothstep(0, 0.02, rim_).mul(relaid)).mul(oneMinus(smoothstep(0.03, 0.0, abs(rim_)).mul(relaid).mul(0.35))));
     // each square is of one tone. What is dark on it is dirt, and dirt lies where the broom and the soles miss it: along the joints, deepest in the corners
     const grimed = smoothstep(0.17, 0.0, edge.add(n3.sub(0.5).mul(0.10)).add(n1.sub(0.5).mul(0.16))).mul(is(0)).mul(smoothstep(0.2, 0.7, fract(J.id.mul(13.7)).mul(0.6).add(n4.g.mul(0.6)))).mul(mix(float(0.4), float(1), shown)).toVar(), calm = mix(float(1), float(0.3), is(0));
     walk.mulAssign(n2.sub(0.5).mul(calm.mul(0.22)).add(n1.sub(0.5).mul(calm.mul(0.16))).add(n4.b.sub(0.5).mul(calm.mul(0.14))).add(1).mul(oneMinus(spilt.mul(0.2))).mul(oneMinus(grimed.mul(0.24))));

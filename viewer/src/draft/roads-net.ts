@@ -373,6 +373,9 @@ function streetcars(roads: Road[]): void {
     for (let s = 2; s <= l.length || !all; s += 8) { const [x, z] = l.at(Math.min(s, l.length)), w = l.way(Math.min(s, l.length), 1); all++; if (at.near(x, z, 14).some((q) => Math.hypot(q[0] - x, q[1] - z) < 14 && Math.abs(q[2] * w[0] + q[3] * w[1]) > 0.94)) in_++; }
     if (in_ > 0.6 * all) { r.cls = 'tram'; r.sub = 'median'; }
   }
+  // (a short piece between two of those that the map has a storey higher is a slip of whoever drew it: Mesa's track stood on loose sleepers for a block, among the lanes)
+  const ends = rails.filter((r) => r.sub === 'median').flatMap((r) => [[r.p[0], r.p[1]], [r.p[r.p.length - 2], r.p[r.p.length - 1]]]), joins = (x: number, z: number): boolean => ends.some((e) => Math.hypot(e[0] - x, e[1] - z) < 1);
+  for (const r of roads) if (r.rail && r.cls === 'light_rail' && r.up && !r.deep && lengthOf(r.p) < 220 && joins(r.p[0], r.p[1]) && joins(r.p[r.p.length - 2], r.p[r.p.length - 1])) { r.up = false; r.cls = 'tram'; r.sub = 'median'; }
 }
 
 /** The two carriageways of one street lie side by side, and neither is wider than the way to the other's middle: drawn over each other they left no lane to drive in. */
