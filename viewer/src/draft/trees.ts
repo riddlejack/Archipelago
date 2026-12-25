@@ -127,6 +127,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     // (as many streets as the satellite sees leaves along)
     let leaves = 0, seen = 0;
     if (s0 && plot.living !== 'country') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 14); for (let q = 0; q < n; q++, seen++) leaves += crowns(s0, p[i] + ((p[i + 2] - p[i]) * (q + 0.5)) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * (q + 0.5)) / n); }
+    if (plot.old && (!seen || leaves / seen < 0.35)) continue; // (in an old town the map has the few there are, or it is an avenue one sees from above)
     const least = lush ? 0.85 : !lined || !seen ? 0.03 : leaves / seen < 0.04 ? 0.25 : c === 'residential' ? 0.85 : 0.6;
     if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(least, (leaves / seen - 0.06) * 4)) : (lush ? 0.45 : shy) * (c === 'residential' ? 1.2 : 1.35))) continue;
     from(Math.floor(dice(s.id) * 1e9), 3);
