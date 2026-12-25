@@ -60,6 +60,26 @@ export function ashore(roads: Road[], plot: Plot): Road[] {
   });
 }
 
+/** A hiker's path does not run straight down a cliff: the survey and the map lie some metres apart, and it was painted on the rock like a stripe. What falls more
+ *  steeply than anyone climbs without a ladder is left out, and so is what is left of the path between two such places. */
+export function climbable(roads: Road[], ground: Plot['ground']): Road[] {
+  return roads.flatMap((r) => {
+    if (r.up || r.deep || r.rail || r.alley || !(['path', 'track', 'bridleway'].includes(r.cls) || (r.cls === 'footway' && r.country))) return [r];
+    const l = new Line(r.p), m = Math.round(l.length);
+    if (m < 4) return [r];
+    const at = (i: number): number => (l.length * i) / m, h = Array.from({ length: m + 1 }, (_, i) => ground(...l.at(at(i)))), sheer = h.map((_, i) => Math.abs(h[Math.min(m, i + 1)] - h[Math.max(0, i - 1)]) > 2.4);
+    if (!sheer.includes(true)) return [r];
+    const out: Road[] = [];
+    for (let a = 0; a <= m; a++) if (!sheer[a]) {
+      let b = a; while (b < m && !sheer[b + 1]) b++;
+      const s = at(a), e = at(b);
+      if (e - s > 10) { const p = [...l.at(s)]; for (let i = 0; i < l.n; i++) if (l.s[i] > s + 0.05 && l.s[i] < e - 0.05) p.push(l.x[i], l.z[i]); p.push(...l.at(e)); out.push({ ...r, p, joins: r.joins.filter((q) => q.at >= s && q.at <= e).map((q) => ({ ...q, at: q.at - s })) }); }
+      a = b;
+    }
+    return out;
+  });
+}
+
 export interface Span { line: Line; /** how far it reaches to its left and to its right */ side: [number, number]; /** another deck lies right beside it there */ open: [boolean, boolean]; road: Road; deck: (s: number) => number; /** its way, if cars go over it */ way: Way | null; wet: boolean }
 
 /** Which pieces said to be up in the air really are: the others are put back on the ground (`up` false), so that they have one. */
