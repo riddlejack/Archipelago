@@ -22,6 +22,7 @@ window.town = (n) => { const houses = [], side = Math.ceil(Math.sqrt(n)), hill =
     houses.push({ ring: [...at(0, 0), ...at(w, 0), ...at(w, d), ...at(w * 0.5, d), ...at(w * 0.5, d * 0.7), ...at(0, d * 0.7)], foot: y, roof: y + 6 + some() ** 3 * (Math.hypot(x, z) < 400 ? 90 : 22) }); }
   const grid = (half, step) => { const w = Math.round(2 * half / step) + 1, height = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) height[j * w + i] = hill(-half + i * step, -half + j * step); return { x0: -half, z0: -half, step, w, h: w, height }; };
   window.hill = hill; window.scene = { houses, ground: [grid(300, 3), grid(3000, 40)] }; return houses.length; };
+window.outside = (x, z) => { const inside = (h) => { const r = h.ring, X = r.filter((_, i) => i % 2 === 0), Z = r.filter((_, i) => i % 2); return x > Math.min(...X) - 3 && x < Math.max(...X) + 3 && z > Math.min(...Z) - 3 && z < Math.max(...Z) + 3; }; while (window.scene.houses.some(inside)) { x += 1.5; z += 1; } return [x, z]; };
 window.shoot = (v, fov) => { const w = 800, h = 600, d = new Draw(window.scene, [0, 0]), f = lens(h, fov), r = rotation(v[3], v[4], v[5]), px = d.tiles([{ x: 0, y: 0, w, h, matrix: matrix(v[0], v[1], v[2], r, [-w / 2 / f, w / 2 / f, -h / 2 / f, h / 2 / f]), eye: v.slice(0, 3), back: [r[2], r[5], r[8]], f, fine: 0 }], w, h, 0); d.close();
   const data = new Uint8ClampedArray(w * h * 4), near = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = ((h - 1 - y) * w + x) * 4, b = (y * w + x) * 4, k = px[a + 3], t = metres[px[a] * 256 + px[a + 1]], n = (some() - 0.5) * 14; near[y * w + x] = k === SKY ? 0 : 60 / t * (1 + 0.1 * Math.sin(x / 90));
@@ -46,6 +47,7 @@ console.log(await p.evaluate(() => window.card()), '| houses', await p.evaluate(
 const shots = [{ v: [14, 0, 30, 35, 9, 0.6], fov: 52, told: { x: 18, z: -14, error: 40, lens: true } }, { v: [-120, 0, 88, 200, 5, -1], fov: 44, told: { x: -20, z: 12, error: 40, lens: false } }, { v: [160, 0, -40, 285, 12, 0], fov: 60, told: { x: 6, z: 8, error: 15, lens: true } }].slice(0, +(process.env.PHOTOS ?? 3));
 let lost = 0;
 for (const [i, s] of shots.entries()) {
+  [s.v[0], s.v[2]] = await p.evaluate(([x, z]) => window.outside(x, z), [s.v[0], s.v[2]]); // not in the middle of a house
   s.v[1] = await p.evaluate(([x, z]) => window.hill(x, z) + 1.6, [s.v[0], s.v[2]]);
   const o = await p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
   if (m > 5 || d > 2.5) lost++;
