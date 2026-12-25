@@ -215,12 +215,16 @@ export class Furniture {
   }
   /** only what stands low is being set down */
   private squat = false;
+  /** and stands no broader than a bin */
+  private small = false;
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
       // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
+      // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
+      if (this.small && d * ahead > 5 && d * d * (1 - ahead * ahead) > 0.8) continue;
       if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }
     return false;
@@ -271,7 +275,11 @@ export class Furniture {
       if (k === 'signal' || k === 'docks') return;
       if (how) { this.lamp(how.sort as P.LampKind, { x, z, yaw: at.yaw }, i, 0, how); this.count.lamps++; return; } // somebody has seen it stand there
       if (k === 'stop') { if (b) stops.push(at); return; }
-      if (!this.open(at.x, at.z, b?.road ?? null)) { const q = this.aside(at.x, at.z, 3); if (!q) return; at.x = q.x; at.z = q.z; }
+      this.small = k === 'bin' || k === 'bollard' || k === 'hydrant';
+      const free = this.open(at.x, at.z, b?.road ?? null), q = free ? at : k === 'bollard' && this.before(at.x, at.z) ? null : this.aside(at.x, at.z, 3); // (one of a row does not step out of it)
+      this.small = false;
+      if (!q) return;
+      at.x = q.x; at.z = q.z;
       if (k === 'lamp') { this.lamp(this.style(at, kerbside ? b!.road : null), at, i); this.count.lamps++; return; }
       const y = this.ground.height(at.x, at.z);
       if (!this.clear(at.x, at.z, k === 'bollard' ? 0.1 : k === 'racks' || k === 'bench' ? 0.75 : 0.3)) return;

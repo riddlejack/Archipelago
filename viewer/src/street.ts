@@ -41,7 +41,7 @@ import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, paneGlow, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, company, eyes, filled, kept, passing } from './doings-site';
+import { Site, arrival, beside, company, eyes, filled, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
 import { scalding } from './springs';
@@ -244,7 +244,7 @@ export class Street {
     await breath();
     s.decks = roads.decks;
     s.roads = roads;
-    const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), ...eyes(doc).slice(0, 1).map((e): [number, number] => [e.x, e.z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), ...eyes(doc).slice(0, 1).map((e): [number, number] => [e.x, e.z]), [0, 0]])) : null, abreast = beside(doc), room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2) && !abreast(p.x, p.z)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     // from a view somebody chose the street right ahead is clear for the first moment
     const v = doc.photos.length ? undefined : (doc.views?.find((q) => q.told || q.score === undefined) ?? doc.views?.[0]), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
     s.start = () => {
@@ -286,7 +286,7 @@ export class Street {
       });
       const kerbside = standing.length;
       for (const p of bays) {
-        if (first(p.x, p.z, 2.2)) continue;
+        if (first(p.x, p.z, 2.2) || abreast(p.x, p.z)) continue;
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
         if (p.y === undefined) s.settle(c); else c.y = p.y;
         standing.push(c);
