@@ -1105,6 +1105,30 @@ def _on_deck(w, x: float, z: float) -> float | None:
     return None
 
 
+def _off_rail(w, one: dict) -> dict:
+    """A railing at one's elbow that cuts off a lower corner of the picture: one turns a few degrees away from it (Hallstatt). One that runs right across is a place to lean on, and stays."""
+    kit = w.data.get("fences")
+    if not kit or "members" not in kit:
+        return one
+    M = np.asarray(kit["members"], float)
+    a, b = M[:, :3], M[:, 4:7]
+    t = np.linspace(0, 1, 25)[None, :, None]
+    near = np.linalg.norm((a + b) / 2 - (one["x"], one["y"], one["z"]), axis=1) < 4 + np.linalg.norm(b - a, axis=1) / 2
+    if not near.any():
+        return one
+    q = (a[near][:, None] * (1 - t) + b[near][:, None] * t).reshape(-1, 3) - (one["x"], one["y"], one["z"])
+    q = q[np.linalg.norm(q, axis=1) < 3.5]
+    tall = math.radians(one.get("lens") or 55) / 2
+    broad = math.degrees(math.atan(math.tan(tall) * 16 / 9))
+    side = (np.degrees(np.arctan2(q[:, 0], -q[:, 2])) - one["yaw"] + 180) % 360 - 180
+    up = np.degrees(np.arctan2(q[:, 1], np.hypot(q[:, 0], q[:, 2])))
+    side = side[(np.abs(side) < broad + 1) & (np.abs(up - one["pitch"]) < math.degrees(tall) + 1)]
+    if not len(side) or side.min() < 0 < side.max():
+        return one
+    turn = broad + 1 - np.abs(side).min()
+    return dict(one, yaw=round((one["yaw"] - np.sign(side[0]) * turn) % 360, 1)) if turn < 11 else one
+
+
 def _to_rail(w, one: dict) -> dict:
     """On a bridge one leans on the rail to look out: from the middle of the deck it lies across half the picture."""
     p, a = shapely.Point(one["x"], one["z"]), math.radians(one["yaw"])
@@ -1248,7 +1272,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     """The best places to stand, best first, no two alike: where people have chosen a view for this very place, that one goes before all we find."""
     here, by = told(w)
     out = here[:2]
-    for v in [*_found(w, reach, many), *by]:
+    for v in [*(_off_rail(w, v) for v in _found(w, reach, many)), *by]:
         if len(out) == many:
             break
         if all(math.hypot(v["x"] - o["x"], v["z"] - o["z"]) > 25 or _between(v["yaw"], o["yaw"]) > 60 for o in out) and all(v["name"] != o["name"] for o in out):

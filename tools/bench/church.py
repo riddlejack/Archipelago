@@ -1,6 +1,7 @@
 """One church alone, in fifteen seconds instead of a ten minute build: raised from the map as a world would, drawn on a bare plain.
 
     python3 tools/bench/church.py 48.3985,9.9925 DE germany OUT.png -- -120,3,60,0,60,0,70 [another camera …]
+    python3 tools/bench/church.py 50.0617,19.9373 PL east_europe=palace OUT.png -- …      the largest building there, as a palace
 
 A camera is where it stands (x, y, z), what it looks at (x, y, z) and its lens in degrees, in metres from the church's middle: x east, y up,
 z south. `germany` is a region of facades.py. Cathedrals with a kit of their own (gothic.py) are not shown here, and neither are windows that
@@ -19,7 +20,7 @@ import shapely
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from photocopy import buildings as B, churches, landmarks  # noqa: E402
+from photocopy import buildings as B, landmarks  # noqa: E402
 from photocopy.sources import overture  # noqa: E402
 
 RGB = {B.GLASS: (.05, .06, .09), B.PITCHED: (.32, .2, .15), B.LEVEL: (.45, .42, .38), B.TRIM: (.72, .66, .54), B.SHEET: (.25, .42, .37), B.IRON: (.08, .08, .08), B.GILT: (.7, .5, .1), B.TIMBER: (.2, .12, .07)}
@@ -50,18 +51,19 @@ const { chromium } = require('playwright'), fs = require('fs');
 
 
 def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
+    where, _, what = where.partition("=")
     f, idx = overture.Frame(lat, lon), overture.index()
-    b = max((q for q in overture.query("building", f, 90, idx) if q.props.get("class") in ("church", "cathedral", "chapel") or q.props.get("subtype") == "religious"), key=lambda q: q.geom.area)
+    b = max((q for q in overture.query("building", f, 90, idx) if what or q.props.get("class") in ("church", "cathedral", "chapel") or q.props.get("subtype") == "religious"), key=lambda q: q.geom.area)
     c, p = b.geom.centroid, dict(b.props)
     here = lambda g: shapely.affinity.translate(g, -c.x, -c.y)
     parts = [(q.props, here(q.geom)) for q in overture.query("building_part", f, 200, idx) if q.props.get("building_id") == p["id"]]
     if parts:
         p["parts"] = parts
     seed = int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16)
-    look, family = landmarks.look("church", p, where, b.geom.area, seed, cc, lat)
-    j = B.Job(poly=here(b.geom), base=0.0, ground=0.0, height=p.get("height") or 16.0, min_height=0.0, floors=None, shape=None, family=family, seed=seed, near=True, tags=p | {"look": look, "cc": cc})
+    look, family = landmarks.look(what or "church", p, where, b.geom.area, seed, cc, lat)
+    j = B.Job(poly=here(b.geom), base=0.0, ground=0.0, height=p.get("height") or 16.0, min_height=0.0, floors=None, shape=None, family=family, seed=seed, near=True, where=where, tags=p | {"look": look, "cc": cc})
     M = B.Mesh()
-    return M, churches.raise_church(j, M, look, np.random.default_rng(seed))[0]
+    return M, landmarks.build(j, M, np.random.default_rng(seed))[0]
 
 
 def main(argv: list[str]) -> None:

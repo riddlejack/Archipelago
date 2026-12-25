@@ -467,3 +467,17 @@ def test_lights_come_on_after_sunset():
     t = daylight.dusk(w, lambda t: 0.0)
     assert -6 < geo.sun(22.29, 114.17, t)[0] < -4 and 11 <= t.hour <= 12, "half past seven in the evening there"
     assert daylight.dusk(w, lambda t: 1.0) is None
+
+
+def test_a_railing_at_ones_elbow_is_turned_away_from():
+    from types import SimpleNamespace
+    from photocopy import kit, views
+    def seen(*ends):
+        K = kit.Kit()
+        for x0, z0, x1, z1 in ends:
+            K.members.append((x0, 1.0, z0, .06, x1, 1.0, z1, .06, 0, "#333333", 0, 0))
+        w = SimpleNamespace(data={"fences": kit.pack(K)})
+        return views._off_rail(w, dict(x=0.0, y=1.65, z=0.0, yaw=0.0, pitch=0.0, lens=50))["yaw"]
+    assert 350 < seen((1.4, 0, 1.4, -2)) < 360  # to the right of whoever looks north: a few degrees to the left
+    assert seen((-2, -1.2, 2, -1.2)) == 0  # right across
+    assert seen((30, 0, 30, -3)) == 0
