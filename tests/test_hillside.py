@@ -30,8 +30,9 @@ def test_a_house_on_a_slope_stands_on_the_street_it_opens_to():
     assert hillside.floor_of(w, w.data["near"]["building"][2].geom) is None  # and one on the flat as ever
     at = lambda x, z: float(w.height([x], [z])[0])
     assert at(-16, 12) < 3 and at(-16, 5) > 14  # the slope stands behind it as it did
+    assert abs(at(14, -10) - (top[0] - hillside.FOOT)) < 1 and at(14, -10) > 32  # the rock comes out to the walls of the one on the rim
     X, Z = w.grids[0].centres()
-    assert (w.ground[0] == was)[Z < 6].all()
+    assert (w.ground[0] == was)[(Z > -8) & (Z < 6)].all()
 
 
 def test_a_motorway_has_no_doors():

@@ -3,7 +3,8 @@
 A house on a hillside has ground under it that falls by more than the house is wide: a quarter of all houses do in Setenil, Positano or Santorini. Stood on the middle of
 that ground it is wrong on both sides, sunk in the slope behind and up on a blind tower of a wall before. But a house has a door, and the street beside it says how high that is.
 Where the street runs along the foot, the house was dug into the slope: the ground is cut to its floor, and what is left standing behind it is the bare face it was cut from.
-Where the street runs along the top, the house hangs over the slope: it shows a floor or two to the street and all of them to the valley.
+Where the street runs along the top, the house hangs over the slope: it shows a floor or two to the street and all of them to the valley. Nobody builds a wall of ten
+metres to put a house on: where the ground falls farther than a floor and a foot, the rock it stands on comes out as far as its walls.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ import shapely
 from . import surface
 
 REACH = 7.0  # metres from a wall to the street it opens to
+FAR = 25.0  # and where it is a cliff that runs through a house: one of its two ends it must stand on
 STEEP = .6  # of its narrow side
+FOOT = 4.2  # metres of wall below the street's floor, at most
 WAYS = {"motorway", "trunk", "motorway_link", "trunk_link"}  # nobody has a door there
 
 
@@ -42,16 +45,16 @@ def level(w, q, streets: list, tree) -> tuple[float, bool] | None:
     lo, hi = float(np.min(y)), float(np.max(y))
     if hi - lo < max(3.0, STEEP * _narrow(q)):
         return None
+    cliff = hi - lo > max(6.0, 1.1 * _narrow(q))
     near = []
-    for k in tree.query(q, predicate="dwithin", distance=REACH):
+    for k in tree.query(q, predicate="dwithin", distance=FAR if cliff else REACH):
         a, b = np.asarray(shapely.shortest_line(q, streets[k]).coords)
-        d = float(np.hypot(*(b - a)))
-        near.append((d, float(w.height(b[:1], b[1:])[0])))
+        near.append((float(np.hypot(*(b - a))), float(w.height(b[:1], b[1:])[0])))
     if not near:
         return None
     least = min(d for d, _ in near)
     at = min(h for d, h in near if d < least + 2.5)  # between two streets it has its shop on the lower one
-    if not lo - 2.5 < at < hi + 2.5:
+    if not cliff and not lo - 2.5 < at < hi + 2.5:
         return None  # a street far below, on the other side of its own wall
     at = float(np.clip(at, lo, hi))
     return at, at < .5 * (lo + hi)
@@ -79,12 +82,18 @@ def seat(w) -> None:
         return
     w.data["seated"] = {"polys": polys, "floors": np.array(floors), "dug": np.array(dug)}
     g, h = w.grids[0], w.ground[0]
-    cut = [(q.buffer(.9, join_style="mitre"), i + 1) for i, (q, d) in enumerate(zip(polys, dug)) if d]
-    cut.sort(key=lambda c: -floors[c[1] - 1])  # of two back to back the lower is dug last
-    if cut:
-        of = surface.rasterize(cut, g, dtype="int32", all_touched=False)
+    order = np.argsort(floors)
+    up = [(polys[i].buffer(.6, join_style="mitre"), int(i) + 1) for i in order if not dug[i]]
+    cut = [(polys[i].buffer(.9, join_style="mitre"), int(i) + 1) for i in order[::-1] if dug[i]]  # of two back to back the lower is dug last
+    level_ = np.array(floors)
+    if up:
+        of = surface.rasterize(up, g, dtype="int32")
         m = of > 0
-        h[m] = np.minimum(h[m], np.array(floors)[of[m] - 1] - .05)
+        h[m] = np.maximum(h[m], level_[of[m] - 1] - FOOT)
+    if cut:
+        of = surface.rasterize(cut, g, dtype="int32")
+        m = of > 0
+        h[m] = np.minimum(h[m], level_[of[m] - 1] - .05)
     w.note("floors of houses on steep ground", "invented", "", f"{len(polys):,} houses stand on the street they open to, {int(np.sum(dug)):,} of them dug into the slope behind")
 
 
