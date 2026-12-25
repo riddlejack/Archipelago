@@ -538,6 +538,13 @@ def _toward_sun(lat: float, lon: float, when: datetime) -> dict | None:
         return None
 
 
+def _kept(w: World, grid) -> np.ndarray:
+    """The walks that are cleared or trodden in winter, as a park's are: they show in the snow, and the viewer lays on them what is left there (snow.ts). A trail in the hills is gone under it."""
+    walks = [(s.geom.buffer(surface.width_of(s) / 2, cap_style="flat"), 1) for s in w.data["near"].get("segment", []) if s.props.get("subtype") == "road" and
+             (s.props.get("class") in ("footway", "cycleway", "pedestrian", "steps") or s.props.get("class") in surface.CARRIAGE) and not surface.raised(s)]
+    return surface.rasterize(walks, grid) > 0
+
+
 def _lying(w: World, up: np.ndarray) -> np.ndarray:
     """Where snow lay at that hour by the weather record, at so many metres above the sea. The satellite came another day, and sees
     a birch wood in a white winter as dark twigs."""
@@ -712,8 +719,8 @@ def _classes(w: World):
                 snow = ndimage.binary_opening(snow & ~upright_, iterations=2)
                 lab, n = ndimage.label(snow)
                 snow &= (np.bincount(lab.ravel(), minlength=n + 1) * grid.cell**2 >= 60)[lab]
-            k[snow & (k != surface.ASPHALT)] = surface.SNOW
-            k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
+            lies = snow | _lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation)
+            k[lies & (k != surface.ASPHALT) & ~(_kept(w, grid) if r == 0 and lies.any() else False)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
