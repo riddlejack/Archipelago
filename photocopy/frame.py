@@ -124,14 +124,21 @@ def _main(look: Look, yaw: float, pitch: float) -> tuple[np.ndarray, np.ndarray,
     return P, k / k.sum(), float(look.hi[m].max())
 
 
-def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
-    """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on."""
+def hemmed(f, yaw: float) -> float:
+    """How much of a wide picture is a house within a few steps of the eye, 0 to 1: a third of York Minster's was the upstairs windows of the shop next to one."""
+    m = np.abs((f.az - yaw + 180) % 360 - 180) < 46
+    up = f.elev[np.ix_(m, (f.d > 1.5) & (f.d < 13))]
+    return float(np.clip(((up.max(1) > 20).mean() - .08) / .22, 0, 1)) if up.size else 0.0
+
+
+def better(w, v: dict, stand=None, walk: bool = True, beside: float = 0.0) -> tuple[dict, float]:
+    """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on; `beside`: what a house right next to the eye costs."""
     y0 = float(w.height(v["x"], v["z"])[0])
     up = v["y"] - y0
     first = Look(w, (v["x"], v["y"], v["z"]), v["yaw"])
     P, k, _ = _main(first, v["yaw"], v["pitch"])
     peak = lambda horn, lens: 4 * max(.25 - horn / lens, 0) if horn > 3 else 0.0  # a peak known by its shape takes a quarter of the picture's height
-    was = first.seen(v["yaw"], v["pitch"]).cost + peak(first.horn(v["yaw"]), LENS)
+    was = first.seen(v["yaw"], v["pitch"]).cost + peak(first.horn(v["yaw"]), LENS) + (beside * hemmed(first.f, v["yaw"]) if beside else 0)
     best, left = (was, v), was
     if not len(P) or was < .08:
         return v, was
@@ -154,13 +161,13 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
         if kept < .8:
             continue
         top = float(np.degrees(np.arctan2(P[there, 1] - eye[1], np.hypot(*(P[there][:, [0, 2]] - (x, z)).T))).max()) if there.any() else 0
-        horn = look.horn(yaw)
+        horn, tight = look.horn(yaw), beside * hemmed(look.f, yaw) if beside else 0.0
         for lens in LONG:
             most = max(v["pitch"], min(v["pitch"] + 9, 14))
             for pitch in np.arange(v["pitch"], most + .1, 2.5):
                 if lens < LENS and top - pitch > .42 * lens:  # its top stays in
                     continue
-                cost = look.seen(yaw, pitch, lens).cost + peak(horn, lens) + .004 * r + .5 * (1 - kept) + .006 * (LENS - lens) + .012 * (pitch - v["pitch"])
+                cost = look.seen(yaw, pitch, lens).cost + peak(horn, lens) + tight + .004 * r + .5 * (1 - kept) + .006 * (LENS - lens) + .012 * (pitch - v["pitch"])
                 if cost < best[0]:
                     left = look.seen(yaw, pitch, lens).cost
                     best = cost, dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2), yaw=round(yaw, 1), pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))
