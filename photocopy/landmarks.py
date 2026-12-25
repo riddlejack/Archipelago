@@ -692,6 +692,13 @@ def _on_a_drum(p: dict, poly_area: float) -> bool:
     return bool(wide) and max(q.get("height") or 0 for q, _ in parts) > 45
 
 
+def _columned(p: dict) -> bool:
+    """Do slim posts carry a porch or a roof there, six of them at least? No Gothic mason built that (the Madeleine had been a box with pointed windows)."""
+    parts = p.get("parts") or []
+    posts = [(q["height"], g.centroid) for q, g in parts if g.area < 14 and 8 < (q.get("height") or 0) < 40 and q["height"] - (q.get("min_height") or 0) > 4.5 * math.sqrt(g.area)]
+    return any(sum(abs(h - q["min_height"]) < 1.6 and g.distance(c) < 1 for h, c in posts) > 5 for q, g in parts if (q.get("min_height") or 0) > 6 and g.area > 30)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0, lon: float | None = None) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -705,10 +712,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
-        if l.arch == 3 and _on_a_drum(p, area):
-            walls, trim, lead = DOMED.get(where, (f.walls if f.skin != fa.BRICK else ("#c9bfaa",), f.trim, ("#7fa592", "#76998a")))
+        if (l.arch == 3 or cc == "RU" and area > 2000 and (_columned(p) or any(q.get("roof_shape") == "dome" and g.area > 600 for q, g in p.get("parts") or []))) and ((domed := _on_a_drum(p, area)) or _columned(p)):
+            walls, trim, lead = DOMED.get(where, (f.walls if f.skin != fa.BRICK else ("#c9bfaa",), f.trim, ("#c79a35",) if cc == "RU" else ("#7fa592", "#76998a")))
             f = replace(f, walls=walls, trim=trim, accent=lead, skin=fa.STUCCO if p.get("facade_material") == "plaster" else fa.ASHLAR, cornice=(.4, .6), eaves=.4)
-            l = Look("church", cap="dome", slim=1.0, stem=1.2, tower=None, pitch=.5, order=True, dome="dome", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=True, portico=True, grand=True, statues=True, cote=False)
+            l = Look("church", cap="dome", slim=1.0, stem=1.2, tower=None, pitch=.5, order=True, dome="dome" if domed else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=True, portico=True, grand=True, statues=True, cote=False)
         if cc == "IT" and where == "italy" and area < 4000:
             l = _untold(l, bool(p.get("lesser")))
         if area > 1800 and where in GREAT and lat < 52.5 and (high := max((q for q, _ in p.get("parts") or [] if q.get("height")), key=lambda q: q["height"], default=None)) and high["height"] > 84 and high.get("roof_shape") in (None, "flat", "pyramidal", "cone"):

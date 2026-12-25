@@ -136,7 +136,7 @@ def space(index: Index, solved: list, path: Path) -> int:
     n, row = len(index), {f"{p['id']}.jpg": i for i, p in enumerate(index.photos)}
     origin = np.median(index.place, 0)
     given = ((index.place[:, 1] - origin[1]) * math.cos(math.radians(origin[0])) + 1j * (index.place[:, 0] - origin[0])) * EARTH
-    of, at, model = np.full((n, index.most), -1, "i4"), np.full((n, 3), np.nan), np.full(n, -1, "i2")
+    of, at, model, look = np.full((n, index.most), -1, "i4"), np.full((n, 3), np.nan), np.full(n, -1, "i2"), np.full((n, 3), np.nan)
     xyz, group, tie = [], [], []
     for g in solved:
         im = [x for x in g.images.values() if x.has_pose and x.name in row]
@@ -163,6 +163,9 @@ def space(index: Index, solved: list, path: Path) -> int:
         for j, x, w, h in zip(i, im, s * flat + b, c[:, 2] * abs(s) - floor):
             if model[j] < 0:
                 model[j], at[j] = len(tie), (w.real, w.imag, h)
+                d, cam = axes @ x.cam_from_world().rotation.matrix()[2], g.cameras[x.camera_id]
+                d2 = s * (d[0] + 1j * d[1])
+                look[j] = math.degrees(math.atan2(d2.real, d2.imag)) % 360, math.degrees(math.asin(np.clip(d[2], -1, 1))), cam.params[0] / max(cam.width, cam.height)
                 for k, q in enumerate(x.points2D):
                     if q.has_point3D():
                         of[j, k] = num[q.point3D_id]
@@ -174,8 +177,8 @@ def space(index: Index, solved: list, path: Path) -> int:
         mid = np.median(at[k, 2])
         by = cKDTree(at[k, :2]).query(at[k, :2], k=min(15, len(k)))[1]
         k = k[(abs(np.median(at[k, 2][by], 1) - mid) > 11) | (abs(at[k, 2] - mid) > 11.5)]
-        of[k], at[k], model[k] = -1, np.nan, -1
-    np.savez_compressed(path, xyz=np.concatenate(xyz).astype("f4"), group=np.array(group, "i2"), of=of, at=at.astype("f4"), model=model, origin=origin, tie=np.array(tie))
+        of[k], at[k], model[k], look[k] = -1, np.nan, -1, np.nan
+    np.savez_compressed(path, xyz=np.concatenate(xyz).astype("f4"), group=np.array(group, "i2"), of=of, at=at.astype("f4"), model=model, look=look.astype("f4"), origin=origin, tie=np.array(tie))
     return int((model >= 0).sum())
 
 

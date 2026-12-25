@@ -357,7 +357,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
         M.U[k:] = [(u, v + 300.0) for u, v in M.U[k:]]  # (the page knows it by how high it lies)
     if order == "corinthian":
         R = r * 0.86
-        size = None if not leaves else "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
+        size = None if not leaves else "n" if fine and r > 0.8 and M.__dict__.get("columns", 0) < 10 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
             # the block the leaves are cut from: nobody sees through a capital

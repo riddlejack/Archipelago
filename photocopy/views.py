@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, sight, spine, surface, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, sight, spine, surface, underneath, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -1675,6 +1675,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if not road and not fall and (high := skyline(w, one)):  # the towers fill the picture, and not the water before them
             lens = float(np.clip(high / .55, 26, 48))
             one = dict(one, lens=round(lens, 1), pitch=round(.24 * lens, 1))
+        one = underneath.out_from(w, one, lambda X, Z: _open(w, X, Z, 1.5))
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))
