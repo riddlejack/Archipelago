@@ -397,7 +397,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
@@ -498,19 +498,26 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (main && lit(ms) < 0.2) for (let t = noon - 6 * 3.6e6, most = lit(ms) + 0.2; t < noon + 6 * 3.6e6; t += 6e5) if (sun(lat, lon, t).alt > 14 && lit(t) > most && !dark(t)) { most = lit(t); ms = t; }
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
-  // (none of that asked for a color, and a slow satellite has kept nobody waiting)
-  const sat = await looking, sats = [sat, sat];
-  plot.seen = sat;
-  // (the ground past the near square needs no streets, and is made meanwhile)
+  // (None of that asked for a color, and hardly anything in the streets does: on a first visit to London they lay waiting for the satellite for 1.8 s. So they are begun without it, and
+  // what does need it goes to others the moment it is here: the near square's ground as far as it goes without streets, and that past it, which needs none. Both as it lies now, before the streets change it)
+  const known_ = await Promise.race([looking.then(() => true), new Promise<false>((f) => setTimeout(f, 0, false))]), was = known_ ? H.lands : [{ ...H.lands[0], h: H.lands[0].h.slice() }, ...H.lands.slice(1)];
   const sent = { lat, lon, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
-  const around = o.lend('afar', { plot: { ...sent, yards: null, shore: null, quayed: plot.quayed, map: packed(outside(plot)) }, month: row.month, mid: pack(mid), sat, held: wet.held, houses });
-  const begun = o.lend('early', { plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), sat, houses });
-  for (const p of [around, begun]) p.catch(() => null); // (whoever waits for them below hears of it)
+  const farther = { plot: { ...sent, lands: was, yards: null, shore: null, quayed: plot.quayed, map: packed(outside(plot)) }, month: row.month, mid: pack(mid), held: wet.held, houses };
+  const nearer = { plot: { ...sent, lands: was.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), houses };
+  const skied = looking.then((sat) => {
+    plot.seen = sat;
+    const around = o.lend('afar', { ...farther, sat }), begun = o.lend('early', { ...nearer, sat });
+    for (const p of [around, begun]) p.catch(() => null); // (whoever waits for them below hears of it)
+    return { sat, around, begun };
+  });
+  skied.catch(() => null);
+  if (known_) await skied;
   // (nor does which house stands where: who puts them up begins now, and is told how the ground lies when the streets are laid. The towers miles off come with them, where those are known by now)
   const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask) });
+  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), seen: skied });
+  const { sat, around, begun } = await skied, sats = [sat, sat];
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
   join(H.lands, 0, 1.5); // (banks, quays and streets have changed the near square alone: at its edge it meets the next once more)
