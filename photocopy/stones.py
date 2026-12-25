@@ -7,6 +7,7 @@ whether the slope lies in beds choose among what the map allows."""
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 from . import nd as ndimage
@@ -114,11 +115,15 @@ NATURES = {
 }
 
 
-def nature(kind: str, lie=None, dip=None, wet: float = .4, seed: int = 0) -> dict:
+FOLDED = re.compile(r"schist|phyllit|slate|gneiss|metamorph|metased|turbidit|flysch|orogen", re.I)
+
+
+def nature(kind: str, lie=None, dip=None, wet: float = .4, seed: int = 0, folded: bool = True) -> dict:
     """The inside of the rock of a place (`NATURES`), with `pole`, the way the tops of its beds look: as somebody has seen it (`lie`), as the land's own ledges lie, where it is stepped (`dip`, the metres
-    they fall by for one to the east and one to the south), or else leaning as such rock mostly does, whichever way. `wet`, the share of days with rain: water opens the joints of what it dissolves."""
+    they fall by for one to the east and one to the south), or else leaning as such rock mostly does, whichever way: mud that was only
+    pressed to shale lies as it was laid, and where it was `folded` on its way to slate its leaves stand on edge. `wet`, the share of days with rain: water opens the joints of what it dissolves."""
     n = dict(NATURES[kind])
-    dips = math.radians(n.pop("dips"))
+    dips = math.radians(n.pop("dips") if folded else min(n.pop("dips"), 6))
     if lie:
         pole = lie
     elif dip and math.hypot(*dip) > .02:
@@ -196,8 +201,8 @@ def lend(w, doc: dict, out) -> int:
     lent, size = library.lend_surfaces(PACK, [kind], out)
     doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
     doc["cliffs"]["kind"] = kind
-    wet = w.fact("climate.wet")
-    doc["cliffs"]["nature"] = nature(kind, doc["cliffs"].get("lie"), doc["cliffs"].get("dip") if doc["cliffs"].get("bedded", 0) > .5 else None, wet.value if wet else .4, int(abs(w.frame.lat * 97 + w.frame.lon * 61)))
+    wet, told = w.fact("climate.wet"), w.fact("rock")
+    doc["cliffs"]["nature"] = nature(kind, doc["cliffs"].get("lie"), doc["cliffs"].get("dip") if doc["cliffs"].get("bedded", 0) > .5 else None, wet.value if wet else .4, int(abs(w.frame.lat * 97 + w.frame.lon * 61)), told is None or not told.detail or bool(FOLDED.search(told.detail)))
     if (much := grown(w)) > .05:
         moss, little = library.lend_surfaces("growth", ["moss"], out)
         doc["materials"]["list"] += moss["list"]

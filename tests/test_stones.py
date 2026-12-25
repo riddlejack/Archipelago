@@ -221,3 +221,8 @@ def test_a_map_of_broad_words_leaves_room_for_the_other(monkeypatch):
     monkeypatch.setattr(rock, "named", lambda *a: [dict(name="", age="", lith="rhyolite tuff", about="")])
     assert next(iter(rock.at(-21.8, 15.2)["kinds"])) == "tuff"
     assert "basalt" not in rock.read_words("volcaniclastic")
+
+
+def test_shale_lies_as_it_was_laid_and_slate_stands_on_edge():
+    assert stones.nature("slate", folded=False)["pole"][1] > .99 and stones.nature("slate")["pole"][1] < .7
+    assert stones.FOLDED.search("Damara Supergroup: metasedimentary schist") and not stones.FOLDED.search("mudstone, siltstone, sandstone")
