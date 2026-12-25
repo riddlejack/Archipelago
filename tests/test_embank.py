@@ -812,3 +812,17 @@ def test_a_quay_newer_than_the_survey_does_not_fall_back_into_its_builders_pit()
     w.ground[0][on], w.data["told_level"] = 0, [new]  # as things.lands leaves it
     embank.lay(w)
     assert w.ground[0][shapely.contains_xy(new.buffer(-3), *w.grids[0].centres())].min() > -.5
+
+
+def test_the_fine_edge_of_a_wall_goes_where_the_ground_was_laid_anew():
+    """Lombard Street: a kerb climbed five feet over an edge reckoned from ground that was no longer there."""
+    g, f = Grid(64, 64), Grid(16, 64)
+    was, now = np.zeros((g.n, g.n), np.float32), np.zeros((g.n, g.n), np.float32)
+    x, z = g.centres()
+    now[x < -2] = 1
+    q = {"grid": f, "edge": np.full((f.n, f.n), .8, np.float32), "quiet": np.ones((f.n, f.n), bool)}
+    embank.eased(SimpleNamespace(grids=[g], ground=[now], data={"close": q}), was)
+    fx, _ = f.centres()
+    assert not q["edge"][fx < -3].any() and not q["quiet"][fx < -3].any()
+    assert (q["edge"][fx > 0] == np.float32(.8)).all() and q["quiet"][fx > 0].all()
+    embank.eased(SimpleNamespace(grids=[g], ground=[now], data={}), was)

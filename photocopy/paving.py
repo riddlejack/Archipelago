@@ -1861,6 +1861,7 @@ def lay(w) -> None:
         joins.lay(w)
     ledge.lay(w, before)
     _unheld(w)
+    embank.sharp(w)  # (the fine edge of a wall was reckoned from the ground as it was before: a kerb climbed it by half a man's height)
     strips = embank.brinks(w, [(q.geom, surface.width_of(q) / 2) for q in {id(q): q for q in [q for q, _ in unkerbed(w, plan)] + [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and
                                                                            q.geom.geom_type == "LineString" and not surface.raised(q) and not q.props.get("country")]}.values()])
     sections(w, plan)

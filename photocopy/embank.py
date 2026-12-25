@@ -1089,6 +1089,28 @@ def sharp(w) -> None:
     q["edge"], q["quiet"] = edge, quiet
 
 
+def eased(w, was: np.ndarray, anew: bool = False) -> None:
+    """Where the metre grid was laid anew after `sharp`, its quarter-metre edge is one of ground that is gone: it stood up in spikes there. `anew`: the walls are the
+    same, and only what they stand between was evened, so the edge is reckoned again (a pavement went over one man's height of hump at the head of Lombard Street)."""
+    q = w.data.get("close")
+    if q is None or q.get("edge") is None:
+        return
+    x, z = q["grid"].centres()
+    g = w.grids[0]
+    new = np.abs(g.sample(w.ground[0], x, z) - g.sample(was, x, z)) > (.004 if anew else .05)
+    if anew:
+        if told := w.data.get("faced"):  # (`moved` has reckoned those)
+            new &= surface.rasterize([(shapely.LineString(c).buffer(4), 1) for c in told if len(c) > 1], q["grid"]) == 0
+        edge, quiet = q["edge"], q["quiet"]
+        sharp(w)
+        if q["edge"] is None:
+            q["edge"], q["quiet"] = edge, quiet
+        else:
+            q["edge"], q["quiet"] = np.where(new, q["edge"], edge), np.where(new, q["quiet"], quiet)
+        return
+    q["edge"][new], q["quiet"][new] = 0, False
+
+
 def moved(w, runs: list, reach: float = 2.2) -> None:
     """Where a place tells a wall of its own (things.faced), the ground is high up to that one, not up to where the survey had it, half a step before it:
     what stuck out there showed as gray rock on its face. It ends within the wall, or the wider mesh that is drawn from further off would still come through at every
