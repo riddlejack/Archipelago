@@ -859,7 +859,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
             pts = shapely.points(at)
-            if np.bincount(houses.query(pts, predicate="dwithin", distance=30)[0], minlength=n).mean() < 3:
+            if laid == TAR and np.bincount(houses.query(pts, predicate="dwithin", distance=30)[0], minlength=n).mean() < 3:
                 continue
             good = np.ones(n, bool)
             good[houses.query(pts, predicate="intersects")[0]] = False
@@ -993,6 +993,9 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
+    if plan.brick:
+        under = shapely.union_all(plan.brick)
+        plan.walled |= {id(s) for s in setts if s.geom.intersection(under).length > .3 * s.geom.length}
     for ends, u in bands:
         P.append(ends)
         runs.append([count, 2, CONCRETE, *h.kerb, *h.kerb, *h.kerb, 0.0, round(u, 3)])
@@ -1667,7 +1670,7 @@ def lay(w) -> None:
     w.data["walks"] = [g for g, _ in trodden]
     w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock", "asphalt")]
     w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
-    mine = {id(s) for s, laid in unkerbed(w, plan) if laid != TAR or id(s) in getattr(plan, "walled", ())} | {*stones(w, plan)}
+    mine = getattr(plan, "walled", set())  # (one that was to have stones and got none, among no houses or in too short a piece, was not there at all)
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
     w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop
     parks, broad = carparks.lay(w, plan, [*w.data["open"], *w.data["walks"], *strips_])

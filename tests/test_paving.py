@@ -556,3 +556,17 @@ def test_drafts_know_the_same_field_stones():
     assert drafts == paving.FIELD
     line = next(q for q in code.splitlines() if q.startswith("const SEEN"))
     assert [tuple(map(float, m)) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", line)] == [q[:3] for q in paving.SEEN] and all(q[3] for q in paving.SEEN)
+
+
+def test_no_street_is_left_out():
+    """One of stones, off by itself with no house beside it, was promised its stones, got none, and no tar either."""
+    lone = road([(-110, 100), (-20, 105)], "service", road_surface=[{"value": "sett", "between": None}])
+    w = town("PT", [lone])
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if f.geom.distance(lone.geom) > 32]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
+    laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
+    stones = [q for q, r in zip(laid, w.data["kerb_runs"]) if r[2] in (paving.SETTS, paving.ROWS)]
+    assert shapely.union_all(tar + laid).buffer(.1).intersection(lone.geom).length > .9 * lone.geom.length
+    assert shapely.union_all(stones).intersection(lone.geom).length > .9 * lone.geom.length
