@@ -618,6 +618,7 @@ async function visit(place, engine) {
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); }
   let profile = null;
   page.on('console', (m) => { if (cdp && /draft made/.test(m.text()) && !steps.length) void cdp.send('Profiler.start').catch(() => {}); });
+  const missed = []; page.on('response', (r) => { if (r.status() >= 400) missed.push(`${r.status()} ${r.url().split('?')[0].slice(-120)}`); });
   page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
   // "way": "film" takes a picture every half second on the way there, "pace" says when the page's frames came late meanwhile, and what was on the glass
   if (place.way === 'pace') await page.evaluate(() => { const l = (window.__late = []); let was = 0; const on = (t) => { if (was && t - was > 40 && l.length < 600) l.push([Math.round(t), Math.round(t - was), document.querySelector('.rise[data-still]') ? 'paper still' : document.querySelector('.rise[data-on]') ? 'paper' : document.body.hasAttribute('data-crossing') ? 'lamp' : document.body.dataset.at]); was = t; requestAnimationFrame(on); }; requestAnimationFrame(on); }).catch(() => {});
@@ -644,6 +645,8 @@ async function visit(place, engine) {
     // what a visitor sees who goes down to a view: NAME-look-1.jpg and so on
     // (with all that comes in on the way down: people, cars, signs and lamps. Taken at once, ten of 42 towns stood empty)
     if (place.looks?.length) { await within(120, frame.evaluate(() => window.photocopy.all?.())).catch((e) => trouble.push(`all: ${String(e).slice(0, 200)}`)); await new Promise((ok) => setTimeout(ok, 3000)); }
+    // (which street that is, and what the draft was made of: two machines have opened one town on two streets)
+    const spots = place.looks?.length ? await within(20, frame.evaluate(() => { const d = window.photocopy.doc; return { at: d.place, kit: d.kit ?? d.place?.kit, views: (d.views ?? []).map((v) => [v.name, v.x, v.z, v.yaw, v.score]) }; })).catch(() => null) : undefined;
     for (const [i, n] of (place.looks ?? []).entries()) {
       const url = await within(300, frame.evaluate(async ([n, size]) => {
         const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
@@ -676,7 +679,7 @@ async function visit(place, engine) {
     }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     const late = place.way === 'pace' ? await within(20, page.evaluate(() => window.__late)).catch(() => null) : undefined;
-    if (place.brief) return { opened, there, late, stops, pipes, work, steps, trouble };
+    if (place.brief) return { spots, missed: [...new Set(missed)].slice(0, 40), opened, there, late, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
