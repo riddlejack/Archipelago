@@ -1054,13 +1054,14 @@ def tower(j, M, A, m, look, front, rng):
         if not inside and m.foot < ground + 2 and look.arch == 3 and L > 5 and first > 8 and m.cap != "stages":  # the way in, under a great window
             westfront.end(j, M, others, m, ms.Side(tuple(a), tuple(d), L, ground, y1, y1, False, 0, 0), look, True, upto=first)
             clear = max(clear, ground + first)
-        elif not inside and m.foot < ground + 2:  # the way in, and slits lighting the stair
+        elif not inside and m.foot < ground + 2 and not any(q.role == "body" and q.eave > ground + 8 and q.poly.area > 4 * m.poly.area and q.poly.buffer(.3).contains(shapely.Point(*o.at(a, d, L / 2, -.4)))
+                                                            and abs((c[0] - q.poly.centroid.x) * d[0] + (c[1] - q.poly.centroid.y) * d[1]) < 3 for q in A):  # the way in (if it stands in the middle of the front, that has its own), and slits lighting the stair
             w = min(L * 0.36, 2.2)
             o.door(M, a, d, L / 2, w, ground + 0.25, min(w * 2.1, H * 0.3), look.arch, steps=2, hood=look.hood, y_ground=j.base)
         gap = y1 - bell - max(clear if inside or clear >= ground + first else ground + 5, ground + 5)
         for i in range(int(min(3, gap // 4.5))):
             o.opening(M, a, d, L / 2, min(0.7, L * 0.14), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))) + 1.5, look.arch, frame=0.1)
-        if look.clock and side > 2.3 and m.cap != "needle":
+        if look.clock and side > 2.3 and m.cap != "needle" and not any(q is not m and q.role == "tower" and q.peak > m.peak + 4 and q.foot < m.eave - 3 for q in A):  # (one clock is enough: on the tallest)
             r = side * 0.2
             y = y1 - bell - r * 1.35
             for a, d, L in faces:
