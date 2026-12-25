@@ -31,7 +31,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   if ((!levels.length && !shops) || L < 1.6) return;
   levels.push(Math.min(eave, g.first + g.floors * g.storey));
   const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.53 + 0.09 : 9, posts = [0.1, L - 0.1];
-  if (sketch) for (let i = 1; i < m; i++) posts.push(i * bw);
+  if (sketch) for (let i = 1, k = n ? m : Math.max(1, Math.round(L / 2)); i < k; i++) posts.push((L * i) / k);
   else if (half * 2 < bw - 0.1) for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
   else for (let i = 1, k = Math.round(L / 1.25); i < k; i++) posts.push((L * i) / k);
   posts.sort((a, b) => a - b);

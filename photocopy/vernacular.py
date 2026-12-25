@@ -68,6 +68,9 @@ HOUSES = (
     # Alsace paints its timbered houses in full colors side by side: ochre, salmon, brick red, sky blue, leaf green, white
     F("alsatian house", "#dcae58 #d38c6e #b75f49 #a3bdcc #a9b98a #efe8d8 #e8cb7c #dba896 #cf8542 #e9dcc0 #92adc0 #f0e6cc #e6c08c", skin=STUCCO, trim="#3a2c22 #4a3728", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28", fh=2.6, gh=2.7, bay=2.0, ww=.85, wh=1.15, sill=.85, panes=(2, 2), surround=NONE, reveal=.08, shutters=.7, cornice=(0, 0),
       pitched=1, pitch=1.15, eaves=.3, knee=.3, gable=.6, frame=1, jetty=.28, chimney=.6, boards=(0, 0, .15), roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
+    # the plastered houses that stand between the timbered ones in Colmar and Strasbourg: windows framed in the pink sandstone of the Vosges, wooden shutters, the same steep roof
+    F("alsatian town house", "#e4c98f #dba97c #ead9b4 #c98468 #d6b06a #b4bfae #a3b5c2 #efe4cc #cc9156 #b5675a #e2bda4", skin=STUCCO, trim="#c08a76 #b67a68 #c99a86", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28 #8a8478", fh=2.85, gh=3.3, bay=2.2, ww=1.0, wh=1.6, sill=.75, panes=(2, 2), surround=FRAME, reveal=.16, shutters=.8, band=.18, cornice=(.18, .28),
+      pitched=1, pitch=1.05, eaves=.3, gable=.25, chimney=.8, roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
     # --- France and the Low Countries
     F("old french town", "#e3dccb #d9d1bf #ece6d8 #d6cfc2 #e6d9bc #cfcabf #dfd6c6 #e8e2d6", skin=STUCCO, trim="#e3dccb #d9d1bf", sash="#eeeade #d9d4c6 #cfd2cf", accent="#d6d2c6 #b9bdb9 #8f958f #6f6a60 #e3dfd4", fh=2.95, gh=3.7, bay=2.2, ww=1.0, wh=2.0, sill=.3, panes=(2, 3), surround=NONE, reveal=.2, shutters=.6, band=.3, cornice=(.28, .3), pitched=.95, pitch=.8, kind="mansard", eaves=0, balcony=JULIET, balconies=.75, chimney=.9, sides=.15, shops=.45, thick=.1, roof="#7b838a #6d757d #8a5a48 #7a4e3e", roof_skin=SEAM),
     # the small houses round Paris, built by the hundred thousand from 1900 to 1940: cream render, or the rough rusty millstone of the Marne with bands of brick, under steep flat tiles
@@ -329,7 +332,7 @@ LOCALS = (
     L("Paris inside its boulevards", "FR", (48.814, 48.903, 2.252, 2.416), "old french town 3; haussmann 2", "haussmann 7; old french town 4; modern infill .3", "haussmann 1", 0, 14.0, 9),
     L("the suburbs of Paris", "FR", (48.4, 49.2, 1.6, 3.0), "pavillon 7; millstone pavillon 2.4; old french town .6", "haussmann 2; old french town 3; modern infill 2; postwar brick 1", "pavillon 3; stone village 2", .1, 9.0, 5),
     L("Brittany and the granite end of Normandy", "FR", ((47.2, 48.95, -5.2, -1.6), (48.45, 49.75, -1.96, -1.15)), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", 0.6, 6.5),
-    L("Alsace", "FR", ((47.5, 49.1, 6.9, 8.3),), "alsatian house 6; german house 3", "alsatian house 6; town of the middle 4", "alsatian house 3; german house 2", 0.4, 6.5, 4),
+    L("Alsace", "FR", ((47.5, 49.1, 6.9, 8.3),), "alsatian house 7; alsatian town house 2; german house 1", "alsatian house 7; alsatian town house 4.5", "alsatian house 3; german house 2", 0.4, 6.5, 4),
     L("Normandy", "FR", ((48.6, 50.1, -1.0, 1.7),), "half timbered 5; german house 2", "half timbered 4; town of the middle 3", "half timbered 2; german house 1", 0.4, 6.5, 4),
     L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", 0, 8.0, 4),
     L("Provence and the Riviera", "FR MC", (43.0, 44.5, 3.0, 7.7), "provence 6; stone village 1", "provence 6; italian stucco 2; apartment tower .5", "provence 3; stone village 1", 0, 6.0, 5),
