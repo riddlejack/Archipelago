@@ -20,6 +20,8 @@ import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
 import { roads } from './roads';
+import { settle as housedIn } from './places';
+import { second } from './second';
 import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
 import { trams } from './trams';
@@ -59,6 +61,10 @@ export async function ready(data: string, at: { lat: number; lon: number } | nul
 }
 
 const keyOf = (lat: number, lon: number): string => `${lat} ${lon}`;
+/** How far out shops have their own names. */
+const trade = (): number => (halves ? 300 : 620);
+/** Something the draft can do without, if it has not come by now. */
+const byNow = <T,>(p: Promise<T[]>): Promise<T[]> => Promise.race([p, new Promise<T[]>((f) => setTimeout(f, 1200, []))]);
 /** Everything a draft fetches of its place, each asked for at once. `hears`: who is told how far the heights are. */
 function gather(data: string, lat: number, lon: number, lend: Lend) {
   const frame = new Frame(lat, lon), rows = indexed(data).then((all) => find(all, all.cells, lat, lon, false)), hears = { step: (_done: number): void => undefined };
@@ -71,7 +77,10 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []),
     segments: survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v)),
     base: survey(frame, 'base', NEAR, REACH, 13),
-    places: survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => []),
+    places: survey(frame, 'places', ['place'], trade(), 14).catch(() => []),
+    // (which house a shop is in: by its house number, and by a second map of the same shops)
+    doors: survey(frame, 'addresses', ['address'], trade() + 60, 14).catch(() => []),
+    others: thrifty ? Promise.resolve([]) : second(frame, trade()).catch(() => []),
     mid: survey(frame, 'base', FAR, 4200, 12),
     heights: lend('heights', { lat, lon }, (d) => hears.step(d)),
     colours: rows.then(({ month }) => lend('colours', { lat, lon, month })).catch(() => null),
@@ -404,6 +413,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const sat = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
+  const [doors, twice] = await Promise.all([byNow(fetched.doors), byNow(fetched.others)]), housedBy = housedIn(places, doors, twice, buildings, segments, trade());
+  map.place = housedBy.places;
+  mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
@@ -421,7 +433,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
-  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, known: housedBy.known, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -454,7 +466,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
   // (the ground past the near square needs no streets, and is made meanwhile)
-  const sent = { lat, lon, kit, living: how, old, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  const sent = { lat, lon, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const around = o.lend('afar', { plot: { ...sent, yards: null, shore: null, quayed: plot.quayed, map: outside(plot) }, month: row.month, mid, sat, held: wet.held, houses });
   around.catch(() => null); // (whoever waits for it below hears of it)
   const way = await roads(plot);
@@ -511,7 +523,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
     ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
-    streets: [], things: [], labels: [], photos: [], ocean: null,
+    streets: [], called: housedBy.names, things: [], labels: [], photos: [], ocean: null,
     ...rest.water.doc, ...way.doc, ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), views: undefined, stands: undefined, ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     folk: undefined,
