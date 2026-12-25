@@ -424,7 +424,8 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
     if j.laser is not None:
         x, z, y, cell = j.laser
         if len(y) >= 10:
-            return roofs.measured(j.poly, x, z, y, cell, j.ground), True
+            got = roofs.measured(j.poly, x, z, y, cell, j.ground)
+            return (_tented(j, y, rng) if _blurred(j, got, y) else got), True
     if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
         R = rings(j.poly)[0]
         k = int((j.edges[:, 0] == FRONT).argmax())
@@ -452,6 +453,32 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return roofs.ranges(j.poly, eave, float(np.clip((j.rise or 8.0) / 7, .9, 1.7)), 14.0), False
     way = _ridge_way(j, rng) if f.gable is not None and "roof_orientation" not in j.tags else None
     return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or (10.0 if j.tags.get("range") else 7.0), way, bool(j.tags.get("range"))), False
+
+
+def _blurred(j: Job, got: list[Block], y) -> bool:
+    """Whether a small house came out flat only because its survey is coarse. A height a metre over ten metres of roof, on an outline that is off by one, explains no
+    slope better than none; but a flat roof is level, and here the heights differ by half a metre and more. In Reine every third cabin stood there as a box."""
+    if j.family.pitched < .95 or j.shape == "flat" or j.family.kind not in ("gabled", "hipped") or not 30 < j.poly.area < 2000 or j.height > 14:
+        return False
+    broad = j.poly.area > 450  # (a school or a hall of shops may well be flat, and in several steps)
+    if broad and j.tags.get("subtype") not in (None, "residential"):
+        return False
+    if sum(b.poly.area for b in got if b.kind == FLAT) < .5 * j.poly.area:
+        return False
+    lo, hi = np.percentile(y[y > np.median(y) - 2.5], (10, 90))
+    return hi - lo > (2.2 if broad else .45) or j.shape in SLOPING
+
+
+def _tented(j: Job, y, rng) -> list[Block]:
+    """The ordinary roof of its region with its ridge where the survey saw the highest of it."""
+    f = j.family
+    _, long, wide = roofs.principal(j.poly)
+    top, pitch = float(np.percentile(y, 96)) + .15, f.pitch * (.9 + .2 * rng.random())
+    half = min(long, wide) / 2
+    rise = min(pitch * half, max(.3 * half, top - j.ground - 2.3), 5.0)
+    kind = j.shape if j.shape in ("gabled", "hipped") else f.kind
+    way = _ridge_way(j, rng) if f.gable is not None and "roof_orientation" not in j.tags else None
+    return roofs.inferred(j.poly, max(top - rise, j.ground + 2.1), kind, rise / max(half, .5), j.along, j.rise or 7.0, way)
 
 
 def _ridge_way(j: Job, rng) -> tuple[float, float] | None:

@@ -226,11 +226,11 @@ function lowered(all: Lot[], plot: Plot): void {
  *  fourteen suburbs (700 houses, 2011 to 2022) say which have two: those of the Middle West and the northeast, over their cellars, far more often than those of the
  *  south and west; those on small ground; and those told as higher. Naperville: 57 of 58 in truth, and 5 by the map; Plano: 8 of 53. It is right three times in four. */
 function twofold(all: Lot[], plot: Plot): void {
-  const { lat, lon } = plot.frame, cold = lat > 38.2 && lon > -97;
+  const { lat, lon } = plot.frame, cold = lat > 38.2 && lon > -97, capes = plot.kit.houses.some((k) => k.family === 'cape cod house') ? 0.35 : 1; // (Levittown's have their upper rooms under the roof)
   if (plot.living === 'city' || plot.old || !/^(US|CA)$/.test(plot.kit.cc)) return;
   for (const l of all) {
     if (l.part || l.floors || l.main || l.from || !l.told || l.told > 6.6 || l.told < 3.6 || l.area < 90 || l.area > 450 || !/^(house|)$/.test(l.use) || l.s.props['@name']) continue;
-    const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (l.told < 4.9 && l.area < 190 ? 0.3 : 1) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
+    const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (capes * (l.told < 4.9 && l.area < 190 ? 0.3 : 1)) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
     // (a tract was built from a few plans: neighbours are mostly alike)
     const tract = dice('tract', Math.floor(l.x / 130), Math.floor(l.z / 130)), own = dice(l.group, 'two');
     if ((dice(l.group, 'plan') < 0.6 ? tract : own) < share) l.told = 7.1 + 0.7 * dice(l.group, 'top');
@@ -430,7 +430,9 @@ const RAW = /^((unfinished|raw|bare) brick|red brick frame)/, EARTH = /^(medina|
 /** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
 /** where every house is painted another color than those beside it */
 const MOTLEY = /^alsatian/;
-const TIMBERS = /^alsatian house$/;
+/** Houses of towns that climb a cliff: two and three floors over each other's roofs. */
+const SHEER = /^(amalfi|ligurian)/;
+const TIMBERS = /^(alsatian house|half timbered)$/;
 const OWN = /^(half timbered|alsatian house|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
 /** the shops of the streetcar streets out West: boards behind a false front, painted, a floor or two */
 const STORE = /^west storefront$/;
@@ -489,7 +491,7 @@ function chooser(plot: Plot) {
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
       if (!h && !low && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
-      if (plot.old && TIMBERS.test(k.family) && guess < 15.5 && l.area < 420) s -= 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster)
+      if (known?.has(k.family) && TIMBERS.test(k.family) && guess < 15.5 && l.area < 420) s -= 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster)
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
@@ -781,7 +783,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
   // (in the towns of hot lands what is broad and low is a shop or a hall of concrete under a flat roof: a gable of sheet iron over all its width would make a barn of it)
   const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && !(plot.old && flats < 0.3) && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
-  const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && !told && k.family === 'shingle cottage' ? { ...k, roof: 'gabled' } /* (a Cape Cod house has its gables at the sides; Levittown stood under pyramids) */ : k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
+  const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && !told && /^(shingle cottage|cape cod house)$/.test(k.family) ? { ...k, roof: 'gabled' } /* (a Cape Cod house has its gables at the sides; Levittown stood under pyramids) */ : k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
   // (Spain's land register draws a house as pieces side by side, by their floors: in an old town each has its own small roof of tiles. All of Granada lay under flat ones)
   const tiled = (l: Lot): boolean => !!plot.old && flats < 0.3 && l.from < 1 && l.area > 24 && l.area < 600 && (l.told || l.floors * 3.2) < 17 && /^(house|flats|shop|)$/.test(l.use);
   const bustling = plot.living === 'city' && BUSTLE.test(plot.kit.cc);
@@ -843,7 +845,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
-    if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
+    if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (SHEER.test(k.family) ? (roll(l.seed, 21) < 0.4 ? 2 : roll(l.seed, 21) < 0.85 ? 1 : 0) : roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
     // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
     if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
