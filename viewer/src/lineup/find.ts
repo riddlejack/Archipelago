@@ -5,7 +5,7 @@ import { type View, lens, matrix, rotation, vfov } from './camera';
 import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from './draw';
 import { FFT } from './fft';
 import { type Picture, type Upright, blur, distances, edges, gray, resize, slopes, tilt, upright } from './reading';
-import { Judge, SLACK } from './score';
+import { Judge, SLACK, spread } from './score';
 import type { Guess, Reading, Scene } from './types';
 
 const RAD = Math.PI / 180;
@@ -227,8 +227,8 @@ export class Finder {
         code[b] = c; form1[b] = v; s1 += v; s2 += v * v; if (none) { ns++; both += sky[b]; }
       }
       let c = near ? -1 : 0;
-      const g = Math.sqrt(Math.max(1e-9, s2 - (s1 * s1) / n));
-      if (near) for (const q of near) { let a = 0, a2 = 0, ab = 0; for (let b = 0; b < n; b++) { const v = q[b]; a += v; a2 += v * v; ab += v * form1[b]; } c = Math.max(c, (ab - (a * s1) / n) / (Math.sqrt(Math.max(1e-9, a2 - (a * a) / n)) * g)); }
+      const g = spread(s1, s2, n);
+      if (near && g) for (const q of near) { let a = 0, a2 = 0, ab = 0; for (let b = 0; b < n; b++) { const v = q[b]; a += v; a2 += v * v; ab += v * form1[b]; } c = Math.max(c, (ab - (a * s1) / n) / (Math.sqrt(Math.max(1e-9, a2 - (a * a) / n)) * g)); }
       const s = skies > 20 && skies < n - 20 && ns > 0 && ns < n ? (both - (ns * skies) / n) / Math.sqrt((ns - (ns * ns) / n) * (skies - (skies * skies) / n)) : 0;
       let count = 0, d1 = 0, d2 = 0;
       for (let y = 1; y < h; y++) for (let x = 1, b = y * w + 1; x < w; x++, b++) if (Math.abs(code[b] - code[b - w]) > jump || Math.abs(code[b] - code[b - 1]) > jump) { const q = y * 2 * w * 2 + x * 2; count++; d2 += lines[q]; if (steps) d1 += steps[q]; }
