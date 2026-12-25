@@ -18,6 +18,7 @@ import { Slabs } from './slabs';
 import { ASPHALT, BED, FOREST, GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SNOW, SOIL } from './plant-ground';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
+import { LESS } from './less';
 import { kept, type Tunable } from './quality-sheet';
 
 const HOUR = 3600000;
@@ -655,9 +656,11 @@ export class Show {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
       this.rig.set({ position: [x, Math.max(g, this.app.terrain.height(x, z)) + 420, z], yaw: l, pitch: -24, roll: 0, vfov: 45 }, 'stand');
+      const best = doc.views?.[0];
+      // (a slow card takes its time over what is new to it: what grows round the first view is ready before the cover goes, or one would arrive at bare beds)
+      if (best && LESS) { const above = this.rig.pose(); this.rig.set(this.from(best), 'stand'); await this.app.whole(); this.rig.set(above, 'stand'); }
       await this.app.whole();
       cover();
-      const best = doc.views?.[0];
       if (best) {
         this.ui.show(true);
         if (!(await this.visit(best, 6.5))) return;
