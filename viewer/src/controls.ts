@@ -754,7 +754,7 @@ export class Rig {
   /** Where one stands again after a step over the kerb or the low wall ahead, if nothing of it is higher than `lift` over one's knees and there is ground behind it. */
   private stride(f: THREE.Vector3, lift: number): THREE.Vector3 | null {
     const { x, z, y } = this.pos, here = this.foot(x, z, y - EYE), wade = this.waded ? WADE : PADDLE;
-    for (let d = 0.2, free = 0; d < 2.4; d += 0.2) {
+    for (let d = 0.2, free = 0; d < 3.2; d += 0.2) {
       const u = x + f.x * d, w = z + f.z * d, g = this.floor(u, w, here + lift);
       if (this.hurdle(u, w, here + lift) || this.rail(u, w, here)) return null;
       free = this.room(u, w) && Math.abs(g - here) < 0.7 && this.depth(u, w, g) <= wade && !this.taken(u, w, g) ? free + 1 : 0;

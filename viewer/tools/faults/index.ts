@@ -494,7 +494,7 @@ class Checks {
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
         if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
-        if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
+        if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) || (off < 0 && act === 'sitDangle') /* (its soles hang that far over where it is reckoned from) */ ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
         if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
         const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;
