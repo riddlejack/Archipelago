@@ -15,6 +15,8 @@ import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
+/** So long is a camera looked for, milliseconds (?patient: as long as it takes). */
+const PATIENCE = new URLSearchParams(location.search).has('patient') ? 6e5 : 40000;
 export interface Spot { lat: number; lon: number }
 /** The globe of the page, as far as this needs it: held fast while a place is being made, and let go for as long as somebody moves the map about under the cone. */
 export interface Ground { pin(on: boolean): void; readonly view: Spot }
@@ -29,6 +31,8 @@ export interface Ask {
   globe: Ground;
   /** what the place is called, as soon as that is known */
   name: () => string;
+  /** whether the place was finished before, and isn't made just now */
+  finished: () => boolean;
   /** the visitor wants to be somewhere else: back to the globe */
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
@@ -171,6 +175,7 @@ export class Reveal {
   private houses: Blocks | null = null;
   private readonly parts = new Known();
   /** it is looking for the camera by itself: not yet, just now, or done with it */
+  private missed = false;
   private seeking: 'soon' | 'now' | 'done' = 'soon';
   /** other cameras that may be the right one */
   private others: Camera[] = [];
@@ -178,12 +183,16 @@ export class Reveal {
   private async search(): Promise<void> {
     if (this.seeking !== 'soon' || !this.image || !this.parts.ready || this.touched) return;
     this.seeking = 'now';
+    // (a slow card takes minutes: whoever has one gets the best guess so far, and the rest is done by hand)
+    let best: Camera | null = null;
+    const late = new AbortController(), clock = window.setTimeout(() => late.abort(), PATIENCE);
     this.begin();
     if (this.doing === 'line') this.does('line');
-    const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal]);
+    const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
     try {
-      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: EYE }, stop, (g) => void this.glide(g));
+      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: EYE }, stop, (g) => { best = g; void this.glide(g); });
       this.seeking = 'done';
+      this.missed = r.sure === 'no';
       this.others = r.sure === 'no' ? [] : r.others.map(camera);
       // (the best of nothing helps nobody: back to where the photo says it was)
       // (how sure it may call itself has not been measured yet: until then the last word is the visitor's)
@@ -191,8 +200,8 @@ export class Reveal {
     } catch (e) {
       if (!stop.aborted) console.warn('no camera', e);
       this.seeking = 'done';
-      if (this.doing === 'line') this.does('line');
-    }
+      if (late.signal.aborted && best) await this.found(best, 'maybe'); else if (this.doing === 'line') this.does('line');
+    } finally { clearTimeout(clock); }
   }
   private readonly hand = new AbortController();
   private unfold(): Sheet {
@@ -235,8 +244,8 @@ export class Reveal {
     } else if (d === 'line') {
       const { seeking, maybe } = this;
       this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? 'Is this the spot?' : 'Make the lines meet';
-      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : !this.faced ? `First ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`);
-      this.go.textContent = 'It fits';
+      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
+      this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
       const high = word('I was up high', () => this.climb());
@@ -258,9 +267,9 @@ export class Reveal {
   /** What the strip says while one slides: whether this is only paper, or the copy. */
   private words(): void {
     if (this.doing !== 'slide') return;
-    this.tags[1].textContent = this.app ? 'Rough copy' : 'Paper';
+    this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? 'The same view as a 3D copy, made from maps just now. Step in and walk around.' : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
@@ -484,6 +493,7 @@ export class Reveal {
   // -------------------------------------------------------------- the slider
 
   private fits(): void {
+    if (this.seeking === 'now') { this.gliding++; this.hand.abort(); }
     this.lined = true;
     this.does('slide');
     this.range.focus({ preventScroll: true });
@@ -559,7 +569,9 @@ export class Reveal {
     const foot = this.foot.offsetHeight || 100, w = innerWidth, h = innerHeight;
     document.body.style.setProperty('--foot', `${foot}px`);
     this.rect = laid(this.aspect, w, h, foot + (Math.min(w, h) < 600 ? 10 : 22));
-    const r = this.rect;
+    const r = this.rect, free = w - (this.plan.root.offsetWidth || Math.max(150, Math.min(220, w * 0.15))) - 28;
+    // (beside the small plan, not under it)
+    if (w > 760 && r.x + r.w > free) { const k = Math.min(1, (free - 24) / r.w); r.y += (r.h * (1 - k)) / 2; r.w *= k; r.h *= k; r.x = free - r.w; }
     if (this.print) {
       // on the plan it lies in the corner, out of the way of the map
       const small = this.doing === 'spot' || this.doing === 'wait', k = small ? Math.min(1, (Math.min(w, h) < 600 ? 120 : 250) / Math.max(r.w, r.h)) : 1, up = Math.min(w, h) < 600 ? 66 : 80;
@@ -588,6 +600,15 @@ export class Reveal {
 
   /** Where the photo was taken from and how it looked, once it is lined up: what a link or an agent's prompt can hold. */
   get pose(): Camera | null { return this.lined ? this.camera : null; }
+
+  /** Back to the photo's own view, after one has walked about: where in the window the photo lies then. */
+  again(): Rect | null {
+    const rig = this.app?.show?.rig;
+    if (!rig || !this.lined) return null;
+    const r = laid(this.aspect, innerWidth, innerHeight, 0);
+    void rig.fly(posed(this.there(this.camera), r, innerWidth, innerHeight), 'stand', calm ? 0.05 : 1.2);
+    return r;
+  }
 
   end(): void {
     if (this.stop.signal.aborted) return;

@@ -3,6 +3,7 @@
 import type { App } from '../../viewer/src/app';
 import type { Pose } from '../../viewer/src/load';
 import { el } from './dom';
+import { shown } from './heic';
 import { warm } from './reveal/auto';
 import { where } from './world';
 
@@ -63,6 +64,7 @@ const parts = (s: unknown): number[] | null => { const m = typeof s === 'string'
 export async function shot(file: File): Promise<Shot | null> {
   if (!/^image\//.test(file.type) && !/\.(jpe?g|heic|heif|png|webp|avif|tiff?)$/i.test(file.name)) return null;
   warm();
+  const seen = shown(file);
   const none: Tags = new Map(), most = 12e6, [main = none, sub = none, gps = none] = tags(new DataView(await file.slice(0, most).arrayBuffer()));
   const lat = angle(gps, 2, 1, 'S'), lon = angle(gps, 4, 3, 'W');
   const placed = lat !== null && lon !== null && !(lat === 0 && lon === 0) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180;
@@ -73,7 +75,7 @@ export async function shot(file: File): Promise<Shot | null> {
   const f35 = num(sub, 0xa405), f = f35 && f35 > 4 ? f35 : null, across = (mm: number) => (2 * Math.atan(mm / 2 / f!)) / D, turned = [5, 6, 7, 8].includes(num(main, 0x0112) ?? 1);
   const wide = num(sub, 0xa002) ?? 0, high = num(sub, 0xa003) ?? 0, bearing = num(gps, 17);
   const clock = when && !zone && !(day && Array.isArray(hour)) ? new Date(Date.UTC(when[0], when[1] - 1, when[2], when[3], when[4])).toISOString().slice(0, 16) : null;
-  return { placed, lat: placed ? lat! : NaN, lon: placed ? lon! : NaN, clock, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(file) };
+  return { placed, lat: placed ? lat! : NaN, lon: placed ? lon! : NaN, clock, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(await seen) };
 }
 
 /** How much of the height of a window the photo takes in, in degrees: all of what it shows has to fit. */
@@ -89,9 +91,14 @@ export function stand(app: App, s: Shot): Pose {
   return { position: [x, app.terrain.height(x, z) + 1.6, z], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: lens(s) };
 }
 
-/** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. */
-export function print(s: Shot): HTMLElement {
-  const b = el('button', { type: 'button', class: 'original', 'aria-label': 'Your photo. Click to enlarge it.', onclick: () => b.toggleAttribute('data-large') }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
+/** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. Where it was lined up, `hold` goes back to its very view and says
+ *  where in the window the photo lies then: it is held up there against the place, and put down again by the next press. */
+export function print(s: Shot, hold?: () => { x: number; y: number; w: number } | null): HTMLElement {
+  const b = el('button', { type: 'button', class: 'original', 'aria-label': hold ? 'Your photo. Click to hold it up against the place.' : 'Your photo. Click to enlarge it.', onclick: () => {
+    const on = b.toggleAttribute('data-large'), at = on ? hold?.() : null;
+    b.toggleAttribute('data-held', !!at);
+    Object.assign(b.style, at ? { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px` } : { left: '', top: '', width: '' });
+  } }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
   im.addEventListener('error', () => b.remove()); // (not every browser can show every kind)
   b.append(im);
   return b;

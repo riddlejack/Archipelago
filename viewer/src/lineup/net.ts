@@ -13,7 +13,7 @@ export function warm(from: string): Promise<ort.InferenceSession> {
     const got = await fetch(from);
     if (!got.ok) throw new Error(`the network is not there: ${got.status}`);
     const bytes = new Uint8Array(await got.arrayBuffer()), gpu = await (navigator as { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu?.requestAdapter().catch(() => null);
-    const make = (providers: string[]) => ort.InferenceSession.create(bytes, { executionProviders: providers, graphOptimizationLevel: 'all' });
+    const make = (providers: string[]) => ort.InferenceSession.create(bytes, { executionProviders: providers, graphOptimizationLevel: providers[0] === 'wasm' ? 'basic' : 'all' });
     if (gpu?.features.has('shader-f16')) try { const s = await make(['webgpu']); await run(s, new Float32Array(3 * 14 * 14 * 4), 28, 28); return s; } catch { /* then without */ }
     return make(['wasm']);
   })().catch((e) => { ready = null; throw e; }));

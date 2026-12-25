@@ -93,7 +93,7 @@ export function upright(p: Picture, fovs: number[]): Upright {
 /** The same for a lens between those tried. */
 export function tilt(u: Upright, f: number): [pitch: number, roll: number, share: number] {
   let i = 0;
-  while (i < u.f.length - 2 && f < u.f[i + 1]) i++;
+  while (i < u.f.length - 2 && f > u.f[i + 1]) i++; // (they are in order, longest view last)
   if (u.f.length < 2) return [u.pitch[0], u.roll[0], u.share[0]];
   const t = Math.max(0, Math.min(1, Math.log(f / u.f[i]) / Math.log(u.f[i + 1] / u.f[i]))), g = (a: number[]) => a[i] * (1 - t) + a[i + 1] * t;
   return [g(u.pitch), g(u.roll), g(u.share)];
