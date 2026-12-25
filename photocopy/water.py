@@ -1502,6 +1502,19 @@ def _walled(w, g, both: np.ndarray) -> np.ndarray:
     return quay[i, j]
 
 
+def _kept_green(w, g, both: np.ndarray, r: int) -> np.ndarray:
+    """The ground beside a small river that runs through a village: a green mown down to the water, with no bar of stones on it. A satellite's pixel is as
+    broad as such a river and can't tell (Bourton-on-the-Water had a beach of white boulders for its village green)."""
+    from . import embank
+    roofs = surface.rasterize([(f.geom, 1) for f in (w.data.get("near" if r == 0 else "mid") or {}).get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+    if not roofs.any() or not both.any():
+        return np.zeros_like(both)
+    half = ndimage.distance_transform_edt(both) * g.cell
+    i, j = ndimage.distance_transform_edt(~both, return_distances=False, return_indices=True)
+    small = ndimage.maximum_filter(half, int(24 / g.cell) | 1)[i, j] < 11
+    return small & (embank.built(roofs, both, g.cell) > .06)
+
+
 def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     """What running water and the sea leave beside them: bare bars and shingle where the photograph from above shows no green."""
     if r > 1 or w.data["water_wet"][r] is None or _open_water(w, r) is None:
@@ -1520,7 +1533,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     s = np.stack([ndimage.gaussian_filter(see[..., b], 1.5 / g.cell) for b in range(3)], -1)
     green = (s[..., 1] - s[..., 0]) / np.maximum(s[..., 1] + s[..., 0], 1e-3)
     lum = s.mean(-1)
-    quick &= ~_walled(w, g, both)
+    quick &= ~_walled(w, g, both) & ~_kept_green(w, g, both, r)
     near = (dist > 0) & (dist < 90) & (over < 1.7) & quick
     if near.sum() < 20:
         return k

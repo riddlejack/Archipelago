@@ -1144,3 +1144,11 @@ def test_two_walks_that_meet_are_as_broad_and_as_high_as_each_other_at_the_joint
     # its rear edge lies close to the paving that goes on there, also where the street climbs
     rear = b[0][1, 1:-1]
     assert (rear[:, 1] - w.height(rear[:, 0], rear[:, 2])).max() < .1
+
+
+def test_a_wall_that_only_goes_there_and_back_is_none():
+    spur = np.array([[3.0, 3], [4, 3], [3, 3]])
+    assert embank._unspurred(spur, np.ones(3))[0].shape == (2, 2)
+    from types import SimpleNamespace as NS
+    none = NS(data={"embanked": [(spur, np.full(3, 2.0), np.zeros(3), True, None)], "near": {}, "village": False}, place={}, frame=NS(lat=41.9, lon=-87.6), origin_elevation=180.0)
+    assert not list(embank.things(none))

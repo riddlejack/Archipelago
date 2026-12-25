@@ -13,7 +13,8 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [-33.92804, 18.41261, 212], // Kloof Street, Cape Town
   [-37.79844, 144.97892, 88], // Johnston Street, Melbourne
   [-13.51733, -71.97974, 140], // Plaza Kusipata, Cusco
-  [31.62897, -7.9872, 99], // Placette Arrahba, Marrakech
+  [31.62899, -7.98735, 105], // Placette Arrahba, Marrakech
+  [35.16902, -5.26170, 82], // Rue Saida El Hora, Chefchaouen
   [-1.03882, 37.08358, 89], // Kenyatta Highway, Thika
   [45.51212, -122.62515, 260], // Southeast Hawthorne Boulevard, Portland
   [0.31513, 32.57435, 314], // Nakivubo Road, Kampala
@@ -35,6 +36,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [51.53889, -0.14290, 230], // Britannia Junction, London
   [-33.89576, 151.17797, 153], // Australia Street, Sydney
   [-8.51251, 115.26092, 182], // Jalan Monkey Forest, Ubud
+  [46.69023, 7.86192, 148, 6], // Over the Aare to the Jungfrau, Interlaken (chosen by eye)
   [46.60948, 7.92275, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
   [46.01926, 7.75182, 238, 8], // Over the roofs to the Matterhorn, Zermatt (chosen by eye)
 ];

@@ -1679,7 +1679,8 @@ def things(w):
     spot = _spot
     comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
     walls = [(*_unspurred(q, y1, y0), under, way, *far) for q, y1, y0, under, way, *far in w.data["embanked"]]
-    walls = [(q, y1, y0 if under else _grounded(w, q, y0), under, way, *far) for q, y1, y0, under, way, *far in walls]
+    walls = [(q, y1, y0 if under else _grounded(w, q, y0), under, way, *far) for q, y1, y0, under, way, *far in walls
+             if np.hypot(*np.diff(q, axis=0).T).sum() > .05]  # (not there and back again: Chicago's river wall had such a spur, and nothing is left of it)
     walls = [v for v in walls if v[2] is not None]
     decks = _walks(w, walls, small, comes, goes)
     for (q, y1, y0, under, way, *far), (deck, broad, rear) in zip(walls, decks):
