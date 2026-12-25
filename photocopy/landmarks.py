@@ -489,6 +489,7 @@ def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
     g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
+    taken += [q["poly"].buffer(2) for q in w.data.get("tombs") or [] if q.get("sort") == "tower"]  # (a minaret that registan.py has built)
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
     for r in raw:
@@ -681,6 +682,24 @@ def _untold(l: Look, lesser: bool) -> Look:
     return replace(l, tiled=l.cap == "pyramid", tall=min(l.tall, .85), dome="" if l.dome == "dome" and not l.grand else l.dome)
 
 
+DOMED = {"britain": (("#d3cec2", "#cdc8bb"), ("#dedad0",), ("#858c90", "#8d9498")), "france": (("#cfc5b0", "#c9bea8"), ("#dad2c0",), ("#6c7478", "#747c80"))}  # walls, trim, the lead of the dome
+
+
+def _on_a_drum(p: dict, poly_area: float) -> bool:
+    """Does the map draw a great round dome high over it? Then its masons had been to Rome, whatever the country built before (St Paul's, the Invalides and the Pantheon stood in pointed windows and buttresses)."""
+    parts = p.get("parts") or []
+    wide = [g for q, g in parts if q.get("roof_shape") in ("dome", "onion", "round") and .03 * poly_area < g.area < .62 * poly_area and g.area > 130 and shapely.area(g) > .8 * g.length ** 2 / (4 * math.pi)
+            and (q.get("height") or 0) - (q.get("roof_height") or .5 * math.sqrt(g.area)) > (22 if g.area > 280 else 36)]
+    return bool(wide) and max(q.get("height") or 0 for q, _ in parts) > 45
+
+
+def _columned(p: dict) -> bool:
+    """Do slim posts carry a porch or a roof there, six of them at least? No Gothic mason built that (the Madeleine had been a box with pointed windows)."""
+    parts = p.get("parts") or []
+    posts = [(q["height"], g.centroid) for q, g in parts if g.area < 14 and 8 < (q.get("height") or 0) < 40 and q["height"] - (q.get("min_height") or 0) > 4.5 * math.sqrt(g.area)]
+    return any(sum(abs(h - q["min_height"]) < 1.6 and g.distance(c) < 1 for h, c in posts) > 5 for q, g in parts if (q.get("min_height") or 0) > 6 and g.area > 30)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0, lon: float | None = None) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -694,6 +713,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
+        if (l.arch == 3 or cc == "RU" and area > 2000 and (_columned(p) or any(q.get("roof_shape") == "dome" and g.area > 600 for q, g in p.get("parts") or []))) and ((domed := _on_a_drum(p, area)) or _columned(p)):
+            walls, trim, lead = DOMED.get(where, (f.walls if f.skin != fa.BRICK else ("#c9bfaa",), f.trim, ("#c79a35",) if cc == "RU" else ("#7fa592", "#76998a")))
+            f = replace(f, walls=walls, trim=trim, accent=lead, skin=fa.STUCCO if p.get("facade_material") == "plaster" else fa.ASHLAR, cornice=(.4, .6), eaves=.4)
+            l = Look("church", cap="dome", slim=1.0, stem=1.2, tower=None, pitch=.5, order=True, dome="dome" if domed else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=True, portico=True, grand=True, statues=True, cote=False)
         if cc == "IT" and where == "italy" and area < 4000:
             l = _untold(l, bool(p.get("lesser")))
         if area > 1800 and where in GREAT and lat < 52.5 and (high := max((q for q, _ in p.get("parts") or [] if q.get("height")), key=lambda q: q["height"], default=None)) and high["height"] > 84 and high.get("roof_shape") in (None, "flat", "pyramidal", "cone"):
@@ -984,8 +1007,8 @@ def build(j, M, rng):
     if l.what == "garden wall":
         return fences.raise_wall(j, M, l, rng)
     if l.what == "church":
-        if l.grand and j.tags.get("parts") and j.laser is None:
-            return classical.raise_palace(j, M, l, rng)
+        if l.grand and j.tags.get("parts"):  # (what somebody drew of it storey by storey says more than a laser's points)
+            return classical.raise_palace(replace(j, laser=None), M, l, rng)
         if l.cap == "mud":
             return pueblo.raise_mission(j, M, l, rng)
         return churches.raise_church(j, M, l, rng)

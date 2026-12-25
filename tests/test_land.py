@@ -731,6 +731,50 @@ def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     assert drywall.mapped(w) == 0 and wall.props["class"] == "terraced"  # nor is one built twice where a place file tells the terrace itself
 
 
+def test_a_terrace_wall_whose_step_was_levelled_since_does_not_stay_as_a_lid_on_the_paving():
+    from photocopy import drywall
+    g = Grid(64, 256)
+    x, z = g.centres()
+    n = 41
+    v = np.column_stack([np.zeros(n), np.linspace(-30, 30, n), np.ones(n), np.zeros(n), np.zeros(n), np.full(n, 1.4), np.ones(n)])  # it holds up the west, 1.4 m over the east
+    h = np.where((x < 0) & (z < 5), 1.4, 0.) + np.where((x < 0) & (z < -15), -.2, 0.)  # a street went level through the south of it, and in the north the bank came out lower
+    w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v]})
+    w.height = lambda a, b: g.sample(w.ground[0], a, b)
+    assert 22 < drywall.settled(w) < 29
+    q, = w.data["drywalls"]
+    assert q[-1, 1] < 6 and q[-1, 6] == 0 and q[0, 1] == -30  # it ends where the step does, and dies into the hill there
+    assert abs(q[:6, 5] - 1.26).max() < .02  # and is no higher than what it holds
+    assert drywall.settled(w) == 0 and len(w.data["drywalls"]) == 1
+
+
+def test_a_wall_between_two_paved_levels_holds_the_whole_step():
+    from photocopy import drywall
+    g = Grid(64, 128)
+    x, z = g.centres()
+    n = 41
+    v = np.column_stack([np.zeros(n), np.linspace(-30, 30, n), np.ones(n), np.zeros(n), np.full(n, .2), np.full(n, 1.2), np.ones(n)])
+    h = np.interp(x, [-3.2, -.2, .5], [2.2, .8, .2])  # behind the wall a bank goes on up to the square
+
+    def world(back):
+        k = np.full((g.n * 2, g.n * 2), surface.PAVING, np.uint8)
+        k[:, :g.n] = back
+        k[:, g.n - 6:g.n] = surface.GRASS  # painted so because it was steep
+        w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v.copy()], "classes": {0: k}})
+        w.height = lambda a, b: g.sample(w.ground[0], a, b)
+        return w
+
+    w = world(surface.COBBLE)
+    assert drywall.squared(w) == 1
+    a = np.linspace(-20, 20, 30)
+    back = np.array([w.height(np.full(30, -t), a) for t in (1.5, 2, 3, 4)])
+    assert np.ptp(back) < .12 and abs(back - 2.2).max() < .12  # level right up to the wall, which had a bank behind it
+    assert w.data["drywalls"][0][5:-5, 5].min() > 2.1
+    assert (w.data["classes"][0][80:-80, g.n - 6:g.n - 1] == surface.COBBLE).mean() > .9
+    assert drywall.settled(w) == 0
+    w = world(surface.GRASS)
+    assert drywall.squared(w) == 0 and (w.ground[0] == h.astype(np.float32)).all()  # a hillside's terraces keep their earth
+
+
 def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
     from types import SimpleNamespace as S
     from photocopy import column
@@ -836,3 +880,7 @@ def test_the_ground_is_kept_behind_a_wall_that_stands_back_from_it():
     under, mid = w.data["under"][0], np.abs(z) < 28
     assert (under < wall)[mid & (x > -8) & (x < 0)].all()
     assert (under == ground)[(x < -14) | (x > 6)].all()  # the brink and the foot stay
+    w.data |= {"under": {0: ground.copy()}, "cliff_steep": {0: (np.abs(x) < 3).astype(np.float32)}}
+    cliffs._drawn_back(w)
+    lowered = w.data["under"][0] < ground
+    assert lowered[mid & (np.abs(x) < 2)].all() and not lowered[(x < -6)].any()  # nor on the earth above the wall, where it was a trench behind the brink

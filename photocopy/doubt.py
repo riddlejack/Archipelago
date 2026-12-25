@@ -42,7 +42,10 @@ def false(some: list, water: list, land: list, points: list) -> np.ndarray:
 
     def within(shapes, of) -> np.ndarray:
         hit = np.zeros(len(seen), bool)
-        if shapes:
+        for big in (q for q in shapes if shapely.get_num_coordinates(q) > 5000):  # (an ocean, asked for each house by itself, took seconds)
+            shapely.prepare(big)
+            hit |= shapely.intersects(big, of)
+        if shapes := [q for q in shapes if shapely.get_num_coordinates(q) <= 5000]:
             hit[shapely.STRtree(shapes).query(of, predicate="intersects")[0]] = True
         return hit
     wet, open_ = within(water, C[seen]), within(land, C[seen])

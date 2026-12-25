@@ -44,3 +44,11 @@ def test_a_wall_in_the_shade_of_another_is_dark(wall):
     open_ = daylight._lit(wall, *daylight._filled(wall, v), **east)
     wall.top = [np.where((X > 60) & (X < 200), 400, wall.top[0]).astype(np.float32)]
     assert open_ > .5 and daylight._lit(wall, *daylight._filled(wall, v), **east) < .1
+
+
+def test_the_light_on_the_water_does_not_choose_the_hour(wall):
+    wall.data["ocean"], wall.origin_elevation = True, 0.0  # all of the plain is the sea, and the wall a cliff over it
+    p, _, much = daylight._filled(wall, dict(view(270), lens=26.0))
+    sea = p[:, 1] < .5
+    assert much[sea].sum() < .3 * much[~sea].sum()
+    assert np.degrees(np.arctan2(np.abs(p[:, 2]), -p[:, 0])).max() < 24  # and only what a long lens shows

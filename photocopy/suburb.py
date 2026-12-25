@@ -612,7 +612,7 @@ def raise_(w, k: np.ndarray) -> None:
     w._high = float(np.median(k[stand, 10])) - .012
     ring = w.grids[0]
     x, z = ring.centres()
-    near = tree.query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=16)[0].reshape(x.shape) < 15
+    near = tree.query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=16, workers=-1)[0].reshape(x.shape) < 15
     full = w.height(x[near], z[near])
     fine = w.data.get("close")
     if fine:
