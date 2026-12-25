@@ -8,8 +8,9 @@ const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 /** How far beside a broad street, in metres, a narrow one that comes into it still leans as that climbs. */
 const MOUTH = 6, /** and what of that is its pavement, which goes with it */ WALKED = 2.2;
 
-/** How much a way has to say in the height of what it crosses: as much as it is broad, and what is only walked on next to nothing. */
-export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half : Math.min(q.half, 1));
+/** How much a way has to say in the height of what it crosses: as much as it is broad, and what is only walked on next to nothing. (A drive has less than a street that is hardly broader:
+ *  one that ran beside a street up to a yard two metres higher took the half of the street's tar up with it.) */
+export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half * (q.cls === 'service' ? 0.8 : 1) : Math.min(q.half, 1));
 
 /** Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: what is narrower has no say in
  *  the tar of a broader street, and little beside it. (Each lying level across itself, they met in a step as high as the street climbs in the alley's
@@ -93,15 +94,21 @@ export function crossings(laid: Laid[]): void {
     for (const m of meets[w]) {
       const a = laid[m.a];
       if (might(b.q) >= a.q.half - 0.8) continue;
-      const [ox, oz] = a.p[m.k], [rx, rz] = a.r[m.k], reach = a.q.half + (WALKED + MOUTH) / 2;
+      const reach = a.q.half + (WALKED + MOUTH) / 2;
+      // (reckoned from the nearest point of the street as it goes on: from the one where they meet, what met it in a bend climbed with the arm it doesn't touch)
+      let c = m.k;
+      const off2 = (i: number, k: number): number => (k < 0 || k >= a.p.length ? Infinity : (b.p[i][0] - a.p[k][0]) ** 2 + (b.p[i][1] - a.p[k][1]) ** 2);
       const high = (i: number): number | null => {
-        const x = b.p[i][0] - ox, z = b.p[i][1] - oz, off = x * rx + z * rz, f = m.k + (x * rz - z * rx) / a.step, k = Math.min(a.p.length - 2, Math.max(0, Math.floor(f))), g = f - k;
-        if (Math.abs(off) > reach || f < -1 || f > a.p.length) return null;
+        for (const e of [-1, 1]) while (off2(i, c + e) < off2(i, c)) c += e;
+        const [rx, rz] = a.r[c], x = b.p[i][0] - a.p[c][0], z = b.p[i][1] - a.p[c][1], off = x * rx + z * rz, past = (x * rz - z * rx) / a.step, tip = c === (past < 0 ? 0 : a.p.length - 1);
+        if (tip ? Math.abs(off) > reach || Math.abs(past) > 1 : off2(i, c) > reach * reach) return null;
+        const most = tip ? 1 : 0.5, f = c + Math.min(most, Math.max(-most, past)), k = Math.min(a.p.length - 2, Math.max(0, Math.floor(f))), g = f - k;
         const l = a.lean[off > 0 ? 1 : 0];
         return a.up[k] * (1 - g) + a.up[k + 1] * g + (l[k] * (1 - g) + l[k + 1] * g) * off;
       };
       for (const e of [-1, 1]) {
         let i = m.i, more = 0, any = false;
+        c = m.k;
         for (; i >= 0 && i < n; i += e) { const y = high(i); if (y === null) break; more = y - b.up[i]; any = true; if (i !== m.i || e > 0) { sum[i] += more * 50; all[i] += 50; } }
         if (!any) continue;
         const far = Math.min(40, Math.max(8, Math.abs(more) / RAMP));
@@ -109,6 +116,13 @@ export function crossings(laid: Laid[]): void {
       }
     }
     for (let i = 0; i < n; i++) if (all[i]) b.up[i] += sum[i] / Math.max(1, all[i]);
+  }
+  // Two that are as broad as each other give way to neither, and one of them may have been brought to a third since: where they meet, they meet half-way. (Two that forked lay a metre apart, with a heap between them. With more than that between two, one runs above the other along a wall.)
+  for (let round = 0; round < 2; round++) for (const [w, b] of laid.entries()) if (drives(b)) for (const m of meets[w]) {
+    const a = laid[m.a], more = a.up[m.k] - b.up[m.i];
+    if (m.a < w || Math.abs(more) < 0.05 || Math.abs(more) > 1.5 || might(b.q) < a.q.half - 0.8 || might(a.q) < b.q.half - 0.8) continue;
+    const far = Math.min(40, Math.max(8, Math.abs(more) / 2 / RAMP));
+    for (const [q, at, by] of [[a, m.k, -more / 2], [b, m.i, more / 2]] as const) for (let i = Math.max(0, Math.ceil(at - far / q.step)); i < q.up.length && (i - at) * q.step < far; i++) q.up[i] += by * ease((Math.abs(i - at) * q.step) / far);
   }
 }
 

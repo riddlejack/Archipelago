@@ -415,7 +415,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const half_ = Promise.any([fetched.roofs, fetched.segments, fetched.base, fetched.mid]).then(() => { if (performance.now() - t0 > 1200) return new Promise<never>(() => undefined); return undefined; });
   void Promise.all([rows, Promise.race([surveys, half_])]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
-  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
@@ -573,7 +573,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +((BUSTLE.test(kit.cc) ? 2 : 1) * (1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300))).toFixed(2) };
   if (own.roads) own.roads = { ...own.roads, wires: wiresOf(plot) } as typeof own.roads;
   const doc = {
-    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc, ...(state?.startsWith(`${kit.cc}-`) ? { rc: state } : {}) },
+    photocopy: 1, builder: 'draft', id: 'draft', ...(plot.old ? { old: true } : {}), title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc, ...(state?.startsWith(`${kit.cc}-`) ? { rc: state } : {}) },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, ...hour(), look: null,
     // (a fair day of that month, as it usually looks there)
     weather: { temperature_2m: T, cloud_cover: Math.min(100, fair.low + fair.mid + fair.high * 0.5), relative_humidity_2m: fair.rh, dew_point_2m: T - fair.base / 125, cloud_cover_low: fair.low, cloud_cover_mid: fair.mid, cloud_cover_high: fair.high, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: fair.base, mixed_layer: fair.base },

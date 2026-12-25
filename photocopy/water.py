@@ -2135,6 +2135,7 @@ def pack(w, out) -> dict | None:
         groups.setdefault(("runs" if q["runs"] or q.get("reach") else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
     order = sorted(groups.items(), key=lambda t: -sum(q["poly"].area for q in t[1]))[:200]
     U10, _ = _wind(w)
+    walled = shapely.union_all(w.data.get("masoned") or [])
     whose = [None if wets[r] is None else np.zeros(wets[r].shape, np.uint8) for r in range(3)]  # which body's sheet lies there
     for key, qs in order:
         runs, laid, mine = key.startswith("runs"), False, []
@@ -2175,6 +2176,8 @@ def pack(w, out) -> dict | None:
                     p = p.difference(boxes[r - 1])  # (edge to edge: where two sheets lie over each other the upper one finds the lower at once and shows a bare bed)
                 if r == 0 and qs[0].get("stone"):  # a basin ends at its stone, not under a bank: that of the Trocadero stands over lower ground, and its sheet hung in the air beside it
                     p = p.intersection(shapely.union_all([q["poly"].buffer(.1, join_style="mitre") for q in qs]))
+                elif r == 0:  # nor does its neighbour's sheet reach over that stone: the last metres of the Taj Mahal's canal had the water of the tank behind them, with a seam across
+                    p = p.difference(walled)
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
             mine.append((r, sl, m))
