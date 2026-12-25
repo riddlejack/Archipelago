@@ -1,6 +1,6 @@
 // The same two sums as Finder.alike and Finder.along, done on the graphics card where the drawings lie: only a few numbers for every
 // 16 by 16 pixels come back, and not the pictures themselves. Without float targets there is no Judge, and the page does the sums.
-import { type Draw, HOUSE, GROUND, LOW, SKY, SPAN } from './draw';
+import { AWAY, type Draw, HOUSE, GROUND, LOW, SKY, SPAN } from './draw';
 import type { Fine, Small } from './find';
 
 /** The network draws the borders of sky and houses a little beside the true ones: pixels that are forgiven for the sky and for a step in depth, and how
@@ -107,7 +107,7 @@ export class Judge {
     const out = Array.from({ length: count }, () => new Float64Array(parts * 4)), px = new Float32Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, px);
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const q = Math.floor(x / wide), o = out[Math.floor(y / ch) * across + Math.floor((x - q * wide) / cw)]; if (o) for (let c = 0; c < 4; c++) o[q * 4 + c] += px[i + c]; }
-    if (gl.isContextLost()) throw new Error('the graphics card went away');
+    if (gl.isContextLost()) throw new Error(AWAY);
     return out;
   }
   alike(count: number, across: number, jump: number, last: number): number[] {
