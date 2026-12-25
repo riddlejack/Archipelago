@@ -5,7 +5,7 @@ import { Show } from './show';
 import { Stage } from './stage';
 import { stills } from './still';
 import { Taker } from './take';
-import { LESS, lighten, PHONE, weak } from './less';
+import { lighten, PHONE, weak } from './less';
 import { hand, packed, type WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
@@ -34,8 +34,9 @@ async function world(path: string, back: string | null): Promise<void> {
   if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {
     if (q.has('joined')) return Stage.of(q)?.failed(`the graphics card was lost: ${why}`);
     if (app.show) history.replaceState(null, '', `#${app.show.view}`); // opened again, it is the same view
-    // (the first time by itself, with less on the card; there is no second time, so nobody sits before a page that opens over and over)
-    if (app.show && !LESS && !q.has('ride')) {
+    // (the first time by itself, with less on the card, also where a slow one had less from the start; there is no second time, so nobody sits before a page
+    // that opens over and over)
+    if (app.show && !q.has('less') && !q.has('ride')) {
       const u = new URL(location.href);
       u.searchParams.set('less', '');
       status.textContent = 'The graphics card gave up on this place. Opening it again, with less to draw';
