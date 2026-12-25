@@ -685,6 +685,7 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         _above(j, M, blocks, main, rng)
     elif not j.tags.get("deck"):
         rooftops.afar(j, M, main)
+        rooftops.summit(j, M, main)
 
 
 def faces(dx: float, dz: float) -> str:
