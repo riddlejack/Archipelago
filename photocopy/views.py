@@ -1112,10 +1112,10 @@ def _on_deck(w, x: float, z: float) -> float | None:
 
 def _off_rail(w, one: dict) -> dict:
     """A railing at one's elbow that cuts off a lower corner of the picture: one turns a few degrees away from it (Hallstatt). One that runs right across is a place to lean on, and stays."""
-    kit = w.data.get("fences")
-    if not kit or "members" not in kit:
+    kits = [np.asarray(k["members"], float)[:, :8] for k in (w.data.get("fences"), w.data.get("spans")) if k and "members" in k and len(k["members"])]  # (the rails of stairs and quays are told with the bridges)
+    if not kits:
         return one
-    M = np.asarray(kit["members"], float)
+    M = np.concatenate(kits)
     a, b = M[:, :3], M[:, 4:7]
     t = np.linspace(0, 1, 25)[None, :, None]
     near = np.linalg.norm((a + b) / 2 - (one["x"], one["y"], one["z"]), axis=1) < 4 + np.linalg.norm(b - a, axis=1) / 2
