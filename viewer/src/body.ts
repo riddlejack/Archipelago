@@ -53,23 +53,27 @@ export function body(p: N, n: N, foot: N, B: Nature, sun: N, on: N = float(1)): 
         // (on a wall a block further out than the next shows the same beds at the same height, so nothing jogs there)
         // How much of the slope is the riser: all of the climb is done there. A soft bed has worn back to a slope of its own
         const plumb = mix(float(PLUMB), float(1.6), soft), r = tan.div(plumb).mul(1.05).add(0.02).clamp(0.02, 1).toVar();
+        // where ground is cut right across its beds, as on a shore of upended slate, one rib in a few stands proud, most are planed nearly level with their neighbours, and in some places all of them are.
+        // And a hillside is no stair from top to bottom: rubble and sand lie over most of its steps, and the hard ones come out of that, here many and there none. (All of them drawn alike were corduroy)
+        const tall_ = chaos(bed.at, int(89 + k)).toVar(), ribs = tall_.mul(tall_).mul(1.1).add(0.08).mul(smoothstep(0.36, 0.6, broad.b).mul(0.8).add(0.2)), out_ = smoothstep(0, 0.28, tall_.mul(0.5).add(broad.b.sub(0.5).mul(1.7)).add(block.sub(0.5).mul(0.3)).add(0.05)).mul(0.92).add(0.08);
+        const stout = mix(float(1), mix(out_, ribs, smoothstep(0.5, 1.4, tan)), smoothstep(0.35, 0.6, abs(n.y))).toVar(), seen = w.mul(stout).toVar();
         const px = foot.mul(sin).mul(size).div(thick).max(0.004).toVar(), blur = max(px, r.mul(B.worn * 0.35)).toVar();
         const riser = smoothstep(r.add(blur.mul(0.5)), r.sub(blur.mul(0.5)), f).mul(smoothstep(0, px, f)).toVar();
         const side = normalize(u.mul(plumb).add(b.mul(select(c.lessThan(0), float(-1), float(1))))).toVar(), lean = chaos(i.at.add(j.at.mul(int(5))), int(97 + k)).sub(0.5).mul(0.12), top = normalize(b.add(u.mul(0.07)).add(e1.mul(lean)).add(e2.mul(block.sub(0.5).mul(0.12)))).toVar();
         const stands = normalize(mix(top, side, riser)).toVar(), flat = smoothstep(0.985, 0.9, abs(c)); // (what is a bed's own top already has only its tilt)
-        facing.assign(normalize(mix(facing, stands, w.mul(mix(float(0.55), float(0.9), flat)).mul(smoothstep(4.5, 2.5, tan).mul(0.75).add(0.25)))));
+        facing.assign(normalize(mix(facing, stands, seen.mul(mix(float(0.55), float(0.9), flat)).mul(smoothstep(4.5, 2.5, tan).mul(0.75).add(0.25)))));
         // the foot of a step lies in its corner, dark; and when the sun stands behind the step it throws its shade out over the tread below
         const run = f.oneMinus().mul(thick).div(max(sin, 0.05)).toVar(), tall = thick.mul(smoothstep(0.02, 0.3, tan)).toVar(), corner = exp(run.div(tall.mul(0.3).add(0.004)).negate()).mul(riser.oneMinus()).toVar();
-        open.mulAssign(max(corner, exp(f.mul(thick).div(tall.mul(0.12).add(0.004)).negate()).mul(riser)).mul(0.62).mul(w).mul(smoothstep(0.03, 0.2, tan)).oneMinus());
-        const behind = dot(u, sun).negate().toVar(), over = max(dot(b, sun), 0.12), reach = tall.mul(behind).div(over).toVar();
-        lit.mulAssign(smoothstep(reach.add(foot), reach.sub(foot).min(reach.mul(0.8)), run).mul(step(0.02, behind)).mul(riser.oneMinus()).mul(w).oneMinus());
+        open.mulAssign(max(corner, exp(f.mul(thick).div(tall.mul(0.12).add(0.004)).negate()).mul(riser)).mul(0.62).mul(seen).mul(smoothstep(0.03, 0.2, tan)).oneMinus());
+        const behind = dot(u, sun).negate().toVar(), over = max(dot(b, sun), 0.12), reach = tall.min(1.1).mul(behind).div(over).min(2.5).toVar(); // (a step taller than a man would be in the ground itself, and its shade with it: thrown from none, that was a patch of camouflage)
+        lit.mulAssign(smoothstep(reach.add(foot), reach.sub(foot).min(reach.mul(0.8)), run).mul(step(0.02, behind)).mul(riser.oneMinus()).mul(seen).oneMinus());
         // on a wall the beds are told by the gaps between them, and by the soft ones that lie back in the shade
         const wall = smoothstep(1.5, 3.5, tan).toVar(), gap = f.mul(thick).toVar(), gape = chaos(bed.at, int(101 + k)).mul(T * 0.05).add(0.003).toVar(), wide = max(foot.mul(0.8), gape).toVar();
         const line = exp(gap.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(wall).mul(w).toVar();
         open.mulAssign(line.mul(0.8).oneMinus().mul(soft.mul(wall).mul(0.3).mul(w).oneMinus()));
         tint.mulAssign(line.mul(0.45).oneMinus());
-        // each bed has its own shade, and so, less, has each block
-        tint.mulAssign(hard.sub(0.5).mul(B.turns * 0.45 + 0.08).mul(smoothstep(1.2, 3.5, tan).mul(0.5).oneMinus()).add(block.sub(0.5).mul(0.14)).mul(w).add(1));
+        // each bed has its own shade, and so, less, has each block (but the tops of two beds have weathered alike: on level rock their outlines were the patches of a camouflage net)
+        tint.mulAssign(hard.sub(0.5).mul(B.turns * 0.45 + 0.08).mul(smoothstep(1.2, 3.5, tan).mul(0.5).oneMinus()).mul(smoothstep(0.1, 0.7, tan).mul(0.7).add(0.3)).add(block.sub(0.5).mul(0.14)).mul(k === 2 ? 0.4 : 1).mul(stout.mul(0.6).add(0.4)).mul(w).add(1));
         // the joints, open on a bed's top where water has stood in them, and no more than a crack in its side
         for (const [q, e, J_, along, many] of [[i, e1, J, y, k === 1 ? 0.62 : 0.4], [j, e2, J * 1.35, x, k === 1 ? 0.5 : 0.3]] as const) {
           // (none runs for ever: it is open for some blocks' length, and healed or never broken for as many. The great ones go through bed after bed, the others end at them)
@@ -88,6 +92,15 @@ export function body(p: N, n: N, foot: N, B: Nature, sun: N, on: N = float(1)): 
         risen.assign(max(risen, riser.mul(w)));
       });
     });
+    // Years of rain, dust and lichen lie over all of that: hollows a stride to a hand wide where it stays dark, and rubbed swells between them. Without it whatever lies between the width of a bed and the crystals of the stone was plaster
+    const over_ = plan.add(vec2(0.62, -0.78).mul(dot(p, b))).toVar(), old = float(0).toVar(), dented = vec2(0).toVar();
+    for (const [m, shade, tilt] of [[9.7, 0.55, 0.14], [2.3, 0.5, 0.34], [0.61, 0.42, 0.45]]) {
+      const q = texture(noiseTexture(), vec2(over_.x.mul(0.8).sub(over_.y.mul(0.6)), over_.x.mul(0.6).add(over_.y.mul(0.8))).div(m)).toVar();
+      old.addAssign(q.r.sub(0.5).mul(shade)); dented.addAssign(q.rb.sub(0.5).mul(tilt)); over_.assign(over_.yx.mul(vec2(1, -1)).add(m));
+    }
+    const skin = on.mul(B.worn * 0.4 + 0.6).toVar(), dirt = old.add(0.02).negate().max(0).toVar();
+    tint.mulAssign(vec3(1).add(vec3(old).mul(skin)).mul(vec3(1).sub(vec3(0.25, 0.32, 0.45).mul(dirt.mul(skin)))));
+    facing.assign(normalize(facing.add(e1.mul(dented.x).add(e2.mul(dented.y)).mul(skin))));
     out.assign(facing);
     // (three sizes of step each darken their own corners, and a crack in a corner in a step was a hole: light finds its way into all of them)
     open.assign(open.mul(0.55).add(0.45)); tint.assign(max(tint, vec3(0.5)));

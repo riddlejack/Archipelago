@@ -60,12 +60,21 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const pent = (x: number, z: number): boolean => { const q = cls(x, z); return q === PAVING || q === 12 || q === 3; };
   const taken = new Set<number>(), cell = (x: number, z: number) => Math.floor((x + 6000) / 4) * 4000 + Math.floor((z + 6000) / 4);
 
+  // (the map knows where a tree stands, and a street's breadth is a guess: where the tar has come over its foot it stands at the kerb, and far out in the street none does)
+  const tar = (x: number, z: number): boolean => cls(x, z) === 3, beside = (x: number, z: number): [number, number] | null => {
+    if (Math.max(Math.abs(x), Math.abs(z)) > H - 8 || !tar(x, z)) return [x, z];
+    for (let r = 0.5; r <= 3; r += 0.5) for (let i = 0; i < 16; i++) { const u = Math.cos(i * 0.3927), v = Math.sin(i * 0.3927); if (!tar(x + u * r, z + v * r) && !tar(x + u * (r + 0.7), z + v * (r + 0.7))) return [x + u * (r + 0.6), z + v * (r + 0.6)]; }
+    return null;
+  };
+
   // ---- the map's own
   const leaf = (s: { props: Record<string, unknown> }): Kind[] => { const t = String(s.props.source_tags ?? ''), need = /needleleaved/.test(t), l = [...street, ...garden, ...wood]; const f = need ? l.filter((k) => k.r < 0.26) : planted; return f.length ? f : street; };
   for (const s of plot.map.land ?? []) {
     const c = String(s.props.class);
     if (s.kind === 1 && c === 'tree') {
-      const [x, z] = s.p[0];
+      const at_ = beside(s.p[0][0], s.p[0][1]);
+      if (!at_) continue;
+      const [x, z] = at_;
       if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || built(x, z)) continue;
       const told = Number((/"height":\s*"?([\d.]+)/.exec(String(s.props.source_tags ?? '')) ?? [])[1]) || Number(s.props.height) || 0, k = (here(x, z), pick(leaf(s), x, z, 60)), open = clear(x, z, 2.2);
       put(x, z, k, open ? 1 : 0.75, 0, open ? 1 : 0.7);
@@ -74,7 +83,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     } else if (s.kind === 2 && c === 'tree_row') {
       from(Math.floor(dice(s.id) * 1e9), 2);
       const k = pick(leaf(s), 0, 0, 200);
-      for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const x = p[i] + ((p[i + 2] - p[i]) * t) / d, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
+      for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const by = beside(p[i] + ((p[i + 2] - p[i]) * t) / d, p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d); if (!by) continue; const [x, z] = by; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
     }
   }
   // (a street is left alone if somebody has mapped its trees)
@@ -158,6 +167,13 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }
   void PITCH;
+  // (a street of earth is no tar on the map of the ground, and is driven on all the same: nothing grows in the middle of it)
+  const lane = new Uint8Array(1024 * 1024);
+  for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(motorway|trunk|primary|secondary|tertiary|residential|living_street|unclassified|service|track)$/.test(String(s.props.class))) {
+    const w = Math.max(1, (kit.sections[String(s.props.class)]?.w ?? 3.4) / 2 - 0.2);
+    for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
+  }
+  for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
   for (let i = 0; i < n; i++) {

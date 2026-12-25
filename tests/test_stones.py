@@ -39,7 +39,7 @@ def test_a_maps_words_find_their_kind():
 
 
 def place(lat, lon, colour, bedded, notes, **told):
-    known = rock.at(lat, lon)
+    known = dict(kinds={None: 1}, sure=0) if "rock" in told else rock.at(lat, lon)  # (which would ask the network)
     facts = {"rock": dossier.Fact(value=next(iter(known["kinds"])), how="counted", sure=known["sure"], source="GLiM", shares=known["kinds"])} | told
     return SimpleNamespace(frame=SimpleNamespace(lat=lat, lon=lon), note=lambda *a: notes.append(a), fact=facts.get, data=dict(cliffs=[(None, None, np.full((50, 3), colour, np.float32), None, None)], rock=SimpleNamespace(bedded=bedded)))
 
@@ -207,3 +207,44 @@ def test_loose_stone_takes_the_colour_of_the_bare_wall_and_not_of_what_grows_on_
     C = np.array([[.3, .24, .16]] * 500 + [[.6, .6, .6]] * 900 + [[.05, .12, .03]] * 300)
     assert cliffs.shown([(None, N, C, None, None)]) == [.3, .24, .16]
     assert cliffs.shown([(None, N[500:], C[500:], None, None)]) is None
+
+
+def test_a_shaded_wall_is_not_slate_for_being_dark():
+    told = dict(rock=dossier.Fact(value="sandstone", how="mapped", sure=.6, source="a map", shares=dict(sandstone=.55, conglomerate=.26, slate=.17)))
+    assert stones.choose(place(-33.7325, 150.312, (.06, .058, .055), .2, [], **told))[0] == "sandstone"
+
+
+def test_a_map_of_broad_words_leaves_room_for_the_other(monkeypatch):
+    monkeypatch.setattr(rock, "classes", lambda *a: {"acid plutonic": 1.0})
+    monkeypatch.setattr(rock, "named", lambda *a: [dict(name="", age="", lith="sedimentary and volcaniclastic", about="")])
+    assert next(iter(rock.at(-21.8, 15.2)["kinds"])) == "granite"
+    monkeypatch.setattr(rock, "named", lambda *a: [dict(name="", age="", lith="rhyolite tuff", about="")])
+    assert next(iter(rock.at(-21.8, 15.2)["kinds"])) == "tuff"
+    assert "basalt" not in rock.read_words("volcaniclastic")
+
+
+def test_shale_lies_as_it_was_laid_and_slate_stands_on_edge():
+    assert stones.nature("slate", folded=False)["pole"][1] > .99 and stones.nature("slate")["pole"][1] < .7
+    assert stones.FOLDED.search("Damara Supergroup: metasedimentary schist") and not stones.FOLDED.search("mudstone, siltstone, sandstone")
+
+
+def test_a_wall_seen_far_too_dark_was_seen_in_its_shade():
+    from types import SimpleNamespace as S
+    from photocopy import cliffs
+    w = lambda kind, wet=.3: S(fact=lambda k: {"rock": S(value=kind, shares={kind: 1.}), "climate.wet": S(value=wet)}.get(k))
+    times, much = cliffs._shaded(w("sandstone"), .06, 0.)
+    assert .13 < .06 * times < .29 and much > .6, "ocher sandstone is never as black as coal"
+    assert cliffs._shaded(w("sandstone"), .2, 0.) == (1., 0.) and cliffs._shaded(w("basalt"), .06, 0.)[0] == 1, "stained sandstone and lava are as dark as they were seen"
+    assert 1 < cliffs._shaded(w("sandstone", .6), .06, 0.)[0] < times, "and lichens are dark where it rains on most days"
+
+
+def test_red_rock_that_lay_in_shade_gets_its_hue_back():
+    from types import SimpleNamespace as S
+    from photocopy import cliffs, surface
+    c = np.full((4, 4, 3), (.35, .19, .09), np.float32)
+    c[0], c[1] = (.07, .075, .072), (.30, .29, .28)  # slate gray and dark: the sky's light. As pale as the rest and gray: another stone
+    k = np.full((4, 4), surface.ROCK)
+    k[:, 3] = surface.GRASS
+    cliffs._out_of_shade(S(data=dict(tint=np.array([.35, .19, .09]), colours=[c], classes=[k])))
+    assert c[0, 0, 0] / c[0, 0, 2] > 3 and .1 < c[0, 0, 0] < .3
+    assert np.allclose(c[1, 0], (.30, .29, .28)) and np.allclose(c[0, 3], (.07, .075, .072)) and np.allclose(c[2, 0], (.35, .19, .09))

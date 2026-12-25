@@ -17,7 +17,7 @@ import shapely
 from . import nd as ndimage
 from scipy.special import ndtri
 
-from . import channel, falls, folk, fountains, geo, geysers, surface, things
+from . import brooks, channel, falls, folk, fountains, geo, geysers, surface, things
 from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
@@ -326,6 +326,8 @@ def _bodies(w):
     out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    if ocean is not None:
+        ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
     return _joined(out, lines), ocean
 
 
@@ -544,12 +546,26 @@ def _to_brink(g, lies, wet, lev, runs, fx, fz, G, air):
     by = wet & runs & (short > 0) & (short < 24) & (past < 4) & (np.abs(lev - high) < 2)
     if not by.any():
         return wet, lev, runs, fx, fz, G
-    more = ndimage.binary_dilation(by, np.ones((3, 3)), iterations=int(14 / g.cell)) & ~wet & ~air & (short > 0) & (past < .15 * short) & (G < high + 1.5)
+    # (as broad as the fall at the brink, and less so the farther up it is, or its bank would jump where this begins)
+    more = (ndimage.distance_transform_edt(~by) * g.cell < 16 * (1 - np.clip(short / 24, 0, 1))) & ~wet & ~air & (short > 0) & (past < .15 * short) & (G < high + 1.5)
     lab, _ = ndimage.label(more | by)  # (no puddle by itself)
     more &= np.isin(lab, np.unique(lab[by]))
     lev, fx, fz = (np.where(more, _spread(q, by), q) for q in (lev, fx, fz))
     lev = np.where(more, np.minimum(lev, high + .12 + .035 * short), lev)
     return wet | more, lev, runs | more, fx, fz, np.where(more, np.minimum(G, lev - .3), G).astype(G.dtype)
+
+
+def _shoulders(g, f, wet, lev, runs, G):
+    """Beside the end of a fall the river above it never touches the pool below: drawn as one water it was a white ramp from the one up to the other. A shoulder of
+    rock stands between them, as high as the river's bank."""
+    x, z = g.centres()
+    by = np.hypot(x - f["foot"][0], z - f["foot"][2]) < f["wide"] + f["high"] + 12
+    mid = f["foot"][1] + .5 * f["high"]
+    low = wet & by & (lev < mid)
+    rock = wet & runs & by & (lev > mid) & (ndimage.distance_transform_edt(~low) * g.cell < 3.2) if low.any() else low
+    if not rock.any():
+        return wet, runs, G
+    return wet & ~rock, runs & ~rock, np.where(rock, np.maximum(G, lev + .35), G).astype(G.dtype)
 
 
 def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> np.ndarray:
@@ -734,6 +750,10 @@ def fill(w) -> None:
         if ocean != "far":
             ocean = _tidal(w, out, ocean)
 
+    lined = brooks.bodies(w, out, ocean, seen, folk.where(w).town)
+    for q in lined:
+        q["runs"] = False
+    out += lined
     # a river that falls ends at the brink and begins again at the foot
     w.data["falls"] = over = falls.find(w, out)
     # from the middle ring in, so a river's near reach meets its far one
@@ -884,6 +904,8 @@ def fill(w) -> None:
         if r == 0 and scan is None:
             for f in over:
                 wet, lev, runs, fx, fz, G = _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve)
+        for f in over if r == 0 else []:
+            wet, runs, G = _shoulders(g, f, wet, lev, runs, G)
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":
@@ -1498,6 +1520,16 @@ def stirred(w) -> float:
     return max((high for lat, lon, far, high in STIRRED if math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far), default=0.)
 
 
+# Cold inlets where the tide keeps the plankton stirred in: dark green, and one sees a man's height or two down. From above they pass for clear.
+INLETS = ((49.31, -123.05, 38), (47.65, -122.45, 60), (48.5, -123.45, 30))  # Burrard Inlet, Puget Sound, Saanich Inlet
+INLET = [.0075, .0165, .0115], [.62, .36, .47]
+
+
+def inlet(w) -> bool:
+    ew = 111.2 * math.cos(math.radians(w.frame.lat))
+    return any(math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far for lat, lon, far in INLETS)
+
+
 def ocean(seen: np.ndarray, estuary: bool = False, tide: float = 0) -> tuple[list, list]:
     """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
     from clear blue through green to silty, take the one whose colour, not whose brightness, was seen. Where rivers and tides
@@ -2001,6 +2033,8 @@ def pack(w, out) -> dict | None:
                 if c is not None:
                     break
         back, takes = ocean(c, w.data.get("tidal_share", 0) > .4, tide) if c is not None else optics(CLEAR["sea"])
+        if inlet(w):
+            back, takes = INLET
         if c is not None and tide:
             w.note("the sea's colour", "inferred", "", f"grey-green with silt: a tide of about {tide:g} m runs over a flat, soft shore here, and stirs it up twice a day")
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))

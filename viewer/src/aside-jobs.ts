@@ -4,9 +4,11 @@
 import { airTables } from './atmosphere';
 import { bulge, standing } from './bulge';
 import { cliffTiles } from './cliff-sums';
+import { coarser } from './coarser-sums';
 import { goodsPixels } from './goods-sums';
 import { ground } from './ground-sums';
 import { bubblePixels, heapPixels, noisePixels, strandPixels } from './noise-sums';
+import { streetSheet } from './outskirt-sums';
 import { patternPixels } from './pattern-sums';
 import { lampsCast } from './lamp-sums';
 import { letterEdges } from './edge-sums';
@@ -25,6 +27,6 @@ import { soundOf } from './sound-bake';
 import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
-  ground, surface, cutLayers, goodsPixels, cliffTiles, bulge, standing, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
-  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, townPlan, treeField, turnedPicture, lampsCast, letterEdges, paved, leans,
+  ground, surface, cutLayers, goodsPixels, cliffTiles, coarser, bulge, standing, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
+  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, townPlan, treeField, turnedPicture, lampsCast, letterEdges, paved, leans, streetSheet,
 };

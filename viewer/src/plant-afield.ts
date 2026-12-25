@@ -2,7 +2,7 @@
 // with the same answers, so that a visitor who leaves the middle of a world finds brush and heather standing there too.
 import type { Source, WorldDoc } from './load';
 import { BED, SAND, salted, type PlantGround } from './plant-ground';
-import type { Terrain } from './terrain';
+import { SIDEWALK, type Terrain } from './terrain';
 
 /** What sowing asks of the ground. */
 export type Soil = Pick<PlantGround, 'classAt' | 'height' | 'slope' | 'mark' | 'built' | 'nearWater' | 'runs' | 'green' | 'shade' | 'feed' | 'beach' | 'salted' | 'blown' | 'wind'>;
@@ -11,6 +11,8 @@ export type Soil = Pick<PlantGround, 'classAt' | 'height' | 'slope' | 'mark' | '
 const SIDE = 2048;
 /** metres: how far round a spot water is looked for, and the side of the blocks of the coarse map that is asked first */
 const ROUND = 23, BLOCK = 16;
+/** photocopy/surface.py's */
+const TAR = 3, PAVED = 4;
 
 interface Sheet { x0: number; z0: number; wide: number; classes: Uint8Array; n: number; seen: Uint8Array | null; usual: Float32Array; wet?: Uint8Array }
 
@@ -57,7 +59,8 @@ export class Afield implements Soil {
   }
   holds(x: number, z: number): boolean { return this.on(x, z) !== null; }
   classAt(x: number, z: number): number {
-    const s = this.on(x, z);
+    const s = this.on(x, z), edge = s === this.sheets[0] ? this.terrain.rings[1].streets?.from(x, z) ?? 1e3 : 1e3;
+    if (edge < SIDEWALK) return edge < 0 ? TAR : PAVED; // (a street narrower than the map's squares)
     return s ? s.classes[Math.floor(((z - s.z0) / s.wide) * s.n) * s.n + Math.floor(((x - s.x0) / s.wide) * s.n)] : -1;
   }
   height(x: number, z: number): number { return this.terrain.height(x, z); }

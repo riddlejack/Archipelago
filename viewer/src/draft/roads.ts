@@ -8,14 +8,14 @@ import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
-import { ashore, decks, settle, slim, spans, wetness } from './roads-decks';
+import { ashore, decks, settle, shy, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, surface } from './roads-ground';
-import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
-import { eased, evened, flush, rest } from './roads-rest';
+import { eased, evened, flush, laneOf, rest, trim, type Lane, type Yard } from './roads-rest';
 import { layTar } from './roads-tar';
 import { borders } from './plantings';
 import { carparks } from './carparks';
@@ -31,7 +31,12 @@ const words = (s: Shape): Record<string, string> => told<Record<string, string>>
 
 /** How far apart the rails lie, metres, where it is not four feet eight and a half inches. */
 const GAUGES: [RegExp, number][] = [[/^(IN|PK|BD|LK|AR|CL)$/, 1.676], [/^(ES|PT)$/, 1.668], [/^(IE|BR)$/, 1.6], [/^(RU|UA|BY|MD|GE|AM|AZ|KZ|UZ|KG|TJ|TM|LT|LV|EE|FI|MN)$/, 1.52], [/^(JP|TW|ID|PH|NZ|ZA|NA|ZW|ZM|BW|MZ|AO|GH|NG|SD|EC)$/, 1.067], [/^(TH|MY|MM|VN|KH|LA|UG|TZ|TN|SN|ML|BF|CI|CM|MG|BO)$/, 1]];
-export type Roads = Part & { /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes */ rest: (classes: Uint8Array) => Files; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; named: { name: string | null; p: number[] }[] };
+/** What it takes to lay the yards between the pavements and the houses (roads-rest.ts), all of it fit to be sent to another worker. */
+export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint'>; base: number; yard: Yard; squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] }
+export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
+  rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares);
+type LayYards = typeof yardsOf;
+export type Roads = Part & { /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes, some of it once `lay` has done its part */ rest: (classes: Uint8Array, lay: (o: YardsAsk) => ReturnType<LayYards>) => { files: Files; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; named: { name: string | null; p: number[] }[] };
 
 /** The walls that hold a street on its slope, for whoever looks for a place to stand: a few steps at a time, for they rise and sink. */
 function tops(w: Hold, k: number): Fronts['screens'] {
@@ -40,7 +45,7 @@ function tops(w: Hold, k: number): Fronts['screens'] {
   return out;
 }
 /** How this town does it, out of how its country does: a council lays most of its streets without cars in one stone, and does not change it at every corner.
- *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. */
+ *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. Rome's lanes are all of its own black setts. */
 const townly = (h: Habit, plot: Plot): Habit => {
   const blocks = !plot.old && h.walk.reduce((a, q) => a + (q[0] === 5 ? q[1] : 0), 0) > 0.3 * h.walk.reduce((a, q) => a + q[1], 0), foot = h.foot.map(([stone, w]): [number, number] => [blocks && (stone === 3 || stone === 6) ? 5 : stone, w]), laid = foot.filter((q) => q[0] !== 4), all = laid.reduce((a, q) => a + q[1], 0);
   const rough = !plot.old && EARTHEN.test(plot.kit.cc);
@@ -48,7 +53,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   const walked_ = (t: number[]): number[] => { const m = (t[0] + t[1] + t[2]) / 3; return m > 0.2 && m < 0.34 ? t.map((v) => v * 0.7) : t; };
   h = { ...h, tint: h.tint.map(walked_), sett: h.sett && walked_(h.sett) } as Habit;
   if (!laid.length) return { ...h, foot, rough };
-  const [ex, ez] = plot.frame.corner, main = h.setts === COBBLES ? COBBLES : pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  const [ex, ez] = plot.frame.corner, main = h.setts === COBBLES ? COBBLES : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
   return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 export async function roads(plot: Plot): Promise<Roads> {
@@ -68,7 +73,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 6) < 6 && houses.ray(x, z, v, -u, 6) < 6) close++; }
     r.alley = close > 0.6 * n;
   }
-  slim(all);
+  slim(all); shy(all, plot);
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
   // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk; in an old town much room, or it is a lane for all)
   // (Paris, London or Hamburg are old too, but a street of tar there has kerbs wherever a foot fits beside it)
@@ -265,7 +270,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     ...(over.length ? [{ part: 'bridges', how: 'inferred' as const, source: 'Overture Maps', detail: `${doc.decks?.length ?? 0}, plain slabs where the map has a road in the air: what they really look like is not known` }] : []),
   ];
   // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
-  const fill_ = (classes: Uint8Array): Files => {
+  const fill_ = (classes: Uint8Array, lay: (o: YardsAsk) => ReturnType<LayYards>): { files: Files; yards: Promise<Files> } => {
     // (where streets of stone come to one of tar the corners between them belong to neither: they are laid like the yards, or a coarse gray wedge would lie there)
     let tarred = sheet;
     if (stoneOf.size && plot.living !== 'country') {
@@ -273,9 +278,18 @@ export async function roads(plot: Plot): Promise<Roads> {
       tarred = sheet.slice();
       for (let o = 0; o < N * N; o++) if (by[o] < 6 && sheet[o] < 0.4 && own_[o] > sheet[o]) { tarred[o] = own_[o]; if (classes[o] === 3 && own_[o] > 0.4) classes[o] = PAVING; }
     }
-    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, tarred, HALF, N, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), open)) return {};
-    paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
-    return { 'p_kerbs.gzb': new Float32Array([...K.p, ...bands.p]), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
+    if (plot.living === 'country') return { files: {}, yards: Promise.resolve({}) };
+    const yard: Yard = { of: classes, own, solid, wet: plot.shore?.walls.length ? plot.shore.wet : null, tar: tarred, half: HALF, n: N }, { rough, foot, one, tint } = H;
+    // (whoever lays them has all they need when this comes back: what `trim` changes is no matter to them)
+    const laying = lay({ p: Float64Array.from(K.p), runs: K.runs, lanes: low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)).map(laneOf), habit: { rough, foot, one, tint }, base: sq.at.length / 9, yard, squares: open.map(({ stone, area, tint, way }) => ({ stone, area, tint, way })) });
+    trim(K, H, yard);
+    return { files: { 'p_kerbs.gzb': new Float32Array([...K.p, ...bands.p]) }, yards: laying.then((got): Files => {
+      if (!got) return {};
+      paving.squares = { points: (sq.at.length + got.at.length) / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
+      const at = new Float32Array(sq.at.length + got.at.length), index = new Uint32Array(sq.index.length + got.index.length);
+      at.set(sq.at); at.set(got.at, sq.at.length); index.set(sq.index); index.set(got.index, sq.index.length);
+      return { 'p_squares.gzb': at, 'p_squares_i.gzb': index };
+    }) };
   };
   return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], named: drive };
 }

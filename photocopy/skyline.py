@@ -112,6 +112,23 @@ def _told(p: dict, whole: float) -> dict:
     return q
 
 
+def _open(g, over: list):
+    """The largest piece of a part that no other part covers, or None: a survey sees the tower that stands on a foot, not the foot."""
+    free = shapely.make_valid(g).difference(shapely.union_all(over)) if over else g
+    most = max((q for q in shapely.get_parts(free) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
+    return most if most is not None and most.area > max(40, .25 * g.area) else None
+
+
+def _measured(w, g, at: float, near: bool) -> float | None:
+    """How high the laser saw a piece of a tower that the map gives no height: its floors alone put it metres off, and nothing at all made a low wing of a whole tower (Optima Signature in Chicago)."""
+    scans = w.data.get("scans") or [None, None]
+    if g is None or any(q is None for q in scans[:2]) or not np.any(getattr(scans[0], "measured", False)):
+        return None
+    from .buildings import _laser
+    high = _laser(w, g, at, None, near)[1]
+    return float(high) if high and high > 2.5 else None
+
+
 def _round(g) -> bool:
     return len(g.exterior.coords) > 12 and 4 * math.pi * g.area / g.length ** 2 > .8
 
@@ -213,6 +230,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append((p, poly, near))
             continue
         whole = max(number(p.get("height")), *(number(q.get("height")) for q, _ in sub))
+        foot = p.get("stands") if p.get("stands") is not None else float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0])
+        sub = [({**q, "height": high} if not q.get("height") and number(q.get("min_height")) < 3 and (high := _measured(w, _open(g, [h for r, h in sub if h is not g and r.get("height")]), foot, near)) else q, g) for q, g in sub]
         parts = [(_told(q, whole), g) for q, g in sub if g.area > (1.5 if near else 5)]
         parts = [(q, g) for q, g in parts if q.get("height") and q["height"] - number(q.get("min_height")) > .4]
         ground = [g for q, g in parts if number(q.get("min_height")) < 3]
@@ -300,7 +319,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         for g in getattr(rest, "geoms", [rest]) if not pile else ():
             if g.geom_type == "Polygon" and g.area > max(60, .12 * poly.area) and not g.buffer(-2).is_empty:
                 flat = min(q["height"] for q, h in parts if number(q.get("min_height")) < 3)
-                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None, **landmarks.beneath(p, bell)}, g))
+                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": _measured(w, g, at, near) or min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None, **landmarks.beneath(p, bell)}, g))
         for q, g in own:
             q = {k: v for k, v in q.items() if k != "parts"}
             if paint and not q.get("facade_color"):

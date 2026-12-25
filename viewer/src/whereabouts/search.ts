@@ -3,7 +3,7 @@
 // an outline fits somewhere in the wrong country too, so what counts is how far the best spot is ahead of the next, and whether it fits well at all.
 //
 // What does the sums (a graphics card, workers, a test in Node) is handed in as `Hands`.
-import { mercX, mercY, type Fit, type Outline, type Rough } from './fit';
+import { latOf, lonOf, mercX, mercY, type Fit, type Outline, type Rough } from './fit';
 import type { Settled } from './sums';
 
 export interface Place { lat: number; lon: number; /** kilometres */ radius: number; /** 0 to 1, or any measure of it */ chance?: number }
@@ -59,17 +59,32 @@ export async function search(places: Place[], o: Outline, hands: Hands, lens?: n
     step((part += 0.1));
   }
   const again = (l: Settled[]): Rough[] => l.map((f) => ({ g: f.g, x: mercX(f.lon), y: mercY(f.lat), bearing: f.bearing, focal: f.focal, score: f.score }));
-  const quick = nests(await hands.settle(few(rough, 500, 2, 100 * wide), 160, 'quick', lens), 600);
+  // (and some from afar: how good a fit is tells only beside others elsewhere)
+  const best = few(rough, 500, 2, 50 + 12 * places.length), at = (r: Rough): { lat: number; lon: number } => ({ lat: latOf(r.y), lon: lonOf(r.x) }), top = rough.length ? at(rough[0]) : { lat: 0, lon: 0 };
+  for (const r of few(rough.filter((r) => apart(at(r), top) > 3000), 1000, 1, 16)) if (!best.includes(r)) best.push(r);
+  const quick = nests(await hands.settle(best, 160, 'quick', lens), 600);
   step(0.85);
-  const fine = nests(await hands.settle(again(quick.slice(0, 10)), 160, 'fine', lens), 600);
+  // the finest look costs most: at the first three and three from afar (there must be somebody to be ahead of), and at others only while they are not far behind
+  const near = (f: Settled): boolean => f.score > quick[0].score - 12, away = quick.filter((f) => apart(f, quick[0]) > 2500);
+  const last = [...new Set([...quick.slice(0, 3), ...away.slice(0, 3), ...quick.slice(3, 10).filter(near), ...away.slice(3, 5).filter(near)])];
+  const fine = nests(await hands.settle(again(last), 160, 'fine', lens), 600);
   step(1);
-  return judge(fine, o);
+  return judge(fine, o, places);
 }
 
-/** What may be said of it. */
-export function judge(fits: Settled[], o: Outline): Found {
-  const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.max(60, Math.min(2500, 0.04 * f.far)), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score, place: f.g, fit: f }));
+/** What may be said of it. How far the first is ahead counts beside how well it fits: where even the best leaves much over, the next one falls behind by more without
+ *  meaning it. In the tries (48 mountain photos of known spots with the lens unknown, half of them again in wrong
+ *  valleys only) no wrong spot was ahead by more than 8, or by more than 0.15 of its own misfit, except where the fit was poor; with the lens given one of thirty was. */
+export function judge(fits: Settled[], o: Outline, places: Place[]): Found {
+  const most = Math.max(...places.map((p) => p.chance ?? 1)), before = places.map((p) => Math.max(-3, Math.log(Math.max(1e-9, p.chance ?? 1) / most)));
+  const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.round(Math.max(120, Math.min(8000, 0.1 * f.far))), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score + before[f.g], place: f.g, fit: f })).sort((a, b) => b.score - a.score);
   if (!spots.length) return { spots, sure: 'no', ahead: 0 };
-  const rival = spots.find((s) => apart(s, spots[0]) > 1500), ahead = rival ? spots[0].score - rival.score : 40;
-  return { spots: spots.slice(0, 6), sure: ahead > 6 ? 'yes' : ahead > 2 ? 'maybe' : 'no', ahead };
+  const rival = spots.find((s) => apart(s, spots[0]) > Math.max(1500, 2.5 * spots[0].error)), ahead = rival ? spots[0].score - rival.score : Math.max(...places.map((p) => p.radius)) > 4 ? 40 : 0, { score } = spots[0].fit;
+  return { spots: spots.slice(0, 6), sure: ahead > Math.max(8, -0.16 * score) && score > -56 ? 'yes' : ahead > -0.05 * score && score > -75 ? 'maybe' : 'no', ahead };
+}
+/** Of several readings of the same photo, the one that stands out most. Where two are sure of different spots, neither is. */
+export function weigh(all: Found[]): Found {
+  const clear = (f: Found): number => (f.spots.length ? f.ahead / -f.spots[0].fit.score : -1), [first, ...rest] = [...all].sort((a, b) => clear(b) - clear(a));
+  const other = rest.find((f) => f.sure === 'yes' && apart(f.spots[0], first.spots[0]) > 1500);
+  return other && first.sure === 'yes' ? { spots: [first.spots[0], other.spots[0], ...first.spots.slice(1)].slice(0, 6), sure: 'maybe', ahead: 0 } : first;
 }

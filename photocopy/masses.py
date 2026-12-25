@@ -174,7 +174,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         if h is None:
             h = total if poly.area > 0.3 * j.poly.area else min(total * 1.35, total + side * 2)
             told = [(t["height"], b.area, b.intersection(poly).area) for t, b in parts if t is not q and t.get("height") and b.distance(poly) < 1] if side > 12 else []
-            if len(told) > 2:  # nobody has said how high it is, but all round it they have: it is no tower, it is one more roof among them (the kings' chapel in Seville stood 66 m high, a block without a window)
+            if len(told) > 2 or told and any((t.get("height") or 0) >= .7 * total and b.area < poly.area for t, b in parts if t is not q):  # nobody has said how high it is, but all round it they have: it is no tower, it is one more roof among them (the kings' chapel in Seville stood 66 m high, a block without a window). Nor when the height of the whole is some tower's (Bayeux's transept stood 76 m high)
                 on = [g for g, _, both in told if both > .3 * poly.area]
                 rows = sorted((g, a) for g, a, _ in told)
                 half = sum(a for _, a in rows) / 2
@@ -197,6 +197,8 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         shape, rise = q.get("roof_shape"), q.get("roof_height")
         if shape == "onion" and j.tags.get("cc") in ("FR", "ES"):  # a word for the pointed hat of a castle's tower there: nobody builds onions (nor in Burgos)
             shape = "cone"
+        if shape == "hipped" and (rise or 0) > 1.3 * side and compact(poly) > .5:
+            shape = "pyramidal"  # (a spire, whatever they called it: Bayeux's ended in ridges)
         r = math.sqrt(poly.area / math.pi)
         ang, L, W = roofs.principal(poly)
         if rise is None:
@@ -264,8 +266,16 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
     if rest.area > 0.2 * j.poly.area:
         lows = [m.foot - ground for m in out if m.foot > ground + 2]
         h = min(min(lows, default=99), guess if not j.tags.get("height") else min(j.tags["height"], guess))
+        slim = [q["height"] for q, b in parts if q.get("height") and b.area < .06 * j.poly.area]
+        if slim and max(slim) > .7 * h and (body := max(((b.area, q["height"]) for q, b in parts if q.get("height")), default=(0, 0)))[0] > .2 * j.poly.area and body[1] < .5 * h:
+            h = .8 * body[1]  # the height of the whole is that of its towers, and what nobody drew lies lower than the nave (Bayeux was a block of 65 m)
         for p in roofs._parts(shapely.make_valid(rest.buffer(-0.2, join_style="mitre").buffer(0.2, join_style="mitre")) if not grounded else rest.buffer(-0.4, join_style="mitre").buffer(0.4, join_style="mitre"), 10):
             p = j.poly if not grounded else max(roofs._parts(shapely.make_valid(p.buffer(.7, join_style="mitre").intersection(j.poly)), 10), key=lambda q: q.area, default=p)  # (into the wall beside it: one saw daylight between a church's aisles and its towers in New Orleans)
+            if grounded and p.area < 60 and p.length > 24 and p.area < 1.25 * p.length and len(p.exterior.coords) > 9 and getattr(j.tags.get("look"), "buttress", False):
+                continue  # a strip of porches and piers along a wall that has been drawn: the wall gets its own (westfront.py)
+            if p.area > 250 and len(p.exterior.coords) > 24 and getattr(j.tags.get("look"), "buttress", False):  # an outline that goes round every buttress, as in churches.plan
+                q = p.buffer(-1.9, join_style="mitre").buffer(3.9, join_style="mitre").buffer(-2.0, join_style="mitre").simplify(.35)
+                p = q if q.geom_type == "Polygon" and q.is_valid and .8 * p.area < q.area < 1.25 * p.area else p
             ang, L, W = roofs.principal(p)
             if p.area > .8 * p.minimum_rotated_rectangle.area:
                 out.append(gable(p, j.base - 0.4, ground + max(h * 0.72, 3), min(0.4 * W, 5.0), ang))
