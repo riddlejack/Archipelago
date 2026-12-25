@@ -247,7 +247,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     horns = marvels.under(fr, horns)
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = marvels.terrace(fr, summits.worn(d.height, d.native, g, horns, dry), g, horns)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         w.data["old_men"] = [dict(name=q.name, x=q.x, z=q.z, high=q.lift, wide=q.pillar) for q in horns if q.pillar]
@@ -391,6 +391,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         d.height = summits.worn(d.height, d.native, g, horns, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
+    w.ground = [marvels.terrace(fr, a, g, horns, e0) for a, g in zip(w.ground, w.grids)]  # (last: woods taken off the ground take a summit's statue for a tree)
+    w.data["sheet"]["ground"] = marvels.terrace(fr, w.data["sheet"]["ground"], wide, horns, e0)
 
     # --- the map
     try:

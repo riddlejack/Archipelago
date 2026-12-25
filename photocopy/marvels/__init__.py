@@ -115,7 +115,7 @@ def under(fr, horns: list) -> list:
     return out
 
 
-def terrace(fr, h: np.ndarray, grid, horns: list, wide: float = 27.0) -> np.ndarray:
+def terrace(fr, h: np.ndarray, grid, horns: list, e0: float = 0.0, wide: float = 27.0) -> np.ndarray:
     """The ground round such a statue made level, as its builders made it."""
     for m in AT:
         if not m.get("alone"):
@@ -126,7 +126,7 @@ def terrace(fr, h: np.ndarray, grid, horns: list, wide: float = 27.0) -> np.ndar
             continue
         X, Z = grid.centres()
         out = np.clip((np.hypot(X - x, Z - z) - wide) / 9, 0, 1)
-        h = np.where(out < 1, (top - 1.5) * (1 - out) + h * out, h).astype(h.dtype)
+        h = np.where(out < 1, (top - e0 - 1.5) * (1 - out) + h * out, h).astype(h.dtype)
     return h
 
 
