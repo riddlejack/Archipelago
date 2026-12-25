@@ -365,3 +365,48 @@ def test_a_roof_over_nothing_is_no_error():
     from photocopy import roofs
     assert roofs.facets(shapely.Polygon(), [(1, 0, 3), (-1, 0, 3)]) == []
     assert roofs._one(shapely.box(0, 0, 0, 5), shapely.box(0, 0, 0, 5)) is None
+
+
+# ------------------------------------------------------------------------------------------------ finished pictures while one is at it
+
+def test_silences_of_one_step_add_up_and_a_new_step_begins_afresh(tmp_path, monkeypatch):
+    from photocopy import place
+    now = [1000.0]
+    monkeypatch.setattr(place, "time", NS(time=lambda: now[0], monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    place.patience(tmp_path, 120, lambda: True)
+    assert now[0] == 1120
+    now[0] += 1
+    place.patience(tmp_path, 200, lambda: True)  # in the same breath: what is left
+    assert 1199 <= now[0] <= 1202
+    now[0] += 1
+    t = now[0]
+    place.patience(tmp_path, 200, lambda: True)
+    assert now[0] == t
+    now[0] += 9
+    place.patience(tmp_path, 200, lambda: now[0] < t + 60)
+    assert t + 60 <= now[0] < t + 62
+
+
+def test_what_only_houses_and_trees_change_is_laid_over_the_world_that_is_there(monkeypatch):
+    from photocopy import see
+    house, wall = dict(house="1,2", wall="#ffffff"), dict(fact="house.wall_colour", value="#eeeeee")
+    road, elm, gone = dict(road="Main Street", width=6), dict(plant="Ulmus", at="1,2"), dict(clear="trees", at="1,2")
+    laid = []
+    monkeypatch.setattr(look, "lay", lambda w, now, whole, green: laid.append((len(now), green)))
+    now = [road, elm, house, wall, gone]
+    assert see.alike([road, elm], now) and see.alike(now, [road, elm, gone])
+    see.over(None, [road, elm], now)
+    assert laid == [(5, [gone])]
+    assert not see.alike([road, elm], [elm]) and not see.alike([], [road])  # the ground is another
+    assert not see.alike([road, elm], [road])  # that elm took the place of a tree
+    assert not see.alike([], [dict(thing="Mound", at="1,2", parts=[{"is": "ground"}])])
+
+
+def test_a_spot_on_the_ground_is_said_as_the_page_wants_it():
+    from photocopy import see
+    from photocopy.geo import Frame
+    q = dict(view=dict(at=[1, 2], when="2026-05-14T16:30"))
+    got = see.lines(Frame(48.81, 14.315), ["48.81,14.315,90", "48.81,14.315,350,20,-5,40"], ["1,2,3,4,5,55"], see.hour(q))
+    assert got == ["at=0.00,0,0.00,90,0,55 over=1.65 hour=16.5", "at=0.00,0,0.00,350,-5,40 over=20 hour=16.5", "at=1,2,3,4,5,55 hour=16.5"]
+    with pytest.raises(ValueError):
+        see.lines(Frame(48.81, 14.315), ["48.81,14.315"], [], None)

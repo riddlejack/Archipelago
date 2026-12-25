@@ -125,7 +125,7 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
         much = suburb.poured(w) if s.props.get("lawn") else look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1)
-        if look.concrete < .05 and cls not in MINOR:  # where it is that rare it is some back street: the great road past the Colosseum came out of concrete
+        if look.concrete < .05 and (cls not in MINOR or at > 150):  # where it is that rare it is some short back street: the great road past the Colosseum came out of concrete, and Reine's harbour road
             much = 0
         kind = CONCRETE if town and luck(11) < much else TAR
         if town and s.props.get("subclass") == "driveway" and poured:
