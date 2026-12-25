@@ -133,6 +133,21 @@ def test_a_great_tower_is_what_one_comes_for(world):
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 6 and 50 < np.hypot(x - best["x"], z - best["z"]) < 500
 
 
+def test_a_lighthouse_is_looked_at_from_the_shore_across(world):
+    from photocopy.sources.overture import Feature
+    v = views.find(world, many=1)[0]
+    a = np.radians(v["yaw"])
+    x, z = v["x"] + 150 * np.sin(a), v["z"] - 150 * np.cos(a)
+    was = world.data["near"].get("building", [])
+    light = Feature(shapely.box(x - 2, z - 2, x + 2, z + 2), {"names": {"primary": "Test Point Lighthouse"}, "height": 12.5, "subtype": "entertainment"})
+    world.data["near"]["building"] = [*was, light]
+    try:
+        best = views.find(world, many=1)[0]
+    finally:
+        world.data["near"]["building"] = was
+    assert best["name"] == "Test Point Lighthouse" and 60 < np.hypot(x - best["x"], z - best["z"]) < 340
+
+
 def test_the_tallest_there_are_are_looked_at_from_farther_off(world):
     from photocopy.sources.overture import Feature
     was = world.data["near"].get("building", [])
