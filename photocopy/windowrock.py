@@ -338,6 +338,19 @@ def body(q: dict, floor, v: float) -> tuple:
 FINEST, MOST = .2, 260  # metres of a voxel, and how many of them along its line
 
 
+def _rests(f: np.ndarray, y: np.ndarray, ground: np.ndarray, v: float) -> np.ndarray:
+    """The rock without what hangs in the air by itself: a few returns off a bird, or off dust, stood as a boulder in the middle of Delicate Arch. `f` is under nought inside the rock (s, y, d)."""
+    lab, n = ndimage.label(f < 0)
+    if n < 2:
+        return f
+    size = np.bincount(lab.ravel(), minlength=n + 1)
+    stands = np.zeros(n + 1, bool)
+    stands[np.unique(lab[y[None, :, None] < ground[:, None, :] + .5])] = True
+    stands[1 + int(size[1:].argmax())] = True
+    stands[0] = True
+    return np.where(stands[lab], f, np.maximum(f, v))
+
+
 def tiles(w, rock, tint, look: dict) -> list:
     """These rocks as tiles of the cliffs' skin: points, normals, colours, sky and bareness, quads."""
     out = []
@@ -351,6 +364,8 @@ def tiles(w, rock, tint, look: dict) -> list:
         size = float(np.interp(q["top"].max() - q["low"].min(), [6, 30], [.35, .6]))
         stands, _, _ = rock.out(x, y[I[1]], z, v, size)
         f[I] = f[I] - np.clip(stands - 1.15 * size, -.8, .5)
+        X, Z = _world(q, *np.meshgrid(s, d, indexing="ij"))
+        f = _rests(f, y, ring.sample(w.ground[0], X, Z), v)
         got = cliffs._nets(f.astype(np.float32))
         if got is None or not len(got[1]):
             continue

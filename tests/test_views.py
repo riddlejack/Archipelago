@@ -505,3 +505,13 @@ def test_a_railing_at_ones_elbow_is_turned_away_from():
     assert 350 < seen((1.4, 0, 1.4, -2)) < 360  # to the right of whoever looks north: a few degrees to the left
     assert seen((-2, -1.2, 2, -1.2)) == 0  # right across
     assert seen((30, 0, 30, -3)) == 0
+
+
+def test_a_river_that_goes_round_a_rock_is_told_from_one_that_goes_by():
+    az = np.arange(0, 360, views.STEP)
+    off = np.abs((az - 285 + 180) % 360 - 180)
+    by = np.where(off < 48, 90 - off, 0)  # nearest in the middle
+    round_ = np.where(off < 36, 15 + 60 * np.exp(-((off - 26) / 6) ** 2), 0)  # an arm on each hand, and the far side of the bend between them
+    assert views._round_a_rock(az, by) is None
+    middle, wide = views._round_a_rock(az, round_)
+    assert abs(middle - 285) < 4 and 66 <= wide <= 78
