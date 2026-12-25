@@ -93,7 +93,7 @@ export class SignAtlas {
       return { rgba: c.getImageData(0, 0, a, b).data, x, y, w: a, h: b };
     });
     const l = (this.letters = new THREE.DataTexture(new Uint8Array(SIDE * h), SIDE, h, THREE.RedFormat));
-    later(aside('letterEdges', { words, side: SIDE, high: h, reach: REACH }).then((px) => { l.image.data = px; l.needsUpdate = true; }));
+    later(aside('letterEdges', { words, side: SIDE, high: h, reach: REACH }).then((px) => { l.image.data = px; l.needsUpdate = true; }), true);
     l.minFilter = THREE.LinearMipmapLinearFilter; l.magFilter = THREE.LinearFilter; l.generateMipmaps = true; l.anisotropy = 8; l.unpackAlignment = 1;
     this.size.letters = [SIDE, h];
     this.bytes += (SIDE * h * 4) / 3;
