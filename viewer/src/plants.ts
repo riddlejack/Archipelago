@@ -8,6 +8,7 @@ import type { PlantsDoc, Source, WorldDoc } from './load';
 import { atOnce, breath, inSpells } from './breath';
 import { mulberry } from './noise';
 import { ASPHALT, BED, COBBLE, DECK, DUG, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { vineRows } from './vine-rows';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -264,6 +265,10 @@ export class Plants {
       }
     }
     await breath();
+    if (p.vines && d.garden && d.vines!.parcels.length) {
+      const k = d.garden.kinds[p.vines.kind], near = terrain.rings[0].ring.half;
+      p.group.add(await vineRows(d.vines!, k.leaf, k.h[1], k.form === 'stock', { height: (x, z) => terrain.height(x, z), classAt: (x, z) => (p.ground.holds(x, z) ? (p.ground.built(x, z) ? -1 : p.ground.classAt(x, z)) : p.afield.classAt(x, z)) }, near, breath));
+    }
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);

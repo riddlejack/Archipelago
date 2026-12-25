@@ -6,13 +6,13 @@ import { BARK, BLOT, BODY, LOBED, NET, SOLID, VINE, onSheet } from './plant-shee
 
 /** metres of a row in one piece */
 export const LONG = 5;
-const FOOT = 0.56, THICK = 0.21, YELLOW: C3 = [.30, .235, .035], GREY: C3 = [.185, .165, .140]; // metres to the lowest leaves; from the wires to the outer leaves; a post's old wood
+const THICK = 0.21, YELLOW: C3 = [.30, .235, .035], GREY: C3 = [.185, .165, .140]; // metres from the wires to the outer leaves; a post's old wood
 
 export function trellised(seed: number, leaf: C3, H: number): Plant {
-  const r = mulberry(seed), g = new Plant(), hx = LONG / 2, wall = H - FOOT, p = new V(), q = new V(), k0 = seed * 1.3;
-  g.clings = g.solid = true;
+  const r = mulberry(seed), g = new Plant(), hx = LONG / 2, FOOT = 0.33 * H, wall = H - FOOT, p = new V(), q = new V(), k0 = seed * 1.3;
+  g.clings = g.solid = g.trim = true;
   // every vine is a little fuller or thinner than the next, and where one ends the wall is thin
-  const VINES = 5, full = Array.from({ length: VINES }, () => 0.72 + r() * 0.42), at = (x: number): number => { const v = ((x + hx) / LONG) * VINES - 0.5, i = Math.floor(v), t = v - i, a = full[(i + VINES) % VINES], b = full[(i + 1) % VINES]; return a + (b - a) * t * t * (3 - 2 * t); };
+  const VINES = 5, full = Array.from({ length: VINES }, () => 0.82 + r() * 0.26), at = (x: number): number => { const v = ((x + hx) / LONG) * VINES - 0.5, i = Math.floor(v), t = v - i, a = full[(i + VINES) % VINES], b = full[(i + 1) % VINES]; return a + (b - a) * t * t * (3 - 2 * t); };
   const lumps = (x: number, y: number, s: number): number => Math.sin(x * 5.3 + k0 + s) * Math.sin(y * 4.7 + s * 2.1 + Math.sin(x * 2.9 + k0)) * 0.6 + Math.sin(x * 11.7 + y * 6.1 + k0 * 2 + s) * 0.4;
   // from far off: a body of leaves on its stems, a looser one round it, and the shade under them (Plant.shell has as many faces)
   const box = (rank: number, cell: number, out: number, dark: number): void => {
@@ -32,12 +32,12 @@ export function trellised(seed: number, leaf: C3, H: number): Plant {
   g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   // sprays of leaves: those within, in the shade, and those of the outside that are the last to go
   const put = (x: number, y: number, z: number, s: number, rank: number, len: number, deep: number): void => {
-    const way = new V((r() - 0.5) * 1.3, 0.55 + r() * 0.5, s * 0.25).normalize(), n = new V((r() - 0.5) * 0.5, 0.45, s).normalize(), foot = p.set(x, y, z).addScaledVector(way, -len * 0.5).clone(), high = (y - FOOT) / wall;
+    const way = new V((r() - 0.5) * 2.4, 0.9 - 1.5 * r(), s * 0.25).normalize(), n = new V((r() - 0.5) * 0.5, 0.45, s).normalize(), foot = p.set(x, Math.min(y, H - len * (0.12 + 0.36 * Math.abs(way.y))), z).addScaledVector(way, -len * 0.5).clone() /* (the tractor cuts its top level: sprays that stood out of it were cypresses) */, high = (y - FOOT) / wall;
     g.group(rank, foot);
     g.card(foot, way.clone().multiplyScalar(len), q.crossVectors(way, n).normalize().multiplyScalar(len * 0.5).clone(), VINE, n, scale(leaf, deep * 0.62, 0.04), (0.30 + 0.70 * high) * deep, scale(leaf, deep * (0.88 + r() * 0.26), (r() - 0.5) * 0.08), 0.6);
   };
   for (let i = 0; i < 90; i++) { const x = (((i * 0.618034) % 1) - 0.5) * LONG; put(x, FOOT + wall * (0.10 + 0.78 * ((i * 0.754878) % 1)), gauss(r) * 0.04, i & 1 ? 1 : -1, 0.004 + r() * 0.05, 0.36 + r() * 0.10, 0.62); }
-  for (let i = 0; i < 150; i++) { const x = (((i * 0.618034 + 0.31) % 1) - 0.5) * LONG, v = (i * 0.754878 + 0.2) % 1, s = i & 1 ? 1 : -1; put(x, FOOT + wall * (0.08 + 0.86 * v), s * THICK * at(x) * (0.62 + 0.16 * lumps(x, v, s)), s, 0.002 + ((i * 0.569) % 1) * 0.09, 0.30 + r() * 0.12, 0.86); }
+  for (let i = 0; i < 250; i++) { const x = (((i * 0.618034 + 0.31) % 1) - 0.5) * LONG, v = (i * 0.754878 + 0.2) % 1, s = i & 1 ? 1 : -1; put(x, FOOT + wall * (0.08 + 0.86 * v), s * THICK * at(x) * (0.62 + 0.16 * lumps(x, v, s)), s, 0.002 + ((i * 0.569) % 1) * 0.09, 0.27 + r() * 0.10, 0.80 + 0.30 * r()); }
   // and leaf by leaf, each held out from its shoot to the light
   const N = 1250;
   for (let i = 0; i < N; i++) {

@@ -130,6 +130,9 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
     const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.34), A.w), mix(float(1.3), float(1.65), A.w), mix(r.x, h.x.mul(h.x), A.w.mul(0.85)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
     high.assign(mix(high, A.x.mul(1.05).mul(bare.mul(-0.3).add(1)), mown));
+    // (where the mower turns tall grass is run over, bent and cut now and then: it comes down to the lawn over a pace or two, or it stood there as a wall)
+    const beside = (r1: N, far: number): N => step(ground.classNode(root2.add(vec2(cos(r1.mul(6.2832)), sin(r1.mul(6.2832))).mul(far))).toFloat().sub(MOWN).abs(), 0.5);
+    high.mulAssign(oneMinus(max(beside(r.y, 0.55).mul(0.62), beside(r.w.add(0.31), 1.3).mul(0.38)).mul(oneMinus(mown))));
     // where people come to look, tall grass is trodden down before them: shin high for five metres, knee high for twelve
     for (let i = 0; i < FRONTS; i++) {
       const v = S.front.element(i), to = root2.sub(v.xy), far = length(to).toVar(), within = smoothstep(0.62, 0.80, dot(to, v.zw).div(far.max(0.1))).max(smoothstep(2.5, 1.5, far));
@@ -154,7 +157,9 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? step(0.01, B.w).mul(0.3).add(1) : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
-    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(mix(float(6), float(3), mown), mix(float(26), float(13), mown), dist.add(n2.g.sub(0.5).mul(mix(float(9), float(4), mown)))))));
+    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(6, 26, dist.add(n2.g.sub(0.5).mul(9))))));
+    // (and cut grass is blades only for the first few paces, and then the fleece the ground wears, terrain.ts)
+    dens.mulAssign(oneMinus(mown.mul(smoothstep(4, 11, dist.add(n2.g.sub(0.5).mul(3)))).mul(ABOVE)));
     // (and any closed sward from far above: the few tufts still standing there were bright specks on it)
     dens.mulAssign(oneMinus(square.mul(smoothstep(0.3, 0.7, full)).mul(smoothstep(60, 130, dist))));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
