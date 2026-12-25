@@ -297,8 +297,9 @@ def _block(H: _Heap, A, B, k, y0, y1, rng, cap, hole=None) -> None:
             q = [at(a, e0, h0), at(b, e0, h0), at(b, e1, h1), at(a, e1, h1)]
             H.quad(q[::-k], [(0, 0), (b - a, 0), (b - a, .1), (0, .1)][::-k], K.STONE, tone, 5.0)
         for t, way in ((a, 1), (b, -1)):
-            for v in range(len(back) // 2):  # (its end, in slices from one side to the other)
-                q = [at(t, *back[v]), at(t, *back[-1 - v]), at(t, *back[-2 - v]), at(t, *back[v + 1])]
+            for v in range((len(back) - 1) // 2):  # (its end, in slices from one side to the other)
+                q = [back[v], back[-1 - v], back[-2 - v], back[v + 1] if v + 1 < len(back) // 2 else tuple(np.add(back[v], back[v + 1]) / 2)]  # (the topmost ends in a point)
+                q = [at(t, *b_) for b_ in q]
                 H.quad(q[::k * way], [(0, 0), (.4, 0), (.4, .05), (0, .05)][::k * way], K.STONE, tone if (i, way) in ((0, 1), (many - 1, -1)) else "#4a463f", 5.0)
 
 
@@ -318,9 +319,9 @@ def _face(H: _Heap, at, d, way, t0, t1, h0, h1, u, y0, y1) -> None:
 
 
 def _loophole(H: _Heap, at, k, long, high, u) -> None:
-    """The two broad faces of a merlon with the hole through it that one shot and looked through: as wide as two hands, under a pointed head cut from one great brick, its sill worn pale."""
+    """The two broad faces of a merlon with the hole through it that one shot and looked through: as wide as two hands, under a pointed head cut from one great brick."""
     (y0, a, y1), c, w, e = high, long / 2, .115, .30
-    spring, tip, top = a + .27, a + .40, a + .27 + .224
+    spring, tip, top = a + .38, a + .52, a + .38 + .224
     d0, d1 = WAY, WAY + THICK
     for d, way in ((d1, k), (d0, -k)):
         for t0, t1, h0, h1 in ((0, c - e, y0, y1), (c + e, long, y0, y1), (c - e, c + e, top, y1), (c - e, c + e, y0, a), (c - e, c - w, a, spring), (c + w, c + e, a, spring)):
@@ -328,7 +329,7 @@ def _loophole(H: _Heap, at, k, long, high, u) -> None:
         for m in (-1, 1):
             for q in ([(c + m * e, spring), (c + m * w, spring), (c + m * w, top), (c + m * e, top)], [(c + m * w, spring), (c, tip), (c, top), (c + m * w, top)]):
                 H.quad([at(t, d, h) for t, h in q][::-m * way], [(t, h) for t, h in q][::-m * way], K.STONE, COPING[2], 5.0)
-    for line, tone in (([(c - w, a), (c + w, a)], "#b5ab99"), ([(c + w, a), (c + w, spring)], SPLASHED), ([(c + w, spring), (c, tip)], SOOTED), ([(c, tip), (c - w, spring)], SOOTED), ([(c - w, spring), (c - w, a)], SPLASHED)):
+    for line, tone in (([(c - w, a), (c + w, a)], "#6b6456"), ([(c + w, a), (c + w, spring)], SPLASHED), ([(c + w, spring), (c, tip)], SOOTED), ([(c, tip), (c - w, spring)], SOOTED), ([(c - w, spring), (c - w, a)], SPLASHED)):
         (t0, h0), (t1, h1) = line
         q = [at(t0, d0, h0), at(t1, d0, h1), at(t1, d1, h1), at(t0, d1, h0)]
         H.quad(q[::-k], [(0, 0), (.2, 0), (.2, THICK), (0, THICK)][::-k], K.STONE, tone, 5.0)

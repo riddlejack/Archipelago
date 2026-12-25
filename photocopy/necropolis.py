@@ -15,7 +15,7 @@ import re
 import numpy as np
 import shapely
 
-from . import kit as K, pyramid, teocalli
+from . import chandi, kit as K, pyramid, teocalli
 from .buildings import BLANK
 
 LANDS = {"EG", "SD"}
@@ -92,7 +92,7 @@ def level(w) -> None:
     """The ground a pyramid stands on, brought to one height before anything is built. Its builders cut the rock level to a hand's breadth; the survey has the pyramid itself in it,
     as a hill of 30 m where its middle is, and it stood on top of that like a hat."""
     from . import things
-    spots = [q["poly"] for q in w.data.get("tombs") or [] if q["kind"] in ("pyramid", "teocalli")]
+    spots = [q["poly"] for q in w.data.get("tombs") or [] if q["kind"] in ("pyramid", "teocalli", "mandala") or q["kind"] == "candi" and q["poly"].area > 150]
     for t in things.said(w):
         for p in t["parts"] if isinstance(t.get("parts"), list) else []:
             if isinstance(p, dict) and p.get("is") == "pyramid" and len(p.get("at", ())) == 0:
@@ -121,7 +121,7 @@ def feet(w) -> list:
 
 def dug(w) -> list:
     """Those of the desert's cemeteries alone, where nothing grows: round the pyramids of Mexico lies grass."""
-    return [q["poly"] for q in (getattr(w, "data", None) or {}).get("tombs") or [] if q["kind"] not in ("teocalli", "stage")]
+    return [q["poly"] for q in (getattr(w, "data", None) or {}).get("tombs") or [] if q["kind"] not in ("teocalli", "stage", "mandala", "candi")]
 
 
 def _noise(rng, shape, size: float) -> np.ndarray:
@@ -230,7 +230,7 @@ def stand(w, out) -> int:
     for q in w.data.get("tombs") or []:
         poly = q["poly"]
         c = poly.centroid
-        if q["kind"] in ("pyramid", "teocalli", "stage") and things.covered(w, poly) or not w.grids[1].contains(c.x, c.y, 50):
+        if q["kind"] in ("pyramid", "teocalli", "stage", "mandala", "candi") and things.covered(w, poly) or not w.grids[1].contains(c.x, c.y, 50):
             continue
         rng = np.random.default_rng(int(abs(c.x * 13 + c.y * 7) * 10))
         M = K.Kit()
@@ -242,8 +242,8 @@ def stand(w, out) -> int:
             if STEPS.search(q["name"]):
                 part |= {"tall": max(tall, .55 * lb) * 1.12, "now": max(tall, .55 * lb), "steps": 6, "rough": 1.2, "rubble": .4}
             M = things.moved(things.make([part]), math.degrees(math.atan2(a[1], a[0])) % 90, (c.x, sunk, c.y))
-        elif q["kind"] in ("teocalli", "stage"):
-            parts, turn, at = teocalli.told(w, q)
+        elif q["kind"] in ("teocalli", "stage", "mandala", "candi"):
+            parts, turn, at = (chandi if q["kind"] in ("mandala", "candi") else teocalli).told(w, q)
             sunk = float(np.min(w.height(*np.asarray(poly.exterior.coords)[:, :2].T)))
             M = things.moved(things.make(parts), turn, (float(at[0]), sunk, float(at[1])))
         else:
@@ -269,7 +269,7 @@ def views(w, reach: float) -> list[tuple]:
     for q in w.data.get("tombs") or []:
         c = q["poly"].centroid
         far = math.hypot(c.x, c.y)
-        if q["kind"] not in ("pyramid", "teocalli") or things.covered(w, q["poly"]) or far > 2.5 * reach or q["poly"].area < 150:
+        if q["kind"] not in ("pyramid", "teocalli", "mandala", "candi") or things.covered(w, q["poly"]) or far > 2.5 * reach or q["poly"].area < 150:
             continue
         o, a, b, la, lb = _box(q["poly"])
         tall, half, best = max(float(q["tall"] or .62 * lb), .55 * lb), math.sqrt(la * lb) / 2, None
@@ -278,6 +278,9 @@ def views(w, reach: float) -> list[tuple]:
         if q["kind"] == "teocalli":
             (first, *more), turn, _ = teocalli.told(w, q)
             tall, stairs = max([first["tall"], *(p["at"][1] + p["size"][1] for p in more if p["is"] == "block")]), np.array(things._turned(*teocalli.SIDES[first["stairs"]["sides"][0]], turn))
+        elif q["kind"] in ("mandala", "candi"):
+            (first,), turn, _ = chandi.told(w, q)
+            tall, stairs = float(q["tall"]), np.array(things._turned(0, 1, turn)) if q["kind"] == "mandala" or q.get("all") else np.array(things._turned(*teocalli.SIDES[first["stairs"]], turn))
         others = shapely.union_all([t["poly"].buffer(4) for t in w.data["tombs"] if t is not q])
         foot, some = float(w.height(c.x, c.y)[0]), []
         for az in range(0, 360, 15):
