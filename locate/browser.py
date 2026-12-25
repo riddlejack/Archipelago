@@ -1,4 +1,7 @@
-"""The same search for a web page, where the photo never leaves the browser (viewer/src/street): python -m locate.browser INDEX FOLDER OUT
+"""The same search for a web page, where the photo never leaves the browser (viewer/src/street):
+
+    python -m locate.browser OUT FOLDER --index INDEX     the first area, from an index of locate.make
+    python -m locate.browser OUT FOLDER --list LIST.json  another one added to it, from a list as locate.make takes it: about a second a photo and core
 
 FOLDER holds the pictures as ID.jpg. OUT gets plain files that any web host can serve, none over 25 MB:
 
@@ -6,11 +9,11 @@ FOLDER holds the pictures as ID.jpg. OUT gets plain files that any web host can 
   print.onnx         a photo's fingerprint, 128 numbers (EigenPlaces, ResNet-50, MIT), its weights in bytes
   points.onnx        its best 256 points and what each looks like, 64 numbers (ALIKED, BSD-3)
   t/TILE.bin         a record a photo: fingerprint (128 signed bytes), where in the tile (two unsigned shorts, north and east)
-  t/TILE.json        whose each is: [page, author, license]
-  p/TILE-N.bin       four photos' points: for each photo x, y (shorts, a 64th of a pixel on a long side of 640), then the numbers of each, four bits apiece
+  t/TILE.json        whose each is: [page, author, license], and where it was worked out which way it looked, how long its
+                     lens is by the long side, and how wide the photo is when the long side is 640
+  p/TILE-N.bin       sixteen photos' points: for each photo x, y (shorts, a 64th of a pixel on a long side of 640), then the numbers of each, four bits apiece
 
-A tile is a 200th of a degree. Alike photos lie side by side, so that the closest few need few files. Needs what locate.find needs
-and `pip install onnx`."""
+A tile is a 200th of a degree. Alike photos lie side by side, so that the closest few need few files. Needs what locate.find needs and `pip install onnx onnxruntime`."""
 
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ from PIL import Image
 from .index import Index
 from .nets import HOME, Nets
 
-PRINT, LOOKS, POINTS, TOGETHER, TILE, REACH = 128, 64, 256, 4, 200, 2.5  # REACH: 1/2.5 is the largest number four bits hold
+PRINT, LOOKS, POINTS, TOGETHER, TILE, REACH = 128, 64, 256, 16, 200, 2.5  # REACH: 1/2.5 is the largest number four bits hold
 EIGEN = "https://github.com/gmberton/EigenPlaces/releases/download/v1.0/ResNet50_512_eigenplaces.pth"
 SHA = "886a2fbd910e961d02e5c74ccc5e11cc1fe9a049a4fe290b9514878c691ce491"
 MEAN, SPREAD = torch.tensor([0.485, 0.456, 0.406])[:, None, None], torch.tensor([0.229, 0.224, 0.225])[:, None, None]
@@ -180,7 +183,7 @@ def axes(some: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     return mean, np.linalg.svd(some - mean, full_matrices=False)[2][:n].T
 
 
-def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, xy: np.ndarray, looks: np.ndarray) -> dict:
+def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, xy: np.ndarray, looks: np.ndarray, look: np.ndarray | None = None, wide: list[int] | None = None) -> dict:
     """The index as files. `xy` in pixels of a long side of 640, `looks` as long as one; both POINTS a photo."""
     (out / "t").mkdir(parents=True, exist_ok=True)
     (out / "p").mkdir(exist_ok=True)
@@ -194,7 +197,7 @@ def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, 
         r = np.zeros(len(k), [("print", "i1", PRINT), ("at", "<u2", 2)])
         r["print"], r["at"] = np.round(prints[k] * 254).clip(-127, 127), np.clip((place[k] * TILE - key) * 65536, 0, 65535)
         (out / "t" / f"{name}.bin").write_bytes(r.tobytes())
-        (out / "t" / f"{name}.json").write_text(json.dumps([[photos[i].get(q) for q in ("page", "author", "license")] for i in k], ensure_ascii=False, separators=(",", ":")))
+        (out / "t" / f"{name}.json").write_text(json.dumps([[photos[i].get(q) for q in ("page", "author", "license")] + ([round(float(look[i, 0]), 1), round(float(look[i, 2]), 3), wide[i]] if look is not None and np.isfinite(look[i, 0]) else []) for i in k], ensure_ascii=False, separators=(",", ":")))
         for j in range(0, len(k), TOGETHER):
             b = b""
             for i in k[j:j + TOGETHER]:
@@ -204,25 +207,19 @@ def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, 
     return held
 
 
-def main() -> None:
-    a = argparse.ArgumentParser(prog="python -m locate.browser", description="An index for a web page that keeps the photo to itself")
-    a.add_argument("index", type=Path)
-    a.add_argument("folder", type=Path)
-    a.add_argument("out", type=Path)
-    a.add_argument("--prints", type=Path, help="fingerprints kept from an earlier run (made here if missing)")
-    o = a.parse_args()
-    index, net, nets = Index(o.index), Print().eval(), Nets()
-    if o.prints and o.prints.exists():
-        full = np.load(o.prints)
+def first(out: Path, index: Index, folder: Path, kept: Path | None) -> dict:
+    net, nets = Print().eval(), Nets()
+    if kept and kept.exists():
+        full = np.load(kept)
     else:
         def one(p: dict) -> np.ndarray:
             with torch.inference_mode():
-                return net(seen(Image.open(o.folder / f"{p['id']}.jpg")))[0].numpy()
+                return net(seen(Image.open(folder / f"{p['id']}.jpg")))[0].numpy()
 
         with ThreadPoolExecutor(torch.get_num_threads(), initializer=torch.set_num_threads, initargs=(1,)) as pool:
             full = np.stack(list(pool.map(one, index.photos)))
-        if o.prints:
-            np.save(o.prints, full)
+        if kept:
+            np.save(kept, full)
     mean, turn = axes(full[:: max(1, len(full) // 6000)], PRINT)
     prints = (full - mean) @ turn
     prints /= np.linalg.norm(prints, axis=1, keepdims=True)
@@ -233,18 +230,59 @@ def main() -> None:
         p = index.points(i, POINTS)
         d = (p["d"] - look_mean) @ look_turn
         xy[i, :len(d)], looks[i, :len(d)] = p["xy"] * (640 / p["size"].max()), d / np.linalg.norm(d, axis=1, keepdims=True)
-    place, solved = index.place.copy(), o.index / "space.npz"
+    place, solved, look = index.place.copy(), index.folder / "space.npz", None
     if solved.exists():  # where a photo was really taken, if that was worked out
         from .space import Space
         s = Space(solved)
         k = np.flatnonzero(s.model >= 0)
-        place[k] = np.stack(s.place(s.at[k, 0].astype(float), s.at[k, 1].astype(float)), 1)
-    held = tiles(o.out, index.photos, place, prints, xy, looks)
-    write(net, torch.rand(1, 3, 384, 512), o.out / "print.onnx", ["print"])
+        place[k], look = np.stack(s.place(s.at[k, 0].astype(float), s.at[k, 1].astype(float)), 1), s.look
+    held = tiles(out, index.photos, place, prints, xy, looks, look, [round(640 * float(w) / max(w, h)) for w, h in index.size.tolist()])
+    write(net, torch.rand(1, 3, 384, 512), out / "print.onnx", ["print"])
     nets.points(Image.new("RGB", (64, 64), "gray"))
-    write(Points(nets._points, look_mean, look_turn), torch.rand(1, 3, 480, 640), o.out / "points.onnx", ["xy", "score", "looks"])
-    (o.out / "street.json").write_text(json.dumps(dict(tile=TILE, print=PRINT, points=POINTS, looks=LOOKS, together=TOGETHER, reach=REACH, photos=len(index), tiles=held), separators=(",", ":")))
-    print(f"{len(index)} photos in {len(held)} tiles, {sum(f.stat().st_size for f in o.out.rglob('*') if f.is_file()) / 1e6:.0f} MB")
+    write(Points(nets._points, look_mean, look_turn), torch.rand(1, 3, 480, 640), out / "points.onnx", ["xy", "score", "looks"])
+    return dict(tile=TILE, print=PRINT, points=POINTS, looks=LOOKS, together=TOGETHER, reach=REACH, photos=0, tiles=held)
+
+
+def another(out: Path, photos: list[dict], folder: Path) -> dict:
+    """With the very networks the page uses."""
+    import onnxruntime as ort
+    o = ort.SessionOptions()
+    o.intra_op_num_threads = 1
+    eye, hand = (ort.InferenceSession(str(out / f"{n}.onnx"), o) for n in ("print", "points"))
+
+    def one(p: dict):
+        try:
+            im = Image.open(folder / f"{p['id']}.jpg").convert("RGB")
+        except OSError:
+            return None
+        k = 640 / max(im.size)
+        big = im.resize([max(32, round(v * k / 32) * 32) for v in im.size], Image.BICUBIC)
+        xy, score, looks = hand.run(None, {"photo": np.asarray(big, "f4").transpose(2, 0, 1)[None] / 255})
+        return p, eye.run(None, {"photo": seen(im).numpy()})[0][0], xy, looks * (score > 0.01)[:, None]
+
+    with ThreadPoolExecutor(torch.get_num_threads()) as pool:
+        got = [g for g in pool.map(one, photos) if g]
+    known, place = json.loads((out / "street.json").read_text()), np.array([[g[0]["lat"], g[0]["lon"]] for g in got])
+    if had := {"{}_{}".format(*k) for k in np.floor(place * TILE).astype(int).tolist()} & set(known["tiles"]):
+        raise ValueError(f"these tiles hold photos already: {sorted(had)[:4]}")
+    held = tiles(out, [g[0] for g in got], place, *(np.stack([g[i] for g in got]) for i in (1, 2, 3)))
+    return {**known, "tiles": {**known["tiles"], **held}}
+
+
+def main() -> None:
+    a = argparse.ArgumentParser(prog="python -m locate.browser", description="An index for a web page that keeps the photo to itself")
+    a.add_argument("out", type=Path)
+    a.add_argument("folder", type=Path)
+    a.add_argument("--index", type=Path)
+    a.add_argument("--list", type=Path)
+    a.add_argument("--prints", type=Path, help="with --index: fingerprints kept from an earlier run (made here if missing)")
+    o = a.parse_args()
+    if bool(o.index) == bool(o.list):
+        a.error("give --index for the first area, --list for another")
+    known = first(o.out, Index(o.index), o.folder, o.prints) if o.index else another(o.out, json.loads(o.list.read_text()), o.folder)
+    known["photos"] = sum(known["tiles"].values())
+    (o.out / "street.json").write_text(json.dumps(known, separators=(",", ":")))
+    print(f"{known['photos']} photos in {len(known['tiles'])} tiles, {sum(f.stat().st_size for f in o.out.rglob('*') if f.is_file()) / 1e6:.0f} MB")
 
 
 if __name__ == "__main__":
