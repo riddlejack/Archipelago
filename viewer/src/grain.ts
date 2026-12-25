@@ -256,7 +256,8 @@ export class Grain {
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
     const spot = at;
-    const show = this.shows(foot).map((q, i, all) => (at.built && i < all.length - 2 ? q.mul(at.built.oneMinus()) : q).toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
+    // (a ledge in a wall keeps half of what the wall about it shows some metres wide: without any it was a smear of mud on the stone)
+    const show = this.shows(foot).map((q, i, all) => (at.built && i < all.length - 2 ? q.mul(at.built.mul(at.photo && i === 1 ? 0.45 : 1).oneMinus()) : q).toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
     // the speckle of its crystals is bold on fresh rock and all but gone where years of rain and lichen have closed it: some paces of the one beside some of the other
     const rubbed = this.worn && !at.loose ? this.worn(at.p).toVar() : null;

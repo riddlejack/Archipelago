@@ -68,9 +68,16 @@ export class Plan {
   }
 }
 
-function roofs(b: Blocks): Path2D {
-  const p = new Path2D(), { ring, start } = b;
-  for (let i = 0; i + 1 < start.length; i++) { for (let k = start[i]; k < start[i + 1]; k++) if (k > start[i]) p.lineTo(ring[2 * k], ring[2 * k + 1]); else p.moveTo(ring[2 * k], ring[2 * k + 1]); p.closePath(); }
+/** The houses within reach of the plan. (Closed by a line and not by closePath: Chrome goes through all of the path at each.) */
+function roofs({ ring, start }: Blocks): Path2D {
+  const p = new Path2D();
+  for (let i = 0; i + 1 < start.length; i++) {
+    const a = start[i], x = ring[2 * a], z = ring[2 * a + 1];
+    if (Math.max(Math.abs(x), Math.abs(z)) > 700) continue;
+    p.moveTo(x, z);
+    for (let k = a + 1; k < start[i + 1]; k++) p.lineTo(ring[2 * k], ring[2 * k + 1]);
+    p.lineTo(x, z);
+  }
   return p;
 }
 function picture(m: Marks): HTMLCanvasElement {

@@ -124,12 +124,15 @@ def lines(w) -> list[tuple[object, np.ndarray]]:
         return []
     cuts = _cuts(w)
     tree, out = shapely.STRtree(cuts), []
+    told = shapely.union_all(w.data.get("told_land") or []).buffer(2)  # whoever told the land there told its walls too: the map's own ran across the stairs of the Taj Mahal's terrace, and once more beside the garden's
     for q in todo:
         for a in getattr(q.geom, "geoms", [q.geom]):
             a = a.exterior if a.geom_type == "Polygon" else a
             if a.geom_type not in ("LineString", "LinearRing"):
                 continue
             a = shapely.LineString(shapely.get_coordinates(a)[:, :2]).intersection(here)
+            if q.props["class"] == "wall" and not told.is_empty:
+                a = a.difference(told)
             hit = tree.query(a, predicate="intersects")
             left = a.difference(shapely.union_all([cuts[i] for i in hit])) if len(hit) else a
             left = shapely.line_merge(left) if left.geom_type == "MultiLineString" else left
