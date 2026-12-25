@@ -652,7 +652,9 @@ export class App {
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
-    if (off.turn > 0.9 || off.metres > 0.6 * this.clear(c.position)) this.last = null;
+    // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
+    const held = dt > 0.2 ? 0.3 : 1;
+    if (off.turn > 0.9 * held || off.metres > 0.6 * held * this.clear(c.position)) this.last = null;
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);
@@ -761,7 +763,8 @@ export class App {
     const p = this.pacer, s = this.strain;
     if (!p || this.asked_.look !== 'auto' || !this.open || (this.awake += dt) < 6) return; // (while a place is still coming in, everything is slow)
     if (p.short > 1.6) { s.ease = 0; s.since += dt; } else { s.since = 0; s.ease += p.short <= 1 && p.ratio > 0.7 ? dt : 0; }
-    if (s.since > 1.5 && this.shed < 3) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
+    // (people who stand still cost a card little: they go only where nothing else is left to try. Of Skógafoss's visitors nobody was there any more)
+    if (s.since > 1.5 && this.shed < (p.short > 3 ? 3 : 2)) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
     else if (s.ease > s.wait && this.shed > 0) { this.shed--; s.ease = 0; this.settleOn('busy'); }
   }
 
