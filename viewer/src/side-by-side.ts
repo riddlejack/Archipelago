@@ -79,7 +79,7 @@ export class SideBySide {
   }
   private was = { frames: 0, uses: 0, page: 0, card: 0 };
   /** shaders made in `whole`, and on the move */
-  readonly made = { whole: 0, moving: 0, frames: 0, uses: 0, page: 0, card: 0 };
+  readonly made = { whole: 0, moving: 0, frames: 0, uses: 0, page: 0, card: 0, warm: 0 };
   private readonly on: boolean;
   /** in slices: how long a frame may make things ready, for how long it has, how many it has, and whether it left any for the next */
   private gather = false;
@@ -120,6 +120,11 @@ export class SideBySide {
       }
       draw.call(renderer, o, m, s, ...rest);
     };
+    // Three throws a finished shader away with the last thing that uses it. The mirrors draw the same things on pictures of two kinds by turns, and each time the last of a kind had
+    // gone over to the other, its shader was thrown away, to be made anew at the next turn: twelve times over for six materials in thirty metres of a ride through Dumbo, and a card
+    // needs up to a second for one (2026-12-25). So what has been made is kept, for as long as the page has its card. `?made=dropped`
+    const keep = p as unknown as { _releasePipeline?: () => void; _releaseProgram?: () => void } | undefined;
+    if (keep?._releasePipeline && keep._releaseProgram && new URLSearchParams(location.search).get('made') !== 'dropped') keep._releasePipeline = keep._releaseProgram = () => undefined;
     if (!this.on || !p || !ask) return;
     p.getForRender = (o, promises = null) => {
       if (promises || this.mode === 'wait' || (this.mode === 'moving' && o.scene !== scene)) return ask.call(p, o, promises);
@@ -127,7 +132,8 @@ export class SideBySide {
       for (const g of got) {
         this.made[mode]++;
         this.waits.add(g);
-        void g.finally(() => { this.waits.delete(g); if (mode === 'moving') this.missed = true; });
+        const shy = !!this.shy;
+        void g.finally(() => { this.waits.delete(g); if (mode === 'moving' && !shy) this.missed = true; });
       }
       return out;
     };
@@ -141,6 +147,7 @@ export class SideBySide {
     this.done = () => b.device.queue.onSubmittedWorkDone();
     b.draw = function (o: N, info: N) {
       const p = this.get(o.pipeline).pipeline;
+      if (mine.shy && o.object === mine.shy) { mine.once(this, o, info, p); return; }
       if (mine.mode === 'moving' && o.scene === scene) {
         if (!p) mine.waited(o.object);
         else if (!mine.used.has(p)) { if (!mine.fresher || mine.behind(o.object)) { mine.missed = mine.left = true; mine.waited(o.object); return; } mine.fresher--; }
@@ -232,6 +239,7 @@ export class SideBySide {
           mine.resting = 0;
           written.lights = lights;
           written.ahead(camera, lights, clipping, ms);
+          if (written.done) mine.warm((o, m) => direct.call(this, o, m, of, camera, lights, null, clipping, null));
         }
       }
       direct.call(this, object, material, of, camera, lights, group, clipping, id);
@@ -281,6 +289,37 @@ export class SideBySide {
   private resting = 0;
   /** The camera rests, and a frame that took so long is about to be drawn: some of it may go to shaders for what is not in view yet. */
   rest(frame: number): void { this.resting = this.written?.left ? Math.min(MOST, Math.max(MOVING, frame * SHARE)) : 0; }
+
+  /** what is out of view and drawn all the same, on three corners in one pixel, for the card to have its shader ready */
+  private shy: N = null;
+  private shyly = { since: 0, busy: false, drawn: false };
+  /** A card makes the last of a shader when it first draws with it, and until it has nothing else is shown: up to a second and a half in a ride on GitHub's Mac, with the page idle. So
+   *  whoever stands has that done too, one after another, each when the card is through with the last. */
+  private warm(draw: (o: N, m: N) => void): void {
+    const w = this.shyly, q = this.written!.fresh, now = performance.now();
+    if (w.busy || !q.length) return;
+    const { o, m } = q[0], index = o.geometry?.index, n = index ? index.count : (o.geometry?.attributes.position?.count ?? 0);
+    w.since ||= now; w.drawn = false;
+    if (n >= 3 && o.parent && o.material === m && now - w.since < 4000) {
+      this.shy = o;
+      try { draw(o, m); } catch (e) { w.drawn = true; console.warn('not drawn ahead', o.name || o.id, e); } finally { this.shy = null; }
+      if (!w.drawn) return; // (the browser is still at it)
+    }
+    q.shift(); w.since = 0;
+    if (w.drawn && this.done) { w.busy = true; void this.done().finally(() => { w.busy = false; }); }
+  }
+  private once(b: N, o: N, info: N, p: N): void {
+    if (!p) return;
+    this.shyly.drawn = true;
+    if (this.used.has(p)) return;
+    this.used.add(p); this.made.warm++;
+    const pass = b.get(o.context).currentPass, { width, height, scissor } = o.context;
+    if (!pass) return;
+    pass.setScissorRect(0, 0, 1, 1);
+    o.getDrawParameters = () => ({ vertexCount: 3, firstVertex: 0, instanceCount: 1, firstInstance: 0 });
+    o.getIndirect = () => null;
+    try { Object.getPrototypeOf(b).draw.call(b, o, info); } finally { delete o.getDrawParameters; delete o.getIndirect; if (scissor) b.updateScissor(o.context); else pass.setScissorRect(0, 0, width, height); }
+  }
 
   private spare = MOVING;
   private before = 0;
