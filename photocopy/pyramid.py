@@ -168,13 +168,13 @@ def build(M, p: dict) -> tuple[float, float]:
     return ox, oz
 
 
-def into(M, P: list, N: list, U: list, C: list, G: list, F: list, T: list) -> None:
+def into(M, P: list, N: list, U: list, C: list, G: list, F: list, T: list, stuff=K.LICHEN) -> None:
     """Corners, normals, metres along and up, colours, how high a course is, which course and the triangles of a heap of stone, into the kit."""
     first = len(M.P)
     M.P += [tuple(map(float, q)) for q in P]
     M.N += [tuple(map(float, q)) for q in N]
     M.U += [tuple(map(float, q)) for q in U]
-    M.S += [K.LICHEN] * len(P)
+    M.S += list(stuff) if isinstance(stuff, list) else [stuff] * len(P)
     M.C += C
     M.G += [min(float(g), 5.0) for g in G]
     M.F += [float(f) for f in F]

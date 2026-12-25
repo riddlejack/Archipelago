@@ -13,7 +13,7 @@ import numpy as np
 
 from .buildings import BLANK
 from .pyramid import CODE
-from .slot import _noise
+from .slot import _noise, _shade
 
 
 def words(number, several, among, colour, size) -> dict:
@@ -58,36 +58,40 @@ def _less(a, b, k):
 def head(X, Y, Z, worn: float):
     """Metres of Giza's: its floor is 0, the mouth stands at z 0 and the crown at 20.2."""
     A = np.abs(X)
-    # the cloth: flat on top, wide beside the jaw and cut off there, its front edges a sharp fold behind the ears (measured in a photograph from the side: from the lips
-    # 4.4 m back to the fold and 9.5 to the back of the cloth, whose hem is level with the mouth)
+    # the cloth: flat on top, wide beside the jaw and cut off there, its front edges a sharp fold that falls nearly straight behind the ears (measured in a photograph from the side:
+    # from the lips 4.1 m back to the fold at the crown, 4.9 at the hem, and 9.2 to the back of the cloth, whose hem is level with the mouth. With the fold drawn forward over the brow
+    # and the back as round as a ball it was a man in a bathing cap)
     w = _curve(Y, (15.2, 4.35), (16.0, 4.40), (17.0, 4.12), (18.0, 3.66), (19.0, 3.08), (19.7, 2.6), (20.2, 1.9))
-    fore = _curve(Y, (15.4, -4.35), (17.0, -3.85), (18.4, -3.0), (19.4, -2.2), (20.2, -1.9)) - .30 * np.maximum(A - 2.1, 0)
-    back = _curve(Y, (15.2, -9.2), (15.8, -9.45), (16.5, -9.5), (17.9, -8.95), (19.0, -8.1), (19.8, -7.2), (20.2, -6.0))
+    fore = _curve(Y, (15.4, -4.95), (17.0, -4.75), (18.4, -4.55), (19.4, -4.30), (20.2, -4.05)) - .16 * np.maximum(A - 2.1, 0)
+    back = _curve(Y, (15.2, -9.0), (16.1, -9.2), (16.8, -8.96), (17.9, -8.15), (19.15, -6.95), (19.85, -5.95), (20.2, -4.9))
     hem = 15.72 - .16 * np.maximum(A - 2.4, 0) + worn * (.16 * np.sin(X * 2.1 + .8) + .12 * np.sin(Z * 1.7))
     cloth = np.maximum(np.maximum(_ring(X, Z, w, fore + 1.4, back, 2.7), Z - fore), np.maximum(Y - 20.18 + .03 * A ** 2, hem - Y))
-    cloth = cloth + .035 * np.sin(Y * 9.5 - .9 * A) * np.clip((A - 2.4) / .6, 0, 1) * (1 - .6 * worn)  # its pleats
-    wide = _curve(Y, (14.4, 1.35), (14.9, 1.85), (15.8, 2.18), (17.2, 2.32), (18.8, 2.26), (19.6, 2.1), (20.1, 1.8))
-    out = _curve(Y, (14.45, -.72), (14.85, -.24), (15.3, -.18), (15.9, -.10), (16.5, -.30), (17.6, -.46), (18.3, -.42), (19.0, -.72), (19.7, -1.25), (20.15, -1.9))
-    face = np.maximum(_ring(X, Z, wide, out, out - 6.5, 2.7), np.maximum(14.4 - Y, Y - 20.15 + .03 * A ** 2))
+    cloth = cloth + .034 * np.sin((Y + .20 * (Z + 4.5)) * 13.5) * np.clip((-4.6 - Z) / .5, 0, 1) * (1 - .25 * worn)  # its pleats
+    wide = _curve(Y, (14.4, 1.35), (14.9, 1.85), (15.8, 2.18), (17.2, 2.32), (18.8, 2.30), (19.6, 2.24), (20.2, 2.05))
+    out = _curve(Y, (14.45, -.72), (14.85, -.24), (15.3, -.18), (15.9, -.10), (16.5, -.30), (17.6, -.46), (18.3, -.42), (19.0, -.62), (19.6, -.95), (20.2, -1.45))
+    face = np.maximum(_ring(X, Z, wide, out, out - 6.5, 2.7), np.maximum(14.4 - Y, Y - 20.02 + .018 * A ** 2 + .05 * np.maximum(Z + 3, 0) ** 2))
     # brow, sockets, lids, cheeks, lips and chin
     face = _join(face, _ball((A, Y, Z), (1.05, 18.36 - .10 * (A - 1.0) ** 2, -.80), (.80, .20, .42)), .25)
-    face = _less(face, _ball((A, Y, Z), (1.02, 17.84, -.12), (.70, .30, .46)), .14)
-    face = _join(face, _ball((A, Y, Z), (1.02, 17.80, -.74), (.52, .17, .42)), .04)
-    face = _join(face, _ball((A, Y, Z), (1.02, 17.99, -.62), (.62, .06, .36)), .03)
+    face = _less(face, _ball((A, Y, Z), (1.02, 17.80, -.14), (.86, .40, .66)), .16)
+    face = _join(face, _ball((A, Y, Z), (1.04, 17.74, -.98), (.62, .27, .52)), .04)
+    face = _join(face, _ball((A, Y, Z), (1.04, 17.99, -.80), (.74, .08, .46)), .03)
+    face = _join(face, _ball((A, Y, Z), (1.04, 17.49, -.80), (.66, .06, .40)), .03)
     face = _join(face, _ball((A, Y, Z), (1.20, 16.75, -.78), (.75, .62, .50)), .5)
     face = _join(face, _ball((X, Y, Z), (0, 16.12 - .06 * A ** 2, -.18), (.82, .15, .30)), .06)
     face = _join(face, _ball((X, Y, Z), (0, 15.80 + .05 * A ** 2, -.20), (.68, .16, .30)), .06)
-    face = _less(face, _ball((X, Y, Z), (0, 15.965, .06), (.98, .045, .24)), .03)
+    face = _less(face, _ball((X, Y, Z), (0, 15.965, .02), (1.05, .05, .10)), .03)
     face = _join(face, _ball((X, Y, Z), (0, 15.05, -.42), (.70, .36, .40)), .25)
     nose = _join(_ball((X, Y, Z), (0, 16.72, -.12), (.50, .32, .50)), _ball((X, Y, Z), (0, 17.3, -.25), (.26, .80, .38)), .15)
     if worn > .3:  # of Giza's a scar is left
         face = _less(face, _ball((X, Y, Z), (.05, 16.85, .02), (.46, .58, .46)), .10)
     else:
         face = _join(face, nose, .12)
-    ear = np.maximum(_ball((A, Y, Z), (2.56, 17.72, -3.15), (.44, 1.05, .70)), -_ball((A, Y, Z), (2.98, 17.8, -2.95), (.28, .66, .36)))
+    # behind the jaw the rock goes in under the cloth: the hollow there is always in shade
+    face = _less(face, _ball((A, Y, Z), (2.75, 16.35, -4.15), (.95, 1.35, .85)), .12)
+    ear = np.maximum(_ball((A, Y, Z), (2.42, 18.05, -3.95), (.46, .98, .62)), -_ball((A, Y, Z), (2.86, 18.12, -3.80), (.26, .62, .34)))
     band = np.maximum(np.maximum(_ring(X, Z, wide + .05, out + .05, out - 6.5, 2.7), 19.12 - Y), Y - 19.5)  # the band over his brow
     f = np.minimum(_join(cloth, face, .12), np.minimum(ear, band))
-    neck = np.maximum(_ring(X, Z, _curve(Y, (11.0, 5.0), (12.2, 4.5), (13.2, 3.8), (14.2, 3.45), (15.8, 3.5)), _curve(Y, (11.0, .3), (12.3, -.75), (13.2, -1.6), (14.2, -1.95), (15.5, -2.0)),
+    neck = np.maximum(_ring(X, Z, _curve(Y, (11.0, 5.0), (12.2, 4.5), (13.2, 3.8), (14.2, 3.45), (15.8, 3.5)), _curve(Y, (11.0, .3), (12.3, -.75), (13.2, -1.6), (14.2, -1.95), (15.5, -2.0)) - 3.1 * np.clip((A - 1.7) / 1.0, 0, 1) * np.clip((Y - 13.3) / 1.7, 0, 1),
                             _curve(Y, (11.0, -10.0), (12.2, -9.1), (13.4, -8.6), (15.0, -8.75), (15.8, -8.95)), 2.2), Y - 16)
     return f, neck
 
@@ -100,7 +104,7 @@ def body(X, Y, Z):
     trunk = np.maximum(A - w, np.maximum(Y - top, np.maximum(Z - fore + .045 * A ** 2, -58.5 - Z + .05 * A ** 2)))
     trunk = _join(trunk, _ball((A, Y, Z), (4.6, 3.9, -46.5), (4.5, 6.4, 10.5)), 1.4)  # the haunch
     trunk = _join(trunk, _ball((A, Y, Z), (4.0, 5.0, -4.0), (2.6, 5.2, 7.0)), 1.2)  # the shoulder
-    paws = _box((A, Y, Z), (4.0, 1.4, 9.5), (2.05, 2.3, 10.4), 1.65)
+    paws = _box((A, Y, Z), (4.0, 1.6, 9.5), (2.15, 2.75, 10.4), 1.7)
     toes = np.clip((Z - 16.8) / 2, 0, 1) * .30 * np.maximum(np.cos((A - 4.0) * math.pi / .97 + math.pi), -.2)
     hind = _box((A, Y, Z), (8.0, .8, -36.5), (1.45, 1.7, 9.0), 1.2)
     tail = _box((X, Y, Z), (8.9, .6, -50.0), (.8, 1.0, 6.0), .7)
@@ -154,11 +158,42 @@ def _nets(f, axes):
     return P, np.concatenate(T)
 
 
+MOST = 120_000  # triangles: a rock front twenty metres high that people look at from close by
+BEDS = np.cumsum([2.6, 1.55, .70, 1.70, .85, 1.45, .60, 1.35, 1.75, .80, 1.30, 1.1, 1.2, 1.4])  # where each ends, metres above the paws' floor
+EATEN = (.16, .46, .12, .40, .16, .52, .10, .30, .42, .14, .30, .18, .1, .1, .1)  # and how far back its soft half lies
+FACED = .24  # courses of the small sawn blocks it was faced with, two thousand years ago and last in 1998 (viewer/src/oldstone.ts `faced`)
+SPLITS = ((-9.5, .16), (-21.5, .42), (-31.0, .18), (-42.0, .26), (-51.5, .20))  # cracks through the body, and how deep the wind has opened them
+
+
 def _beds(X, Y, Z):
-    """How far the wind has eaten in: the rock lies in beds of a foot to a metre and a half, dipping a little, hard ones and soft ones by turns, and none keeps on all the way round."""
-    y = Y + .018 * Z + .10 * _noise(X / 5 + Z / 6, Y / 9, 5)
-    deep = np.abs(_noise(y / .95, X / 40 + Z / 60, 11)) ** .7 * .75 + np.abs(_noise(y / .38 + 9, X / 14 + Z / 17, 12)) * .28
-    return deep * (.75 + .5 * _noise(X / 3.1 + Z / 4.3, Y / 2.2, 13)) + .16 * _noise(X / 1.1 + Z / 1.3, Y / .8, 14)
+    """How far the wind has eaten in. Each bed is hard above and soft below: from the ledge of the one beneath the face draws back within a hand or two, stays back, and comes out again under
+    the hard half, whose edge is broken here and there. Level all the way round but for a small dip."""
+    y = Y + .014 * Z + .05 * _noise(X / 7 + Z / 9, Y / 9, 5) + .05 * _noise(X / 1.1 + Z / 1.3, Y / 3, 6)
+    k = np.searchsorted(BEDS, y)
+    top = np.r_[BEDS, BEDS[-1] + 2][k]
+    low = np.r_[0, BEDS][k]
+    t = np.clip((y - low) / (top - low), 0, 1)
+    along = X / 3.4 + Z / 4.6
+    lip = .60 + .07 * _noise(along * 1.7, k * 3.1, 31)
+    soft = np.clip(t / .30, 0, 1) * np.clip((lip - t) / .17, 0, 1)
+    soft = soft * soft * (3 - 2 * soft)
+    deep = np.array(EATEN)[np.minimum(k, len(EATEN) - 1)] * (.86 + .55 * _noise(along, k * 2.3 + .5, 13))
+    out = deep * soft
+    # thinner leaves inside each, a hand high, and lengths where the hard edge has broken off
+    out = out + .075 * np.abs(_noise(y / .23 + 3, X / 9 + Z / 11, 11)) * (.5 + soft)
+    gone = np.clip((_noise(along * 1.3 + 7, k * 1.9 + .5, 17) - .45) / .2, 0, 1) * (1 - soft)
+    out = out + .22 * gone + .10 * _noise(X / 1.2 + Z / 1.4, Y / .9, 14) + .07 * _noise(X / .5 + Z / .6, Y / .45, 15) + .20 * _noise(along * .8, Y / 6, 19)
+    for at, much in SPLITS:
+        way = np.abs(Z - at - .35 * _noise(Y / 1.6, X / 5, 23) - .10 * X)
+        out = out + much * np.clip(1 - way / .42, 0, 1) ** 1.5
+    return out
+
+
+def _clad(X, Y, Z):
+    """Metres inside the masons' work: up to the shoulders' foot in front, high up the flanks behind them, its upper edge in steps of a block or three."""
+    z = np.floor(Z / 1.1)
+    high = _curve(Z, (-60, 5.6), (-46, 5.2), (-38, 6.4), (-29, 7.6), (-20, 7.2), (-13, 5.4), (-8, 4.4), (4, 4.1))
+    return high + .9 * _noise(z * .61, np.sign(X) * 3.5, 21) + .35 * _noise(z * 2.3 + .5, np.sign(X) * 1.5, 22) - Y
 
 
 def build(M, p: dict) -> tuple[float, float]:
@@ -176,18 +211,18 @@ def build(M, p: dict) -> tuple[float, float]:
             if which == "head":
                 h, neck = head(X, Y, Z, worn)
                 eat = _beds(X, Y, Z) * worn if worn else 0
-                return np.maximum(_join(h + .10 * eat * np.clip((19 - Y) / 3 + .4, 0, 1), neck + .62 * eat - .22 * worn, .35), 12.35 - Y)
+                return np.maximum(_join(h + .10 * eat * np.clip((19 - Y) / 3 + .4, 0, 1), neck + .80 * eat - .22 * worn, .35), 12.35 - Y)
             trunk, laid = body(X, Y, Z)
             eat = _beds(X, Y, Z) * worn if worn else 0
-            soft = np.clip((Y - 2.6 - 1.2 * _noise(Z / 9, X / 9, 21)) / 1.2, 0, 1)  # its lower half was clad again in small stones, from Thutmose's day to ours
+            bare = np.clip(-_clad(X, Y, Z) / .12, 0, 1) if worn else 1
             _, neck = head(X, Y, Z, worn)
-            f = _join(trunk + (.95 * eat - .30 * worn) * soft, np.where(Y > 10, neck + .62 * eat - .22 * worn, 9), .8)
+            f = _join(trunk + (eat - .22 * worn) * bare, np.where(Y > 10, neck + .80 * eat - .22 * worn, 9), .8)
             return np.maximum(_join(f, laid, .35), np.maximum(-.6 - Y, Y - 12.6))
         return f
 
     way = lambda *q: np.concatenate([np.arange(a, b - 1e-6, d * rough) for a, b, d in q] + [[q[-1][1]]])  # stretches from a to b in steps of d: finest where his face is
     side, down = ((-5.4, -2.6, .26), (-2.6, 2.6, .12), (2.6, 5.4, .26)), ((12.0, 14.4, .24), (14.4, 18.8, .12), (18.8, 20.7, .19))
-    for which, axes, e in (("head", (way(*side), way(*down), way((-10.2, -5.0, .34), (-5.0, -1.4, .2), (-1.4, .6, .12))), .07), ("body", (way((-11.4, 11.4, .6)), way((-1, 13, .31)), way((-60.2, 21, .92))), .2)):
+    for which, axes, e in (("head", (way(*side), way(*down), way((-10.2, -5.0, .34), (-5.0, -1.4, .2), (-1.4, .6, .12))), .07), ("body", (way((-11.4, 11.4, .5)), way((-.9, 3.9, .34), (3.9, 12.7, .15)), way((-60.2, 6, .42), (6, 21, .8))), .09)):
         f = field(which)
         P, T = _nets(f(np.meshgrid(*axes, indexing="ij")), axes)
         N = np.stack([f([P[:, j] + (e if j == i else 0) for j in range(3)]) - f([P[:, j] - (e if j == i else 0) for j in range(3)]) for i in range(3)], 1)
@@ -198,9 +233,22 @@ def build(M, p: dict) -> tuple[float, float]:
             tones, sizes = np.where(y > 13.9, crown, tone), np.where(y > 14.3, 5.06, 5.1)  # (a hair less than one stone: the head was carved from a harder bed, and shows less of its layers)
         else:
             t, l = body(*P.T)
-            stones = (l < t) | (y < 3.4 + 1.2 * _noise(P[:, 2] / 9, P[:, 0] / 9, 21))
-            stones &= worn > 0
-            tones, sizes = np.where(stones, clad, tone), np.where(stones, .42, 5.1)
+            stones = ((l < t) | (_clad(*P.T) > 0)) & (worn > 0)
+            tones, sizes = np.where(stones, clad, tone), np.where(stones, FACED, 5.1)
+        if worn:  # what lies back under a ledge sees less of the sky
+            back = np.clip((_beds(*P.T) - .08) / .35, 0, 1) * (sizes > 5.09)
+            tones = [_shade(c, 1 - .20 * round(float(v) * 8) / 8) for c, v in zip(tones, back)]
+        if which == "head":  # and so does what lies between the jaw and the cloth
+            a = np.abs(P[:, 0])
+            hid = np.clip((-3.0 - P[:, 2]) / 1.2, 0, 1) * np.clip((3.6 - a) / .8, 0, 1) * (N[:, 2] > -.5) * (P[:, 2] > -5.3) * np.clip((18.6 - y) / 1.2, 0, 1) * np.clip((y - 13.6) / 1, 0, 1)
+            tones = [_shade(c, 1 - .36 * round(float(v) * 8) / 8) for c, v in zip(tones, hid)]
+        # a triangle is all blocks or all rock: between a corner of the one and one of the other the page would draw stones of every size from the smaller to the larger
+        torn = np.flatnonzero(np.ptp(sizes[T], axis=1) > 1)
+        old, T = T[torn].ravel(), T.copy()
+        T[torn] = len(P) + np.arange(len(old)).reshape(-1, 3)
+        of = old.reshape(-1, 3)[np.arange(len(torn)), np.argmax(sizes[old].reshape(-1, 3), 1)].repeat(3)
+        tones, sizes = np.r_[np.asarray(tones, object), np.asarray(tones, object)[of]], np.r_[sizes, sizes[of]]
+        P, N, y = np.r_[P, P[old]], np.r_[N, N[old]], np.r_[y, y[old]]
         M.P += [(float(a) * k + ox, float(b) * k + oy, float(c) * k + oz) for a, b, c in P]
         M.N += [tuple(map(float, q)) for q in N]
         M.U += [(float(a + c) * k, float(b) * k) for a, b, c in P]
