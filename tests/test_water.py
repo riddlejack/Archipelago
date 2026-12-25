@@ -725,3 +725,11 @@ def test_no_sheet_of_water_hangs_out_over_the_slope_below_a_brook():
     w.data["embanked"] = [(np.array([[-4.0, -20], [-4, 20]]), None, None, True, False)]
     hung = water._hung(w, 0, level)
     assert not hung[abs(x + 4) < 3].any() and hung[x < -9].all()
+
+
+def test_a_pool_in_a_square_stays_where_the_map_has_it():
+    """A square is as level as the pool in it, and the water ran out over all of it (Chicago's Cityfront Plaza: from 330 m2 to 1,900, over the edge of its deck)."""
+    pool = dict(poly=shapely.box(0, 0, 8, 41), kind="water", cls="water", id="a")
+    assert water._keeps(pool, True) and not water._keeps(pool, False)  # out in the country the ground says how far a pond goes
+    assert not water._keeps({**pool, "kind": "river"}, True) and not water._keeps({**pool, "poly": shapely.box(0, 0, 100, 100)}, True)
+    assert water._keeps({**pool, "kind": "human_made"}, False)
