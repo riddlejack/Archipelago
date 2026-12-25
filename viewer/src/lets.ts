@@ -51,11 +51,16 @@ export function lets(code: string): string {
   return head.replace(DECLARED, (line, n: string) => (made.has(n) ? '' : line)).replace(/\n{3,}/g, '\n\n') + lines.join('\n');
 }
 
-/** A list of numbers goes by the number of its node, and that is another one each time a place opens, as this or that is made first. So the ground's shaders, the
- *  longest there are, never were the ones the browser had kept, nor those made ahead (ahead.ts). Here they are counted in the order they come. */
+/** Two kinds of name hold a number that is another one each time or in each place, though all else is the same: a list of numbers goes by the number of its node, and
+ *  what a vertex shader works out by how much was worked out for its pixels before. So the ground's shaders, the longest there are, never were the ones the browser
+ *  had kept, nor those made ahead (ahead.ts). Here both are counted in the order they come. */
 export function counted(code: string): string {
-  const seen = new Map<string, number>();
-  return code.includes('NodeBuffer_') ? code.replace(/NodeBuffer_(\d+)/g, (_, n: string) => { if (!seen.has(n)) seen.set(n, seen.size); return `NodeBuffer_${seen.get(n)}`; }) : code;
+  for (const name of ['NodeBuffer_', 'VERTEX_nodeVar']) {
+    if (!code.includes(name)) continue;
+    const seen = new Map<string, number>();
+    code = code.replace(new RegExp(`${name}(\\d+)`, 'g'), (_, n: string) => { if (!seen.has(n)) seen.set(n, seen.size); return name + seen.get(n); });
+  }
+  return code;
 }
 
 interface Builder { vertexShader: string | null; fragmentShader: string | null; computeShader: string | null; buildCode(): void }

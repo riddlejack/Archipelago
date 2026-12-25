@@ -468,7 +468,7 @@ export class Water {
   private seaAt(waves: boolean): { at: N } {
     const lvl = this.doc.water && (this.doc.water as WaterDoc).sea ? (this.doc.water as WaterDoc).sea!.level : 0;
     const at = Fn(() => {
-      const p = positionGeometry.xz.add(this.centre).toVar(), y = float(lvl).sub(dot(p, p).mul(FALL)).toVar(), move = vec2(0).toVar();
+      const p = positionGeometry.xz.add(this.centre).toVar(), y = uniform(lvl).sub(dot(p, p).mul(FALL)).toVar(), move = vec2(0).toVar();
       if (waves) {
         const far = length(positionGeometry.xz).toVar(), m = this.swellAt(p).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
         this.swells.forEach((s, i) => {
@@ -654,7 +654,7 @@ out.assign(vec3(e.at, 1));
   /** Slope (xy), the spread of slopes a pixel cannot show (z) and the height (w, in tiles), from one tile laid `size` metres across and turned. A tile
    *  too small to be seen in a pixel is not read: its slopes are all spread. */
   private chop(p: N, size: number, turn: number, drift: N, amp: N, g?: { x: N; y: N; w: N }): N {
-    const c = Math.cos(turn), s = Math.sin(turn), rot = (q: N) => vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).div(size);
+    const way = uniform(new THREE.Vector2(Math.cos(turn), Math.sin(turn))) as N, c = way.x, s = way.y, rot = (q: N) => vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).div(size);
     const read = (t: N) => vec4(vec2(t.x.mul(c).sub(t.y.mul(s)), t.x.mul(s).add(t.y.mul(c))).mul(amp), max(t.z.sub(dot(t.xy, t.xy)), 0).mul(amp).mul(amp), t.a);
     if (!g) return read(texture(this.ripple, rot(p.sub(drift))).toVar());
     return Fn(() => {

@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
-  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
+  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -158,7 +158,7 @@ class RingMesh {
         const much = grain.near(vec3(w.x, h, w.y)).toVar();
         If(much.greaterThan(0), () => {
           const s = Math.max(1, ring.cell), up = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([a, b]) => this.heightNode(w.add(vec2(a * s, b * s)))).reduce((a, b) => max(a, b)).sub(h).div(s).toVar();
-          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(grain.most));
+          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(uniform(grain.most)));
         });
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
@@ -415,7 +415,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
-        const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
+        const q = select(abs(cls.sub(11)).lessThan(0.5), uniform(bed), cls).toVar(); // a bed is the sand or the stones of its shore
         const s = tiles.element(int(q)).toVar();
         const old = (i: number, share: N) => {
           if (g.index > 1 ? grain : g.index > 0 && lying && grain) { // (rock, snow and what lies on the ground have taken the two places these would need: no more than a speckle is left for roads and squares out there)
@@ -656,7 +656,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.brush, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, vec3(...wild.brush.colour).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, (uniform(new THREE.Vector3(...wild.brush.colour)) as N).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's

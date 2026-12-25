@@ -1,7 +1,7 @@
 // Surfaces out of the library (photocopy/library/<kind>/, docs/photocopy/MATERIALS.md): each a few squares that repeat, one for every size of
 // thing in them. All that a world uses lie in two array textures, colour and relief, so a shader binds two however many there are.
 import * as THREE from 'three/webgpu';
-import { Break, If, Loop, float, int, max, min, smoothstep, texture, uniformArray, vec2 } from './nodes';
+import { Break, If, Loop, float, int, max, min, smoothstep, texture, uniform, uniformArray, vec2 } from './nodes';
 import type { Source } from './load';
 import { chance, dice } from './pick';
 import { aside, before, later, once } from './aside';
@@ -13,7 +13,10 @@ type N = any;
 interface Pictures { colour: string; relief: string }
 /** A layer: one known beforehand, or two that are alike in all but their pictures, the second number being the one to show. */
 export type Layer = N | readonly [number, N];
-const shown = (l: Layer): N => (Array.isArray(l) ? l[1].add(0.5).toInt() : int(l));
+/** The number of a layer as the shader is told it, not as it is written there: it is another one in each place, and a shader that differs by one numeral has to be made anew
+ *  (lets.ts `counted`). Without it a town that nobody made ahead (ahead.ts) had to wait for its largest shaders. */
+const layers = new Map<number, N>(), numbered = (i: number): N => { let n = layers.get(i); if (!n) layers.set(i, (n = uniform(i, 'int'))); return n; };
+const shown = (l: Layer): N => (Array.isArray(l) ? l[1].add(0.5).toInt() : typeof l === 'number' ? numbered(l) : int(l));
 
 export interface Surface {
   id: string;
@@ -66,6 +69,16 @@ export class Surfaces {
   constructor(readonly list: Surface[], readonly steep = 2) {}
 
   at(id: string): number { return this.first.get(id) ?? -1; }
+
+  /** The same for a shader that asks for a surface whether it is here or not: which layer is its first (-9: none) and how many it has, told and not written (`numbered`). */
+  asked(id: string): { one: N; many: N } {
+    const known = this.told.get(id);
+    if (known) return known;
+    const one = this.at(id), it = { one: uniform(one < 0 ? -9 : one, 'int'), many: uniform(this.list.find((q) => q.id === id)?.sizes.length ?? 0, 'int') };
+    this.told.set(id, it);
+    return it;
+  }
+  private readonly told = new Map<string, { one: N; many: N }>();
 
   /** At once, for shaders to be written with. Until its pictures are in, each is one texel of the usual colour that lies flat, which is what they all are from high above
    *  (aside.ts `later`): there is a world to see seconds before a town's thirty are open. `soon`: the one whose broadest squares are waited for (`shape`). */
