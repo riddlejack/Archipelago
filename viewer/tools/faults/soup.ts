@@ -61,8 +61,10 @@ export class Soup {
     const P = this.P, C = Soup.CELL, SLACK = 0.3;
     this.filed = new Filed(n, (i, put) => {
       const o = i * 9, x0 = Math.min(P[o], P[o + 3], P[o + 6]) - SLACK, x1 = Math.max(P[o], P[o + 3], P[o + 6]) + SLACK, z0 = Math.min(P[o + 2], P[o + 5], P[o + 8]) - SLACK, z1 = Math.max(P[o + 2], P[o + 5], P[o + 8]) + SLACK;
-      if (x1 < -reach || x0 > reach || z1 < -reach || z0 > reach || x1 - x0 > 400 || z1 - z0 > 400) return;
-      for (let a = Math.floor(x0 / C); a <= Math.floor(x1 / C); a++) for (let b = Math.floor(z0 / C); b <= Math.floor(z1 / C); b++) put(key(a, b));
+      if (x1 < -reach || x0 > reach || z1 < -reach || z0 > reach) return;
+      // (a sea may be two triangles from one edge of the world to the other: only the part within reach is filed)
+      const to = (v: number): number => Math.floor(Math.max(-reach, Math.min(reach, v)) / C);
+      for (let a = to(x0); a <= to(x1); a++) for (let b = to(z0); b <= to(z1); b++) put(key(a, b));
     });
   }
 

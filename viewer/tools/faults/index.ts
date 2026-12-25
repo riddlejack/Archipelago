@@ -366,7 +366,7 @@ class Checks {
       const Q = Array.from({ length: Math.floor(s / 0.5) + 1 }, (_, i) => at(i * 0.5));
       for (let i = 0; i + 16 < Q.length; i += 8) { // eight metres at a time, against the curve that fits them best
         const w = Q.slice(i, i + 17), p = w[0], q = w[16], l = Math.hypot(q.x - p.x, q.z - p.z);
-        if (l < 7.5) continue; // (round a corner)
+        if (l < 5.5) continue; // (round a corner)
         // (the same lists tell where a pavement ends at a wall or a lawn, which nobody sees as a line)
         if (![0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const u = w[8].x + Math.cos(k * 0.785) * 0.7, v = w[8].z + Math.sin(k * 0.785) * 0.7; return a.paving.crown(u, v) > 0 || a.terrain.classAt(u, v) === 3; })) continue;
         const side = w.map((k) => ((k.x - p.x) * (q.z - p.z) - (k.z - p.z) * (q.x - p.x)) / l), off = (v: number[], least: number): { most: number; turns: number } => {
@@ -377,9 +377,12 @@ class Checks {
           v.forEach((y, k) => { const e = y - c0 - b * T[k] - c * T[k] ** 2; most = Math.max(most, Math.abs(e)); if (Math.abs(e) > least) { const g = Math.sign(e); if (was && g !== was) turns++; was = g; } });
           return { most, turns };
         };
-        const h = off(side, 0.08), v = off(w.map((k) => k.y), 0.04), c = w[8];
-        if (h.most > 0.12 && h.turns >= 3) this.add('kerb waves', c.x, c.y, c.z, h.most, `eight metres of kerb go ${h.turns} times to and fro, up to ${r2(h.most)} m off a true line`);
-        if (v.most > 0.09 && v.turns >= 2) this.add('kerb goes up and down', c.x, c.y, c.z, v.most, `eight metres of kerb go up and down ${v.turns} times, up to ${r2(v.most)} m off a true line`);
+        // how much it turns one way and back again, a metre at a time: a corner turns too, but one way only
+        let sum = 0, all = 0;
+        for (let k = 2; k + 2 < w.length; k += 2) { const e = Math.atan2(w[k + 2].z - w[k].z, w[k + 2].x - w[k].x) - Math.atan2(w[k].z - w[k - 2].z, w[k].x - w[k - 2].x), t = Math.atan2(Math.sin(e), Math.cos(e)); sum += t; all += Math.abs(t); }
+        const fro = all - Math.abs(sum), h = off(side, 0.08), v = off(w.map((k) => k.y), 0.04), c = w[8];
+        if (h.most > 0.12 && h.turns >= 2 && fro > 0.6) this.add('kerb waves', c.x, c.y, c.z, h.most, `eight metres of kerb turn ${Math.round((fro * 180) / Math.PI)} degrees to and fro, up to ${r2(h.most)} m off a true line`);
+        if (l >= 7.5 && v.most > 0.09 && v.turns >= 2) this.add('kerb goes up and down', c.x, c.y, c.z, v.most, `eight metres of kerb go up and down ${v.turns} times, up to ${r2(v.most)} m off a true line`);
       }
     }
   }

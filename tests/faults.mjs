@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { grave } from './grave.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url)), args = process.argv.slice(2), opt = {}, places = [];
+const root = fileURLToPath(new URL('..', import.meta.url)), args = process.argv[1] === fileURLToPath(import.meta.url) ? process.argv.slice(2) : [], opt = {}, places = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--draft') { const [lat, lon, ...name] = args[++i].split(','); places.push({ lat: +lat, lon: +lon, name: name.join(',') || `${lat},${lon}` }); } else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
   else places.push({ world: resolve(args[i]), name: args[i].replace(/\/+$/, '').split('/').pop() });
@@ -61,8 +61,10 @@ async function drafted(b, p, i) {
   } finally { await page.close(); }
 }
 
-async function looked(b, world, name) {
+/** A world, open in a page of its own, with the check beside it. */
+async function open(b, world) {
   const s = await serve((u) => (u.startsWith('/w/') ? world + u.slice(2) : web + (u === '/' ? '/index.html' : u))), page = await b.newPage({ viewport: { width: 1200, height: 750 } }), said = [];
+  const close = async () => { await page.close(); s.close(); };
   try {
     page.setDefaultTimeout(200000); page.on('pageerror', (e) => said.push(e.message.slice(0, 300)));
     await page.addInitScript(readFileSync(join(root, 'tests/mock-gpu.js'), 'utf8'));
@@ -70,6 +72,18 @@ async function looked(b, world, name) {
     await page.waitForFunction(() => window.photocopy?.ready || document.getElementById('status')?.textContent);
     if (!(await page.evaluate(() => !!window.photocopy?.ready))) throw new Error(`doesn't open: ${await page.evaluate(() => document.getElementById('status')?.textContent)}`);
     await page.addScriptTag({ content: checks });
+    return { page, said, close };
+  } catch (e) { await close().catch(() => 0); throw e; }
+}
+/** The same for another test. */
+export async function opened(world) {
+  const b = await chromium.launch(), { page, close } = await open(b, resolve(world));
+  return { page, close: async () => { await close(); await b.close(); } };
+}
+
+async function looked(b, world, name) {
+  const { page, said, close } = await open(b, world);
+  try {
     const r = await page.evaluate(async (only) => { const r = await photocopyFaults(photocopy, only); globalThis.lastFaults = r.faults; return { ...r, faults: r.faults.map(({ of, ...f }) => f) }; }, opt.only?.split(',') ?? []);
     if (opt.sketch) {
       const kinds = opt.kinds?.split(','), most = +(opt.each ?? 2), count = {}, which = [], good = new Set(grave(r).map((f) => JSON.stringify(f)));
@@ -79,9 +93,12 @@ async function looked(b, world, name) {
       pics.forEach((p, i) => { const k = r.faults[which[i]].kind; n[k] = (n[k] ?? 0) + 1; writeFileSync(join(opt.sketch, `${name}--${k}-${n[k]}.jpg`.replace(/ /g, '-')), Buffer.from(p.split(',')[1], 'base64')); });
     }
     return { ...r, said };
-  } finally { await page.close(); s.close(); }
+  } finally { await close(); }
 }
 
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+
+async function main() {
 const done = [], lines = opt.out && opt.out.replace(/\.json$/, '') + '.jsonl';
 let next = 0;
 async function worker() {
@@ -107,3 +124,4 @@ await vite?.close(); rmSync(tmp, { recursive: true, force: true });
 const fine = done.filter((r) => !r.failed && !grave(r).length).length;
 console.log(`${fine} of ${done.length} places without a grave fault`);
 process.exit(opt.allow !== undefined && done.some((r) => r.failed || r.trouble.length || grave(r).length > +opt.allow) ? 1 : 0);
+}
