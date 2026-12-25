@@ -484,6 +484,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
   const way = await roads(plot);
+  join(H.lands, 0, 1.5); // (banks, quays and streets have changed the near square alone: at its edge it meets the next once more)
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
@@ -501,7 +502,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
   const drawing = near.asides.map(({ name, ask }) => ({ name, got: o.lend('picture', ask.sum === 'colour' ? { ...ask, beds: rest.beds } : ask) }));
   step({ part: 'ground', done: 1, say: groundOf(kit) });
-  const green = trees(plot, land, sats);
+  const green = trees(plot, land, sats, way.barred);
   Object.assign(files, green.files); mark('trees');
   step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
   const built = await raising;
