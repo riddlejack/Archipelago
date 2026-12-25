@@ -182,3 +182,13 @@ def test_a_spire_drawn_from_the_ground_stands_on_its_tower():
     parts = [({"height": 31.0, "roof_shape": "pyramidal", "roof_height": 1.0}, tower), ({"height": 31.0, "roof_shape": "pyramidal", "roof_height": 48.0}, spire)]
     q = [masses._standing(t, p, parts) for t, p in parts]
     assert q[0] is parts[0][0] and q[1]["min_height"] == 30.0
+
+
+def test_a_brick_church_does_not_take_its_color_from_copper_aisles():
+    """Lübeck's St. Mary's stood green from foot to tip: only the walls between two copper roofs had a color on the map."""
+    from photocopy.buildings import _apart
+    from types import SimpleNamespace as N
+    body, aisle = shapely.box(0, 0, 80, 16), shapely.box(0, 16, 60, 26)
+    p = {"name": "St.-Marien-Kirche", "parts": [({"height": 40.0, "facade_material": "brick"}, body), ({"height": 30.0, "min_height": 20.0, "facade_material": "metal", "facade_color": "#33CC99"}, aisle)]}
+    q = _apart(N(data={"scans": [None]}), [(p, shapely.union_all([body, aisle]), True)], {0: {"what": "church"}})[0][0]
+    assert q["facade_material"] == "brick" and not q.get("facade_color")

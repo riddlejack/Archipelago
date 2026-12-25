@@ -553,6 +553,16 @@ def dress(j, M, A, look, rng):
                 continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
+        if look.arch == 3 and near and .5 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.tags.get("roof_material") in ("copper", "metal", "slate", "lead") and m.peak - m.eave > 1.5 * math.sqrt(m.poly.area):
+            # a spire that somebody says is sheathed in copper or slate: plain and sharp, and nothing carved on it (both spires of St. Mary's in Krakow were of brick with leaves)
+            ms.sides(j, A, m, E, M, BLANK)
+            P, c = ms.corners(m.poly), np.array([m.poly.centroid.x, m.poly.centroid.y])
+            P, tip = c + (P - c) * 1.12, max(m.peak, m.eave + 1)
+            for p_, q_ in zip(P, np.roll(P, -1, 0)):
+                o.pane(M, [(p_[0], m.eave - .1, p_[1]), (q_[0], m.eave - .1, q_[1]), (c[0], tip, c[1])], SHEET, (c[0], m.eave, c[1]))
+            if m.poly.area > 8:
+                o.cross(M, (c[0], c[1]), tip - .3, 1.8, (front[1], -front[0]), look.cross)
+            continue
         if look.arch == 3 and look.buttress and near and 1 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.peak - m.foot > 4 * math.sqrt(m.poly.area):  # a stair turret or a buttress with its spike: of stone to the tip, whatever hat the map gives it
             from . import gothic
             c, w, h = m.poly.centroid, math.sqrt(m.poly.area), m.peak - m.foot
@@ -1107,6 +1117,28 @@ def cap(j, M, m, P, c, look, front, near):
         else:
             o.cornice(M, P, y + 0.3, 0.6, 0.3, closed=True)
             o.moulding(M, P, [(0.02, y + 0.2), (0.02, y + 0.9), (-0.3, y + 0.9), (-0.3, y)], closed=True)
+        return
+    told = m.tags.get("roof_color")
+    if look.arch == 3 and near and told and told == m.tags.get("facade_color") and h > 1.6 * side and side > 2 and kind in ("broach", "needle", "helm", "cone", "spire", "pyramid"):
+        # said to be of one color with its walls: masons' work to the tip, a gable on every face and leaves up the edges (Vienna's two old towers stood under gray slate)
+        from . import gothic
+        Q = P if n in (4, 8) else o.ngon(c, side / 2 * 1.06, 8, math.atan2(d[1], d[0]) + math.pi / 8)
+        for p, q in zip(Q, np.roll(Q, -1, 0)):
+            o.pane(M, [(p[0], y, p[1]), (q[0], y, q[1]), (c[0], tip, c[1])], BLANK, (c[0], y, c[1]))
+            e, L = (q - p) / math.hypot(*(q - p)), math.hypot(*(q - p))
+            w, at = np.array(o.out(e)), (p + q) / 2
+            if (at - c) @ w < 0:
+                w = -w
+            g = min(1.5 * L, .3 * h)
+            a, b, t = p + w * .12, q + w * .12, at + w * .12
+            for A_, B_, T_ in (((a[0], y, a[1]), (b[0], y, b[1]), (t[0], y + g, t[1])),):
+                o.pane(M, [A_, B_, T_], TRIM, (c[0], y, c[1]))
+                o.pane(M, [A_, T_, (c[0], y + g, c[1])], TRIM, (at[0], y - 1, at[1]))
+                o.pane(M, [B_, T_, (c[0], y + g, c[1])], TRIM, (at[0], y - 1, at[1]))
+            way = (p - c) / math.hypot(*(p - c))
+            for f in np.linspace(.16, .9, max(5, int(h / 2))):
+                gothic.leaf(M, tuple(c + (p - c) * (1 - f)), y + h * f, float(np.clip(side * .07, .25, .6)), way)
+        gothic.flower(M, c, tip - .5, min(side * .22, 1.4))
         return
     if kind in ("needle", "helm") and n == 4:
         # a gable on each face, and between them the spire's eight sides, drawn in fast at first
