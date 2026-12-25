@@ -785,3 +785,17 @@ def test_a_lane_that_goes_straight_on_from_a_bend_does_not_climb_with_the_street
     lane = np.column_stack([np.zeros(41), np.linspace(0, -60, 41)])
     (_, y), _ = paving._crossings([(p, np.column_stack([-t[:, 1], t[:, 0]]), np.maximum(0, np.arange(53) - 26) * .3, 3., "residential"), (lane, np.tile([1., 0.], (41, 1)), np.zeros(41), 1.4, "service")])
     assert np.abs(y).max() < .3
+
+
+def test_a_few_paces_of_a_path_in_the_middle_of_a_paved_floor_are_that_floor():
+    g = Grid(32, 128)
+    x, z = g.centres()
+    k = np.where(z < 0, surface.COBBLE, surface.GRASS).astype(np.uint8)
+    lone, green, long_ = shapely.box(-1, -12, 1, -7), shapely.box(-1, 7, 1, 12), shapely.box(-30, -20, 30, -18)
+    P = np.array([[*q, .02] for b in (lone, green, long_) for q in list(b.exterior.coords)[:4]], np.float32)
+    tri = np.array([[a, a + 1, a + 2] for a in (0, 4, 8)] + [[a, a + 2, a + 3] for a in (0, 4, 8)], np.uint32)
+    w = SimpleNamespace(data={"walks": [lone, green, long_], "paved": [shapely.Polygon(), lone, green, long_], "squares": (P, tri.ravel())})
+    paving._one_floor(w, k, g)
+    assert w.data["walks"] == [green, long_] and len(w.data["paved"]) == 3
+    left = w.data["squares"][1]
+    assert left.ndim == 1 and left.reshape(-1, 3).min() == 4 and len(left) == 12

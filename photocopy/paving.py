@@ -1680,6 +1680,30 @@ def walks(w, plan: Plan, found: list) -> list[tuple]:
     return squares.apart([(shapely.make_valid(g.intersection(plan.box)), k) for g, k in out], [plan.asphalt, *plan.houses, *(g for g, _ in found)])
 
 
+def _one_floor(w, k: np.ndarray, grid, least: float = 30.0) -> None:
+    """A few paces of a footpath with paved ground all round are no path any more, but part of that floor, and are given up for it to be laid like the rest. Else a lone patch of
+    pale flags lay in the dark cobbles before the Colosseum."""
+    few = [g for g in w.data.get("walks") or [] if 0 < g.area < least]
+    if not few or not w.data.get("squares"):
+        return
+    stone, made = (np.isin(k, q).astype(np.float32) for q in ((surface.PAVING, surface.COBBLE), apron.MADE))
+    gone = []
+    for g in few:
+        at = shapely.get_coordinates(shapely.segmentize(g.buffer(1.0).exterior, .5))
+        if grid.sample(stone, *at.T).mean() > .6 and grid.sample(made, *at.T).mean() > .85:
+            gone.append(g)
+    if not gone:
+        return
+    lost = {id(g) for g in gone}
+    w.data["walks"], w.data["paved"] = ([g for g in w.data[n] if id(g) not in lost] for n in ("walks", "paved"))
+    P, tri = w.data["squares"]
+    shape, tri = np.shape(tri), np.asarray(tri).reshape(-1, 3)
+    at = shapely.points(np.asarray(P, float)[tri][:, :, :2].mean(1))
+    hit = np.zeros(len(tri), bool)
+    hit[shapely.STRtree(at).query(gone, predicate="contains")[1]] = True
+    w.data["squares"] = P, tri[~hit].reshape(-1, *shape[1:])
+
+
 def trodden(w) -> list[tuple]:
     """Lines no trunk stands on, as `trees.off_road` takes them: a park's walks went round the tree or the tree was felled, where the laser only saw a crown. The rows along a street have pits in its pavement."""
     return [(s.geom, max(surface.width_of(s), 1.5) / 2 + .15) for s in w.data["near"].get("segment", []) if s.props.get("class") in ("footway", "cycleway") and s.props.get("subclass") not in ("sidewalk", "crosswalk")
@@ -1921,6 +1945,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
     if "paved" not in w.data:
         return k
+    _one_floor(w, k, grid)
     k, left = squares.rest(w, _bare(w, k, grid), grid)
     steps = [s.geom.buffer(max(surface.width_of(s) / 2, 1.3) + .1, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") == "steps" and s.geom.geom_type == "LineString" and not surface.raised(s)]
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
