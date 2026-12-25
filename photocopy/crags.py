@@ -11,9 +11,12 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage, sparse
 from scipy.sparse import linalg
+from shapely.geometry import Point
 from shapely.ops import unary_union
 
 from . import surface
+from .blocks import chaos
+from .facets import AXES
 
 LEAST = 7.0  # metres of drop, below which a line is a kerb of rock and left to the survey
 STEEP = .33  # of the same drop over the ground it is seen on: a wall by a coarse survey is no gentler
@@ -150,3 +153,89 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
         soft = np.where(still, 0, soft)
     out += (ndimage.gaussian_filter(out, 1.0) - out) * soft
     return out, new | cut
+
+
+FINGER = (15.0, 40.0)  # metres from one cleft to the next, along a wall of cemented rubble
+WALL = (28.0, 42.0)  # metres of drop within `REACH`, from which on and by which a wall has them wholly
+REACH = 20.0
+GROWN = (1.15, 1.6)  # how steep it is at its steepest, below which woods stand on it and hide what the rock does, and from which on it is bare
+
+
+def fingers(h: np.ndarray, cell: float, x: np.ndarray, z: np.ndarray, keep: np.ndarray | None = None) -> np.ndarray:
+    """The heights with clefts in the walls, for cemented rubble (`cliffs.WASHED`). Such a rock has no beds, only a few joints from its top to its foot, and the rain has opened each into a cleft with rounded shoulders: Meteora and Montserrat are organ pipes. A survey from orbit bridges them all. Each spot takes the height that lies so far down the
+    fall line of it, so foot and top stay where they were and a cleft runs from one to the other. None is cut from under what is built (`keep`)."""
+    k = 2 * int(round(REACH / cell)) + 1
+    f = ndimage.gaussian_filter(h, max(.7, 2 / cell))
+    much = np.interp(ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k), WALL, (0, 1))
+    gz, gx = np.gradient(f, cell)
+    much = much * np.interp(ndimage.maximum_filter(np.hypot(gx, gz), k), GROWN, (0, 1))
+    if not much.any():
+        return h
+    broad = ndimage.gaussian_filter(h, 9 / cell)
+    gz, gx = np.gradient(broad, cell)
+    s = np.maximum(np.hypot(gx, gz), 1e-3)
+    much = ndimage.gaussian_filter(much, 5 / cell) * np.clip(s / .5 - .3, 0, 1)
+    nx, nz = -gx / s, -gz / s
+    # a needle is not cut through: at most a third of the way to its middle
+    high = ndimage.distance_transform_edt(h > ndimage.gaussian_filter(h, 45 / cell)) * cell
+    room = .4 * ndimage.gaussian_filter(ndimage.maximum_filter(high, k), 8 / cell)
+    if keep is not None and keep.any():
+        room = np.minimum(room, .6 * np.maximum(ndimage.distance_transform_edt(~keep) * cell - 4, 0))
+    back, all_ = np.zeros(h.shape), np.zeros(h.shape)
+    for n, a in enumerate(AXES):
+        w = np.clip(np.abs(-nz * a[0] + nx * a[1]) - .6, 0, 1) ** 6
+        u = x * a[0] + z * a[1]
+        u = u + 2.5 * np.sin(h / 23 + n) + .04 * h * (n - 1)  # (none is ruled, and none quite upright)
+        back += w * _cusps(u, 90 + n)
+        all_ += w
+    back = np.minimum(back / np.maximum(all_, 1e-9), room) * much
+    r, c = np.indices(h.shape, np.float32)
+    out = ndimage.map_coordinates(h, (r + nz * back / cell, c + nx * back / cell), order=1, mode="nearest")
+    worn = np.minimum(out, ndimage.gaussian_filter(out, 3.5 / cell))  # (and no brink of it is sharp)
+    return (out + (worn - out) * .7 * np.clip(much * 2, 0, 1) * np.clip(room / 4, 0, 1)).astype(np.float32)
+
+
+def _cusps(u: np.ndarray, salt: int) -> np.ndarray:
+    """How deep it lies along a wall whose joints come every `FINGER` metres: half as deep as two of them are apart where one opens, and nothing half way between."""
+    size = sum(FINGER) / 2
+    i = np.floor(u / size).astype(np.int64)
+    at = lambda j: (j + .5 + .42 * (2 * chaos(j, salt) - 1)) * size
+    near = [at(i + j) for j in (-1, 0, 1, 2)]
+    out = np.zeros(u.shape)
+    for j in range(3):
+        a, b = near[j], near[j + 1]
+        on = (u >= a) & (u < b)
+        wide = b - a
+        for end, m in ((u - a, i + j - 1), (b - u, i + j)):
+            t = np.clip(2 * end / wide, 0, 1)
+            deep = .5 * wide * (.35 + .65 * chaos(m, salt + 7))  # (a cleft is as deep seen from one side as from the other, or nearly)
+            out = np.where(on & (t < 1), np.maximum(out, deep * (1 - np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1)))), out)
+    return out
+
+
+def built(w, g) -> np.ndarray:
+    """Cells that carry something: houses, roads and paths, land that was told, and where somebody stands."""
+    half = g.half + 40
+    on = [(q.geom.buffer(1 if k == "building" else 2), 1) for scope in ("near", "mid") for k in ("building", "segment") for q in w.data.get(scope, {}).get(k, []) if not q.geom.is_empty
+          and q.geom.bounds[0] < g.cx + half and q.geom.bounds[2] > g.cx - half and q.geom.bounds[1] < g.cz + half and q.geom.bounds[3] > g.cz - half]
+    out = surface.rasterize([*on, (Point(0, 0).buffer(9), 1)], g) > 0
+    land = told(w, g)
+    return out if land is None else out | land
+
+
+def domed(h: np.ndarray, cell: float, x: np.ndarray, z: np.ndarray, horns: list) -> np.ndarray:
+    """A summit that a coarse survey lost is put back as a horn (summits.py), and in most rock it is one. Cemented rubble weathers round: it stands as a pillar with walls that are nearly upright
+    and a head like a loaf, as high and as broad at its foot as the horn was."""
+    out = h
+    for hx, hz, wide in horns:
+        far = np.hypot(x - hx, z - hz)
+        about = (far < .85 * wide) & (far > .5 * wide)
+        if about.sum() < 12 or not (far < 2 * cell).any():
+            continue
+        foot, top = float(np.percentile(h[about], 88)), float(h[far < max(.15 * wide, 2 * cell)].max())
+        if top - foot < 15:
+            continue
+        t = np.clip((h - foot) / (top - foot), 0, 1)
+        loaf = foot + (top - foot) * (1 - (1 - t) ** 2.2) ** .75
+        out = np.where((far < wide) & (h > foot), h + (loaf - h) * np.clip((wide - far) / (.12 * wide), 0, 1), out)
+    return out.astype(np.float32)

@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -117,6 +117,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
             W.bytes += size
     doc["overlooked"] = [m["over"] for m in w.data.get("gone", {}).values() if m.get("over")]
     doc["plants"] = plants.pack(w, W)
+    doc["plants"]["clings"] = round(steepwood.much(w), 2)
     W.bytes += tufts.lend(doc["plants"], floor.shares(w.data["classes"][0]), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 

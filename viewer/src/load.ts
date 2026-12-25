@@ -47,6 +47,8 @@ export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
   /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
   sparse?: number;
+  /** how far woods stand on walls here, 0 to 1 (photocopy/steepwood.py) */
+  clings?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
   /** flowers and bushes put by hand (touches.py): which of the kinds each is, x, z and how tall */

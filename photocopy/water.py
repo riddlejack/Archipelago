@@ -847,6 +847,7 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+            G = _dammed(g, G, wet, runs, lev, air)
         if r < 2 and scan is None and not town and (wet & ~runs).any():
             G = _eased(g, G, wet, runs, lev)
         if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
@@ -1108,6 +1109,17 @@ def stumps(w) -> None:
         h[lump] = np.minimum(h[lump], lev[lump] - 1.6)
         wet[lump] = True
         level[lump] = lev[lump]
+
+
+def _dammed(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray, air: np.ndarray | bool) -> np.ndarray:
+    """A pond on a slope has a dam, though a coarse survey may not know of it. Without one its water stood metres over the wood below it, whose crowns came up out of it."""
+    pond = wet & ~runs
+    if not pond.any():
+        return G
+    off = ndimage.distance_transform_edt(~pond) * g.cell
+    under = _spread(lev, pond) - G
+    dam = under + .05 + .3 * np.clip(under, 0, 1) - .3 * np.maximum(off - 3, 0)
+    return np.where(~wet & (off < 40) & (under > 0) & (under < 9) & (dam > 0) & ~np.asarray(air), G + dam, G).astype(np.float32)
 
 
 def _eased(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray) -> np.ndarray:

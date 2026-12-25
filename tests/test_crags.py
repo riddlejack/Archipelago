@@ -139,3 +139,31 @@ def test_a_slender_tower_drowned_by_the_survey_gets_back_as_much_as_it_shows():
     assert 8 < lift[100, 100] <= 45 and lift[100, 140] == 0
     assert crags.towers(h * .4, 30., brink, inside, cell).max() == 0  # where it sees next to nothing the map alone is not believed
     assert crags.towers(h, 30., brink & (x < 90), inside, cell).max() == 0
+
+
+def test_a_wall_of_cemented_rubble_opens_into_fingers_but_not_under_a_house():
+    n, cell = 200, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    h = np.clip((x + 15) / 30, 0, 1) * 100  # a wall 100 m high, 30 m wide on the map
+    out = crags.fingers(h.astype(np.float32), cell, x, z)
+    cut = h - out
+    row = cut[:, np.argmin(np.abs(x[0] - 12))]
+    assert row.max() > 25 and np.median(row) < .5 * row.max()  # deep clefts, and rounded fingers between them
+    deep = row > .6 * row.max()
+    assert 4 <= (np.diff(deep.astype(int)) == 1).sum() <= 27  # one every 15 to 40 m
+    assert np.abs(cut[np.abs(x) > 70]).max() < 1  # the plateau and the valley stay
+    house = (np.abs(x - 20) < 8) & (np.abs(z) < 20)
+    assert (h - crags.fingers(h.astype(np.float32), cell, x, z, house))[house].max() < 1
+    gentle = (np.clip((x + 60) / 120, 0, 1) * 100).astype(np.float32)
+    assert np.array_equal(crags.fingers(gentle, cell, x, z), gentle)  # a wooded slope
+
+
+def test_a_horn_of_cemented_rubble_is_a_loaf():
+    n, cell = 200, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    far = np.hypot(x, z)
+    h = np.maximum(80 * (1 - far / 50), 0).astype(np.float32)
+    out = crags.domed(h, cell, x, z, [(0, 0, 100.)])
+    assert abs(out.max() - h.max()) < 1 and np.abs((out - h)[far > 52]).max() < 1e-3
+    wide = lambda a: (a > 60).sum() * cell**2
+    assert wide(out) > 3 * wide(h)

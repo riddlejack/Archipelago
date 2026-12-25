@@ -465,3 +465,16 @@ def test_puddles_and_ledges():
     n = water._ledges(u, 2.0)
     assert 0.1 < (n > 0.3).mean() < 0.45 and 0 <= n.min() and n.max() <= 1
     assert np.abs(np.diff(n, axis=0)).mean() < 0.8 * np.abs(np.diff(n, axis=1)).mean()
+
+
+def test_a_pond_on_a_slope_stands_behind_a_dam():
+    g = Grid(64, 128, 0, 0)
+    x, z = (np.broadcast_to(q, (128, 128)) for q in g.centres())
+    G = (.12 * x).astype(np.float32)
+    wet = np.hypot(x, z) < 18
+    lev = np.where(wet, 1., 0).astype(np.float32)
+    out = water._dammed(g, G, wet, np.zeros_like(wet), lev, False)
+    rim = (np.hypot(x, z) > 18) & (np.hypot(x, z) < 21)
+    assert G[rim].min() < -1 and out[rim & (G < 1)].min() > 1 and np.array_equal(out[wet], G[wet])
+    assert np.array_equal(out[x < -45], G[x < -45]) and np.hypot(*np.gradient(out, g.cell))[~wet & ~rim].max() < 1.6
+    assert np.array_equal(water._dammed(g, G, wet, wet, lev, False), G)  # a river has none
