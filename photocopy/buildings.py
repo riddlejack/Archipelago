@@ -9,12 +9,14 @@ So a town of thousands is a handful of draw calls, and the trimmings the viewer 
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import math
 import os
 import pickle
 import re
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -1364,8 +1366,15 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     todo = [i for i, k in enumerate(known) if k not in _RAISED] if known else range(len(jobs))
     new = [jobs[i] for i in todo]
     if len(new) > 200 and workers > 1:
-        with ProcessPoolExecutor(workers) as ex:
-            done = list(ex.map(build_one, new, chunksize=max(8, len(new) // (workers * 16))))
+        done, size = [], max(8, len(new) // (workers * 16))
+        gc.freeze()  # a helper shares the whole world with us until something writes on it, and its collector writes on everything: four helpers in London took 16 GB
+        try:
+            with ProcessPoolExecutor(workers) as ex:
+                done.extend(ex.map(build_one, new, chunksize=size))
+        except BrokenProcessPool:  # the machine took one for want of memory: the rest is made here, one by one
+            done += [build_one(j) for j in new[len(done):]]
+        finally:
+            gc.unfreeze()
     else:
         done = [build_one(j) for j in new]
     if known:

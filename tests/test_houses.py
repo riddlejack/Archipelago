@@ -217,3 +217,21 @@ def test_what_is_taken_away_whole_leaves_no_part():
     assert not houses.tell(w, [{"house": "5, 5", "gone": True, "whole": True}])
     said = w.data["fronts"]["told"]
     assert said["hall"]["gone"] and buildings._without([({"id": "hall"}, shapely.union(a, b), True), ({"id": "next"}, b, True)], said)[0][0][0]["id"] == "next"
+
+
+def test_a_helper_lost_for_want_of_memory_costs_no_town(monkeypatch):
+    from concurrent.futures.process import BrokenProcessPool
+    from photocopy import buildings
+
+    class Pool:
+        def __init__(self, n): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def map(self, f, jobs, chunksize):
+            yield from map(f, jobs[:7])
+            raise BrokenProcessPool("killed")
+    monkeypatch.setattr(buildings, "ProcessPoolExecutor", Pool)
+    one = buildings.build_one(job(fa.FAMILIES["tenement"]))
+    monkeypatch.setattr(buildings, "build_one", lambda j: (*one[:6], one[6].copy(), *one[7:]))
+    monkeypatch.setattr(buildings, "_RAISED", {})
+    assert len(buildings.assemble([job(fa.FAMILIES["tenement"])] * 300, [str(i) for i in range(300)], workers=2)["facts"]) == 300
