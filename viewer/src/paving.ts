@@ -258,6 +258,8 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const lean = A.mul(T.slope.x.mul(oneMinus(tooled.mul(0.6))).negate()).add(B.mul(T.slope.y.mul(oneMinus(tooled.mul(0.6))))).add(A.mul(dip.x)).add(B.mul(dip.y)).mul(smoothstep(40, 4, dist).mul(0.8).add(0.1)), foot = step(2.5, part).mul(T.on);
     pN.assign(normalize(n.add(mix(vec3(rel.x, 0, rel.y).mul(oneMinus(nose.mul(0.8))), lean, foot))));
     pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough.sub(driven.mul(0.12)).add(J.joint.mul(is(0)).mul(0.08)).sub(gum.much.mul(0.18)).sub(spilt.mul(0.07)).sub(n2.sub(0.35).max(0).mul(feet).mul(0.22)).clamp(0.3, 0.97) : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), mix(float(0.82), mix(float(0.7), float(0.42), rubbed), nose))));
+    // (the turf along a kerb ends like turf, blade by blade, not along a ruler)
+    Discard(is(SOD).greaterThan(0.5).and(tint.w.sub(9).div(0.9).greaterThan(smoothstep(0.3, 0.7, texture(noiseTexture(), p.xz.div(0.9)).g.mul(0.5).add(texture(noiseTexture(), p.xz.div(0.21)).r.mul(0.5))).mul(0.85).add(0.12))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
     pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)).add(sheen(p, pN, mix(float(0.3), float(0.55), smoothstep(0.55, 0.95, pR)))));
     pC.assign(col);
