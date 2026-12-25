@@ -348,6 +348,7 @@ def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, hi
 # ----------------------------------------------------------------------------------------------------------------- in a world
 
 NATURAL = (surface.ROCK, surface.SOIL, surface.GRAVEL, surface.SCRUB, surface.GRASS, surface.FOREST)
+LOOSE = (surface.SOIL, surface.GRAVEL, surface.SCRUB, surface.SAND, surface.ROCK)  # (what the ground wears between two walls that have a skin of their own is rubble as well)
 
 
 def find(w, log=None) -> None:
@@ -474,7 +475,11 @@ def paint(w, g: Grid, h: np.ndarray, was: np.ndarray, classes: np.ndarray, sat: 
         return was
     x, z = g.centres()
     _, on = steepness(h, g.cell)
-    out = dress.dress(wear(c, h, height(c, x, h, z), g.cell, sat, *c["sun"]), classes, dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    own = wear(c, h, height(c, x, h, z), g.cell, sat, *c["sun"])
+    if (red := cliffs.rusty(w)[0]) > 0:  # what the satellite says of a slope is salmon, and the sand beside it has long been told so (cliffs.crumbs): Horseshoe Bend had tan slopes between orange flats
+        loose = np.isin(classes, LOOSE)
+        own[loose] += red * (cliffs._rusted(own[loose]) - own[loose])
+    out = dress.dress(own, classes, dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     open_ = np.isin(classes, NATURAL)
     share = np.clip(ndimage.gaussian_filter(on.astype(np.float32), 12 / g.cell) * 1.6 - .3, 0, 1) * ndimage.uniform_filter(open_.astype(np.float32), 3) * open_
     return was + (out - was) * share[..., None]

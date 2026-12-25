@@ -1003,6 +1003,15 @@ def _bleached(w) -> None:
         c[on, :3] = ((v + (grey - v) * min(1, more - 1) * .8) * up).astype(c.dtype)
 
 
+def rusty(w) -> tuple[float, float]:
+    """How far the loose ground of a red desert goes by the rock it came from (`_rusted`), and how far the rock itself does."""
+    tint = w.data.get("tint")
+    if tint is None:
+        return 0., 0.
+    return (_desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1])),
+            _iron(tint) * ((_desert(w) > 0) if not w.data.get("column") else _desert(w)))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
+
+
 def crumbs(w) -> None:
     """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
@@ -1010,8 +1019,7 @@ def crumbs(w) -> None:
         return
     _out_of_shade(w)
     _bleached(w)
-    much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
-    rock = _iron(tint) * ((_desert(w) > 0) if not w.data.get("column") else _desert(w))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
+    much, rock = rusty(w)
     if not much + rock:
         return
     for r, (c, k) in enumerate(zip(w.data["colours"], w.data["classes"])):
