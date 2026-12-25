@@ -523,6 +523,42 @@ def local(place: dict, lat: float, lon: float) -> Local | None:
 GRANITE = {"breton granite", "granite village"}
 
 
+# What lies on the steep roofs of north-western Europe: slate where it is quarried or came by river, small flat tiles of brown clay elsewhere, and hollow ones only in the
+# lowlands to the north. (countries, box, how much of it is slate; the rest is flat tile.) A house of timber or plaster wears its region's roof, whatever its kind has at home:
+# under one brown tile for all, Monschau and Dinan were towns of Alsace.
+COVERS = (
+    ("FR", (47.15, 51.0, -5.3, .35), .95),  # Brittany, Anjou, Maine, the west of Normandy
+    ("FR", (48.6, 50.2, .35, 1.75), .8),  # Rouen and the country of Caux
+    ("FR", (49.5, 50.3, 4.0, 5.4), .92),  # the Ardennes
+    ("FR", (46.5, 48.05, .35, 2.75), .5),  # Touraine, Berry, the Sologne
+    ("FR", (46.4, 48.75, 2.75, 5.7), .1),  # Burgundy and Champagne
+    ("FR", (47.4, 49.1, 6.8, 8.35), .03),  # Alsace
+    ("DE", (49.9, 50.62, 6.0, 8.35), .93),  # the Eifel, the Moselle, the Hunsrueck, the Taunus and the Lahn
+    ("DE", (50.62, 51.45, 7.15, 8.6), .93),  # Siegerland, Sauerland, the hills of Berg
+    ("DE", (50.45, 50.70, 6.1, 6.65), .95),  # Monschau and its valley
+    ("DE", (51.75, 51.95, 10.25, 10.75), .5),  # Goslar and the Harz
+    ("DE", (50.25, 50.75, 10.6, 11.8), .85),  # the forest of Thuringia
+    ("DE", (47.3, 49.9, 8.35, 13.9), .03),  # Swabia, Franconia, Bavaria
+    ("LU", (49.4, 50.2, 5.7, 6.6), .93),
+    ("BE", (49.4, 50.45, 4.3, 6.5), .9),
+)
+SLATES, FLAT_TILES = ("#4a5058", "#525960", "#5b626b", "#50565c", "#585d63"), ("#7a5a48", "#8a5a45", "#84604c", "#96543e", "#6f5446")
+
+
+def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
+    """The family under the roof of its region (COVERS), and between the timbers of the Eifel and the Sauerland the white they are limed with there."""
+    share = next((s for c, (a, b, u, v), s in COVERS if c == cc and a <= lat <= b and u <= lon <= v), None)
+    if share and share >= .5 and f.name == "church" and f.roof_skin in (TILE, SLATE):  # (where the houses have slate the church has)
+        return replace(f, roof_skin=SLATE, roof=SLATES)
+    if share is None or f.roof_skin not in (TILE, SLATE) or f.wall != fa.PUNCHED or not f.pitched or f.pitch < .6 or f.roofed or f.kind == "mansard":
+        return f
+    n = round(20 * share)
+    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(FLAT_TILES[i % len(FLAT_TILES)] for i in range(20 - n)))
+    if f.name == "half timbered" and cc == "DE" and share > .8:
+        f = replace(f, walls=("#ece8dc", "#e9e4d6", "#f0ece2", "#e6e0d0"), trim=("#2b2624", "#2f2824", "#332a24", "#5c2a24"), accent=("#3a5a40", "#7a2a26", "#8a3028", "#41584a"))
+    return f
+
+
 def quarried(home: Local | None, f: Family) -> Family:
     """A church, a castle or a town's wall in the stone its houses are built of: in Brittany and Galicia all of them are grey granite, whatever
     the country's other churches are."""
