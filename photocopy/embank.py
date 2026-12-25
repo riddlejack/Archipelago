@@ -862,7 +862,7 @@ def afar(w) -> None:
     total, reach = 0.0, .42 * g.cell
     for c in lines:
         ln = shapely.LineString(c)
-        ln = ln.offset_curve(-reach).simplify(.6)  # the high ground is on its left
+        ln = ln.offset_curve(reach).simplify(.6)  # (the high ground is on its left seen from above, which is shapely's right: z runs south)
         for ln in getattr(ln, "geoms", [ln]):
             many = max(1, math.ceil(ln.length / 60))
             for k in range(many) if ln.length > 12 else ():

@@ -102,7 +102,7 @@ def test_a_river_miles_off_has_walls_too():
     walls = w.data["embanked"]
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in walls) > 5000
     for line, top, foot, under, way, broad in walls:
-        assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 57) < 5) and np.all(top > -3.5) and np.all(foot < -5)
+        assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 52.6) < 1) and np.all(top > -3.5) and np.all(foot < -5)
     behind = far.sample(w.ground[1], np.array([-66., 66.]), np.array([900., 900.]))
     assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
 
