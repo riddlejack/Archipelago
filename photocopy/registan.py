@@ -720,7 +720,7 @@ def build(M, q: dict, foot: float) -> None:
     plan, tone = q["plan"], q["tone"]
     seed = int(hashlib.sha1((q["name"] or q["poly"].wkt).encode()).hexdigest()[:8], 16)
     portals, hull = sorted(plan["portals"], key=lambda p: -p["top"]), q["poly"].buffer(-.5)
-    hollow = []  # where a niche reaches back into the wing behind it: no roof lies across it there
+    hollow = []  # where a portal and its niche stand in a wing: no roof lies across them there
     for p in portals:
         long = float(np.hypot(*(p["b"] - p["a"])))
         wing = min([t for g, _, t in plan["wings"] if g.distance(p["poly"]) < 1], default=.6 * p["top"])
@@ -728,8 +728,8 @@ def build(M, q: dict, foot: float) -> None:
         inner = p["thick"] - .9 if p["thick"] > 2.6 else min(.30 * long, 5.5) if .78 * p["top"] < wing + .5 else p["thick"] - .5
         inner = float(np.clip(inner, 1.0, 8))
         c, d = p["a"] + p["way"] * .3, p["b"] + p["way"] * .3
-        if inner + .9 > p["thick"]:
-            hollow.append((shapely.Polygon([c, d, d - p["way"] * (inner + 1.1), c - p["way"] * (inner + 1.1)]), p["top"]))
+        back = max(inner + 1.1, p["thick"] + .1)
+        hollow.append((shapely.Polygon([c, d, d - p["way"] * back, c - p["way"] * back]), p["top"]))
         portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], inner, field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5))
     blocks = shapely.union_all([p["poly"].buffer(.35, join_style="mitre") for p in portals] + [shapely.Point(m[0], m[1]).buffer(m[2] * .8) for m in plan["minarets"]])
     face = next((p["way"] for p in portals if not hull.contains(shapely.Point(*((p["a"] + p["b"]) / 2 + p["way"] * 3)))), None)

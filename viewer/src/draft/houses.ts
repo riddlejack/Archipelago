@@ -683,7 +683,9 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     for (const r of l.rings) { const n = r.length / 2; for (let q = 0; q < n; q++) edges[o + q].gb = edges[o + ((q + 1) % n)].ga; o += n; }
     g.sort((a, b) => a - b);
     let ground = g[g.length >> 1];
-    if (l.part) { const was = grounds.get(l.group); if (was === undefined) grounds.set(l.group, ground); else ground = was; }
+    // (parts of one building have one floor, but a block of the town mapped as one goes down the hill, and each of its houses has a door at its own street)
+    let off = 0;
+    if (l.part) { const was = grounds.get(l.group); if (was === undefined) grounds.set(l.group, ground); else if (l.from >= 1 || Math.abs(was - ground) < 0.8) ground = was; else off = was - ground; }
     // height, to where the walls end
     const kh = bodyOf(k), gh = k.facts[31] > 1 ? k.facts[31] : k.storey;
     let eave: number;
@@ -701,6 +703,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       if (l.area < 30 && party < 0.2) eave = Math.min(eave, 2.6 + roll(l.seed, 10));
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
+    if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
     // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
     if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;

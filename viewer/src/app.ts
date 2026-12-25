@@ -315,7 +315,7 @@ export class App {
       add(this.rocks);
       this.up.done('rocks');
       await breath();
-      this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
+      this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky, (x, z) => lift(x, z) || crown(x, z));
       this.up.done('life');
       await breath();
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
