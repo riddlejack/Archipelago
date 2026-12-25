@@ -858,7 +858,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
     from shapely import Point
     own = shapely.union_all([f.geom for f in castles.asked(w)]).convex_hull.buffer(5)  # (a chapel inside the walls is no reason to stand in the yard: see _castle)
-    near = [f for f in w.data["near"].get("building", []) if f.geom.area > 25 and not own.contains(f.geom.centroid)]
+    great = lambda f: f.props.get("subtype") == "religious" and f.geom.area > 1500 and f.geom.distance(Point(0, 0)) < 60  # (but Buda's coronation church stands inside its castle's walls, and is what one came for)
+    near = [f for f in w.data["near"].get("building", []) if f.geom.area > 25 and (not own.contains(f.geom.centroid) or great(f))]
     if not near:
         return []
     mid = np.array([f.geom.centroid.coords[0] for f in near])[:, :2]
@@ -897,8 +898,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
     holy, signs = south and dzong.here(w), _signed(w, reach)
     listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
+    minster = max((f.geom for f in near if f.props.get("subtype") == "religious" and f.geom.area > 1500 and f.geom.distance(Point(0, 0)) < (100 if f.geom.area > 4000 else 60)), key=lambda g: g.area, default=None)
     for i, (f, c, h, mill) in enumerate(zip(near, mid, tall, mills)):
-        asked = f.geom.distance(Point(0, 0)) < 12
+        asked = f.geom.distance(Point(0, 0)) < (2 if minster and minster.area > f.geom.area else 12)  # (on a cathedral's square one stands beside the bishop's house, and came for the cathedral: Barcelona)
         if court is not None and i in halls:  # whoever gives the middle of a palace has not asked for the queen's bedroom, which happens to stand there
             asked = "chief" in halls[i]
         grand = mill or i in halls and (asked or halls[i]["great"]) or f.props.get("class") in SIGHTS or (bool(f.name) and any(f.geom.contains(p) for p in famed))  # Chichen Itza's pyramid is a building of no class with a monument's name in it

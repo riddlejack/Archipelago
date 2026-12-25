@@ -852,6 +852,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
     if where in ("us_east", "us_west", "mountain", "sf", "nyc"):
         # white boards are for a small church among fields and gardens; a large one, or one between a town's blocks, is of brick or stone (Savannah's Wesley Monumental)
         stone = big or area > 520 or p.get("town") and u < .8 or where in ("nyc", "sf") and u < .55
+        if where == "us_east" and lat < 30.9 and (big or area > 900):  # along the Gulf and in Florida the French and the Spanish plastered their great churches white: New Orleans, Mobile, Galveston, St Augustine
+            f = replace(F, walls=("#e6e0d0", "#ece6d8", "#ddd6c6"), skin=fa.STUCCO, trim=("#d3ccbb", "#f1ede2"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE, accent=("#4b4e54",), cornice=(.35, .5), eaves=.3)
+            return Look("church", cap="broach", slim=3.2, stem=1.0, tower="twin" if u < .5 else "front", pitch=.9, arch=2, strips=True, order=True, clock=True, tall=1.0, bells=2, hood=True, high=.5, glass=.28), f
         if stone:
             brick = u * 7.31 % 1 < (.45 if big else .7)
             f = replace(F, walls=("#8a4a38", "#a0705a", "#94664c") if brick else ("#a89a80", "#9c8f78", "#b9ab90"), skin=fa.BRICK if brick else fa.ASHLAR, trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
