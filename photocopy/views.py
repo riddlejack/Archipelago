@@ -533,6 +533,20 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
     if best is None:
         return []
     v, *spot = best
+    if "classes" in w.data:  # a few degrees to that side where less of the near bank stands in the corner, as long as the brink stays in sight
+        x, z, yaw, up, f = spot
+        at, look = np.degrees(np.arctan2(lips[:, 0] - x, z - lips[:, 2])), frame.Look(w, f.eye, yaw)
+
+        def worth(turn):
+            p = look.seen(yaw + turn, max(up - 3, -22))
+            hither = np.hypot(p.P[:, 0] - x, p.P[:, 2] - z) < .7 * math.hypot(foot[0] - x, foot[2] - z)
+            for r in (1, 0):  # (the river itself is no bank)
+                if r in wet:
+                    on = w.grids[r].contains(p.P[:, 0], p.P[:, 2], w.grids[r].cell)
+                    hither[on] &= w.grids[r].sample(wet[r].astype(np.float32), p.P[on, 0], p.P[on, 2]) < .5
+            return 1.6 * float(np.mean(f.sees(lips, 3.0) & (np.abs((at - yaw - turn + 180) % 360 - 180) < 38))) - 2 * max(p.floor - .04, 0) - 3 * p.near - 2 * float(p.share[hither].sum()) - .004 * abs(turn)
+        yaw += max((0, -3, 3, -6, 6, -9, 9), key=worth)
+        spot = [x, z, yaw % 360, up, f]
     return [(4.2 + min(long / 200, 1.2) + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
 
 
