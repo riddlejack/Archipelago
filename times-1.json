@@ -1,0 +1,173 @@
+[
+ {
+  "name": "chefchaouen",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Chefchaouen",
+    "neighborhood": "Souika",
+    "country": "Morocco",
+    "cc": "MA",
+    "rc": "MA-01"
+   },
+   "views": [
+    [
+     "Along Rue Saida El Hora شارع السيدة الحرة",
+     172.57,
+     -23.97,
+     81.9,
+     3.746
+    ],
+    [
+     "Along Boulevard Hassan II شارع الحسن الثاني",
+     -93.03,
+     134.16,
+     312.3,
+     3.655
+    ],
+    [
+     "Along the road",
+     34.16,
+     22.1,
+     259,
+     2.656
+    ],
+    [
+     "Along Avenue Moulay Ali Ben Rachid شارع مولاي علي بن راشد",
+     -158.38,
+     15.22,
+     162.8,
+     3.138
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 gs.s3-us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/S/TD/2026/7/S2B_30STD_20260709_0_L2A/S2B_30STD_20260709_0_L2A.json"
+  ],
+  "opened": 55.6,
+  "there": 74.5,
+  "stops": [
+   {
+    "at": 575,
+    "ms": 310,
+    "card": []
+   },
+   {
+    "at": 2119,
+    "ms": 985,
+    "card": []
+   },
+   {
+    "at": 3451,
+    "ms": 1041,
+    "card": []
+   },
+   {
+    "at": 4717,
+    "ms": 437,
+    "card": []
+   },
+   {
+    "at": 5327,
+    "ms": 486,
+    "card": []
+   },
+   {
+    "at": 6061,
+    "ms": 278,
+    "card": []
+   },
+   {
+    "at": 8693,
+    "ms": 383,
+    "card": []
+   },
+   {
+    "at": 15677,
+    "ms": 433,
+    "card": []
+   },
+   {
+    "at": 24269,
+    "ms": 1043,
+    "card": []
+   },
+   {
+    "at": 26895,
+    "ms": 738,
+    "card": []
+   },
+   {
+    "at": 30413,
+    "ms": 674,
+    "card": [
+     "writeTexture 23 144"
+    ]
+   },
+   {
+    "at": 36106,
+    "ms": 8908,
+    "card": [
+     "writeTexture 84 5144",
+     "submit 305 174",
+     "createBindGroup 747 96",
+     "createBuffer 614 58",
+     "createShaderModule 54 18"
+    ]
+   },
+   {
+    "at": 45014,
+    "ms": 1279,
+    "card": [
+     "writeTexture 18 337",
+     "submit 188 25"
+    ]
+   },
+   {
+    "at": 46293,
+    "ms": 2596,
+    "card": [
+     "writeTexture 60 1827",
+     "submit 76 32"
+    ]
+   },
+   {
+    "at": 48888,
+    "ms": 736,
+    "card": [
+     "writeTexture 26 172",
+     "copyExternalImageToTexture 1 36"
+    ]
+   },
+   {
+    "at": 49850,
+    "ms": 429,
+    "card": [
+     "writeTexture 3 419"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1306,\"called\":1690,\"map\":1889,\"sat\":5416,\"close\":7194,\"heights\":7248,\"places\":8094,\"rise\":8094,\"water\":12090,\"roads\":20522,\"near\":22249,\"ground\":22250,\"trees\":25001,\"houses\":25713,\"views\":26715,\"afield\":28338,\"pictures\":28343,\"yards\":28343,\"all\":28362}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
