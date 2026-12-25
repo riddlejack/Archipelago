@@ -59,6 +59,7 @@ async function world(path: string, back: string | null): Promise<void> {
   });
   await Promise.all([early, app.start()]);
   addEventListener('resize', () => app.resize());
+  await app.entire; // (on a quick computer the houses stood before the last of the papers were here, and the panel looked for sources that nobody had told yet)
   if (q.has('still')) { cover.remove(); return stills(app, q); }
   if (q.has('joined')) { // the next place, opened out of sight by the one before (stage.ts)
     app.show = new Show(app, null);
