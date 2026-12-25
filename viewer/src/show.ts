@@ -15,6 +15,7 @@ import { Clip, clipType } from './clip';
 import { Ride } from './ride';
 import { Sound } from './sound';
 import { Slabs } from './slabs';
+import { ASPHALT, BED, FOREST, GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SNOW, SOIL } from './plant-ground';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 import { kept, type Tunable } from './quality-sheet';
@@ -23,6 +24,11 @@ const HOUR = 3600000;
 /** how far the place's colours lean to the photo's */
 const MATCH = 0.7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** How many metres farther one goes rather than come down in a wood, a bed or among bushes. */
+const WILD = 150;
+/** The same for the other kinds of ground: none on a path or a square, which is best. */
+const FEET: Record<number, number> = { [ASPHALT]: 4, [MOWN]: 3, [SAND]: 4, [GRAVEL]: 4, [SNOW]: 6, [GRASS]: 12, [SOIL]: 25, [ROCK]: 25, [SCRUB]: WILD, [FOREST]: WILD, [BED]: WILD };
 
 export class Show {
   readonly rig: Rig;
@@ -56,6 +62,23 @@ export class Show {
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
+    // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
+    let young: Map<number, number[]> | null = null;
+    const square = (x: number, z: number): number => Math.floor(x / 8) * 65536 + Math.floor(z / 8), saplings = (tree: ArrayLike<number>, young = new Map<number, number[]>()): Map<number, number[]> => {
+      for (let i = 0; i < tree.length; i += 12) if (tree[i + 3] < 7) { const k = square(tree[i], tree[i + 2]), l = young.get(k), t = [tree[i], tree[i + 2], Math.abs(tree[i + 4]) + 1.2]; if (l) l.push(...t); else young.set(k, t); }
+      return young;
+    };
+    const rails = new Set<number>();
+    for (const { line } of doc.elevated?.tracks ?? []) for (const [x, , z] of line) for (const i of [-8, 0, 8]) for (const j of [-8, 0, 8]) rails.add(square(x + i, z + j));
+    this.rig.rough = (x, z) => {
+      const c = app.terrain.classAt(x, z), cost = (app.street.isPaved(c) ? 0 : FEET[c] ?? 12) + (rails.has(square(x, z)) ? 45 : 0); // (it is dark between the posts of an elevated railway)
+      if (cost >= WILD) return cost;
+      if (app.trees?.data) young ??= saplings(app.trees.data);
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = young?.get(square(x + i * 8, z + j * 8)); if (l) for (let k = 0; k < l.length; k += 3) if (Math.hypot(l[k] - x, l[k + 1] - z) < l[k + 2]) return WILD; }
+      if (this.ride.wood(x, z, 1.5) || app.street.set(x, z, 1.2)) return WILD;
+      return app.plants?.thickets?.(x, z, 4).some(([u, v, , half, high]) => high > 0.4 && Math.hypot(u - x, v - z) < 2 + half) ? WILD : cost;
+    };
+    this.rig.top = (x, z) => app.street.upper(x, z);
     this.rig.taken = (x, z, y) => this.ride.car(x, z, y);
     this.rig.yard = app.doc.rings[0];
     // a wall beside one, and a lamp close by or in the middle of the view ahead

@@ -27,7 +27,7 @@ export interface Said { colour: N; facing: N; rough: N; open: N; light: N }
 
 const NAMES = ['keptA', 'keptB', 'keptC'] as const;
 const asked = new URLSearchParams(location.search);
-export const REUSE = asked.get('reuse') === 'on' && asked.get('temporal') !== 'off';
+export const REUSE = asked.get('reuse') !== 'off' && asked.get('temporal') !== 'off';
 
 /** the last frame's three pictures, how large they are, and where the camera stood, as it was moved within the pixel */
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);

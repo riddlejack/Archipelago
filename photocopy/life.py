@@ -640,7 +640,8 @@ TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare", "laughing gull",
 STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "spotted cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
 
 # herds of more than one colour: the share of each beside the coat named above. In America most of them are black
-COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#4a392d"), (.15, "#94836f")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441")), "red kangaroo": ((.35, "#8a644e"),)}
+COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#4a392d"), (.15, "#94836f")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441")), "red kangaroo": ((.35, "#8a644e"),),
+         "street dog": ((.3, "#2c2622"), (.2, "#cdbb9a"), (.2, "#6b4a30"))}
 
 KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "spotted cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
         "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing

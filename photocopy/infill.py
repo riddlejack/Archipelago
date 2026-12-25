@@ -147,9 +147,10 @@ def plots(m: Heights, buildings: list[Feature], segments: list[Feature], keep_of
     return out
 
 
-def fill(maps: list[Heights | None], near: dict, mid: dict) -> int:
-    """Add the missing houses to the map of the near ring, and to that of the next as far as a walk takes you. Returns how many."""
-    water = [f.geom for f in mid.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+def fill(maps: list[Heights | None], near: dict, mid: dict, told: list = ()) -> int:
+    """Add the missing houses to the map of the near ring, and to that of the next as far as a walk takes you. Returns how many. None is
+    guessed on ground that somebody has `told` of, nor right beside it."""
+    water = [q.buffer(20) for q in told] + [f.geom for f in mid.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     made = []
     if maps[0]:
         made = plots(maps[0], near["building"], near.get("segment", []), water, 512)

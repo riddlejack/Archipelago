@@ -6,7 +6,7 @@
 // A name is only ever put up that a shop paints over its own door. People's own names are left out: agents, doctors, whoever registered a firm at home.
 
 import { discreet } from './given-names';
-import { GONE, trade } from './trade-words';
+import { GONE, trade, untranslated } from './trade-words';
 import type { CalledDoc } from '../load';
 import { told, turn, within, type Shape } from './plot';
 
@@ -95,7 +95,7 @@ export interface Told { /** the same shapes, in their places */ places: Shape[];
 const far = (x: number, z: number, ax: number, az: number, bx: number, bz: number): [number, number] => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return [Math.hypot(x - ax - dx * t, z - az - dz * t), t]; };
 
 /** `given`: the first map's places. `doors`: its addresses. `second`: the places of another map, by its own words. */
-export function settle(given: Shape[], doors: Shape[], second: Shape[], buildings: Shape[], segments: Shape[], reach: number): Told {
+export function settle(given: Shape[], doors: Shape[], second: Shape[], buildings: Shape[], segments: Shape[], reach: number, cc = ''): Told {
   const houses = new Grid<House>(24), ways = new Grid<Way>(48), byCore = new Map<string, Door[]>();
   for (const s of buildings) if (s.layer === 'building' && s.kind === 3 && s.props.is_underground !== true) {
     let a = 1e9, b = 1e9, c = -1e9, d = -1e9; const p = s.p[0];
@@ -174,7 +174,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
   const claims: Claim[] = [], towns = new Set<string>(), shut: { heard: Heard; x: number; z: number }[] = [], ownName = new Set(segments.map((s) => loose(String(s.props['@name'] ?? ''))));
   for (const s of given) {
     if (s.kind !== 1 || !s.p[0]) continue;
-    const { props: q } = s, [x, z] = s.p[0], name = String(q['@name'] ?? '').replace(/\s+/g, ' ').trim(), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
+    const { props: q } = s, [x, z] = s.p[0], name = untranslated(cc, String(q['@name'] ?? '').replace(/\s+/g, ' ').trim()), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
     if (Math.max(Math.abs(x), Math.abs(z)) > reach || !name || name.length > 60 || conf < 0.3) continue;
     if (/closed/.test(status)) { shut.push({ heard: heard(name), x, z }); continue; }
     if (GONE.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
