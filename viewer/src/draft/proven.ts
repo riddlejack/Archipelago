@@ -34,6 +34,7 @@ const PROVEN: [lat: number, lon: number, yaw: number][] = [
   [26.92093, 75.82201, 14], // Chaura Rasta, Jaipur
   [51.53889, -0.14290, 230], // Britannia Junction, London
   [-33.89576, 151.17797, 153], // Australia Street, Sydney
+  [-8.51251, 115.26092, 182], // Jalan Monkey Forest, Ubud
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */

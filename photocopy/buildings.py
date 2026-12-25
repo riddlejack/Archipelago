@@ -60,10 +60,16 @@ def _fired(wall: np.ndarray) -> np.ndarray:
     return (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
 
 
+# Colours of the web's list, picked by name by whoever drew the house: "dark slate blue" was meant for blue-gray glass, and on the screen it is a violet no tower is painted in.
+WEB = {"#483d8b": "#454d5c", "#6a5acd": "#5f6a80", "#7b68ee": "#7a86a0", "#9370db": "#8d88a0", "#4169e1": "#4a6488", "#6495ed": "#7f96b2", "#1e90ff": "#5583a8", "#00bfff": "#74a5bd",
+       "#0000ff": "#3f5f8c", "#0000cd": "#3b5680", "#191970": "#2c3448", "#8a2be2": "#6d5d7c", "#4b0082": "#443b52", "#00ffff": "#8fb8bd", "#7fffd4": "#9cc4b4", "#ff00ff": "#a26a8e"}
+
+
 def tag_colour(v: str | None) -> np.ndarray | None:
     if not v:
         return None
     v = NAMED.get(v.strip().lower(), v.strip().lower())
+    v = WEB.get(v, v)
     try:
         if len(v.lstrip("#")) != 6:
             return None

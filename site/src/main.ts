@@ -9,7 +9,7 @@ import { compare, pairs } from './compare';
 import { known, said as written } from './day';
 import { calm, el, icon, wait } from './dom';
 import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
-import { draft, forget, from, ready, Rest, type Step } from './draft';
+import { draft, forget, from, ready, Rest, type Step, type Told } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
@@ -79,7 +79,7 @@ function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: n
   return to;
 }
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
-function look(p: { lat: number; lon: number; kind?: string } | null): void {
+function look(p: { lat: number; lon: number; name?: string; kind?: string } | null): void {
   earth.look(p);
   clearTimeout(resting);
   if (!p) return;
@@ -88,9 +88,13 @@ function look(p: { lat: number; lon: number; kind?: string } | null): void {
   const at = shore(p).then((s) => ({ lat: at5(s.lat), lon: at5(s.lon) }));
   void at.then((s) => ready(s));
   // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
-  if (guesses < 4) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses < 4) { guesses++; void ready(s, true); } }), 600);
+  if (guesses < 4) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses < 4) { guesses++; void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(p.name ?? '') }) : undefined); } }), 350);
 }
 let resting = 0, guesses = 0;
+/** Whether the globe goes on turning evenly beside a copy that is being made. */
+const strong = (navigator.hardwareConcurrency || 2) > 7;
+/** What a rough copy of a spot is asked for with; the same while it is only looked at as in the end. */
+const told = (s: Spot): Told => ({ name: s.name || plain(places.work(s)?.name ?? '') || undefined, stories: places.stories(s) });
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
@@ -194,14 +198,16 @@ void places.ready.then(() => {
 });
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
-// (what a rough copy of that spot asks first is asked while the mouse rests there, and all of it from the click on, though the globe still waits for a second one)
+// (what a rough copy of that spot asks first is asked while the mouse rests there, and the copy is begun with the click, though the globe still waits for a second one; on a strong computer already
+// once the mouse has rested for half a second)
 earth.onAim = (s, sure) => {
   clearTimeout(resting);
   if (!s || now) return;
   const p = { lat: at5(s.lat), lon: at5(s.lon) }, w = places.world(p);
   if (w) { early(); if (w.picture) new Image().src = w.picture; return; }
-  void ready(p, sure);
-  if (!sure && guesses < 4) resting = window.setTimeout(() => { if (!now && guesses < 4) { guesses++; void ready(p, true); } }, 500);
+  const what = (): Told => told({ ...p, name: plain(s.light?.name ?? '') });
+  void ready(p, sure, sure ? what() : undefined);
+  if (!sure && guesses < 4) resting = window.setTimeout(() => { if (!now && guesses < 4) { guesses++; void ready(p, true, strong ? what() : undefined); } }, 250);
 };
 
 /** What is finished, and then everything people have begun to make better, town by town, as the index of an atlas has it: the town, and in one run of words what is there. */
@@ -466,7 +472,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
   return draft(me.spot.lat, me.spot.lon, {
-    name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
+    ...told(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     ...(stage.waits && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { if (now === me) stage.lies(f); }, onPiece: (f, doc) => { if (now === me) stage.piece(f, doc); } } : {}),
