@@ -77,7 +77,7 @@ const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
     finished,
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
     el('p', { class: 'say daily' }, 'Add a day, and it has that day\u2019s real weather: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
-    el('p', { class: 'say' }, 'Anyone can make a copy better, for everyone. ', el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'), others)),
+    el('p', { class: 'say' }, 'Anyone can make a copy better, for everyone. ', el('button', { type: 'button', class: 'word how', onclick: () => about(null) }, 'How it works'), others)),
   pick, tabs);
 
 const receipt = el('ol', { class: 'receipt' }), goingName = el('h2', { tabindex: '-1' }), goingWhere = el('p', { class: 'where' }), kind = el('p', { class: 'kind' }), state = el('p', { class: 'state', role: 'status' }), acts = el('p', { class: 'acts' });
@@ -127,7 +127,7 @@ void places.ready.then(() => {
   if (n) {
     made.hidden = finished.hidden = false;
     made.textContent = n > 1 ? `${n} places are finished` : 'One place is finished';
-    finished.append(made, n > 1 ? ': the strips below, and the spots of color on the globe.' : ': the strip below, and the spot of color on the globe.');
+    finished.append(made, n > 1 ? ', the spots of color on the globe. Some hang below.' : ', the spot of color on the globe.');
     dispatchEvent(new Event('resize'));
   }
 });
