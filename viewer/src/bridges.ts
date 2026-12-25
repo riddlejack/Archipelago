@@ -644,7 +644,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
           const g = tone.dot(vec3(0.33)).toVar();
           col.assign(mix(col, vec3(g).mul(vec3(1.02, 1.0, 0.96)), 0.35)).mulAssign(id.sub(0.5).mul(0.62).mul(seen).add(1));
           col.assign(mix(col, vec3(g).mul(vec3(1.62, 1.36, 0.98)), smoothstep(0.84, 0.90, id2).mul(seen).mul(0.62)));
-          const pore = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(u, v).div(0.19)).g.mul(0.5).add(texture(noiseTexture(), vec2(v, u).div(0.113).add(0.7)).r.mul(0.5))).mul(close).toVar();
+          const pore = smoothstep(0.58, 0.72, texture(noiseTexture(), vec2(u.mul(0.8).add(v.mul(0.6)), v.mul(0.8).sub(u.mul(0.6))).div(0.31)).g.mul(0.5).add(texture(noiseTexture(), vec2(v.mul(0.94).sub(u.mul(0.34)), u.mul(0.94).add(v.mul(0.34))).div(0.197).add(0.7)).r.mul(0.5))).mul(touch).toVar(); // (from further off so small a tile shows as a lattice)
           col.mulAssign(oneMinus(pore.mul(0.55)));
         });
         const crust = smoothstep(0.34, 0.68, field.mul(0.42).add(tongue.mul(0.30)).add(rag.mul(0.28)).add(course.sub(0.5).mul(0.10)).add(n.y.mul(0.22)).add(tiny.sub(0.5).mul(close).mul(0.42)).add(dust.sub(0.5).mul(touch).mul(0.40))).toVar();

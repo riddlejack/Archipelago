@@ -55,14 +55,14 @@ def mark(w, raw: list) -> int:
         return 0
     G = np.array([r[1] for r in raw], object)
     of = lambda p: p.get("class") == "monastery"
-    own = [i for i, r in enumerate(raw) if r[2] and of(r[0]) and G[i].area > 90 and not r[0].get("part")]
+    own = [i for i, r in enumerate(raw) if of(r[0]) and G[i].area > 90 and not r[0].get("part")]
     if not own:
         return 0
     tree, ward, todo = shapely.STRtree(G), set(own), list(own)
     while todo:  # what touches it is of it too, though nobody wrote that on the map
         for k in tree.query(G[todo.pop()], predicate="dwithin", distance=1.2):
             p = raw[k][0]
-            if (k := int(k)) not in ward and raw[k][2] and G[k].area > 25 and p.get("class") in FREE and p.get("subtype") in (None, "religious", "residential") and not p.get("part"):
+            if (k := int(k)) not in ward and G[k].area > 25 and p.get("class") in FREE and p.get("subtype") in (None, "religious", "residential") and not p.get("part"):
                 ward.add(k)
                 todo.append(k)
     for k in {int(k) for i in own for k in tree.query(G[i], predicate="dwithin", distance=9.0)} - ward:
