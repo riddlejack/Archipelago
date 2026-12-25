@@ -20,20 +20,15 @@ await new Promise((f) => setTimeout(f, 700));
 const index = await fetch(`http://127.0.0.1:${port}/worlds/index.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
 // (rough copies, for what those have that finished places have not: cities on both sides of the ocean, a suburb, open country, an old town, a hot one, a wet one)
 const asked = rest.length ? rest : [...index.map((w) => w.id), '51.5136,-0.1318', '41.752,-88.16', '44.5588,-72.5778', '37.7599,-122.4148', '48.1113,-1.6800', '31.6258,-7.9891', '35.7148,139.7967', '35.0037,135.7788', '19.4326,-99.1332', '38.7107,-9.1410'];
-// (A PAGE THAT WAITS FOR ITS PAPERS MAKES THE SKY, THE LENS AND THE WALLS MEANWHILE (viewer/src/app.ts, `dawn`), and three.js then lays out what shaders have in common in another order:
-// a few of them differ. Here all cores make the copy and the page never has to wait, so its papers are held back; two copies, marked with !, are opened without that)
-if (!rest.length) asked.push('51.5136,-0.1318!', '41.752,-88.16!');
-const held = `{ const W = Worker; window.Worker = class extends W { set onmessage(f) { let q = null, open = false; super.onmessage = (e) => { const d = e.data; if (!open && d && (d.lies || d.piece || d.made)) { if (!q) { q = []; setTimeout(() => { open = true; q.forEach(f); }, 9000); } q.push(e); } else f(e); }; } get onmessage() { return super.onmessage; } }; }`;
 const got = new Map();
 
 async function open(what) {
   const path = index.find((w) => w.id === what)?.path;
   if (path && !(await fetch(`http://127.0.0.1:${port}/${path}world.json`, { method: 'HEAD' })).ok) return console.log(what, 'is not here');
   // (a browser for each: one that draws several pages at once leaves all but one of them standing still)
-  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || undefined }), world = index.find((w) => w.id === what), [lat, lon] = world?.at ?? what.replace('!', '').split(',').map(Number), page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
+  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || undefined }), world = index.find((w) => w.id === what), [lat, lon] = world?.at ?? what.split(',').map(Number), page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
   page.setDefaultTimeout(120000);
   await page.addInitScript(mock);
-  if (!world && !what.endsWith('!')) await page.addInitScript(held);
   try {
     await page.goto(`http://127.0.0.1:${port}/?at=${lat},${lon}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => document.body.dataset.at === 'there' && !!document.querySelector('iframe')?.contentWindow?.photocopy);

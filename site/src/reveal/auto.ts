@@ -99,6 +99,6 @@ export const camera = ({ position: [x, y, z], yaw, pitch, roll, vfov }: Placed):
 export async function look(picture: HTMLImageElement, known: Known, guess: Guess, signal: AbortSignal, onGuess: (c: Camera) => void): Promise<Lined> {
   await Promise.all([known.years(3000), known.streets(new URLSearchParams(location.search).has('patient') ? 60000 : 2500)]);
   const t0 = performance.now(), r = await (await finder()).lineUp({ picture, scene: known.scene, guess, net: NET, signal, onGuess: (p) => onGuess(camera(p)), onStep: (s, part) => { if (part === 1) console.debug('camera:', s, Math.round(performance.now() - t0)); } });
-  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), 'loose', r.loose, JSON.stringify(r.seconds));
+  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), JSON.stringify(r.seconds));
   return r;
 }

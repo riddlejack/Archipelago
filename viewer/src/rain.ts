@@ -44,7 +44,7 @@ export class Rain {
   private target: THREE.RenderTarget | null = null;
   private quad: THREE.QuadMesh | null = null;
 
-  constructor(private readonly pass: THREE.PassNode, private readonly renderer: THREE.WebGPURenderer, private readonly camera: THREE.PerspectiveCamera, private readonly sky: Sky, private readonly ground: () => Terrain, private readonly streets: () => Street, public ring = { half: 1, cx: 0, cz: 0 }) {
+  constructor(private readonly pass: THREE.PassNode, private readonly renderer: THREE.WebGPURenderer, private readonly camera: THREE.PerspectiveCamera, private readonly sky: Sky, private readonly terrain: Terrain, private readonly streets: () => Street, private readonly ring: { half: number; cx: number; cz: number }) {
     // drawn as soon as the world has been, and before anything is made of it
     const p = pass as unknown as { updateBefore(f: unknown): unknown }, before = p.updateBefore.bind(p);
     p.updateBefore = (f) => { const r = before(f); if (!this.later) this.over(); return r; };
@@ -82,7 +82,7 @@ export class Rain {
 
   /** Heights, how low each spot lies among its neighbours, and how much of a mirror it can be. */
   private chart(): THREE.DataTexture {
-    const terrain = this.ground(), street = this.streets(), { half, cx, cz } = this.ring, n = Math.min(1024, Math.round(half * 2)), c = (half * 2) / n, h = new Float32Array(n * n), kind = new Uint8Array(n * n);
+    const { terrain } = this, street = this.streets(), { half, cx, cz } = this.ring, n = Math.min(1024, Math.round(half * 2)), c = (half * 2) / n, h = new Float32Array(n * n), kind = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = cx - half + (i + 0.5) * c, z = cz - half + (j + 0.5) * c, k = terrain.classAt(x, z);
       h[j * n + i] = street.footing(x, z, terrain.height(x, z));

@@ -35,8 +35,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [51.53889, -0.14290, 230], // Britannia Junction, London
   [-33.89576, 151.17797, 153], // Australia Street, Sydney
   [-8.51251, 115.26092, 182], // Jalan Monkey Forest, Ubud
-  [46.60948, 7.92275, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
-  [46.01926, 7.75182, 238, 8], // Over the roofs to the Matterhorn, Zermatt (chosen by eye)
+  [46.60931, 7.92223, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */

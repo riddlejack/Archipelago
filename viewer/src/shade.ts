@@ -38,7 +38,6 @@ export class ShadedSun extends SunLightNode {
   }
 }
 
-type Lie = { cx: number; cz: number; half: number };
 export class Shade {
   /** 0..1: how much of the clouds' shade is taken. */
   readonly clouds = uniform(1).setGroup(renderGroup);
@@ -55,7 +54,7 @@ export class Shade {
   private readonly fall = uniform(0.1);
   private readonly quad: THREE.Mesh;
   private readonly cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-  private levels: { cx: number; cz: number; half: number; cell: number; made?: { lay: THREE.NodeMaterial; look: THREE.NodeMaterial[]; keep: THREE.NodeMaterial } }[] = [];
+  private levels: { cx: number; cz: number; half: number; cell: number; lay: THREE.NodeMaterial; look: THREE.NodeMaterial[]; keep: THREE.NodeMaterial }[] = [];
   private relief = 0;
   private readonly sky: THREE.NodeMaterial;
   private readonly was = { hills: new THREE.Vector3(), clouds: new THREE.Vector3(), key: -1, at: new THREE.Vector2(1e9, 0) };
@@ -95,10 +94,6 @@ export class Shade {
     return clamp(at, e, 1 - e).add(vec2(...SQUARES[k])).mul(0.5);
   }
 
-  /** On which squares the ground will lie, before there is any: what is drawn in the light asks no more than that (`at`). */
-  lies(rings: Lie[]): void { this.levels = rings.map(({ cx, cz, half }) => ({ cx, cz, half, cell: (half * 2) / this.size })); }
-  /** Whether what was made for those is right for these. */
-  fits(rings: Lie[]): boolean { return rings.length === this.levels.length && rings.every((r, i) => (['cx', 'cz', 'half'] as const).every((k) => r[k] === this.levels[i][k])); }
   /** The ground whose shade this is. */
   over(t: Terrain): void {
     const rings = t.rings.slice(1, 4), n = this.size;
@@ -120,7 +115,7 @@ export class Shade {
         const line = there.x.sub(far.mul(this.fall)).toVar();
         return select(line.greaterThan(here.x), vec4(line, there.y.add(far), 0, 1), here);
       })()));
-      return { cx, cz, half, cell, made: { lay, look, keep: this.material(Fn(() => texture(this.pair[0].texture, this.local(k)).level(0))()) } };
+      return { cx, cz, half, cell, lay, look, keep: this.material(Fn(() => texture(this.pair[0].texture, this.local(k)).level(0))()) };
     });
   }
 
@@ -167,21 +162,20 @@ export class Shade {
     const W = this.was;
     this.toSun.value.copy(sun);
     this.hills.value = lit ? 1 : 0;
-    if (lit && W.hills.angleTo(sun) > 0.0006 && (!this.levels.length || this.levels[0].made)) {
+    if (lit && W.hills.angleTo(sun) > 0.0006) {
       W.hills.copy(sun);
       const flat = Math.hypot(sun.x, sun.z) || 1e-6;
       this.fall.value = Math.max(0.002, sun.y / flat);
       for (let k = this.levels.length - 1; k >= 0; k--) {
-        const l = this.levels[k], m = l.made, far = (this.relief + 1500) / this.fall.value;
-        if (!m) continue;
-        this.pass(m.lay, this.pair[0]);
+        const l = this.levels[k], far = (this.relief + 1500) / this.fall.value;
+        this.pass(l.lay, this.pair[0]);
         let i = 0;
         // an even number of looks, so the answer always ends in the same place
         for (let step = l.cell; (step < far && step < l.half * 2) || i % 2; step *= 2, i++) {
           this.ahead.value.set((sun.x / flat) * step, (sun.z / flat) * step);
-          this.pass(m.look[i % 2], this.pair[1 - (i % 2)]);
+          this.pass(l.look[i % 2], this.pair[1 - (i % 2)]);
         }
-        this.pass(m.keep, this.atlas, k);
+        this.pass(l.keep, this.atlas, k);
       }
     }
     const now = this.low.offset;
