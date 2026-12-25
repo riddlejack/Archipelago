@@ -65,6 +65,8 @@ export class Ride {
   private slope = 0;
   /** looking aside, degrees, and seconds since the hand last did */
   private readonly look = { yaw: 0, pitch: 0, t: 9 };
+  /** seconds since one got on: at first the eye is held level */
+  private age = 0;
   private readonly back = new THREE.Vector3();
   private left = 0;
   private mount: Mount | null = null;
@@ -113,8 +115,10 @@ export class Ride {
     this.lift = 0;
     const far = Math.hypot(at.x - p.x, at.z - p.z) > 25; // (how high the eye is says nothing of the ground there)
     const under = street.footing(this.x, this.z, p.y);
-    this.y = far || this.rig.mode === 'air' || street.deep(this.x, this.z, under) > 0.35 ? street.upper(this.x, this.z) : under;
+    // (whoever stood under a bridge gets on up in the street, and not on the deck below it)
+    this.y = at.y !== undefined ? at.y : far || this.rig.mode === 'air' || street.deep(this.x, this.z, under) > 0.35 ? street.upper(this.x, this.z) : under;
     this.loose = this.rest = this.was = false;
+    this.age = 0;
     this.v = this.came = this.lean = this.steer = this.left = this.often = this.dodged = 0;
     this.dodge = null;
     this.stray = { on: false, off: 0, came: 0, idle: 0 };
@@ -128,7 +132,7 @@ export class Ride {
 
   /** Where to get on: the street close by; else where one stands, or the nearest free ground; else the nearest street, however far (who stands by the
    *  canal of the Taj Mahal or in the stream under a waterfall has neither). Who is to be taken along must get somewhere from there. */
-  private spot(x: number, z: number, led: boolean): { x: number; z: number; yaw: number } | null {
+  private spot(x: number, z: number, led: boolean): { x: number; z: number; yaw: number; y?: number } | null {
     const near = this.kerb(x, z, 120);
     const { street, terrain } = this.app, first = this.app.doc.views?.[0];
     if (near && !(led && first && Math.hypot(near.x - x, near.z - z) > 40 && Math.hypot(first.x - x, first.z - z) < 250 && !this.kerb(first.x, first.z, 120))) return near;
@@ -162,11 +166,13 @@ export class Ride {
     return this.kerb(x, z, 1500) ?? on;
   }
   /** Not down in a hole, or in the slope of one: a survey may miss the piece of a street that lies on an arch (Chicago's behind its bridges). */
-  private free(x: number, z: number): boolean {
-    const y = this.app.street.upper(x, z);
-    return [2, 5].every((d) => [0, 1, 2, 3].filter((k) => { const a = k * 1.571, h = this.app.street.upper(x + Math.sin(a) * d, z + Math.cos(a) * d); return Math.abs(h - y) > 0.35 * d; }).length < 2);
+  private free(x: number, z: number, y: number): boolean {
+    return [2, 5].every((d) => [0, 1, 2, 3].filter((k) => { const a = k * 1.571, h = this.app.street.footing(x + Math.sin(a) * d, z + Math.cos(a) * d, y); return Math.abs(h - y) > 0.35 * d; }).length < 2);
   }
   private readonly broken = new Map<Lane, boolean>();
+  /** How high the street itself lies there: under a bridge the ground says something else. */
+  private high(l: Lane, s: number): number { return this.app.street.roads!.level(l.road, l.r0 + (l.r1 - l.r0) * (s / l.len)); }
+
   /** Whether a street can be ridden from end to end: some have a step or a pit in them that nobody would ride down. */
   private torn(l: Lane): boolean {
     let is = this.broken.get(l);
@@ -177,7 +183,7 @@ export class Ride {
       for (let s = 0; s <= l.len && !is; s += 1) {
         const a = this.at(l, s, off);
         if (Math.abs(a.x - r.cx) > r.half - 3 || Math.abs(a.z - r.cz) > r.half - 3) { y = NaN; continue; }
-        const h = Number.isNaN(y) ? street.upper(a.x, a.z) : street.footing(a.x, a.z, y);
+        const h = street.footing(a.x, a.z, Number.isNaN(y) ? this.high(l, s) + 0.3 : y);
         is = Math.abs(h - y) > 0.55 || (h < this.app.terrain.height(a.x, a.z) + 1.2 && street.deep(a.x, a.z, h) > 0.35) || !!street.slabs?.low(a.x, a.z, h);
         y = h;
       }
@@ -194,31 +200,43 @@ export class Ride {
     return sum;
   }
   /** On the closest street, and where that is shut just there the next free spot along it, before or behind. */
-  private kerb(x: number, z: number, most: number): { x: number; z: number; yaw: number } | null {
-    const l = this.nearestLane(x, z, most, this.yaw, false, (l) => (this.reach(l) < 250 ? 80 : 0));
+  private kerb(x: number, z: number, most: number): { x: number; z: number; yaw: number; y: number } | null {
+    const { street } = this.app, l = this.nearestLane(x, z, most, this.yaw, false, (l) => (this.reach(l) < 250 ? 80 : 0));
+    // (the street itself says how high it lies: where it goes out onto a bridge the ground is a deck lower)
+    const high = (w: Lane, s: number, q: At): number => { const y = this.high(w, s), f = street.footing(q.x, q.z, y + 0.3); return Math.abs(f - y) < 1 ? f : y; };
+    // (and nobody sets out in the dark under another one)
+    const roof = (q: At, y: number): boolean => Math.max(street.upper(q.x, q.z), street.roads?.decks.height(q.x, q.z, true, 1e4) ?? -1e9) > y + 2;
     // (nor in a car or right behind one that is parked, if there is another spot)
-    const car = (q: At): boolean => { const y = this.app.street.upper(q.x, q.z); return [0, 2, 4].some((d) => this.car(q.x + q.dx * d, q.z + q.dz * d, y)); };
+    const car = (q: At, y: number): boolean => { return [0, 2, 4].some((d) => this.car(q.x + q.dx * d, q.z + q.dz * d, y)); };
     // (best with an open street before one: no car waiting there, and no lights to wait at oneself; past the crossing, if it is close by)
     if (l) {
       const spots: [Lane, number, number][] = [];
       for (let d = 0; d < 60; d += 3) for (const s of d ? [l.s + d, l.s - d] : [l.s]) if (s >= 0 && s <= l.lane.len) spots.push([l.lane, s, d]);
-      for (const t of this.onward(l.lane)) for (let s = 6; s < 60; s += 3) if (s < t.to.len) spots.push([t.to, s, l.lane.len - l.s + t.len + s + (t.hand ? 60 : 0)]);
+      // (at a big crossing the streets come in short pieces: on over a few of them)
+      const next: [Lane, number][] = [[l.lane, l.lane.len - l.s]], seen = new Set([l.lane]);
+      for (const [w, from] of next) for (const t of this.onward(w)) {
+        const d = from + t.len + (t.hand ? 60 : 0);
+        if (d > 130 || seen.has(t.to)) continue;
+        seen.add(t.to);
+        next.push([t.to, d + t.to.len]);
+        for (let s = 6; s < 60 && s < t.to.len; s += 3) spots.push([t.to, s, d + s]);
+      }
       const good = spots.filter((q) => q[2] < 130).sort((a, b) => a[2] - b[2]).find(([w, s]) => {
-        const q = this.at(w, s, this.edge(w));
-        return (!w.node.signal || w.stop - s > 45) && w.len - s > 25 && this.open(q.x, q.z, null) && this.free(q.x, q.z) && !car(q) && !this.queue(w, s);
+        const q = this.at(w, s, this.edge(w)), y = high(w, s, q);
+        return (!w.node.signal || w.stop - s > 45) && w.len - s > 25 && !roof(q, y) && this.open(q.x, q.z, y) && this.free(q.x, q.z, y) && !car(q, y) && !this.queue(w, s);
       });
-      if (good) { const q = this.at(good[0], good[1], this.edge(good[0])); return { x: q.x, z: q.z, yaw: Math.atan2(q.dx, q.dz) }; }
+      if (good) { const q = this.at(good[0], good[1], this.edge(good[0])); return { x: q.x, z: q.z, yaw: Math.atan2(q.dx, q.dz), y: high(good[0], good[1], q) }; }
     }
-    if (l) for (const empty of [true, false]) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
-      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null) && this.free(q.x, q.z) && !(empty && car(q)));
-      if (a) return { x: a.x, z: a.z, yaw: Math.atan2(a.dx, a.dz) };
+    if (l) for (const [empty, light] of [[true, true], [false, true], [true, false], [false, false]]) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
+      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => { const q = { ...this.at(l.lane, s, this.edge(l.lane)) }; return { q, y: high(l.lane, s, q) }; }).find(({ q, y }) => !(light && roof(q, y)) && this.open(q.x, q.z, y) && this.free(q.x, q.z, y) && !(empty && car(q, y)));
+      if (a) return { x: a.q.x, z: a.q.z, yaw: Math.atan2(a.q.dx, a.q.dz), y: a.y };
     }
     return null;
   }
 
   /** Whether a car stands in this lane, or crawls, within the next 40 m. */
   private queue(l: Lane, s: number): boolean {
-    return this.app.street.passing.some((c) => { if (c.speed > 2) return false; const q = nearestOn(l, c.x, c.z); return q.d < 1.4 && q.s > s - 4 && q.s < s + 40 && Math.abs(c.y - this.app.street.upper(c.x, c.z)) < 2; });
+    return this.app.street.passing.some((c) => { if (c.speed > 2) return false; const q = nearestOn(l, c.x, c.z); return q.d < 1.4 && q.s > s - 4 && q.s < s + 40 && Math.abs(c.y - this.high(l, q.s)) < 2; });
   }
 
   /** Whether one reads the phone on the bars. */
@@ -245,7 +263,7 @@ export class Ride {
     const at = this.kerb(this.x, this.z, 1500);
     if (!at) return false;
     this.x = at.x; this.z = at.z; this.yaw = at.yaw;
-    this.y = this.app.street.upper(at.x, at.z);
+    this.y = at.y;
     this.v = this.lean = this.steer = this.left = this.still = this.dodged = 0;
     this.way = this.dodge = this.roaming = this.pass = null;
     this.stray = { on: false, off: 0, came: this.came, idle: 0 };
@@ -476,7 +494,7 @@ export class Ride {
       if (top) { const up = Math.atan2(top[1] - r.pos.y, Math.hypot(top[0] - this.x, top[2] - this.z)) / D; this.lift += (clamp(up - r.fov * 0.42 + 17, 0, 36) - this.lift) * (dt ? 1 - Math.exp(-dt * 1.2) : 0); }
       else if (s > 1) this.lift *= Math.exp(-dt * 1.5); // (whoever has stopped there goes on looking)
       r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 17 + this.lift + this.look.pitch, -80, 75);
-      r.roll = (this.lean / D) * 0.42;
+      r.roll = (this.lean / D) * 0.42 * clamp((this.age += dt) / 3 - 0.5, 0, 1);
       return;
     }
     // from behind, on a spring; round corners it cuts inside, and it does not go through walls
@@ -750,7 +768,7 @@ export class Ride {
   }
   /** Whether one could ride on beside the lane, so far to its side. */
   private beyond(l: Lane, s: number, off: number, far: number): boolean {
-    for (let d = 1.5; d <= far; d += 0.7) { const q = this.at(l, s + d, off); if (!this.open(q.x, q.z, this.y) || !this.app.street.isRoad(this.app.terrain.classAt(q.x, q.z))) return false; }
+    for (let d = 1.5; d <= far; d += 0.7) { const q = this.at(l, s + d, off); if (!this.open(q.x, q.z, this.y) || !(this.app.street.isRoad(this.app.terrain.classAt(q.x, q.z)) || this.y > this.app.terrain.height(q.x, q.z) + 1.2)) return false; } // (on a bridge the ground below is no road)
     const q = this.at(l, s + 2, off);
     return !this.app.street.passing.some((o) => { const ex = o.x - q.x, ez = o.z - q.z, f = ex * q.dx + ez * q.dz; return f > -12 && f < 25 && Math.abs(ex * q.dz - ez * q.dx) < 1.75 && (o.speed > 0.5 || Math.sin(o.yaw) * q.dx + Math.cos(o.yaw) * q.dz < 0) && Math.abs(o.y - this.y) < 2; });
   }
