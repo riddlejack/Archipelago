@@ -236,13 +236,15 @@ export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
 /**
  * The panes of a car that goes, once more, for nothing but how far they went and how far off they are. What one sees through them is the street, which stood
  * still for all that temporal.ts knew: in a picture shown a moment later (pieces.ts) the car had gone on and its windows had stayed behind, full of holes.
- * One that stands is folded away into a point.
+ * One that stands is folded away into a point, but not close by whoever rides past while the camera goes at its own pace (`panesNear`, metres): what one sees behind the
+ * glass lies at every depth there, and shown from half a metre farther on it was in rags (Washington Street, 2026-12-25). The pane itself is one smooth sheet.
  */
+export const panesNear = uniform(0);
 export function paneMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
   const f = frame(k, false), s = varying(f.step);
   m.userData.tells = true;
-  m.positionNode = select(abs(f.C.w).lessThan(0.05), f.A.xyz, f.position);
+  m.positionNode = select(abs(f.C.w).lessThan(0.05).and(length(f.A.xyz.sub(cameraPosition)).greaterThan(panesNear)), f.A.xyz, f.position);
   m.colorNode = vec4(0, 0, 0, 1);
   m.outputNode = Fn((builder: N) => (builder.context.pixelShare ? vec4(0, 0, 0, packed(s)) : vec4(0, 0, 0, 1)))();
   return m;

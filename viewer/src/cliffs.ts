@@ -383,7 +383,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     if (d.coat && moss) {
       const matted = smoothstep(0.62, 0.36, seenBy.b.div(max(seenBy.r, 0.01))).toVar(); // (`SCRUB` in photocopy/cliffs.py)
       const close = G && skin.s2 ? G.near(now).toVar() : null;
-      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, whole === looks ? looks : vec3(looks.x, max(looks.y, whole.y), looks.z), G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close, d.coat.painted ? matted : null), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
+      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, whole === looks ? looks : vec3(looks.x, max(looks.y, whole.y), looks.z), G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close, d.coat.painted ? matted : null, d.coat.painted ? null : { on: turf, colour: seenBy.mul(vec3(1.36, 1.28, 1.05)) }), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
       // (where moss does so well the stone between it is no clean break: a film of algae and washed-out soil has browned it. At Skógafoss its blue is 0.7 to 0.8 of its red in photographs, and was 0.88 here)
       const film = d.coat.painted ? 0 : Math.min(1, d.coat.much / 0.7) * (1 - 0.7 * (d.coat.sheer ?? 0)); // (granite is washed gray in its streaks)
       // (and in its clefts, where water runs last and the sun never dries it, it is black with it, more here and less there)

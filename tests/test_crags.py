@@ -188,3 +188,29 @@ def test_a_horn_of_cemented_rubble_is_a_loaf():
     assert abs(out.max() - h.max()) < 1 and np.abs((out - h)[far > 52]).max() < 1e-3
     wide = lambda a: (a > 60).sum() * cell**2
     assert wide(out) > 3 * wide(h)
+
+
+def test_a_green_walls_edges_wear_the_colour_of_the_turf_beside_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from photocopy import cliffs, stones, surface
+    from photocopy.raster import Grid
+
+    g = Grid(128, 256)
+    x, z = (np.broadcast_to(v, (256, 256)) for v in g.centres())
+    ground = np.where(x < 0, 70, 0).astype(np.float32)
+    turf = np.array([.05, .12, .03], np.float32)
+    w = SimpleNamespace(grids=[g, g], ground=[ground, ground], data={
+        "colours": [np.tile(turf, (256, 256, 1))] * 2, "classes": [np.full((256, 256), surface.GRASS)] * 2, "sheet": {"grid": g},
+        "cliff_steep": {0: (np.abs(x) < 3).astype(np.float32), cliffs.WIDE: np.zeros((256, 256), np.float32)}, "rock": cliffs.Rock(3, .5)})
+    monkeypatch.setattr(cliffs, "under_sheet", lambda w, a: a)
+    monkeypatch.setattr(stones, "grown", lambda w: .05)
+    assert cliffs._from_the_hill(w) is None  # a wall that nothing grows on stays as it is
+    monkeypatch.setattr(stones, "grown", lambda w: .7)
+    up, along = (v.ravel() for v in np.meshgrid(np.arange(0, 70.1, 1), np.arange(-100, 100, 1.)))
+    much, own = cliffs._from_the_hill(w)(np.column_stack([up * 0, up, along]))
+    assert np.allclose(own[much > 0], turf, atol=.01)
+    brink, middle = much[up > 68], much[np.abs(up - 35) < 2]
+    assert brink.mean() > .9 and middle.mean() < .1
+    ends = np.array([up[(along == a) & (up > 35) & (much > .5)].min() for a in np.unique(along)])
+    assert ends.std() > 3  # in tongues, not in one even band
