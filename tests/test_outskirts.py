@@ -107,9 +107,9 @@ const all = outerLines({ step }, new Uint16Array(lines.flatMap((l) => [2, l[2] /
 const edge = (x, z) => Math.min(Math.abs(z) - 6, Math.abs(x) - 4);
 const doc = { place: { cc: 'US' }, traffic: { park: { none: 0 }, park_gap: .5, full: 1, against: 0, rules: { junction: 6 } } }, pick = (seed) => ({ kind: 'sedan', colour: seed % 7 });
 const roads = { middle_colour: 'yellow', middle_town: ['double', 0, 0, .1], middle_from: 5.5, lane: [3, 9, .1], crossing: ['zebra', .6, .6, 3], crossing_share: 1, stop_line_width: .6 };
-console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, edge), cars: kerbside(o, doc, pick, 1, edge), paint: strokes(o, roads, false, edge) }))));
+console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, edge), cars: kerbside(o, doc, pick, 1, edge), paint: strokes(o, roads, false, edge) })).concat([{ twin: kerbside(all[0], doc, pick, 1, (x, z) => Math.min(edge(x, z), Math.abs(z - 9) - 6)) }])));
 """)
-    main, back = json.loads(subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path], check=True, capture_output=True, text=True).stdout)
+    main, back, twin = json.loads(subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path], check=True, capture_output=True, text=True).stdout)
     assert (main["rows"], back["rows"]) == (2, 2) and len(main["open"]) == len(back["open"]) == 2
     for street, across, half, other in ((main, "z", 6, 4), (back, "x", 4, 6)):
         cars, along = street["cars"], "x" if across == "z" else "z"
@@ -125,3 +125,5 @@ console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, e
     yellow, broad = paint[paint[:, 6] == 1], paint[(paint[:, 4] == .6) & (paint[:, 11] == 0)]
     assert len(yellow) and np.abs(yellow[:, [1, 3]]).max() < .3 and np.abs(yellow[:, [0, 2]]).min() > 4 + 3 + 2
     assert len(broad) == 2 * len(np.unique(broad[:, 1].round(2))) and np.abs(broad[:, [0, 2]]).min() > 4 and np.abs(broad[:, [0, 2]]).max() < 11
+    # beside another carriageway there is no kerb to stand at, and still one at the other side
+    assert len(twin["twin"]) > 20 and all(c["z"] < 0 for c in twin["twin"])

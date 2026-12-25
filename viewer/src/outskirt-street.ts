@@ -49,16 +49,25 @@ export function spot(o: Outer, s: number, out: Spot): Spot {
   return out;
 }
 
+/** a junction is no longer than this: where tar lies beside the kerb for more, it is another carriageway that runs along with this one */
+const ACROSS = 32;
 /** The stretches of a street between its junctions, and whether each end is one: there the tar goes on past a kerb. `edge` says how far a spot lies from the nearest tar. */
 export function stretches(o: Outer, edge: (x: number, z: number) => number): { a: number; b: number; from: boolean; to: boolean }[] {
-  const out: { a: number; b: number; from: boolean; to: boolean }[] = [], L = o.s[o.s.length - 1], p: Spot = { x: 0, z: 0, dx: 0, dz: 0 }, side = o.wide / 2 + 1.6;
-  let a: number | null = null, from = false;
-  for (let s = 0; ; s = Math.min(L, s + 1)) {
-    spot(o, s, p);
-    const open = edge(p.x - p.dz * side, p.z + p.dx * side) < 0.4 || edge(p.x + p.dz * side, p.z - p.dx * side) < 0.4;
-    if (!open && a === null) { a = s; from = s > 0; }
-    if (a !== null && (open || s >= L)) { if (s - a > 3) out.push({ a, b: s, from, to: open }); a = null; }
-    if (s >= L) break;
+  const out: { a: number; b: number; from: boolean; to: boolean }[] = [], L = o.s[o.s.length - 1], n = Math.ceil(L) + 1, p: Spot = { x: 0, z: 0, dx: 0, dz: 0 }, side = o.wide / 2 + 1.6, open = new Uint8Array(n);
+  for (const e of [-1, 1]) {
+    let since = -1;
+    for (let i = 0; i <= n; i++) {
+      const tar = i < n && (spot(o, Math.min(L, i), p), edge(p.x - p.dz * side * e, p.z + p.dx * side * e) < 0.4);
+      if (tar && since < 0) since = i;
+      if (!tar && since >= 0) { if (i - since <= ACROSS) open.fill(1, since, i); since = -1; }
+    }
+  }
+  for (let i = 0; i < n; i++) if (!open[i]) {
+    let j = i;
+    while (j + 1 < n && !open[j + 1]) j++;
+    const a = i, b = Math.min(L, j);
+    if (b - a > 3) out.push({ a, b, from: i > 0, to: j + 1 < n });
+    i = j;
   }
   return out;
 }
@@ -139,7 +148,8 @@ export function kerbside(o: Outer, doc: WorldDoc, pick: Choose, full: number, ed
       const [len, wid] = SIZE[c.kind] ?? SIZE.sedan, gap = look.park_gap * (0.6 + 0.8 * hash(id, 9)) + 0.25, m = s + len / 2;
       if (m + len / 2 > end) break;
       s += len + gap;
-      if (hash(id, 95) > full) { last = -1; continue; }
+      // (no kerb where another carriageway goes on beside it)
+      if (hash(id, 95) > full || [m - len / 2, m + len / 2].some((t) => (spot(o, t, p), edge(p.x - p.dz * sign * (half + 1.6), p.z + p.dx * sign * (half + 1.6)) < 0.4))) { last = -1; continue; }
       last = c.colour;
       spot(o, m, p);
       const off = (half - 0.12 - 0.2 * hash(id, 91) - wid / 2) * sign, go = back ? -1 : 1, against = !o.oneway && hash(id, 94) < (look.against ?? 0) ? -1 : 1;
