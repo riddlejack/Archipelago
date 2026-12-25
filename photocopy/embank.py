@@ -856,7 +856,8 @@ def afar(w) -> None:
     i, j = ndimage.distance_transform_edt(~((back > 14) & (back < 44)), return_distances=False, return_indices=True)
     top = np.clip(ndimage.gaussian_filter(G[i, j], 3), L + 1.6, L + 7)
     by = ~wet & (surface.rasterize([(shapely.LineString(c).buffer(13), 1) for c in lines], g) > 0)
-    w.ground[1] = np.where(by, top, G).astype(np.float32)
+    front = wet & (surface.rasterize([(shapely.LineString(c).buffer(1.6 * g.cell), 1) for c in lines], g) > 0)  # (a bed that shelved up to the shore lay before the wall as a bank of earth)
+    w.ground[1] = np.where(by, top, np.where(front, np.minimum(G, L - 1.4), G)).astype(np.float32)
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 1: by | (w.data.get("made_ground") or {}).get(1, False)}
     total, reach = 0.0, .42 * g.cell
     for c in lines:

@@ -81,13 +81,13 @@ def test_open_country_has_no_walls():
     assert not w.data["embanked"] and np.array_equal(before, w.ground[0])
 
 
-def river_miles_off(houses):
+def river_miles_off(houses, shelving=False):
     w = quay(3.0)
     far = Grid(2048, 512)
     x, z = far.centres()
     wet = abs(x) < 60
     w.grids.append(far)
-    w.ground.append(np.where(wet, -8, np.interp(abs(x), [60, 90], [-4.6, 0])).astype(np.float32))
+    w.ground.append(np.where(wet, np.interp(abs(x), [44, 60], [-8, -4.8]) if shelving else -8, np.interp(abs(x), [60, 90], [-4.6, 0])).astype(np.float32))
     w.data["wet"][1] = wet
     w.data["water_level"].append(np.full(wet.shape, -5., np.float32))
     w.data["embanked"] = []
@@ -105,6 +105,11 @@ def test_a_river_miles_off_has_walls_too():
         assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 57) < 5) and np.all(top > -3.5) and np.all(foot < -5)
     behind = far.sample(w.ground[1], np.array([-66., 66.]), np.array([900., 900.]))
     assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
+
+
+def test_no_bank_of_earth_lies_before_them():
+    w, far = river_miles_off(range(-2000, 2000, 50), shelving=True)
+    assert far.sample(w.ground[1], np.array([-52., 52.]), np.array([900., 900.])).max() < -6  # five is the water
 
 
 def test_its_walls_run_on_past_a_broad_square_but_not_into_the_country():
