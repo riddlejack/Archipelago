@@ -179,17 +179,18 @@ def turned(u: dict, trees: np.ndarray, image: np.ndarray, held: list, kinds: dic
     hues = [(kinds.get(q) or {}).get("leaf") for q in held], [(kinds.get(q) or {}).get("autumn") for q in held]
     known, dark = trees[:, 11] >= 0, of(held)
     kind = np.clip(trees[:, 11], 0, len(held) - 1).astype(int)
-    there, red, n = seen(u, trees, image, warmth(image))
+    f = ((image.astype(np.float32) + 4) / 259) ** 2.2
+    there, r, n = seen(u, trees, image, f[..., 0])
+    red = r / np.maximum(seen(u, trees, image, f[..., 1])[1], 1e-4)  # (as light adds up: a shadow or a dark neighbour that covers a part of a tree hardly counts)
     there &= known & (trees[:, 3] > LOW)
     leafy = there & ~dark[kind] & np.array([bool(a) and bool(b) for a, b in zip(*hues)])[kind]
     pine = there & dark[kind] & np.array([bool(a) for a in hues[0]])[kind]
     if leafy.sum() < 40:
         return None
-    ratio = lambda c: np.log(c[0] / c[1]) / 2.2
-    tint = 0.0
-    if pine.sum() > 40:
-        tint = float(np.clip(np.average(red[pine] - np.array([ratio(hues[0][k]) for k in kind[pine]]), weights=n[pine] ** .5), -.15, .15))
-    r = np.exp(2.2 * (red[leafy] - tint))
+    tint = 1.0
+    if pine.sum() > 40:  # (those that stand clear of anything gold)
+        tint = float(np.clip(np.percentile(red[pine] * np.array([hues[0][k][1] / hues[0][k][0] for k in kind[pine]]), 20), .75, 1.35))
+    r = red[leafy] / tint
     a, b = np.array([hues[0][k] for k in kind[leafy]]), np.array([np.mean(hues[1][k], 0) for k in kind[leafy]])
     far = np.clip((r * a[:, 1] - a[:, 0]) / np.maximum((b - a)[:, 0] - r * (b - a)[:, 1], 1e-3), 0, 1)
     return float(np.average(far, weights=n[leafy] ** .5)), float(np.average(trees[leafy, 1], weights=n[leafy] ** .5)) + ground

@@ -229,7 +229,7 @@ def _solve(w, path: Path, a):
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
         print(f"  people: cut out, standing {d['people']['distance']} m off")
-    up = None
+    up = pixels = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import channel, unfold
         from .parts import BUSH, EARTH, GRASS, HILL, ROAD, ROCK, SAND, TREE, WATER
