@@ -141,7 +141,9 @@ export interface Temporal {
   /** Draw what is made of the scene's pass now, and not at the next picture: first its light, then what is built up. */
   ahead: { lit: (renderer: WebGPURenderer) => void; resolve: (renderer: WebGPURenderer) => void };
   /** Show the last picture from where `from` stands now, `steps` times as far on as what moves went in it. Null: as it was drawn. */
-  late: (from: PerspectiveCamera | null, steps?: number, own?: number) => void;
+  late: (from: PerspectiveCamera | null, steps?: number) => void;
+  /** Metres off the eye within which all goes with the eye, as one's own hands on the bars do, 0 for none. */
+  own: number;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
    *  For a weak machine behind a large screen. Its targets are made again at the next frame, and the past with them. */
   most: number;
@@ -360,6 +362,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   const uHad = uniform(new Vector2(1, 1));
   const uPast = uniform(0);
   const uExposure = uniform(1);
+  /** metres off the eye within which all goes with the eye: one's own hands on the bars */
+  const uOwn = uniform(0);
   const uShare = uniform(1);
   const uBias = uniform(0);
   const uPhase = uniform(0);
@@ -475,6 +479,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
             led.assign(bool(true));
           });
         });
+      If(sky.not().and(dist.lessThan(uOwn)), () => {
+        was.assign(at);
+        moves.assign(bool(false));
+        led.assign(bool(true));
+        gone.assign(vec2(0));
+      });
       const speed: N = was.sub(at).mul(uOut).length().toVar();
       const held: N = float(0).toVar();
       const credit: N = float(0).toVar();
@@ -611,8 +621,6 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   const uHere = uniform(new Matrix4());
   const uDeep = uniform(new Vector2(1, 1));
   const uSteps = uniform(0);
-  /** metres off the eye within which all goes with the eye: one's own hands on the bars */
-  const uOwn = uniform(0);
   /** where in the picture that there is, 0..1 from the top left, to look for what is to be seen at `at` */
   const found = (at: N): N => {
     const u: N = vec2(at).toVar();
@@ -795,6 +803,11 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     viewProj.multiplyMatrices(unmoved, camera.matrixWorldInverse);
     uBack.value.multiplyMatrices(viewProjWas, camera.matrixWorld);
     uPast.value = forget ? 0 : same && sized ? 2 : 1;
+    // Whoever rides fast past what is near, or on a computer that draws few frames, goes a metre and more from one to the next. Then most of what stood beside the way a frame ago is
+    // nowhere now, and what was kept of it lay over the road in torn strips: it is believed for two or three frames, and only where it fits.
+    const e = camera.matrixWorld.elements, w = seenFrom.elements, stride = (globalThis as any).OLDRIDE ? 0 : Math.min(1, Math.max(0, (Math.hypot(e[12] - w[12], e[13] - w[13], e[14] - w[14]) - 0.25) / 0.6));
+    u.moving.value = spec.moving + (Math.min(spec.moving, 2.2) - spec.moving) * stride;
+    u.flicker.value = spec.flicker * (1 - stride);
     litNow.value = lit[turn].texture;
     litWas.value = lit[1 - turn].texture;
     past.value = kept[1 - turn].textures[0];
@@ -822,7 +835,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   /** where the picture shown was seen from */
   const seenFrom = new Matrix4();
   const seenTo = new Matrix4();
-  const late = (from: PerspectiveCamera | null, steps = 0, own = 0): void => {
+  const late = (from: PerspectiveCamera | null, steps = 0): void => {
     uLate.value = from ? 1 : 0;
     if (!from) return;
     const p = from.projectionMatrix.elements;
@@ -830,7 +843,6 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     uThere.value.multiplyMatrices(seenTo, from.matrixWorld);
     uHere.value.multiplyMatrices(from.matrixWorldInverse, seenFrom);
     uSteps.value = steps;
-    uOwn.value = own;
   };
 
   return {
@@ -846,6 +858,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       ran.held = h;
     },
     ahead: { lit: light, resolve },
+    get own() {
+      return uOwn.value;
+    },
+    set own(m: number) {
+      uOwn.value = m;
+    },
     late,
     reset: () => {
       forget = true;

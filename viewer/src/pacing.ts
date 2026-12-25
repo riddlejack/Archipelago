@@ -32,6 +32,8 @@ export class Pacer {
   every = 2;
   ratio: number;
   look: Look = 'balanced';
+  /** frames that a world takes at least for the page's own work on it, whatever the card can do: what the card has time for in them is given to sharpness */
+  least = 1;
   /** the screen's own beat, ms */
   beat = 1000 / 60;
   /** how many times longer than `look` asks one world takes though all that can be given up has been: 1 where all is well */
@@ -144,7 +146,7 @@ export class Pacer {
   private plan(): void {
     const { cost, ratio, lo, hi, beat } = this, room = beat * FULL - SHOW;
     const at = (r: number): number => cost * (FIXED + (1 - FIXED) * (r / ratio) ** 2), most = (budget: number): number => { const k = (budget / cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
-    const frames = (ms: number): number => Math.max(1, Math.round(ms / beat - 0.1)), want = frames(LOOKS[this.look]);
+    const frames = (ms: number): number => Math.max(1, Math.round(ms / beat - 0.1)), want = Math.max(frames(LOOKS[this.look]), this.least);
     let r = most(want * room);
     if (r < PLAIN) r = Math.min(PLAIN, most(2 * want * room));
     r = Math.max(lo, Math.min(hi, r));

@@ -69,6 +69,9 @@ export class Pieces {
   private readonly tick = { id: 0, time: 0, own: { id: 0, time: 0 } };
   /** for looking at: worlds drawn, the frames each took, and what pieces they were in */
   readonly told = { worlds: 0, frames: 0, took: 0, passes: 0, weights: [] as number[] };
+  /** milliseconds the page itself needed for a world, of late */
+  busy = 0;
+  private at = 0;
   /** the page's clock when the world that is shown was begun, and its own (motion.ts) */
   shownAt = 0;
 
@@ -96,7 +99,7 @@ export class Pieces {
 
   /** One of the screen's frames: go on with the world for a share of it. `begin` says how a world is drawn. True when one was made whole. */
   step(begin: () => Generator<void, void>): boolean {
-    const f = this.frame, { tick } = this;
+    const f = this.frame, { tick } = this, from = performance.now();
     this.until = this.every > 1 ? performance.now() + this.page : Infinity;
     this.live.save(this.camera);
     this.spent = 0;
@@ -104,7 +107,7 @@ export class Pieces {
     let done = false;
     tick.own.id = f.frameId; tick.own.time = f.time;
     if (!this.work) {
-      this.sum = this.count = 0;
+      this.sum = this.count = this.at = 0;
       this.fresh = true;
       this.told.weights.length = 0;
       this.work = begin();
@@ -125,7 +128,8 @@ export class Pieces {
       f.time = Math.max(f.time, tick.own.time);
     }
     this.told.frames++;
-    if (done) { this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; }
+    this.at += performance.now() - from;
+    if (done) { this.busy += (Math.min(this.at, 150) - this.busy) * (this.busy ? 0.15 : 1); this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; }
     return done;
   }
   private sum = 0;
