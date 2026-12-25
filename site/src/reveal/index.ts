@@ -7,6 +7,7 @@ import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
+import { Known, camera, look } from './auto';
 import { Cone } from './cone';
 import { Plan } from './plan';
 import { Sheet, type Look } from './sheet';
@@ -14,6 +15,8 @@ import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
+/** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
+const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
 /** The globe of the page, as far as this needs it: held fast while a place is being made, and let go for as long as somebody moves the map about under the cone. */
 export interface Ground { pin(on: boolean): void; readonly view: Spot }
@@ -28,6 +31,8 @@ export interface Ask {
   globe: Ground;
   /** what the place is called, as soon as that is known */
   name: () => string;
+  /** whether the place was finished before, and isn't made just now */
+  finished: () => boolean;
   /** the visitor wants to be somewhere else: back to the globe */
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
@@ -93,8 +98,8 @@ export class Reveal {
     this.spotted = new Promise((f, no) => { this.tell = f; this.stop.signal.addEventListener('abort', () => no(new DOMException('', 'AbortError')), { once: true }); });
     this.spotted.catch(() => undefined);
     this.plan = new Plan({
-      move: (x, z) => { this.remember(); const c = this.camera, high = c.y - this.ground(c.x, c.z); this.camera = { ...c, x, z, y: this.ground(x, z) + high }; this.hold(); this.draw(); },
-      turn: (yaw) => { this.remember(); this.pins = []; this.faced = true; this.camera = { ...this.camera, yaw }; this.draw(); },
+      move: (x, z) => { this.quiet(); this.remember(); const c = this.camera, high = c.y - this.ground(c.x, c.z); this.camera = { ...c, x, z, y: this.ground(x, z) + high }; this.hold(); this.draw(); },
+      turn: (yaw) => { this.quiet(); this.remember(); this.pins = []; this.faced = true; this.camera = { ...this.camera, yaw }; this.draw(); },
       done: () => { this.first = { ...this.first, x: this.camera.x, z: this.camera.z, yaw: this.camera.yaw }; this.free = true; this.does('line'); },
     });
     const { signal } = this.stop;
@@ -153,19 +158,63 @@ export class Reveal {
   paper(p: Paper): void {
     if (this.stop.signal.aborted) return;
     try { this.sheet ??= this.unfold(); } catch (e) { console.warn('no paper', e); return; }
-    if (p.ground) { this.lands = p.ground.lands.slice(0, 2); this.camera.y = this.ground(this.camera.x, this.camera.z) + EYE; this.first = { ...this.camera }; }
+    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
+    this.parts.add(p);
+    void this.search();
     this.plan.add(p);
     if (p.houses) {
       this.houses = p.houses;
       // (what a phone says of its spot is some meters off, and often lies in a house)
-      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + EYE }; this.first = { ...this.camera }; }
+      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + this.eye }; this.first = { ...this.camera }; }
     }
     // (the houses come a moment after the ground, and are what one looks for)
     if (this.sheet.there && this.doing === 'wait' && !this.app) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 3000); }
     this.draw();
   }
   private houses: Blocks | null = null;
+  /** how high over the ground the camera was, meters */
+  private eye = EYE;
+  /** `sea`: how high the spot lies. Where the photo says it was taken well above that, it was taken from a roof, a window or the air. */
+  private up(sea: number): void {
+    const { shot } = this.ask, over = shot.placed && typeof shot.high === 'number' ? shot.high - sea : 0;
+    if (over < 18 || over > 600) return;
+    this.eye = over;
+    this.trust = { ...this.trust, height: 12 };
+  }
+  private readonly parts = new Known();
+  /** it is looking for the camera by itself: not yet, just now, or done with it */
+  private missed = false;
+  private seeking: 'soon' | 'now' | 'done' = 'soon';
+  /** other cameras that may be the right one */
+  private others: Camera[] = [];
+  /** Look for the camera, as soon as there is enough to tell it by. A hand on the drawing ends it. */
+  private async search(): Promise<void> {
+    if (this.seeking !== 'soon' || !this.image || !this.parts.ready || this.touched) return;
+    // (without a graphics card it takes minutes, and stops the whole page meanwhile)
+    if (!patient && this.sheet?.slow) { this.seeking = 'done'; if (this.doing === 'line') this.does('line'); return; }
+    this.seeking = 'now';
+    // (a slow card takes minutes: whoever has one gets the best guess so far, and the rest is done by hand)
+    let best: Camera | null = null;
+    const late = new AbortController(), clock = window.setTimeout(() => late.abort(), PATIENCE);
+    this.begin();
+    if (this.doing === 'line') this.does('line');
+    const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
+    try {
+      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
+      this.seeking = 'done';
+      this.missed = r.sure === 'no';
+      this.others = r.sure === 'no' ? [] : r.others.map(camera);
+      // (the best of nothing helps nobody: back to where the photo says it was)
+      // (how sure it may call itself has not been measured yet: until then the last word is the visitor's)
+      await this.found(r.sure === 'no' ? c : camera(r.pose), r.sure === 'yes' ? 'maybe' : r.sure);
+    } catch (e) {
+      if (!stop.aborted) console.warn('no camera', e);
+      this.seeking = 'done';
+      if (late.signal.aborted && best) await this.found(best, 'maybe'); else if (this.doing === 'line') this.does('line');
+    } finally { clearTimeout(clock); }
+  }
+  private readonly hand = new AbortController();
   private unfold(): Sheet {
     const s = new Sheet();
     s.canvas.className = 'sheet';
@@ -193,6 +242,7 @@ export class Reveal {
     document.body.dataset.reveal = d === 'spot' || (d === 'wait' && !this.sheet) ? 'plan' : this.app ? 'copy' : 'paper';
     const word = (text: string, f: () => void) => el('button', { type: 'button', class: 'word', onclick: f }, text), touch = matchMedia('(pointer: coarse)').matches;
     this.more.replaceChildren();
+    this.range.disabled = d !== 'slide';
     this.go.hidden = d === 'wait' || d === 'in';
     this.go.disabled = false;
     if (d === 'spot') {
@@ -204,10 +254,12 @@ export class Reveal {
       this.head.textContent = this.ask.name() || 'On the way there';
       this.says('Folding it out of paper first');
     } else if (d === 'line') {
-      this.head.textContent = 'Make the lines meet';
-      this.says(this.pins.length ? this.held() : !this.faced ? `First ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`);
-      this.go.textContent = 'It fits';
+      const { seeking, maybe } = this;
+      this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? 'Is this the spot?' : 'Make the lines meet';
+      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
+      this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
+      if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
       const high = word('I was up high', () => this.climb());
       if (this.back.length) this.more.append(word('Undo', () => this.undo()), word('Start over', () => this.over()), ...(this.trust.height < 1 ? [high] : []));
       else if (this.ask.elsewhere) this.more.append(word('It wasn\u2019t taken here', this.ask.elsewhere), high); else this.more.append(high);
@@ -227,9 +279,9 @@ export class Reveal {
   /** What the strip says while one slides: whether this is only paper, or the copy. */
   private words(): void {
     if (this.doing !== 'slide') return;
-    this.tags[1].textContent = this.app ? 'Rough copy' : 'Paper';
+    this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? 'The same view as a 3D copy, made from maps just now. Step in and walk around.' : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
@@ -251,12 +303,12 @@ export class Reveal {
     }
     return 0;
   }
-  /** The nearest spot under the open sky. */
+  /** The nearest spot that is in no house, or over its roof. */
   private outside(x: number, z: number): [number, number] {
     const b = this.houses;
     if (!b) return [x, z];
-    const near: number[] = [], inside = (i: number, px: number, pz: number): boolean => { let is = false; for (let e = b.start[i + 1], k = b.start[i], j = e - 1; k < e; j = k++) { const ax = b.ring[2 * k], az = b.ring[2 * k + 1], bx = b.ring[2 * j], bz = b.ring[2 * j + 1]; if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) is = !is; } return is; };
-    for (let i = 0; i + 1 < b.start.length; i++) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = b.start[i]; k < b.start[i + 1]; k++) { const a = b.ring[2 * k], c = b.ring[2 * k + 1]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, c); z1 = Math.max(z1, c); } if (x0 < x + 80 && x1 > x - 80 && z0 < z + 80 && z1 > z - 80) near.push(i); }
+    const y = this.ground(x, z) + this.eye, near: number[] = [], inside = (i: number, px: number, pz: number): boolean => { let is = false; for (let e = b.start[i + 1], k = b.start[i], j = e - 1; k < e; j = k++) { const ax = b.ring[2 * k], az = b.ring[2 * k + 1], bx = b.ring[2 * j], bz = b.ring[2 * j + 1]; if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) is = !is; } return is; };
+    for (let i = 0; i + 1 < b.start.length; i++) { if (b.roof[i] < y) continue; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = b.start[i]; k < b.start[i + 1]; k++) { const a = b.ring[2 * k], c = b.ring[2 * k + 1]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, c); z1 = Math.max(z1, c); } if (x0 < x + 80 && x1 > x - 80 && z0 < z + 80 && z1 > z - 80) near.push(i); }
     const open = (px: number, pz: number): boolean => !near.some((i) => inside(i, px, pz));
     if (open(x, z)) return [x, z];
     for (let r = 1; r < 78; r++) for (let k = 0; k < 24; k++) { const s = Math.sin((k * Math.PI) / 12), c = Math.cos((k * Math.PI) / 12); if (open(x + r * s, z + r * c)) return open(x + (r + 2) * s, z + (r + 2) * c) ? [x + (r + 2) * s, z + (r + 2) * c] : [x + r * s, z + r * c]; }
@@ -419,30 +471,41 @@ export class Reveal {
     this.draw();
   }
 
-  /** A camera somebody else has found (viewer/src/lineup/): the view glides there, unless a hand has been at it since. */
-  async found(c: Camera, sure: 'yes' | 'maybe' | 'no'): Promise<void> {
+  /** How many cameras are left to be shown where it isn't sure of one; 0 once somebody has taken over. */
+  private maybe = 0;
+  /** A camera was found: the view goes there, unless a hand has been at it since. */
+  private async found(c: Camera, sure: 'yes' | 'maybe' | 'no'): Promise<void> {
     if (this.touched || this.stop.signal.aborted || (this.doing !== 'line' && this.doing !== 'wait')) return;
-    this.begin();
-    this.faced = true;
-    const from = this.camera, turn = ((((c.yaw - from.yaw + 180) % 360) + 360) % 360) - 180, ln = Math.log(focal(from.vfov, 1)), lm = Math.log(focal(c.vfov, 1));
-    this.remember();
-    this.free = true;
-    await this.play(calm ? 1 : 1300, (t) => { if (!this.touched) { const m = (a: number, b: number) => a + (b - a) * t; this.camera = { x: m(from.x, c.x), y: m(from.y, c.y), z: m(from.z, c.z), yaw: from.yaw + turn * t, pitch: m(from.pitch, c.pitch), roll: m(from.roll, c.roll), vfov: angle(Math.exp(m(ln, lm)), 1) }; } });
-    if (this.touched) return;
+    this.maybe = sure === 'maybe' ? 1 + this.others.length : 0;
+    if (sure !== 'no') this.faced = true;
+    await this.glide(c);
+    if (this.touched || this.stop.signal.aborted) return;
+    if (sure !== 'no') this.settle();
+    if (sure === 'yes') { this.does('line'); await wait(calm ? 0 : 700); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+  }
+  /** What was found counts as known, and corners pulled from now on change it only a little. */
+  private settle(): void {
     this.first = { ...this.camera };
     this.trust = { ...this.trust, ground: 4, yaw: 8, pitch: 4, lens: Math.min(this.trust.lens, 0.08) };
-    if (sure === 'yes') { await wait(calm ? 0 : 500); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+  }
+  private next(): void {
+    this.others.push(this.camera);
+    void this.glide(this.others.shift()!, true).then(() => this.settle());
+  }
+  private gliding = 0;
+  private async glide(c: Camera, asked = false): Promise<void> {
+    const n = ++this.gliding, from = this.camera, turn = ((((c.yaw - from.yaw + 180) % 360) + 360) % 360) - 180, ln = Math.log(focal(from.vfov, 1)), lm = Math.log(focal(c.vfov, 1)), m = (a: number, b: number, t: number) => a + (b - a) * t;
+    await this.play(calm ? 1 : 1100, (t) => { if (n === this.gliding && (asked || !this.touched)) this.camera = { x: m(from.x, c.x, t), y: m(from.y, c.y, t), z: m(from.z, c.z, t), yaw: from.yaw + turn * t, pitch: m(from.pitch, c.pitch, t), roll: m(from.roll, c.roll, t), vfov: angle(Math.exp(m(ln, lm, t)), 1) }; });
   }
   private touched = false;
   /** which way the photo looks is known, if only roughly */
   private faced = false;
-  private quiet(): void { this.touched = true; }
-  /** The photo's points and what is known of its camera, for whoever finds the rest. */
-  get known(): { image: HTMLImageElement | null; camera: Camera; trust: Trust } { return { image: this.image, camera: this.camera, trust: this.trust }; }
+  private quiet(): void { this.touched = true; this.maybe = 0; this.gliding++; this.hand.abort(); }
 
   // -------------------------------------------------------------- the slider
 
   private fits(): void {
+    if (this.seeking === 'now') { this.gliding++; this.hand.abort(); }
     this.lined = true;
     this.does('slide');
     this.range.focus({ preventScroll: true });
@@ -518,7 +581,11 @@ export class Reveal {
     const foot = this.foot.offsetHeight || 100, w = innerWidth, h = innerHeight;
     document.body.style.setProperty('--foot', `${foot}px`);
     this.rect = laid(this.aspect, w, h, foot + (Math.min(w, h) < 600 ? 10 : 22));
-    const r = this.rect;
+    const r = this.rect, free = w - (this.plan.root.offsetWidth || Math.max(150, Math.min(220, w * 0.15))) - 28;
+    // (beside the small plan, not under it)
+    if (w > 760 && r.x + r.w > free) { const k = Math.min(1, (free - 24) / r.w); r.y += (r.h * (1 - k)) / 2; r.w *= k; r.h *= k; r.x = free - r.w; }
+    // (on a phone below it, as far as there is room above the makers of the map)
+    else if (w <= 760) r.y = Math.max(r.y, Math.min(this.plan.root.offsetTop + this.plan.root.offsetHeight + 8, h - foot - 36 - r.h));
     if (this.print) {
       // on the plan it lies in the corner, out of the way of the map
       const small = this.doing === 'spot' || this.doing === 'wait', k = small ? Math.min(1, (Math.min(w, h) < 600 ? 120 : 250) / Math.max(r.w, r.h)) : 1, up = Math.min(w, h) < 600 ? 66 : 80;
@@ -526,7 +593,9 @@ export class Reveal {
     }
     Object.assign(this.range.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     this.tags[0].style.transform = `translate(${r.x}px, ${r.y + r.h}px) translateY(-100%)`;
-    this.tags[1].style.transform = `translate(${r.x + r.w}px, ${r.y + r.h}px) translate(-100%, -100%)`;
+    // (and above the makers of the map, where those stand over the photo's corner)
+    const maps = document.querySelector('.maps')?.getBoundingClientRect(), low = maps?.width && maps.left < r.x + r.w && maps.top < r.y + r.h ? maps.top : r.y + r.h;
+    this.tags[1].style.transform = `translate(${r.x + r.w}px, ${low}px) translate(-100%, -100%)`;
     this.sheet?.size(w, h);
     this.draw();
   }
@@ -535,6 +604,8 @@ export class Reveal {
   private paint(): void {
     if (this.stop.signal.aborted) return;
     const { camera: c, rect: r, look } = this;
+    // (the sun shines on the paper where it stands for itself; over the photo it is a drawing of lines)
+    if (this.sheet) this.sheet.sun = this.doing === 'slide' || this.doing === 'in';
     if (this.sheet?.there) this.sheet.draw({ camera: c, rect: r, ...look, ring: this.doing === 'line' ? this.ring : null });
     this.tags[0].style.opacity = look.split < 0.12 ? '0' : '';
     this.tags[1].style.opacity = look.split > 0.88 ? '0' : '';
@@ -545,6 +616,15 @@ export class Reveal {
 
   /** Where the photo was taken from and how it looked, once it is lined up: what a link or an agent's prompt can hold. */
   get pose(): Camera | null { return this.lined ? this.camera : null; }
+
+  /** Back to the photo's own view, after one has walked about: where in the window the photo lies then. */
+  again(): Rect | null {
+    const rig = this.app?.show?.rig;
+    if (!rig || !this.lined) return null;
+    const r = laid(this.aspect, innerWidth, innerHeight, 0);
+    void rig.fly(posed(this.there(this.camera), r, innerWidth, innerHeight), 'stand', calm ? 0.05 : 1.2);
+    return r;
+  }
 
   end(): void {
     if (this.stop.signal.aborted) return;

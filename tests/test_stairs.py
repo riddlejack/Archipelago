@@ -93,3 +93,26 @@ def test_no_steps_up_a_lump_beside_a_cliff():
         w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"near": {"segment": [steps]}, "cliff": {0: face}})
         w.height = lambda x, z: g.sample(w.ground[0], np.asarray(x, float), np.asarray(z, float))
         assert bool(stairs.things(w)) == stand
+
+
+def test_the_stair_before_a_cathedral_is_as_broad_as_its_doors_and_of_its_stone():
+    """Brussels: the map has a line of six metres and says nothing of its breadth, and walls of a terrace on either side."""
+    from photocopy import embank
+    w, _ = _hill()
+    f = w.data["near"]["segment"][0]
+    f.geom = shapely.LineString([(-8, 0), (-2, 0)])
+    x, _ = w.grids[0].centres()
+    w.ground[0] = (.3 * (x + 8).clip(0, 6)).astype(np.float32)
+    house = SimpleNamespace(geom=shapely.box(12, -20, 90, 20), props={"class": "cathedral", "subtype": "religious"}, name="St")
+    w.place, w.frame = {"cc": "BE"}, SimpleNamespace(latlon=lambda x, z: (50.0, 4.0))
+    narrow = stairs.things(w)[0][1]["wide"]
+    w.data["near"]["building"] = [house]
+    shape, p = stairs.things(w)[0]
+    assert narrow < 4 and 20 < p["wide"] < 32
+    w.data["embanked"] = [(np.array([[-9.0, s * 6.0], [0.0, s * 6.0]]),) for s in (-1, 1)]
+    assert 9 < stairs.things(w)[0][1]["wide"] < 12
+    told = embank.before_a_church(w, shape)
+    assert told["dressed"] and told["stone"].startswith("#") and len(told["stone"]) == 7
+    w.data.pop("minsters")
+    house.props["facade_material"] = "brick"
+    assert not embank.before_a_church(w, shape)

@@ -188,6 +188,12 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
         touch["parts"] = [{**high, "walked": walked}]
         things.floors(w)
         assert at(0) == pytest.approx(12.94 if walked else 5, abs=.02) and at(19.4) == at(21) == 5
+    terrace = {**high, "line": [[-30, -30], [30, -30], [30, 30], [-30, 30]], "foot": -3, "tall": 4.2}  # and so it does where it stands on a terrace, as the Taj Mahal's
+    monkeypatch.setattr(things, "said", lambda w: [touch, {**touch, "parts": [terrace]}])
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    things.floors(w)
+    assert at(0) == pytest.approx(12.94, abs=.02) and at(25) == pytest.approx(6.2 - things.LAID, abs=.05)
+    monkeypatch.setattr(things, "said", lambda w: [touch])
     w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
     bar = {"is": "bar", "of": "stone", "colour": "#999999", "from": [10.5, 0, -20], "to": [10.5, 0, 20], "wide": 1.0, "deep": .9}  # a kerb of stone along its edge, sunk in the ground, and a rail
     rail = {**slab(1, -5.5), "size": [.9, .2, 18]}

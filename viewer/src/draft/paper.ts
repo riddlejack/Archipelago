@@ -1,5 +1,6 @@
 // THE PAPER MODEL OF A PLACE: the houses as plain blocks on the bare ground, some seconds before the draft they belong to is there. It is made of what
 // the draft has fetched for itself (make.ts), so nothing is asked for twice. The site draws it behind a photo that is being lined up (site/src/reveal/).
+import type { Close } from './heights';
 import { cut } from './houses-mesh';
 import { drop } from './frame';
 import { overland, turn, type Land, type Shape } from './plot';
@@ -18,7 +19,7 @@ export interface Blocks {
 export interface Marks { half: number; n: number; px: Uint8Array }
 export interface Paper {
   /** the ground's squares, the finest first, each heights over the spot with the Earth's curve taken off; `up`: how high the spot lies above the sea */
-  ground?: { lands: Land[]; up: number };
+  ground?: { /** the two near squares come first, the two wide ones after them */ lands: Land[]; up: number };
   houses?: Blocks;
   /** the towers past the edge of the map that was fetched */
   far?: Blocks;
@@ -65,9 +66,10 @@ function blocks(shapes: Shape[], reach: number): Block[] {
     if (!whole.to) guess.push(whole);
   }
   // what nobody told: as high as the houses round it that are about as large, or what such a house usually has
-  const known = out.filter((b) => b.sure && !b.far && b.from < 1);
+  const cells = new Map<string, Block[]>(), W = 140;
+  for (const b of out) if (b.sure && !b.far && b.from < 1) { const k = `${Math.floor(b.rings[0][0] / W)} ${Math.floor(b.rings[0][1] / W)}`, l = cells.get(k); if (l) l.push(b); else cells.set(k, [b]); }
   for (const b of guess) {
-    const [x, z] = b.rings[0], near = known.filter((k) => Math.hypot(k.rings[0][0] - x, k.rings[0][1] - z) < 140 && k.area > 0.5 * b.area && k.area < 2 * b.area).map((k) => k.to).sort((p, q) => p - q);
+    const [x, z] = b.rings[0], i = Math.floor(x / W), j = Math.floor(z / W), near = [-1, 0, 1].flatMap((q) => [-1, 0, 1].flatMap((p) => cells.get(`${i + p} ${j + q}`) ?? [])).filter((k) => Math.hypot(k.rings[0][0] - x, k.rings[0][1] - z) < W && k.area > 0.5 * b.area && k.area < 2 * b.area).map((k) => k.to).sort((p, q) => p - q);
     b.to = near.length > 2 ? near[near.length >> 1] : b.area < 45 ? 3 : b.area < 260 ? 6.5 : 8;
   }
   return out;
@@ -113,7 +115,7 @@ function marks(half: number, n: number, shapes: Shape[]): Marks | null {
       if (s.kind === 3) g.fill(path(s, true), 'evenodd'); else if (s.kind === 2 && /river|stream|canal/.test(cls || sub)) { g.lineWidth = Math.max(cls === 'river' ? 9 : cls === 'canal' ? 7 : 1.6, 0.8 / k); g.stroke(path(s, false)); }
     } else if (s.layer === 'segment' && s.kind === 2 && WIDE[cls] && !/tunnel/.test(JSON.stringify(s.props.road_flags ?? ''))) {
       g.strokeStyle = '#0f0';
-      g.lineWidth = WIDE[cls];
+      g.lineWidth = Math.max(WIDE[cls], 2.4 / k); // (thinner than that a path breaks up into beads)
       if (WIDE[cls] * k > 0.7) g.stroke(path(s, false));
     }
   }
@@ -123,13 +125,13 @@ function marks(half: number, n: number, shapes: Shape[]): Marks | null {
 }
 
 /** Hands over each part of the paper as soon as what it is made of is there. Whatever can't be had is left out: the draft tells of that itself. */
-export function paper(from: { ground: Promise<{ lands: Land[]; up: number }>; houses: Promise<Shape[]>; far: Promise<Tower[]>; map: Promise<{ near: Shape[]; mid: Shape[] }> }, reach: number, give: (p: Paper) => void): void {
+export function paper(from: { /** the two near squares of it, some seconds before the rest */ close: Promise<Close>; ground: Promise<{ lands: Land[]; up: number }>; houses: Promise<Shape[]>; far: Promise<Tower[]>; map: Promise<{ near: Shape[]; mid: Shape[] }> }, reach: number, give: (p: Paper) => void): void {
   const nothing = (e: unknown): void => { console.warn('paper', e); };
   // (the draft goes on working on these heights: the paper keeps them as they were surveyed)
   const land = from.ground.then(({ lands, up }) => ({ up, lands: lands.map((l) => ({ ...l, h: l.h.slice() })) }));
-  const over = land.then(({ lands, up }) => { const g = overland(lands); give({ ground: { lands: lands.map((l) => ({ ...l, h: l.h.slice() })), up } }); return g; });
-  over.catch(nothing);
+  const lay = ({ lands, up }: Close): void => give({ ground: { lands: lands.map((l) => ({ ...l, h: l.h.slice() })), up } });
+  const near_ = Promise.race([from.close, land.then(({ lands, up }) => ({ lands: lands.slice(0, 2), up }))]), over = near_.then((c) => { lay(c); return overland(c.lands); }), whole = Promise.all([land, over]).then(([{ lands, up }]) => { lay({ lands: lands.slice(2), up }); return overland(lands); });
   Promise.all([over, from.houses]).then(([g, all]) => give({ houses: raise(blocks(all, reach), g) })).catch(nothing);
-  Promise.all([over, from.far, from.houses]).then(([g, all, near]) => { give({ far: raise(blocks(skyline(all, near), reach), g) }); }).catch(nothing);
+  Promise.all([whole, from.far, from.houses]).then(([g, all, near]) => { give({ far: raise(blocks(skyline(all, near), reach), g) }); }).catch(nothing);
   from.map.then(({ near, mid }) => give({ marks: [marks(512, 1024, near), marks(4096, 1024, [...mid, ...near])].filter((m): m is Marks => !!m) })).catch(nothing);
 }

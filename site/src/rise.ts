@@ -23,6 +23,8 @@ export class Rise {
   private begun = 0;
   private last = 0;
   private slow = 0;
+  private late = 0;
+  private stood = false;
   private held = false;
   private still = false;
   private ended = false;
@@ -35,15 +37,15 @@ export class Rise {
     signal.addEventListener('abort', () => this.end(), { once: true });
     addEventListener('resize', this.fit);
     this.hands();
+    try { this.sheet = new Sheet(); this.sheet.sun = true; this.sheet.warm(); this.root.append(this.sheet.canvas); this.fit(); } catch { this.sheet = null; } // (no card for it: the plan stays)
   }
 
   /** One more piece of the model (viewer/src/draft/paper.ts). */
   add(p: Paper): void {
-    if (this.ended) return;
-    try {
-      if (!this.sheet) { this.sheet = new Sheet(); this.sheet.sun = true; this.root.append(this.sheet.canvas); this.fit(); }
-    } catch { this.end(); return; } // (no card for it: the plan stays)
-    if (p.ground) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
+    if (this.ended || this.still) return;
+    if (!this.sheet) { this.end(); return; }
+    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
+    if (p.houses && this.begun && !calm) this.sheet.grow = 0; // (late as they are, they rise all the same)
     this.sheet.add(p);
     if (!this.begun && this.lands.length) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 1500); } // (the houses come a moment after the ground)
     this.ask();
@@ -122,18 +124,30 @@ export class Rise {
     this.last = now;
     // a card that can't keep up is spared the rest of the way: one last picture, and then only what a hand asks for
     this.slow = gap > 90 ? this.slow + 1 : Math.max(0, this.slow - 0.25);
+    if (gap > 34 && gap < 400) this.late++;
+    if (this.late > 5 && this.sheet.share > 0.3) { this.late = 0; this.sheet.share *= 0.6; this.fit(); }
     if (this.slow > 6 && this.up < 1) { this.up = 1; this.sheet.grow = 1; }
     if (now - this.begun > 300) { this.up = Math.min(1, this.up + dt / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + dt / 3.2); }
+    if (this.up >= 1 && !this.stood) { this.stood = true; this.late = 0; this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); } // (the shadows stay from now on, so there is more to spare)
     const drifts = !this.held && !this.still && !calm && this.slow <= 6;
     if (this.up >= 1 && drifts) this.yaw += dt * 1.6;
     this.paint();
-    if (this.up < 1 || this.sheet.grow < 1 || drifts) this.ask(); else this.last = 0;
+    if (this.up < 1 || this.sheet.grow < 1 || drifts) this.ask();
+    else { this.last = 0; if (this.sheet.share < 1) { this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); this.paint(); } } // (at rest it is sharp)
   };
   private paint(): void {
     const w = innerWidth, h = innerHeight;
     if (this.sheet?.there) this.sheet.draw({ camera: this.camera, rect: { x: 0, y: 0, w, h }, split: 0, photo: 0, over: 0, paper: 1, lamp: 0, ring: null });
   }
 
+  /** From now on it is a picture, and the card has its memory back: the copy needs all of it. */
+  private leave(): void {
+    const { canvas } = this.sheet!, still = el('canvas', { width: String(canvas.width), height: String(canvas.height) });
+    still.getContext('2d')?.drawImage(canvas, 0, 0);
+    canvas.after(still);
+    this.sheet!.quit();
+    this.sheet = null;
+  }
   /** It holds still from now on, and says from where it is seen: the copy is put up behind it for just that view. Null where there is no paper. */
   async hold(): Promise<Pose | null> {
     if (!this.begun || this.ended) return null;
@@ -144,7 +158,10 @@ export class Rise {
     this.up = 1;
     this.sheet!.grow = 1;
     this.root.setAttribute('data-still', '');
+    this.sheet!.share = 1;
+    this.fit();
     this.paint();
+    this.leave();
     const c = this.camera;
     return { position: [c.x, c.y, c.z], yaw: ((c.yaw % 360) + 360) % 360, pitch: c.pitch, roll: 0, vfov: c.vfov };
   }

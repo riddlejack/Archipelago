@@ -1,10 +1,12 @@
 // What the maker of drafts lets others do beside it (hand.ts, a worker): each needs nothing but what it is given, and is the same to the bit
 // wherever it is done. Pictures come back as files. (The page opens a picture of any kind, whatever its name ends in.)
 import { Frame } from './frame';
-import { bared, ground, work, type Aside, type Grounds, type Roofs } from './ground';
+import { bared, early, ground, work, type Aside, type Early, type Grounds, type Roofs } from './ground';
 import { heights, readyHeights, type Heights } from './heights';
+import type { Close } from './heights';
 import { houses } from './houses';
 import { overland, survey, type Part, type Plot, type Shape } from './plot';
+import { yardsOf, type YardsAsk } from './roads';
 import { seen, type Seen } from './sat';
 import { lidded, waterAfar, type Held } from './water';
 
@@ -33,19 +35,41 @@ function beyond({ lat, lon, month }: Spot): Promise<[Shape[], Shape[], Seen | nu
   return p;
 }
 
+let standing: { made: ReturnType<typeof houses>; go: () => void; plot: Plot } | null = null;
+
 /** `mid`: the middle square's map and what the satellite saw of it; `held`: its water and the near square's. */
 export interface AfarAsk { plot: Sent; month: number; mid: Shape[]; sat: Seen | null; held: Held; houses: Roofs }
 /** ... with the water of all rings, the ground under the far ones' (heights of the two outer rings) and the points of the map out there. */
 export interface Afar extends Grounds { water: Part; wet: (Uint8Array | null)[]; heights: Float32Array[]; points: Shape[] }
 export const JOBS = {
   picture,
-  raise: async (p: Sent): ReturnType<typeof houses> => houses(whole(p)),
-  heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
+  /** The houses in two goes: which of them stands where, while the streets are still being laid ... */
+  stand: async (p: Sent): Promise<void> => {
+    let go!: () => void;
+    const plot = whole(p), made = houses(plot, new Promise<void>((f) => { go = f; }));
+    made.catch(() => undefined);
+    standing = { made, go, plot };
+  },
+  /** ... and then the houses themselves, on the near square's ground as those have left it, with the garages that a car can come to: asked of whoever did the first (maker.ts) */
+  raise: async ({ h, yards }: { h: Float32Array; yards: Plot['yards'] }): ReturnType<typeof houses> => {
+    if (!standing) throw new Error('nobody has begun with the houses');
+    const s = standing;
+    standing = null;
+    s.plot.yards = yards;
+    if (s.plot.lands[0].h !== h) s.plot.lands[0].h.set(h);
+    s.go();
+    return s.made;
+  },
+  heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number, close?: Close) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
   /** what `heights` asks first; with a spot, for that one */
   ready: (at: { lat: number; lon: number } | null): Promise<void> => readyHeights(at ? new Frame(at.lat, at.lon) : undefined),
   /** the colours of the middle square */
   colours: ({ lat, lon, month }: Spot): Promise<Seen | null> => seen(new Frame(lat, lon), 4300, 860, month, 20, 2),
   beyond: (spot: Spot): Promise<void> => beyond(spot).then(() => undefined),
+  /** the near square's ground, as far as it goes without its streets; `layer`: what of the map says it (`bared`) */
+  early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
+  /** the yards between the pavements and the houses */
+  yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask),
   /** the ground past the near square, with its pictures, and the far rings' water */
   afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
     const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
@@ -60,6 +84,6 @@ export type Job = keyof Jobs;
 export type Ask<J extends Job> = Parameters<Jobs[J]>[0];
 export type Got<J extends Job> = Awaited<ReturnType<Jobs[J]>>;
 /** Has a job done by whoever is free. */
-export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number) => void) => Promise<Got<J>>;
+export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number, close?: Close) => void) => Promise<Got<J>>;
 /** Does it on the spot. */
-export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);
+export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number, close?: Close) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);

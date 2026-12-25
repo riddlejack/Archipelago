@@ -17,7 +17,7 @@ import shapely
 from . import nd as ndimage
 from scipy.special import ndtri
 
-from . import channel, falls, folk, fountains, geo, geysers, surface, things
+from . import brooks, channel, falls, folk, fountains, geo, geysers, surface, things
 from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
@@ -546,12 +546,26 @@ def _to_brink(g, lies, wet, lev, runs, fx, fz, G, air):
     by = wet & runs & (short > 0) & (short < 24) & (past < 4) & (np.abs(lev - high) < 2)
     if not by.any():
         return wet, lev, runs, fx, fz, G
-    more = ndimage.binary_dilation(by, np.ones((3, 3)), iterations=int(14 / g.cell)) & ~wet & ~air & (short > 0) & (past < .15 * short) & (G < high + 1.5)
+    # (as broad as the fall at the brink, and less so the farther up it is, or its bank would jump where this begins)
+    more = (ndimage.distance_transform_edt(~by) * g.cell < 16 * (1 - np.clip(short / 24, 0, 1))) & ~wet & ~air & (short > 0) & (past < .15 * short) & (G < high + 1.5)
     lab, _ = ndimage.label(more | by)  # (no puddle by itself)
     more &= np.isin(lab, np.unique(lab[by]))
     lev, fx, fz = (np.where(more, _spread(q, by), q) for q in (lev, fx, fz))
     lev = np.where(more, np.minimum(lev, high + .12 + .035 * short), lev)
     return wet | more, lev, runs | more, fx, fz, np.where(more, np.minimum(G, lev - .3), G).astype(G.dtype)
+
+
+def _shoulders(g, f, wet, lev, runs, G):
+    """Beside the end of a fall the river above it never touches the pool below: drawn as one water it was a white ramp from the one up to the other. A shoulder of
+    rock stands between them, as high as the river's bank."""
+    x, z = g.centres()
+    by = np.hypot(x - f["foot"][0], z - f["foot"][2]) < f["wide"] + f["high"] + 12
+    mid = f["foot"][1] + .5 * f["high"]
+    low = wet & by & (lev < mid)
+    rock = wet & runs & by & (lev > mid) & (ndimage.distance_transform_edt(~low) * g.cell < 3.2) if low.any() else low
+    if not rock.any():
+        return wet, runs, G
+    return wet & ~rock, runs & ~rock, np.where(rock, np.maximum(G, lev + .35), G).astype(G.dtype)
 
 
 def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> np.ndarray:
@@ -736,6 +750,10 @@ def fill(w) -> None:
         if ocean != "far":
             ocean = _tidal(w, out, ocean)
 
+    lined = brooks.bodies(w, out, ocean, seen, folk.where(w).town)
+    for q in lined:
+        q["runs"] = False
+    out += lined
     # a river that falls ends at the brink and begins again at the foot
     w.data["falls"] = over = falls.find(w, out)
     # from the middle ring in, so a river's near reach meets its far one
@@ -886,6 +904,8 @@ def fill(w) -> None:
         if r == 0 and scan is None:
             for f in over:
                 wet, lev, runs, fx, fz, G = _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve)
+        for f in over if r == 0 else []:
+            wet, runs, G = _shoulders(g, f, wet, lev, runs, G)
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":
@@ -1645,7 +1665,24 @@ def _open_sea(w) -> dict:
     inner = .16 if 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5 else 1
     big = min(1, wide * 2) ** 2 * inner
     most = 1.5 + .9 * float(np.clip((abs(w.frame.lat) - 28) / 12, 0, 1)) * (inner == 1)  # the belts of the westerlies send the long swell
-    return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round((to + 180) % 360, 1), swell=round(.15 + most * big, 2), period=round(4 + 5.5 * big ** .6, 1))
+    toward, H, T = (to + 180) % 360, .15 + most * big, 4 + 5.5 * big ** .6
+    seen = _waves_then(w, to) if big > .02 or inner < 1 else None  # (no model of an ocean knows a bay that its cells don't show)
+    if seen:
+        share = min(1, wide * 2) ** 2  # what of the open sea's waves comes into a bay
+        H, T = .1 + max(0, seen["wave_height"] - .1) * share, 3 + max(0, seen["wave_period"] * 1.15 - 3) * share ** .5  # (its period is the mean; the waves one sees break are the longer)
+        frm = seen["wave_direction"]
+        if openness[int(np.argmin(np.abs((np.degrees(ang) - frm + 180) % 360 - 180)))] > .3:  # one that runs off the land is not the one that breaks here
+            toward = (frm + 180) % 360
+    w.data["waves_then"] = seen
+    return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round(toward, 1), swell=round(float(H), 2), period=round(float(min(T, 16)), 1))
+
+
+def _waves_then(w, to: float) -> dict | None:
+    """The waves of the hour on the open sea off here, `to` being the bearing on which it lies."""
+    from .sources import weather
+    a = math.radians(to)
+    lat, lon = w.frame.latlon(10000 * math.sin(a), -10000 * math.cos(a))
+    return weather.sea(float(lat), float(lon), w.when)
 
 
 def _eikonal(slow: np.ndarray, fixed: np.ndarray, value: np.ndarray, cell: float) -> np.ndarray:
@@ -1758,7 +1795,13 @@ def waves(w, sea: dict, out) -> list | None:
         d16 = step(np.clip(np.round((cut(deep) + 8) * (500 if r == 0 else 100)), 0, 65535))
         L = [n16 >> 8, n16 & 255, d16 >> 8, d16 & 255, np.round(np.clip(cut(got), 0, 1) * 255), np.round(np.clip(cut(sand), 0, 1) * 255)]
         maps[r] = dict(file=out.bin(f"w_surf{r}", np.stack([p.astype(np.uint8) for p in L])), n=side, waves=round(mid), fine=fine, deep=500 if r == 0 else 100)
-    w.note("swell and surf", "inferred", "", "crests bent by the depth, broken where the water is shallow; the swell's size is guessed from how open the sea is")
+    then, how = w.data.get("waves_then"), "crests bent by the depth, broken where the water is shallow; "
+    if then:
+        from .sources import weather
+        w.credits["waves"] = weather.CREDIT
+        w.note("swell and surf", "inferred", "Open-Meteo marine models", how + f"off the coast the waves of that hour stood {then['wave_height']:.1f} m high, {then['wave_period']:.0f} s apart")
+    else:
+        w.note("swell and surf", "inferred", "", how + "the swell's size is guessed from how open the sea is")
     return maps
 
 

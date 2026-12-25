@@ -8,12 +8,20 @@ import type { Plot, Shape } from './plot';
 const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eatery buffet deli sandwich', 'cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie', 'bar pub brewery wine nightlife lounge cocktail beer',
   'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
   'pharmacy drugstore optician optical laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'bank atm post_office hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
-export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
+const known_ = new Map<string, number>();
+export const trade = (word: string): number => { let k = known_.get(word); if (k === undefined) known_.set(word, (k = TRADE.findIndex((w) => w.some((q) => word.includes(q))))); return k; };
 
 /** who writes this into a shop's own name has found it shut for good */
 export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vacant|relocated|moved to|coming soon)\b|^(piazz(a|etta|ale)|largo|pra(ç|c)a|pla(ç|z)a|place) (d[aeio]|del|dell[aeo]|do|dos|das|des|du|de (la|los|las)) ?[\p{L}' ]{3,24}$/iu; // (or that are the name of the square they stand on)
 /** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
 export function windowed(s: Shape): boolean {
+  if (typeof s.props.kind === 'number') return s.props.kind >= 0 && !s.props.above; // (places.ts has looked at it already)
+  let is = shops.get(s);
+  if (is === undefined) shops.set(s, (is = kept(s)));
+  return is;
+}
+const shops = new WeakMap<Shape, boolean>();
+function kept(s: Shape): boolean {
   return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && !GONE.test(String(s.props['@name'])) && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }
 
@@ -45,21 +53,27 @@ function through(plot: Plot): (p: Float64Array) => boolean {
  * next, and on the streets one comes through nearly every one; elsewhere it is those between shops that are known. */
 export function keeping(plot: Plot): (s: Shape) => number {
   const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), main = lively ? through(plot) : null, known = plot.living !== 'city' ? [] : (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]);
+  // (by squares of 45 m: every house of London asked every shop of London once, a second in all)
+  const by = new Map<number, ArrayLike<number>[]>(), key = (a: number, b: number): number => a * 65536 + b;
+  for (const q of known) { const k = key(Math.floor(q[0] / 45), Math.floor(q[1] / 45)), l = by.get(k); if (l) l.push(q); else by.set(k, [q]); }
   return (s) => {
     if (!lively && known.length < 4) return 0;
     const p = s.p[0], m = p.length / 2;
     let x = 0, z = 0, n = 0;
     for (let i = 0; i < p.length; i += 2) { x += p[i] / m; z += p[i + 1] / m; }
-    for (const q of known) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2025) n++;
+    for (let i = -1, a = Math.floor(x / 45), b = Math.floor(z / 45); i < 2; i++) for (let j = -1; j < 2; j++) for (const q of by.get(key(a + i, b + j)) ?? []) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2025) n++;
+    if (plot.known && !lively) return n > 1 ? Math.min(0.2, 0.05 * n) : 0; // (there it has nothing over its window)
     return lively ? Math.min(0.92, (main!(p) ? 0.76 : 0.38) + 0.13 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
   };
 }
 
 /** Whether a spot lies before shops, by squares of four metres out to half a kilometre: nobody grows a lawn up to a shop window, nor before the door between two of them. */
 export function shopfronts(plot: Plot): (x: number, z: number) => boolean {
-  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && windowed(s) && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540).map((s) => s.p[0]);
+  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540 && windowed(s)).map((s) => s.p[0]);
   for (const [x, z] of all) {
-    const r = all.filter((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 1600).length > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
+    let round = 0;
+    for (let i = 0; i < all.length && round < 4; i++) if ((all[i][0] - x) ** 2 + (all[i][1] - z) ** 2 < 1600) round++;
+    const r = round > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
     for (let j = Math.max(0, b - k); j <= Math.min(255, b + k); j++) for (let i = Math.max(0, a - k); i <= Math.min(255, a + k); i++) if ((i * 4 - 510 - x) ** 2 + (j * 4 - 510 - z) ** 2 < r * r) near[j * 256 + i] = 1;
   }
   return (x, z) => near[Math.floor((z + 512) / 4) * 256 + Math.floor((x + 512) / 4)] === 1;
@@ -158,6 +172,16 @@ export function boardOf(cc: string, r: (k: number) => number): { name: string; k
   let left = r(1) * have.reduce((s, q) => s + q.n, 0);
   const got = have.find((q) => (left -= q.n) <= 0) ?? have[have.length - 1], of = got.w.split('|');
   return { name: of[Math.floor(r(2) * of.length) % of.length], kind: got.kind, t: got.t };
+}
+
+/** the map's many words for the trades above */
+const ALIKE: [string, RegExp][] = [['butcher_shop', /butcher/], ['bakery', /bakery|patisserie|donut|confection|candy|chocol/], ['cafe', /cafe|coffee|tea|ice_cream|juice|dessert/], ['restaurant', /restaurant|pizza|diner|fast_food|sandwich|eatery|steak|bistro/], ['bar', /^(bar|pub|biergarten|nightclub)|_bar$|_pub$|lounge|liquor|wine/],
+  ['grocery_store', /grocery|supermarket|convenience|food|deli|produce|greengrocer/], ['shoe_store', /shoe/], ['fabric_store', /fabric|sewing|tailor|yarn/], ['clothing_store', /cloth|fashion|boutique|lingerie|bridal/], ['hair_salon', /hair|barber|beauty|nail|spa$|skin_care|foot_care|tanning/],
+  ['pharmacy', /pharmac|drugstore|chemist/], ['optician', /opti[ck]|eyewear|optomet/], ['laundry', /laundr|dry_clean/], ['hardware_store', /hardware|electrical|paint|plumbing/], ['stationery_store', /book|stationery|newspaper|office_supply/], ['mobile_phone_store', /phone/], ['florist', /florist|flower/], ['gift_shop', /gift|antique|souvenir|toy|jewel/]];
+/** What a shop of a known trade has over its door where its own name isn't told, in the language of its street. */
+export function worded(cc: string, t: string, r: number): string | null {
+  const tongue = (SPOKEN[cc] ?? '').split(' ').find((q) => WORDS[q]), is = ALIKE.find(([, w]) => w.test(t))?.[0], w = tongue && is ? WORDS[tongue].split(';')[TRADES.findIndex(([, q]) => q === is)] : undefined;
+  return w && w !== '-' ? w.split('|')[is === 'restaurant' ? 0 : Math.floor(r * w.split('|').length)] : null;
 }
 
 /** Who is upstairs in a street of shops, by language: a dentist, evening classes, a lodge. Each has a board of its own there. */

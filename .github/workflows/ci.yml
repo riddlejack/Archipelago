@@ -66,6 +66,11 @@ jobs:
           playwright-core install --only-shell chromium
           node tests/shaders.mjs valley.html
           node tests/shaders.mjs town.html
+      - name: Nothing in the town floats, sinks or breaks off, and what we break is found
+        if: steps.what.outputs.viewer != '0'
+        run: |
+          node tests/faults.mjs worlds/town --tell 20 --allow 3
+          node tests/faults-found.mjs worlds/town
 
   tests:
     name: ${{ matrix.name }}
@@ -176,6 +181,11 @@ jobs:
           npm install -g --no-audit --no-fund playwright-core@1.63.0
           playwright-core install --only-shell chromium
           node tests/shaders.mjs ${{ matrix.world }}.html
+      - name: Nothing in it floats, sinks or breaks off, and what we break is found
+        if: matrix.world == 'town'
+        run: |
+          node tests/faults.mjs worlds/town --tell 20 --allow 3
+          node tests/faults-found.mjs worlds/town
       - name: The smaller copies of a picture are what three.js would make
         if: matrix.world == 'valley'
         run: node tests/pictures.mjs
@@ -223,10 +233,13 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
+      - run: node --experimental-strip-types --no-warnings tests/slabs.mjs
       - run: node --experimental-strip-types --no-warnings tests/axis.mjs
+      - run: node --experimental-strip-types --no-warnings tests/whereabouts.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: node tests/rig.mjs
+      - run: node tests/shops.mjs
       - run: node --experimental-strip-types --no-warnings tests/copies.mjs
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
         working-directory: site
