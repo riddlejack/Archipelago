@@ -40,7 +40,7 @@ def words(number, several, among, colour, size) -> dict:
                          {"at": several(number(-400, 400), number(-60, 850), number(-400, 400)), "batter": number(0, .8), "panels": number(0, 40, True), "band": number(0, .8), "stairs": stairs, "ruined": shares, "steps": among("plain", "framed"), "which": number(0, 99, True)})}
 
 
-STAIR = 5.02  # in the place of a size of stones: one row of them to every step (viewer/src/oldstone.ts `crusted`)
+STAIR = 5.0  # in the place of a size of stones: one row of them to every step (viewer/src/oldstone.ts `crusted`)
 
 
 def build(M, p: dict) -> tuple[float, float]:
