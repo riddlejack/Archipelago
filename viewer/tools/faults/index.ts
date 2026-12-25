@@ -72,6 +72,26 @@ class Checks {
     this.count('triangles', this.soup.n);
   }
 
+  /** Whether a bar or a rod of a bridge runs through a box and on out of it: those are drawn by their two ends (bridges.ts, `frame`), so the soup has none of them, and the sleeve on a hanger of Tower Bridge seemed to hang on nothing. */
+  private borne(box: number[]): boolean {
+    for (const { mesh } of (this.a.bridges as unknown as { lots: { mesh: { geometry: { instanceCount: number; attributes: Record<string, { array: ArrayLike<number> }> } } }[] }).lots) {
+      const A = mesh.geometry.attributes.ma.array, B = mesh.geometry.attributes.mb.array;
+      next: for (let i = 0; i < mesh.geometry.instanceCount * 4; i += 4) {
+        const r = Math.max(A[i + 3], B[i + 3]) / 2 + 0.13;
+        let from = 0, to = 1, beyond = 0;
+        for (let c = 0; c < 3; c++) {
+          const p = A[i + c], d = B[i + c] - p, lo = box[c] - r, hi = box[c + 3] + r;
+          beyond = Math.max(beyond, lo - p, p - hi, lo - p - d, p + d - hi);
+          if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) continue next; continue; }
+          from = Math.max(from, Math.min((lo - p) / d, (hi - p) / d)); to = Math.min(to, Math.max((lo - p) / d, (hi - p) / d));
+          if (from > to) continue next;
+        }
+        if (beyond > 0.3) return true;
+      }
+    }
+    return false;
+  }
+
   /** Whether these triangles are the cloth of a flag. */
   private cloth(tris: number[]): boolean {
     if (tris.length < 40) return false;
@@ -147,6 +167,7 @@ class Checks {
       if (near) continue;
       // (a flag's cloth: sheets upon sheets that all face one way and the other. Its pole is drawn with the lamps, which are not read here)
       if (who < 0 && size < 8 && this.cloth(all.flatMap((q) => Array.from(list.subarray(first[q], first[q + 1]))))) continue;
+      if (who < 0 && this.borne(b)) continue;
       if (size > 0.4) this.add('hanging', x, b[1], z, size, `${who < 0 ? 'a built part' : `a piece of house ${who}`}, ${r2(wide)} m wide and ${r2(b[4] - b[1])} m tall, hangs ${r2(b[1] - under)} m over what is below it`, new Set(all.flatMap((q) => [...list.subarray(first[q], first[q + 1])])));
     }
     // a turret or a pinnacle whose foot lies mostly over air
@@ -288,7 +309,8 @@ class Checks {
           const q = cell(x, z), c = cells.get(q); if (!c) cells.set(q, [i]); else if (c[c.length - 1] !== i) c.push(i);
           this.count('metres of road', l / m);
           if (s.b) { was = null; continue; }
-          const g = this.floor(x, z), d = this.deep(x, z, g);
+          const own = p[k + 1] + (p[k + 4] - p[k + 1]) * f, deck = (a.street as unknown as { decks: { height(x: number, z: number, kerb: boolean, by: number): number | null } | null }).decks?.height(x, z, false, own) ?? null; // (the map may end a bridge a few metres before its deck does)
+          const g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
           if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)

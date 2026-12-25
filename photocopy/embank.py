@@ -529,6 +529,44 @@ def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, 
     _dry(w, back)
 
 
+def trued(w) -> None:
+    """Once every floor is laid. What `sharp` and `moved` put on the ground beside a wall counts from where the ground lay then: a floor that has raised it since stood there twice as high, as a row of
+    gray cones behind the railing of the quay (under Trump Tower, on the Chicago River). And where somebody has told of a quay in a town's river, the bank that the survey had before it is gone."""
+    from . import things
+    g, G, q = w.grids[0], w.ground[0], w.data.get("close")
+    if q is not None and q.get("edge") is not None and q.get("beside") is not None:
+        on = q["edge"] > .02
+        x, z = (np.broadcast_to(a, on.shape)[on] for a in q["grid"].centres())
+        q["edge"][on] = np.clip(q["beside"][on] - g.sample(G, x, z), 0, q["edge"][on])
+    lines, wet = [q for q in w.data.get("cut") or [] if not q.is_empty], (w.data.get("wet") or {}).get(0)
+    if not lines or wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
+        return
+    floor = surface.rasterize([(q, 1) for q in lines], g) > 0
+    if not floor.any():
+        return
+    by, (i, j) = ndimage.distance_transform_edt(~floor, return_indices=True)
+    told = surface.rasterize([(q, 1) for q in [*lines, *(w.data.get("told_level") or [])] if not q.is_empty], g) > 0
+    roofs = surface.rasterize([(q.geom, 1) for q in w.data["near"].get("building", [])], g) > 0
+    shore = (~wet | (G > level - DEEP)) & ~told & ~roofs & ~things.walks(w) & ~_trodden(w, g) & (by * g.cell < SHORE) & (ndimage.distance_transform_edt(~wet) * g.cell < SHORE)
+    shore &= (G[i, j] > level + .5) & (G < G[i, j] + 1)
+    lab, _ = ndimage.label(shore | wet)
+    shore &= np.isin(lab, np.unique(lab[wet]))
+    G[shore] = np.minimum(G, level - DEEP)[shore]
+
+
+def aground(w) -> None:
+    """A gangway of the map that lies along the edge of a quay that somebody told of is a step or two off, and lay half in the quay, its glass rail hanging before the wall: no bridge."""
+    told = [q for q in w.data.get("told_level") or [] if not q.is_empty]
+    if told and w.data.get("bridges"):
+        quay = shapely.union_all(told).buffer(1.5)
+        lies = lambda b: not b.road and b.length < 30 and (ln := shapely.LineString(b.c)).intersection(quay).length > .6 * ln.length
+        w.data["bridges"] = [b for b in w.data["bridges"] if not lies(b)]
+
+
+DEEP = 1.6  # metres of water before such a quay
+SHORE = 9.0  # metres: how broad a strip of bank before such a quay, in the middle of a town, is taken for what lay there before it
+
+
 def _built(w) -> bool:
     """Whether a river goes through the middle of a town, held at one level: all of its banks are built there."""
     if not w.data.get("held"):
@@ -537,9 +575,26 @@ def _built(w) -> bool:
     return folk.where(w).town > .55
 
 
+def _faced(w, k: np.ndarray) -> np.ndarray:
+    """What is steep between the streets of a city is the side of a ramp, a cutting or a cellar, and is masonry: rock comes to light only where there is a cliff. (Downtown Chicago, which stands
+    on clay, had eight thousand square metres of bare gray rock.)"""
+    from . import folk
+    g = w.grids[0]
+    if folk.where(w).town <= .55:
+        return k
+    crag = (w.data.get("cliff") or {}).get(0)
+    wild = [q for q in (crag, w.data.get("foreshore"), (w.data.get("reef") or {}).get(0)) if q is not None and q.shape == (g.n, g.n) and q.any()]
+    n = k.shape[0] // g.n
+    rock = (k == surface.ROCK) & np.kron(_hard(w, g, (g.n, g.n)), np.ones((n, n), bool))  # (not the outcrops in Central Park)
+    if wild:
+        rock &= ~np.kron(ndimage.distance_transform_edt(~np.logical_or.reduce(wild)) * g.cell < 30, np.ones((n, n), bool))
+    return np.where(rock, surface.PAVING, k).astype(k.dtype) if rock.any() else k
+
+
 def dressed(w, k: np.ndarray) -> np.ndarray:
     """In the middle of a town nothing beside a river is bare rock: where the ground comes down to the water steeper than any pavement, between a pier and a quay, it is walled there too."""
     g, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    k = _faced(w, k)
     if wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
         return k
     G = ndimage.maximum_filter(w.ground[0], 3)  # (a face stands between a high cell and one in the water)
@@ -980,6 +1035,57 @@ def afar(w) -> None:
         w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
 
 
+def _shored(G: np.ndarray, L: np.ndarray, wet: np.ndarray, part: np.ndarray | None = None) -> np.ndarray:
+    """The land beside water in cells of several metres, so that the two meet along a line and not along the cells' corners: a high bank next to a deep bed crossed the water's level now here,
+    now there within each cell, and Chicago's river had teeth of eight metres. From one cell and a half out in the water to as far up the bank the ground goes evenly, as deep and as high as it is there.
+    `part`: how much of each cell the map has under water, which tells the line finer than the cells do."""
+    if part is None:
+        part = wet
+    else:  # (a scan knows better where they differ by more than the shore runs through a cell)
+        near = ndimage.uniform_filter(wet.astype(np.float32), 3)
+        part = np.where((part > .5) == wet, part, np.where((part > .02) & (part < .98) & (near > 0) & (near < 1), part, wet))
+    D = 1 - 2 * ndimage.gaussian_filter(part.astype(np.float32), 1.0, truncate=3)  # -1 out in the water, 1 on land, 0 where they meet
+    by = np.abs(D) < .92
+    # (on an islet or in a ditch there is no cell so far from the shore: there it is as high or as deep as anything close by)
+    most = lambda q, on: ndimage.maximum_filter(np.where(on, q, 0), 5)
+    rise = ndimage.gaussian_filter(np.minimum(_from(G - L, ~wet & ~by), most(G - L, ~wet)), 1.0)
+    fall = ndimage.gaussian_filter(np.minimum(_from(L - G, wet & ~by), most(L - G, wet)), 1.0)
+    even = L + np.where(D > 0, np.clip(rise, .5, None), np.clip(fall, .6, None)) * D
+    much = np.clip((.92 - np.abs(D)) / .2, 0, 1)
+    return np.where(by, G + (even - G) * much, G).astype(G.dtype)
+
+
+def _from(q: np.ndarray, there: np.ndarray) -> np.ndarray:
+    """What the nearest of those cells has."""
+    if not there.any():
+        return q
+    return q[tuple(ndimage.distance_transform_edt(~there, return_distances=False, return_indices=True))]
+
+
+def shores(w) -> None:
+    """The banks of rivers and lakes past the near square, where no wall stands: `_shored`."""
+    g, wet = w.grids[1], (w.data.get("wet") or {}).get(1)
+    levels, n0 = w.data.get("water_level") or [], w.grids[0]
+    if wet is None or len(levels) < 2 or levels[1] is None or not wet.any():
+        return
+    sea = w.data.get("water_sea") or []
+    fresh = wet & ~sea[1] if len(sea) > 1 and sea[1] is not None else wet
+    if not fresh.any():
+        return
+    G = w.ground[1]
+    L = _from(np.asarray(levels[1]), fresh)
+    x, z = g.centres()
+    skip = np.maximum(np.abs(x - n0.cx), np.abs(z - n0.cz)) < n0.half + 1.5 * g.cell
+    skip = skip | (ndimage.distance_transform_edt(~(wet & ~fresh)) * g.cell < 40) if (wet & ~fresh).any() else skip
+    walls = [shapely.LineString(q[0]).buffer(2.2 * g.cell) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if walls:
+        skip = skip | (surface.rasterize([(q, 1) for q in walls], g) > 0)
+    many = 4
+    fine = type(g)(g.half, g.n * many, g.cx, g.cz)
+    part = surface.rasterize([(q["poly"], 1) for q in w.data.get("water") or []], fine).reshape(g.n, many, g.n, many).mean((1, 3), dtype=np.float32)
+    w.ground[1] = np.where(skip, G, _shored(G, L, fresh, part)).astype(G.dtype)
+
+
 def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     """Where a wall would lift its ground over the path that runs along it, on a slope that goes on up behind: the path is a shelf in a cliff, and what the survey has as a wall is the cliff over it
     (ledge.py builds what holds such a path)."""
@@ -1134,7 +1240,7 @@ def sharp(w) -> None:
     want = np.where(sags, back, np.where(inside, level, now))
     edge, quiet = np.zeros((f.n, f.n), np.float32), np.zeros((f.n, f.n), bool)
     edge[band], quiet[band] = want - now, inside
-    q["edge"], q["quiet"] = edge, quiet
+    q["edge"], q["quiet"], q["beside"] = edge, quiet, g.sample(G, *np.broadcast_arrays(*f.centres())) + edge
 
 
 def eased(w, was: np.ndarray, anew: bool = False) -> None:
@@ -1190,6 +1296,9 @@ def moved(w, runs: list, reach: float = 2.2) -> None:
         edge[near] = want - g.sample(w.ground[0], x, z)
         quiet[near] |= out
         q["edge"], q["quiet"] = edge, quiet
+        if q.get("beside") is None:
+            q["beside"] = g.sample(w.ground[0], *np.broadcast_arrays(*q["grid"].centres())) + edge
+        q["beside"][near] = want
 
 
 def standing(w) -> list[np.ndarray]:

@@ -1488,6 +1488,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
                 tags["parts"] = sub
             jobs.append((tags, poly, True))
     far.sort(key=lambda t: -t[0])
+    w.data["unraised"] = [q[1:] for q in far[9000:]]  # (farhouses.py)
     far[9000:] = [(1.0, f.props, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area)) for f in beyond.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     for _, p, poly in far:
         if p["id"] not in seen:
