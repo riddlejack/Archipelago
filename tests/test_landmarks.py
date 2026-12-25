@@ -287,3 +287,11 @@ def test_aisles_of_one_floor_are_one_tall_room():
     out = _aisles([({"height": 37.0, "num_floors": 1}, nave), ({"num_floors": 1}, all_), ({"num_floors": 1}, chapel), ({"num_floors": 3}, cloister)], 12000)
     assert [q.get("height") for q, _ in out] == [37.0, 18.5, 11.1, None]
     assert _aisles([({"num_floors": 1}, chapel)], 300) == [({"num_floors": 1}, chapel)]
+
+
+def test_a_front_that_goes_into_its_doors_is_one_wall():
+    from photocopy.churches import _planed
+    west = [(0, 0), (3, 3), (3, 5), (0, 8), (0, 13), (3.5, 17), (3.5, 21), (0, 25), (0, 30)]
+    T = shapely.Polygon([*west, (70, 30), (80, 22), (84, 15), (80, 8), (70, 0)])
+    out = _planed(T)
+    assert out.contains(shapely.box(.1, 1, 3, 29)) and out.intersection(shapely.box(60, -5, 90, 40)).equals(T.intersection(shapely.box(60, -5, 90, 40)))
