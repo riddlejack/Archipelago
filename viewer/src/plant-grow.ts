@@ -388,36 +388,36 @@ function bloom(b0: Bloom, seed: number): Plant {
   return g;
 }
 
-/** One form, grown a few ways: `radius` is how far each spreads in its own heights, `tall` how tall it was meant to be, metres. `h` is how tall this kind stands here. */
-export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): Grown[] {
-  const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
-  if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box, face));
-  if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => hydrangea(seed + i * 7, leaf, i < 3 ? extra : null, at(t), [.70, .62, .66, .64][i])); // (and one bush in four has no heads yet)
-  if (form === 'mum') return [0, 1, 2].map((i) => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
-  if (form === 'fountain') return [0, 1].map((i) => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
-  if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
+/** One form, to be grown a few ways, each when it is called for (one alone can take a tenth of a second): `radius` is how far each spreads in its own heights, `tall` how tall it was meant to be, metres. `h` is how tall this kind stands here. */
+export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): (() => Grown)[] {
+  const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): (() => Grown)[] => Array.from({ length: n }, (_, i) => () => ({ plant: f(seed + i * 7), radius, tall: 0 }));
+  if (box) return [0, 1, 2].map((i) => () => hedge(seed + i * 7, leaf, extra, h[1], box, face));
+  if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => () => hydrangea(seed + i * 7, leaf, i < 3 ? extra : null, at(t), [.70, .62, .66, .64][i])); // (and one bush in four has no heads yet)
+  if (form === 'mum') return [0, 1, 2].map((i) => () => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
+  if (form === 'fountain') return [0, 1].map((i) => () => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
+  if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => () => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
-  if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.0], [0.6, 1.35], [0.45, 2.0]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R, i === 3));
-  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
+  if (form === 'tussock') return [0.25, 0.75].map((t, i) => () => tussock(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.0], [0.6, 1.35], [0.45, 2.0]].map(([t, R], i) => () => hummock(seed + i * 7, leaf, extra, at(t), R, i === 3));
+  if (form === 'bracken') return [0.3, 0.7].map((t, i) => () => bracken(seed + i * 7, leaf, at(t)));
   // agaves and aloes are broad, yuccas and their like narrow. One in a few is in flower
-  if (form === 'rosette' || form === 'swords') return [0.25, 0.6, 0.8].map((t, i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), form === 'swords'));
-  if (form === 'flax') return [0.2, 0.55, 0.75, 0.9].map((t, i) => flax(seed + i * 7, leaf, extra, at(t), [0, 0, 3, 4][i], h[1] < 2));
-  if (form === 'treefern') return [0.1, 0.45, 0.85].map((t, i) => treefern(seed + i * 7, leaf, at(t)));
-  if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'cholla') return [0.35, 0.8].map((t, i) => cholla(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'rosette' || form === 'swords') return [0.25, 0.6, 0.8].map((t, i) => () => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), form === 'swords'));
+  if (form === 'flax') return [0.2, 0.55, 0.75, 0.9].map((t, i) => () => flax(seed + i * 7, leaf, extra, at(t), [0, 0, 3, 4][i], h[1] < 2));
+  if (form === 'treefern') return [0.1, 0.45, 0.85].map((t, i) => () => treefern(seed + i * 7, leaf, at(t)));
+  if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => () => yucca(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => () => pricklypear(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'cholla') return [0.35, 0.8].map((t, i) => () => cholla(seed + i * 7, leaf, extra, at(t)));
   // a saguaro is past fifty before it has an arm; what never grows tall is an organ pipe's clump
-  if (form === 'saguaro') return [0.05, 0.45, 0.7, 0.95].map((t, i) => saguaro(seed + i * 7, leaf, extra, at(t), at(t) < 4 ? 0 : [0, 1, 3, 5][i], h[1] < 5));
-  if (form === 'barrel') return [0.15, 0.7].map((t, i) => barrel(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'hedgehog') return [0.15, 0.5, 0.85].map((t, i) => hedgehog(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'fanpalm') return [0.25, 0.75].map((t, i) => fanpalm(seed + i * 7, leaf, at(t)));
-  if (form === 'bamboo') return [0.3, 0.8].map((t, i) => bamboo(seed + i * 7, leaf, at(t)));
-  if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'saguaro') return [0.05, 0.45, 0.7, 0.95].map((t, i) => () => saguaro(seed + i * 7, leaf, extra, at(t), at(t) < 4 ? 0 : [0, 1, 3, 5][i], h[1] < 5));
+  if (form === 'barrel') return [0.15, 0.7].map((t, i) => () => barrel(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'hedgehog') return [0.15, 0.5, 0.85].map((t, i) => () => hedgehog(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'fanpalm') return [0.25, 0.75].map((t, i) => () => fanpalm(seed + i * 7, leaf, at(t)));
+  if (form === 'bamboo') return [0.3, 0.8].map((t, i) => () => bamboo(seed + i * 7, leaf, at(t)));
+  if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => () => ocotillo(seed + i * 7, leaf, extra, at(t)));
   if (form === 'rush') return ways(3, (s) => rush(s, leaf), 0.4);
   if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed', form === 'reed' ? extra : null), 0.4);
   if (form === 'wand' || form === 'twigs') return ways(3, (s) => wands(s, leaf, form === 'twigs'), 0.45);
-  if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });
+  if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => () => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });
   if (form === 'broad' || form === 'great') return ways(2, (s) => broad(s, leaf), 0.6);
   if (form === 'stems') return ways(2, (s) => stems(s, leaf), 0.4);
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
@@ -426,8 +426,8 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'chips') return ways(3, (s) => chipped(s), 0.45);
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
-  if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));
+  if (b && FLOWERS.includes(form)) return [0, 1].map((i) => () => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
   const o = LOOKS[form] ? form : 'shrub';
-  return [0.2, 0.75].map((t, i) => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own && dressed(o, own.doc, own.cells, at(t))));
+  return [0.2, 0.75].map((t, i) => () => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own && dressed(o, own.doc, own.cells, at(t))));
 }

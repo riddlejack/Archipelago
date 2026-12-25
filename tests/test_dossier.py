@@ -116,6 +116,30 @@ def test_undescribed_streets_get_what_is_usual(sure, least, most):
     assert roads[-1].props["road_surface"][0] == dict(value="bricks", between=None)  # which only a touch tells of
 
 
+def test_a_street_has_one_surface_and_its_neighbours_have_a_say():
+    def town(told):
+        w = world()
+        roads = [street(f"S{i}", (i % 20) * 30 - 300) for i in range(200)]
+        for i, f in enumerate(roads):
+            f.geom = shapely.affinity.translate(f.geom, 0, (i // 20) * 30 - 150)
+        some = [street("Long Street", x) for x in (-250, 0, 250)]
+        some[0].props["road_surface"] = [dict(value=told, between=None)]
+        round_ = [street(f"T{i}", i * 20 - 200, road_surface=[dict(value=told, between=None)]) for i in range(20)]
+        w.data["near"] = dict(segment=[*roads, *some, *round_])
+        fact = dossier.fact
+        dossier.fact = lambda w, name: SimpleNamespace(shares=dict(earth=.3, paved=.7), how="counted")
+        try:
+            dossier.unsaid(w)
+        finally:
+            dossier.fact = fact
+        got = lambda f: next((r["value"] for r in f.props.get("road_surface") or []), "paved")
+        return np.mean([got(f) != "paved" for f in roads]), [got(f) for f in some]
+    paved, long_ = town("paved")
+    bare, also = town("dirt")
+    assert set(long_) == {"paved"} and set(also) == {"dirt"}
+    assert paved < .1 and bare > .6
+
+
 def test_roofs_from_above():
     """Red roofs in the west, grey in the east, every one smaller than a pixel."""
     w, rng = world(), np.random.default_rng(1)
