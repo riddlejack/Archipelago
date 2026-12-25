@@ -423,7 +423,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await fall;
     if (gone()) return;
     a.run();
-    me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
+    me.where ||= [a.doc.place.locality ?? a.doc.place.park ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();

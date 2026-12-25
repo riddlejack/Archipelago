@@ -165,6 +165,23 @@ def test_bricks_end_in_a_band_of_concrete_where_side_walks_are_poured():
             assert all(ring(q).intersection(ring(o)).area < .05 for r, o in flat if o is not q and r[2] != paving.CONCRETE)
 
 
+def test_bricks_reach_the_gutter_where_a_bed_only_comes_under_it(monkeypatch):
+    plant = paving.planted
+
+    def edge(bed):
+        monkeypatch.setattr(paving, "planted", lambda w: plant(w) + bed)
+        w = town("US")
+        w.data["near"]["segment"][0].props["road_surface"] = [{"value": "paving_stones", "between": None}]
+        paving.lay(w)
+        q = max((q for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05), key=len)
+        ends = np.concatenate([q[:, :2], q[:, :2] + q[:, 2:4] * q[:, 4:5]])
+        return ends[(ends[:, 0] > -50) & (ends[:, 0] < -44), 1].max()
+
+    whole = edge([])
+    assert abs(edge([shapely.box(-52, whole - .12, -42, whole + 1)]) - whole) < .01  # it left a gap as broad as a hand
+    assert whole - 1.1 < edge([shapely.box(-52, whole - .8, -42, whole + 1)]) < whole - .7  # a bed that does stand in the street keeps them off
+
+
 def test_a_road_somebody_calls_brick_is_red_or_as_told():
     from photocopy import facades, touches
     for how, want in (({}, paving.BRICK), ({"colour": "#b08a50"}, facades.linear("#b08a50"))):
@@ -556,3 +573,98 @@ def test_drafts_know_the_same_field_stones():
     assert drafts == paving.FIELD
     line = next(q for q in code.splitlines() if q.startswith("const SEEN"))
     assert [tuple(map(float, m)) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", line)] == [q[:3] for q in paving.SEEN] and all(q[3] for q in paving.SEEN)
+
+
+def test_a_street_laid_level_ends_at_its_wall():
+    """Its height went on over the wall into the yard below, as a dune of flagstones, and the wall, which held nothing up any more, was taken away."""
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 128)
+    x, z = g.centres()
+    street = Feature(shapely.LineString([(0, -50), (0, 50)]), {"class": "pedestrian", "subtype": "road", "id": "s"})
+
+    def after(walls):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x > 4, -2.2, .12 * np.sin(z)).astype(np.float32)], data={"near": {"building": [], "segment": [street]}, "embanked": walls})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        paving._grade(w, [(street, 5)])
+        return w
+    n = np.linspace(-50, 50, 11)
+    w = after([(np.column_stack([np.full(11, 4.), n]), np.zeros(11), np.full(11, -2.2), False, False)])
+    assert np.abs(w.height(np.full(40, 5.5), np.linspace(-40, 40, 40)) + 2.2).max() < .05  # the yard stays where it was
+    assert np.ptp(w.height(np.full(40, 2.), np.linspace(-40, 40, 40))) < .1  # and the street is level up to its wall
+    assert after([]).height(6, 0)[0] > -1.6  # without one it is a bank, and is laid smooth
+
+
+def test_no_street_is_left_out():
+    """One of stones, off by itself with no house beside it, was promised its stones, got none, and no tar either."""
+    lone = road([(-110, 100), (-20, 105)], "service", road_surface=[{"value": "sett", "between": None}])
+    w = town("PT", [lone])
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if f.geom.distance(lone.geom) > 32]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
+    laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
+    stones = [q for q, r in zip(laid, w.data["kerb_runs"]) if r[2] in (paving.SETTS, paving.ROWS)]
+    assert shapely.union_all(tar + laid).buffer(.1).intersection(lone.geom).length > .9 * lone.geom.length
+    assert shapely.union_all(stones).intersection(lone.geom).length > .9 * lone.geom.length
+
+
+def quayside(under=True, z=33.0):
+    """A town whose first street runs along the wall of a quay that comes a metre and a half before the end of its tar."""
+    w = town("FR", [road([(-100, 30), (100, 30)], "primary")] + ([road([(-100, 38), (100, 38)], "service")] if under else []))
+    line = np.array([(100.0, z), (-100.0, z)])
+    w.data["embanked"] = [(line, np.full(2, 0.0), np.full(2, -5.0), True, True)]
+    return w
+
+
+def test_a_street_ends_at_the_wall_of_its_quay():
+    w = quayside()
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = shapely.union_all([t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]).buffer(.01)
+    assert tar.covers(shapely.LineString([(-60, 32.7), (-20, 32.7)]))
+    assert not tar.intersects(shapely.LineString([(-60, 33.4), (-20, 33.4)]))  # what the map gives it too much, over the river
+    assert tar.covers(shapely.LineString([(-60, 38), (-20, 38)]))  # the lane at the water's edge has its own
+
+
+def test_no_trunk_stands_in_a_parks_walk():
+    from photocopy import trees
+    walk, side = road([(-40, 100), (40, 100)], "footway"), road([(-40, 110), (40, 110)], "footway", subclass="sidewalk")
+    w = town("US", [walk, side])
+    T = trees.off_road(np.array([[0, 100.4, 15, 4], [10, 104, 15, 4], [20, 110.2, 15, 4]], np.float32), np.ones(3, bool), paving.trodden(w))
+    assert T[0, 3] == 4 and 1.3 < T[0, 1] - 100 < 1.8  # beside it now
+    assert (T[1:, :2] == np.float32([[10, 104], [20, 110.2]])).all()  # a street's own tree has a pit in the pavement
+
+
+def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
+    """Before the street it crosses houses stand close along it, and there it was laid from wall to wall; beyond there are none, and nothing at all was laid."""
+    lane, over = road([(-110, 100), (110, 100)], "service"), road([(-70, 60), (-70, 118)])
+    w = town("VE", [lane, over])
+    w.data["near"]["building"] += [Feature(shapely.box(x, z, x + 6, z + 8), {"id": f"n{x}{z}"}) for x in range(-110, -76, 7) for z in (89, 103)]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
+    laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
+    assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
+
+
+def test_the_stripes_of_two_crossings_do_not_lie_one_over_the_other():
+    ways = [road([(-100, 100), (0, 100)], "secondary"), road([(0, 100), (100, 100)], "secondary"), road([(0, 100), (90, 58)], "secondary")]
+    w = town("IT", ways)
+    w.data["near"]["infrastructure"] = [Feature(shapely.Point(p), {"class": "crossing", "source_tags": {"crossing": "marked", "crossing:markings": "zebra"}.items()}) for p in ((17, 100), (18, 91.6))]
+    paving.lay(w)
+    p = w.data["paint"]
+    bars = [shapely.LineString([r[:2], r[2:4]]).buffer(r[4] / 2, cap_style="flat") for r in p.astype(float) if r[4] > .4 and np.hypot(*(r[:2] - r[2:4])) > 2]
+    assert len(bars) > 5
+    assert max(a.intersection(b).area for i, a in enumerate(bars) for b in bars[:i]) < .05
+
+
+def test_a_lane_of_stones_ends_at_the_wall_of_its_quay():
+    w = quayside(under=False, z=33.0)
+    w.data["near"]["segment"][-1] = road([(-100, 30), (100, 30)], "living_street", road_surface=[{"value": "sett", "between": None}])
+    w.data["near"]["building"] += [Feature(shapely.box(x, 24, x + 8, 26.5), {"id": f"q{x}"}) for x in range(-90, -10, 9)]
+    paving.lay(w)
+    laid = [q for r in w.data["kerb_runs"] for q in [rows(w, r)] if np.abs(q[:, 1] - 30).min() < 6 and np.ptp(q[:, 0]) > 20]
+    assert laid
+    for q in laid:
+        assert np.concatenate([q[:, 1], q[:, 1] + q[:, 3] * q[:, 4]]).max() < 33.1

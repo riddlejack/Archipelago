@@ -587,6 +587,39 @@
    ]
   },
   {
+   "id": "mown-turf",
+   "name": "a closed lawn from above, blade by blade",
+   "for": [
+    "grass",
+    "lawn",
+    "pasture",
+    "mown"
+   ],
+   "colour": [
+    0.085,
+    0.125,
+    0.038
+   ],
+   "rough": 0.9,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "ambientCG, Grass005",
+     "by": [
+      "Lennart Demes"
+     ],
+     "depth": 0.0053,
+     "level": 0.3978,
+     "files": {
+      "colour": "mown-turf.webp",
+      "relief": "mown-turf-relief.webp"
+     },
+     "bytes": 713092
+    }
+   ]
+  },
+  {
    "id": "straw",
    "name": "last year's grass lying dead",
    "for": [

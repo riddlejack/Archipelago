@@ -404,7 +404,7 @@ def shift(w, X: np.ndarray, y: np.ndarray, Z: np.ndarray, low: np.ndarray, high:
     far = np.interp((y[None, :, None] - low[:, None, :]) / np.maximum(tall, 1)[:, None, :], *q["usual"]) * much[:, None, :]
     dx, dz, sure = far * way[0][:, None, :], far * way[1][:, None, :], np.zeros(X.shape)
     for s in q["walls"]:
-        d, j = s["tree"].query(np.column_stack([X.ravel(), Z.ravel()]), distance_upper_bound=REACH + 8)
+        d, j = s["tree"].query(np.column_stack([X.ravel(), Z.ravel()]), distance_upper_bound=REACH + 8, workers=-1)
         j = np.minimum(j, len(s["way"]) - 1)
         off = np.column_stack([X.ravel(), Z.ravel()]) - s["way"][j]
         side = np.abs(off[:, 0] * s["face"][j, 1] - off[:, 1] * s["face"][j, 0])

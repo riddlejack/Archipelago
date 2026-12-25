@@ -240,7 +240,7 @@ export class Street {
       (x, z) => { let on = !doc.springs?.vents.length && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
-    roads.lay();
+    await inSpells(roads.lay());
     await breath();
     s.decks = roads.decks;
     s.roads = roads;

@@ -104,7 +104,7 @@ export class Ui {
     document.body.append(this.over, this.root);
     for (const e of ['pointermove', 'pointerdown', 'focusin']) addEventListener(e, () => this.wake(), { passive: true });
     this.miles = /^(US|GB|LR|MM)$/i.test(doc.place.cc ?? '');
-    const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
+    const place = [doc.place.locality ?? doc.place.park ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
     const head = h('<header><h1></h1><p></p></header>');
     head.querySelector('h1')!.textContent = doc.title ?? doc.place.locality ?? 'Somewhere real';
     head.querySelector('p')!.textContent = place === doc.title ? '' : place;

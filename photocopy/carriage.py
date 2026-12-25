@@ -20,6 +20,7 @@ USES = ("cars", "turn", "bus", "cycle", "park", "angled", "square", "half", "edg
 CODE = {u: i for i, u in enumerate(USES)}
 TAR, CONCRETE = 0, 1
 RANK = {c: i for i, c in enumerate(("motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "unknown"))}
+MINOR = {"unclassified", "residential", "living_street", "service", "unknown"}
 EVERY = 2.4  # metres between rows of points
 GROUND = -9999.0  # for a height: wherever the ground is
 COLUMNS = 11  # x, z, height, along, across, from the strip's middle, half the strip, from the kerb, use, street, to where one stops
@@ -123,6 +124,8 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
         much = suburb.poured(w) if s.props.get("lawn") else look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1)
+        if look.concrete < .05 and cls not in MINOR:  # where it is that rare it is some back street: the great road past the Colosseum came out of concrete
+            much = 0
         kind = CONCRETE if town and luck(11) < much else TAR
         if town and s.props.get("subclass") == "driveway" and poured:
             kind = CONCRETE

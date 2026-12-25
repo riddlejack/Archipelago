@@ -320,7 +320,8 @@ export class Life {
       const strolls = plan === 'beast' ? Array.from({ length: n }, (_, i) => i * NUM).map((o): [number, number, number] => { const q = list.beast, u = q[o + 8] / 2, v = q[o + 9], c = Math.cos(q[o + 2]), e = Math.sin(q[o + 2]); return [q[o] + u * c - v * e, q[o + 1] + u * e + v * c, u + Math.abs(v) + q[o + 4] * 1.5]; }) : [];
       const patch = footing(strolls, site.eye, (x, z) => { const up = step(x, z), m = [terrain.close, terrain.rings[0]].find((q) => q?.holds(x, z)); return up && m ? terrain.height(x, z) + up - m.shown(x, z) : 0; }), over = patch && footingNode(patch);
       const under = (xz: N) => { const g = ground.groundNode(xz); return over ? { y: g.y.add(over(xz)), up: g.up } : g; }, M = plan === 'beast' ? marks : [];
-      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
+      const grown = async (fine: boolean) => { const all: ReturnType<typeof growBeast>[] = []; for (const b of bodies[plan]) { all.push(b(fine)); await breath(); } return all; };
+      const fine = new Herd(await grown(true), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(await grown(false), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
       fine.mesh.castShadow = true;
       if (plan === 'beast') for (const m of modelled) L.beside.set(m.row, { make: async () => {

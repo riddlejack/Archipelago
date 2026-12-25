@@ -416,7 +416,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     bushes = _bushes(got, z, season, cold, next((m["turned"][0] for m in w.data.get("gone", {}).values() if m.get("turned")), None), (day - 1) / 31)
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes in, and no heath at all: that grows where grass is thin and poor
         close = float(np.clip((.52 - straw) / .30, 0, 1))
-        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - (1 if b["form"] in ("dwarf", "heather", "krummholz") else .95) * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
+        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - (1 if kind != "alpine" and b["form"] in ("dwarf", "heather", "krummholz") else .95) * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
     flowers = _flowers(blooms, T[GRASS][0], season + (day - 1) / 31)
     flowers = _over(flowers, got, season)
     if kind != "desert":
@@ -628,7 +628,9 @@ def fallen(w, season: float | None) -> np.ndarray | None:
     k = w.data["classes"][0]
     k = k[::k.shape[0] // n, ::k.shape[0] // n]
     lay = np.clip(lay * 1.6, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)
-    return np.dstack([col, np.where(w.data["plants"]["low"][::2, ::2] == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
+    low = w.data["plants"]["low"][::2, ::2]
+    lay = np.where(low == 254, .6 * lay**1.5, lay)  # (whoever mows a lawn rakes it, or the mower cuts them up: they lie thick only round the trees)
+    return np.dstack([col, np.where(low == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
 
 
 def golden(w) -> None:
@@ -733,7 +735,8 @@ def grow(w) -> None:
         c, k = w.data["colours"][0], w.data["classes"][0]
         at = np.arange(c.shape[0]) * leaves.shape[0] // c.shape[0]
         on, k = leaves[np.ix_(at, at)], k[np.ix_(*[np.arange(c.shape[0]) * k.shape[0] // c.shape[0]] * 2)]
-        c += (.55 * on[..., 3] * (k != FOREST))[..., None] * (on[..., :3] * .8 - c)
+        # (little of it where grass stands: its blades take their colour from the ground, and a lawn with leaves on it was a lawn of straw)
+        c += (np.where(np.isin(k, (GRASS, MOWN)), .2, .55) * on[..., 3] * (k != FOREST))[..., None] * (on[..., :3] * .8 - c)
         w.note("fallen leaves", "inferred", "the trees that stand here, the month", "leaves lie under the broad-leaved trees that drop them, thickest in November, in the colours those trees have; where each lies is invented")
     laser = (w.data.get("scans") or [None])[0] is not None
     p["scanned"] = laser or (w.data.get("canopy") or [None])[0] is not None

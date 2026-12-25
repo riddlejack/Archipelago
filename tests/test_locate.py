@@ -145,7 +145,7 @@ def test_files_for_a_browser(tmp_path):
     key = np.array([int(v) for v in name.split("_")])
     assert np.abs((t["at"] / 65536 + key) / b.TILE - place[whose]).max() < 1e-6
     assert np.abs(t["print"] / 254 - prints[whose]).max() < 0.005
-    p = np.frombuffer((tmp_path / f"p/{name}-1.bin").read_bytes(), [("xy", "<u2", (b.POINTS, 2)), ("looks", "u1", (b.POINTS, b.LOOKS // 2))])[2]  # the seventh of the tile
+    p = np.frombuffer((tmp_path / f"p/{name}-0.bin").read_bytes(), [("xy", "<u2", (b.POINTS, 2)), ("looks", "u1", (b.POINTS, b.LOOKS // 2))])[6]  # the seventh of the tile
     assert np.abs(p["xy"] / 64 - xy[whose[6]]).max() < 0.01
     low = ((p["looks"] & 15).astype("i1") ^ 8) - 8
     assert np.abs(low / 7 / b.REACH - looks[whose[6]][:, ::2].clip(-0.4, 0.4)).max() < 0.03
