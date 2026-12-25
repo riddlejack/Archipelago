@@ -720,7 +720,9 @@ def _classes(w: World):
                 lab, n = ndimage.label(snow)
                 snow &= (np.bincount(lab.ravel(), minlength=n + 1) * grid.cell**2 >= 60)[lab]
             lies = snow | _lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation)
-            k[lies & (k != surface.ASPHALT) & ~(_kept(w, grid) if r == 0 and lies.any() else False)] = surface.SNOW
+            if r == 0 and lies.any():
+                lies &= ~_kept(w, grid)
+            k[lies & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
