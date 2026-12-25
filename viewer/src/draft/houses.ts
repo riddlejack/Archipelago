@@ -407,7 +407,7 @@ const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottag
 const STORE = /^west storefront$/;
 /** In the big towns of Africa and Asia the house of one to three floors its owner began with still stands beside the block of six its neighbour has put up since:
  *  how high such a one is, where nobody has measured it (0: none). They all came out as high as each other, like a street in Europe. */
-const humble = (plot: Plot, l: Lot): number => (plot.living !== 'city' || plot.old || l.told || l.floors || l.part || l.main || l.area < 40 || l.area > 330 || (l.use && l.use !== 'house' && l.use !== 'shop') || !BUSTLE.test(plot.kit.cc) || roll(l.seed, 91) > 0.36 ? 0 : 3.3 * (1 + Math.floor(roll(l.seed, 92) * 2.7)));
+const humble = (plot: Plot, l: Lot): number => (plot.living !== 'city' || plot.old || l.told || l.floors || l.part || l.main || l.area < 40 || l.area > 420 || (l.use && l.use !== 'house' && l.use !== 'shop') || !BUSTLE.test(plot.kit.cc) || roll(l.seed, 91) > 0.36 ? 0 : 3.3 * (1 + Math.floor(roll(l.seed, 92) * 2.7)));
 
 /** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
 const FAMED = /^(brownstone|west storefront|hanse brick house|brussels house|brussels brick|tenement|painted tenement|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
