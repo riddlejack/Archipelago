@@ -21,7 +21,7 @@ export class Finder {
 
   constructor(private readonly on: { pick(p: Place, when?: string): void; look(p: Place | null): void; open(is: boolean): void; /** places built in full by such a name */ built(text: string): Place[]; /** what is to be said of a place found that is one of these */ tag(p: Place): string }) {
     this.field = el('input', {
-      type: 'text', id: 'find', placeholder: 'Any place or address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
+      type: 'text', id: 'find', placeholder: 'Or any place on Earth', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
       'aria-expanded': 'false', 'aria-controls': 'found', 'aria-autocomplete': 'list',
       oninput: () => void this.read(), onfocus: () => void this.search.warm(), onkeydown: (e: KeyboardEvent) => this.key(e),
     });

@@ -534,7 +534,9 @@ export class Water {
         // sand the water has left: from this wave if it has turned, and from the one before
         const line = max(select(q.greaterThan(0.5), Z, z), up(id.sub(1)).sub(f.mul(0.1))), wet = smoothstep(0, 0.09, line.sub(g)).mul(smoothstep(-0.05, 0.01, g)).mul(m.w);
         // the skin lies on the sand all the way up, or its triangles would show where it ends; a pixel with nothing on it shows the sand
-        const lift = select(g.lessThan(-0.02), wash, g.add(film).add(0.01)).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
+        // (but not up a wall: there its corners stood metres high before the rock, as white cones)
+        const up_ = min(g, mix(float(0.6), float(R).mul(2), m.w));
+        const lift = select(g.lessThan(-0.02), wash, up_.add(film).add(0.01)).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
         const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
         const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.05, 0.28, Z)); // (in shelter the water only laps, and leaves no white)
         // on rock it does not run up; it breaks over the edge
