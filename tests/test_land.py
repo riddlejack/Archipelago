@@ -778,13 +778,13 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     # and where the lower paving ran in under a high bank, the wall takes the whole of it, and leaves alone a stretch with a garden above
     w = world(surface.COBBLE)
     w.ground[0] = np.where(z < 0, np.interp(x, [-4.6, -3], [5, .2]), h).astype(np.float32)
-    w.data["classes"][0][-60:, :g.n] = surface.GRASS
+    w.data["classes"][0][148:, :g.n] = surface.GRASS
     was = w.ground[0].copy()
     assert drywall.squared(w) == 1
     top = w.data["drywalls"][0][:, 5]
     assert abs(top[4:16] - 5).max() < .2 and abs(top[-4:] - 1.2).max() < .01
     assert w.height(np.full(20, -1.5), np.linspace(-24, -6, 20)).min() > 4.6
-    assert (w.ground[0][-20:] == was[-20:]).all()
+    assert (w.ground[0][82:] == was[82:]).all()
     apron.even(w)
     assert w.height(np.full(20, -1.5), np.linspace(-24, -6, 20)).min() > 4.6
 
