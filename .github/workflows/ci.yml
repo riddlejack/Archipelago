@@ -13,11 +13,64 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Everything runs on main, on the branch where all the others come together, and on what people send from outside. A helper's branch gets one quick look at what it changed: twelve
+# branches with all of it each, at every push, held every machine there is, and what was ready waited an hour for its turn.
 jobs:
+  quick:
+    name: What this branch changed
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/claude/project-thread-gvxt3m'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: "*/package-lock.json"
+      - id: what
+        run: |
+          python tests/affected.py origin/claude/project-thread-gvxt3m | tee affected.txt
+          echo "viewer=$(grep -cx viewer affected.txt)" >> "$GITHUB_OUTPUT"
+          echo "site=$(grep -cx site affected.txt)" >> "$GITHUB_OUTPUT"
+          echo "tests=$(grep '^tests/' affected.txt | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - run: pip install -e ".[test,usd]"
+      - if: steps.what.outputs.tests != ''
+        run: python -m pytest -q -n 4 --dist loadfile --durations=5 $TESTS
+        env:
+          TESTS: ${{ steps.what.outputs.tests }}
+          OPENBLAS_NUM_THREADS: 1
+          OMP_NUM_THREADS: 1
+      - if: steps.what.outputs.viewer != '0' || steps.what.outputs.site != '0'
+        run: npm ci --no-audit --no-fund && npm run build
+        working-directory: viewer
+      - if: steps.what.outputs.site != '0'
+        run: npm ci --no-audit --no-fund && npm run build
+        working-directory: site
+      - name: Every shader two worlds ask for, made by Chrome's own WebGPU
+        if: steps.what.outputs.viewer != '0'
+        run: |
+          python tests/make_world.py worlds/valley
+          python tests/make_world.py --town worlds/town
+          photocopy export worlds/valley --out valley.html
+          photocopy export worlds/town --out town.html
+          npm install -g --no-audit --no-fund playwright-core@1.63.0
+          playwright-core install --only-shell chromium
+          node tests/shaders.mjs valley.html
+          node tests/shaders.mjs town.html
+
   tests:
     name: ${{ matrix.name }}
     # a branch of ours has had its run when it was pushed; its pull request need not run all of it again
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m')) || github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     strategy:
@@ -49,7 +102,7 @@ jobs:
       fail-fast: false
       matrix:
         photo: [1, 2]
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m')) || github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -91,7 +144,7 @@ jobs:
 
   shaders:
     name: Shaders on a real card, ${{ matrix.world }}
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m')) || github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
@@ -132,7 +185,7 @@ jobs:
 
   islands:
     name: The six islands
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m')) || github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -155,7 +208,7 @@ jobs:
 
   site:
     name: Shared world site
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m')) || github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
