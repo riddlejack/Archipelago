@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import shapely
 
 from . import __version__, store
 
@@ -619,6 +620,16 @@ def _overlook(at: tuple[float, float], alone: bool) -> dict | None:
     return seen
 
 
+def _called(w) -> str:
+    """What people call the place. Out of any town that is the park one stands in, not the county: nobody has been to Coconino County to see the Grand Canyon."""
+    if not (w.place.get("village") or w.place.get("locality")):
+        here = shapely.Point(0, 0)
+        parks = [f for f in w.data["near"].get("land_use", []) if f.name and f.props.get("class") == "national_park" and f.geom.contains(here)]
+        if parks:
+            w.place["park"] = min(parks, key=lambda f: f.geom.area).name
+    return next((w.place[k] for k in ("village", "locality", "park", "county", "region") if w.place.get(k)), "World")
+
+
 def make(a):
     from . import build, bundle, photo
     if a.photo and not a.at and not Path(a.photo).exists() and re.match(r"-?\d+(\.\d+)?,\s*-?\d", a.photo):  # a place where a photo would go
@@ -658,7 +669,7 @@ def make(a):
             store.write(kept, {**{k: v for k, v in w.__dict__.items() if k[0] != "_"}, "frame": at, "_mark": mark})
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
     w.data["overlook"] = seen
-    name = a.title or (seen or {}).get("name") or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
+    name = a.title or (seen or {}).get("name") or _called(w)
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
     from . import touches
@@ -768,7 +779,7 @@ def album(a):
                 w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
                 build.build(w)
                 _ask_others(w, a)
-                bundle.write(w, out, w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
+                bundle.write(w, out, _called(w))
                 save(w, out)
             w = load(out)
             have = {p["id"] for p in json.loads((out / "world.json").read_text())["photos"]}

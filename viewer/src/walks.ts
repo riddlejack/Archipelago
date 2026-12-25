@@ -211,7 +211,7 @@ export class Walks {
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
-      this.across(w, roads);
+      yield* this.across(w, roads);
       if (!w.deck && w.c !== 'living_street') this.middle(w, roads, ground);
       this.life(w);
       // people come from far away for these
@@ -466,14 +466,15 @@ export class Walks {
     }
   }
 
-  private across(w: Walk, roads: Roads): void {
+  private *across(w: Walk, roads: Roads): Generator<void, void> {
     const at: At = { x: 0, z: 0, dx: 0, dz: 0 }, r0: At = { x: 0, z: 0, dx: 0, dz: 0 };
     let on: Road | null = null, s0 = 0, mid = 0, low = 0;
     const close = (s1: number): void => {
       if (on && low < on.w * 0.3 && s1 - s0 < 45) w.over.push({ s0, s1, cross: roads.addCross(on, mid, w.c === 'pavement' || w.c === 'jay', w.c === 'jay') });
       on = null;
     };
-    for (let s = 0; ; s = Math.min(w.len, s + 0.5)) {
+    for (let s = 0, n = 0; ; s = Math.min(w.len, s + 0.5)) {
+      if (!(++n % 64)) yield;
       along(w, s, at);
       let best: Road | null = null, bs = 0, bd = 1e9;
       roads.find.near(at.x, at.z, 9, (f) => { const d = Math.hypot(f.x - at.x, f.z - at.z) / f.road.w; if (d < bd) { bd = d; best = f.road; } });
@@ -487,6 +488,7 @@ export class Walks {
       if (s >= w.len) break;
     }
     close(w.len);
+    yield;
   }
 
   /** What is left of it that lies on tar by a junction: the middle, between the arms, where no road's own crossing is. */

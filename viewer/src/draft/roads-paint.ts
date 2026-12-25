@@ -61,7 +61,7 @@ function free(q: Way, shut: [number, number][]): [number, number][] {
 
 export interface Crossing { q: Way; at: number; how: string; lights: boolean }
 /** Lays it all. `mapped`: crossings of the map by the way they lie on; `lights`: where signals stand. Sets each way's stops, and hands back where people cross. */
-export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = []): { rows: Float32Array; cross: Crossing[] } {
+export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = [], /** laid in stone, whatever the map says of it */ stone: (q: Way) => boolean = () => false): { rows: Float32Array; cross: Crossing[] } {
   const look = look_ as Look, P = new Paint(), keep = t.left ? -1 : 1, shut = new Map<Way, [number, number][]>(ways.map((q) => [q, []])), luck = (q: Way, n: number) => (((q.seed * (5.13 + 2.91 * n) + 0.271 * n) % 1) + 1) % 1;
   type Arm = { q: Way; s: number; away: 1 | -1; mouth: number; length: number; signal: boolean; minor: boolean; n: number; cross: Crossing | null };
   const arms: Arm[] = [], knots = new Set(ways.flatMap((q) => q.knots.map((k) => k.k)));
@@ -90,7 +90,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   for (const a of arms) {
     a.cross = cross.find((c) => c.q === a.q && (c.at - a.s) * a.away > 0 && (c.at - a.s) * a.away < a.mouth + 9) ?? null;
     const busy = (BIG.has(a.q.cls) && !fast(a.q)) || a.q.cls === 'residential';
-    if (!a.cross && a.q.town && busy && a.length > a.mouth + 14 && (a.signal || luck(a.q, 3 + (Math.round(a.s) % 7)) < look.crossing_share)) cross.push((a.cross = { q: a.q, at: a.s + a.away * (a.mouth + 0.9 + deep / 2), how: kind, lights: a.signal }));
+    if (!a.cross && a.q.town && busy && !stone(a.q) && a.length > a.mouth + 14 && (a.signal || luck(a.q, 3 + (Math.round(a.s) % 7)) < look.crossing_share)) cross.push((a.cross = { q: a.q, at: a.s + a.away * (a.mouth + 0.9 + deep / 2), how: kind, lights: a.signal }));
   }
   for (const { q, at, how } of cross) {
     const lo = q.x[0][0] + 0.35, hi = q.x[q.x.length - 1][1] - 0.35, base = 0.12 + 0.3 * q.age * (0.5 + luck(q, 5)), wide = how !== 'lines' || kind === 'lines' ? bar : 0.3;
@@ -114,7 +114,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
     const at = s + away * back;
     q.stops.push([at, toward]);
     const equal = !minor && !signal;
-    if (!(signal || minor || (equal && all && luck(q, 8) < 0.75))) continue;
+    if (!(signal || minor || (equal && all && luck(q, 8) < 0.75)) || (!signal && stone(q))) continue;
     shut.get(q)!.push([Math.min(s, at + away * 0.3), Math.max(s, at + away * 0.3)]);
     const stop = signal || all || (STOPS.has(cc) && minor);
     if (stop || look.give_way === 'none') { if (signal || BIG.has(q.cls) || luck(q, 9) < 0.6) P.across(q, at, lo, hi, look.stop_line_width, 'white', null, 0.22 + 0.2 * q.age); }
@@ -151,7 +151,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   for (const q of ways) {
     const x = q.x, parked = x.some((r) => PARKED.has(r[2]));
     // (nobody paints dashes on setts: one lay by itself in a square of Trastevere)
-    if (!parked && !q.deck && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v))) continue;
+    if (!parked && !q.deck && (stone(q) || [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)))) continue;
     if ((['service', 'unknown', 'living_street'].includes(q.cls) || (['residential', 'unclassified'].includes(q.cls) && !q.town && 2 * q.half < look.middle_from)) && !parked) continue;
     const open = free(q, shut.get(q)!), old = 0.16 + 0.34 * q.age, a = x[0][0], z = x[x.length - 1][1], roadway = x.reduce((s, r) => s + (DRIVEN.has(r[2]) ? r[1] - r[0] : 0), 0), big = BIG.has(q.cls), deck = !!q.deck;
     // (in North America any street with shops on it has its yellow middle, and a line that keeps the parked cars to their side)

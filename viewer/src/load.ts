@@ -221,12 +221,21 @@ export interface WorldDoc {
 export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
   ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
-/** The files of a draft, for a frame that was opened before they were made. */
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
 export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
   /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
 interface Skins { list: import('./materials').Surface[]; steep?: number }
+/** The files of a draft, for a frame that was opened before they were made. */
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
+
+/** A draft's own files as they lie in the memory of the page that made it, by address (draft/index.ts): a hundred megabytes that need not go into the browser's
+ *  store and back. Whoever asks gets a copy, since they may send it on to a worker. */
+export type Warm = Map<string, ArrayBufferView>;
+const warm = (at: string): ArrayBuffer => {
+  const b = (parent as unknown as { photocopyWarm?: Warm }).photocopyWarm?.get(at);
+  if (!b) throw new Error('this draft was let go of');
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+};
 
 export class Source {
   done = 0;
@@ -300,6 +309,7 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
+    if (packed[name]?.startsWith('warm:')) return warm(packed[name]);
     if (packed[name]?.endsWith('#raw')) return (await this.take(name)).arrayBuffer(); // (made in this browser a moment ago: draft/)
     const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
     const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

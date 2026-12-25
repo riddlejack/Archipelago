@@ -22,6 +22,7 @@ COUNTS = [
     (49.0195, 12.0982, dict(pierced=True, stone="#a9a599")),  # Regensburg
     (51.1660, 13.4710, dict(pierced=True)),  # Meissen
     (48.2152, 16.3586, dict(pierced=True)),  # Vienna's Votive Church
+    (59.9341, 30.3062, dict(stone="#a5a19a")),  # St Isaac's: gray marble
     (46.9472, 7.4511, dict(pierced=True)),  # Bern
 ]
 

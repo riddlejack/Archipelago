@@ -241,7 +241,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
     for i, (p, poly, near) in enumerate(found):
         sub = p.get("parts")
-        if ships.afloat(p, poly):
+        if ships.afloat(p, poly) or ships.hull(p, poly) and _wet_round(w, poly) > .5:
             at = ships.water_at(w, poly)
             colour = hue(p.get("facade_color")) or next((c for q, _ in sub or [] if (c := hue(q.get("facade_color")))), None)
             sheer.append(dict(is_="ship", p=p, g=poly, parts=[(_told(q, 0), g) for q, g in sub or [] if g.geom_type == "Polygon" and _told(q, 0).get("height")], at=at, colour=colour))
