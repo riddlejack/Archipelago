@@ -153,3 +153,14 @@ def test_the_edge_of_a_wall_is_no_mountains_top():
     assert not overlook._edge(g, 700 * np.exp(-np.hypot(x, z) / 900).astype(np.float32))  # the top itself
     crater = np.where(np.hypot(x, z) < 400, 2300, 2700 - np.hypot(x, z) / 5).astype(np.float32)
     assert not overlook._edge(g, crater)
+
+
+def test_a_mountain_with_a_fall_at_its_foot_is_seen_from_below_the_fall():
+    from photocopy import fallpeak
+    g = Grid(3500, 200)
+    x, z = np.broadcast_arrays(*g.centres())
+    h = 460 * np.clip(1 - np.hypot(x, z) / 600, 0, 1)
+    got = fallpeak.spot(g, h, (0.0, 0.0), 460.0, 0.0, [(100.0, 1500.0, "Foss"), (0.0, 3000.0, "Too far"), (-900.0, 0.0, None)])
+    assert got and got[2][2] == "Foss" and 1560 < np.hypot(got[0], got[1]) < 1590
+    # nor where a hill stands between them
+    assert fallpeak.spot(g, h + 300 * np.exp(-((x - 60) ** 2 + (z - 1000) ** 2) / 200**2), (0.0, 0.0), 460.0, 0.0, [(100.0, 1500.0, "Foss")]) is None

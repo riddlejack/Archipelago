@@ -257,7 +257,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     // The shade its corners carry fades over as many metres as they are apart: a soft smear along every ledge. Close by hollow.ts knows better, down to the width of a hand, and is not said twice
     const shade = (G && S ? mix(paint.a, 1, smoothstep(75, 30, dist).mul(0.85)) : paint.a).toVar();
     const hollow = (G ? pow(max(shade, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
-    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).mul(d.tight ? varnish(p, faces, dx, dy) : 1).toVar();
+    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).mul(d.tight ? mix(vec3(1), varnish(p, faces, dx, dy), d.wind ? 0.3 : 1) : 1).toVar();
     if (afar?.column && sun) { // a ledge gathers what falls from the wall above it, and brush roots in that
       const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
       const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));

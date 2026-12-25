@@ -12,7 +12,7 @@ import re
 import numpy as np
 from . import nd as ndimage
 
-from . import spine
+from . import fallpeak, spine
 from .geo import Frame
 from .raster import Grid
 from .sources import dem, imagery, overture
@@ -54,12 +54,17 @@ def find(lat: float, lon: float) -> dict | None:
     H, low, _ = _relief(small, h, top)
     if H - low < STANDS:
         return None
-    if spine.asked(fr, top):  # its picture is taken from up there, along its edge
-        return None
     known = lambda q: len((q.props.get("names") or {}).get("common") or [])  # a mountain goes by its own name and not by that of its highest knob: the one that more languages have a word for
     name = max([f, *(q for _, q in tops if math.hypot(q.geom.centroid.x - top[0], q.geom.centroid.y - top[1]) < 2000 and float(q.props.get("elevation") or 0) > H - 100)], key=known).name
     name = re.split(r" [(/-]", name)[0].strip()  # one of its languages is enough
     index = overture.index()
+    falls = [(float(q.geom.centroid.x), float(q.geom.centroid.y), q.name) for q in overture.query("water", fr, 3500, index, ("waterfall",)) if q.name]
+    if falls and (got := fallpeak.spot(small, h, top, H, low, falls)):  # the picture of it has the fall at its foot in it
+        x, z, (fx, fz, fall) = got
+        la, lo = fr.latlon(x, z)
+        return dict(name=name, top=(top[0] - x, top[1] - z, H), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(top[0] - x, z - top[1])) % 360, 1), off=round(math.hypot(top[0] - x, top[1] - z)), viewpoint=False, fall=(fx - x, fz - z, fall))
+    if spine.asked(fr, top):  # its picture is taken from up there, along its edge
+        return None
     for far, foot in ((float(np.clip(6.5 * (H - low), 3000, 17000)), low), (30000.0, None)):  # a volcano's dome hides its own top until one is out on the plain
         g = Grid(far + 1500, int(np.clip((2 * far + 3000) / 24, 256, 1024)))
         h = dem.terrarium(fr, g)
@@ -291,11 +296,12 @@ def _tops(g: Grid, h: np.ndarray, p) -> bool:
 
 
 def _edge(g: Grid, h: np.ndarray) -> bool:
-    """Whether the spot asked for is the edge of a great wall, with the land climbing on behind it: Preikestolen, and not the mountain it belongs to."""
+    """Whether the spot asked for is the edge of a great wall, with the land climbing on behind it: Preikestolen, and not the mountain it belongs to. (Where it is low all round
+    a kilometre off, what climbs is no more than the top itself, which a map has a little to one side: Kirkjufell.)"""
     a, r = np.radians(np.arange(0, 360, 10))[:, None], np.arange(50, 1500, 50.0)
     line = g.sample(h, (r * np.sin(a)).ravel(), (r * np.cos(a)).ravel()).reshape(len(a), -1)
     here = float(g.sample(h, np.zeros(1), np.zeros(1))[0])
-    return bool((here - line[:, r <= 300].min(1) > 200).any() and .25 < (line.max(1) > here + 10).mean() < .75)
+    return bool((here - line[:, r <= 300].min(1) > 200).any() and .25 < (line.max(1) > here + 10).mean() < .75 and line[:, r > 900].max() - line.min() > .4 * (here - line.min()))
 
 
 def _relief(g: Grid, h: np.ndarray, top: tuple[float, float]) -> tuple[float, float, float]:
