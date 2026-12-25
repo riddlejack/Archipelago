@@ -1833,7 +1833,7 @@ def raise_all(w, log) -> None:
     found += before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
-    found = castles.curtains(w, found)
+    found = castles.yards(w, castles.curtains(w, found))
     castles.mark(w, found)
     castles.railway(w, found)
     castles.cloisters(w, found)
@@ -1926,6 +1926,8 @@ def raise_all(w, log) -> None:
         elif p.get("stands") is not None:  # a part of a tall building stands on the ground of the whole of it
             laser, height, mean = None, p["height"], p["stands"]
         else:
+            if not what and not p.get("part") and (p.get("num_floors") or 0) >= 3 and (p.get("height") or 99) < 2.1 * p["num_floors"]:
+                p = {**p, "height": None}  # five floors in six metres: the height is what a satellite made of its courtyard
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
             if laser and (told := _eaves(p, poly, laser)):
                 laser, height, p = None, told[1] - mean, {**p, "height": told[1] - mean, "roof_height": told[1] - told[0], "roof_shape": p["roof_shape"] if p.get("roof_shape") in SLOPING else "hipped", "num_floors": None}

@@ -447,7 +447,7 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["civic"]
     if where == "alps" and area < 500 and (c in SHED or s in ("agricultural", "outbuilding")):  # hay barns and boathouses, never painted
         return replace(FAMILIES["shed"], walls=FAMILIES["alpine timber"].walls, trim=("#5a5148", "#54392a"), roof=FAMILIES["alpine"].roof, skin=DECK, pitched=.95, pitch=.6)
-    if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11:
+    if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11 and c != "hotel" and not (p.get("old") and where in OLD_WORLD):  # (nobody put a metal shed in an old center: under Krakow's castle one had stood for a hotel)
         return replace(FAMILIES["shed"], walls=FAMILIES["nordic timber" if where == "north" else "log cabin"].walls, trim=FAMILIES["nordic timber" if where == "north" else "shed"].trim, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "north") and area < 500 else FAMILIES["shed"]
     if not home and lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
         f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]

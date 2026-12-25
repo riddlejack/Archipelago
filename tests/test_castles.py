@@ -353,3 +353,17 @@ def test_a_storey_through_which_towers_rise_has_no_roof_of_its_own():
     sub = [({"min_height": 7.5, "height": 13.0}, low), ({"min_height": 13.0, "height": 18.5}, mid), ({"height": 38.0, "roof_shape": "pyramidal"}, a), ({"height": 38.0, "roof_shape": "pyramidal"}, b)]
     assert [q.get("roof_shape") for q, _ in buildings._carried(sub)] == ["flat", "flat", "pyramidal", "pyramidal"]
     assert landmarks.GATE.search("Holstentor") and landmarks.GATE.search("Brama Floriańska") and not landmarks.GATE.search("Golden Gate")
+
+
+def test_a_small_castle_drawn_as_one_outline_is_a_wall_round_a_yard_with_a_tower():
+    outline = shapely.Point(0, 0).buffer(14)
+    near = {"infrastructure": [], "place": []}
+    w = SimpleNamespace(place={"cc": "IT"}, data={"near": near}, height=lambda x, z, k=None: np.asarray(x, float) * .2, note=lambda *a: None)
+    raw = [({"id": "a", "name": "Castello Doria"}, outline, True), ({"id": "b", "name": "Castello di Sotto", "height": 12.0}, outline, True), ({"id": "c", "name": "Bar Castello", "class": "retail"}, outline, True)]
+    got = castles.yards(w, raw)
+    p, g, _ = got[0]
+    assert p["class"] == "tower" and g.area < 45 and g.centroid.x > 5 and got[1:] == raw[1:]  # on the highest of its rock
+    wall, = near["infrastructure"]
+    assert wall.props["class"] == "castle_wall" and wall.geom.is_ring and wall.geom.length > 70
+    castles.yards(w, raw)
+    assert len(near["infrastructure"]) == 1

@@ -2049,5 +2049,5 @@ def pack(w, out) -> dict | None:
             n += len(f["verts"])
         V = falls.whole(over, V)
         doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
-                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), n=len(f["verts"]), run=round(f.get("run", 0), 2), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc
