@@ -851,6 +851,8 @@ def raise_palace(j, M, look, rng):
 
 
 def raise_masses(j, M, A, look, rng, measured=False):
+    if look.what == "church" and look.grand and j.near and not measured:
+        A = porches(j, M, arms(j, M, A, look), look)
     from . import churches
     near, g = j.near, j.ground
     E = ms.outline_edges(j)
@@ -1359,6 +1361,74 @@ def undercroft(j, M, A, m, S) -> None:
                         spring = y1 - .45 - (b - pier_) / 2
                         M.box(c, tuple(W.d), (pier_ / 2 + .07, .12), spring - .22, spring, TRIM, under=True)
             i = max(k, i + 1)
+
+
+def arms(j, M, A, look) -> list:
+    """A long thin bent strip of a great church's outline is a colonnade with the sky between its columns, no wall (the Kazan Cathedral's reach round a whole square)."""
+    out = []
+    for m in A:
+        if m.role not in ("nave", "body") or m.poly.area < 2500 or m.foot > j.ground + 2:
+            out.append(m)
+            continue
+        cut = m.poly.difference(m.poly.buffer(-8).buffer(8.4))
+        bent = [g for g in getattr(cut, "geoms", [cut]) if g.area > 250 and g.length > 90 and g.convex_hull.area > 1.2 * g.area]
+        if not bent:
+            out.append(m)
+            continue
+        for g in bent:
+            g = g.simplify(.15)
+            stoa(replace(j, poly=g, height=min(.86 * (m.eave - j.ground), 17.0)), M, [], look)
+        left = m.poly.difference(shapely.union_all(bent)).buffer(-.3).buffer(.3, join_style="mitre").simplify(.7)
+        body = max(getattr(left, "geoms", [left]), key=lambda g: g.area)
+        c, way = body.centroid, shapely.union_all(bent).convex_hull.centroid
+        way = np.array([way.x - c.x, way.y - c.y]) / max(math.hypot(way.x - c.x, way.y - c.y), .1)
+        ring = np.asarray(body.exterior.coords)[:, :2]
+        ends = []
+        for a, b in zip(ring, ring[1:]):
+            L = float(np.hypot(*(b - a)))
+            if L > 12:
+                d = (b - a) / L
+                if body.contains(shapely.Point(o.at(a, d, L / 2, .5))):
+                    a, d = b, -d
+                if np.array(o.out(d)) @ way > .8:
+                    ends.append((float((a + d * L / 2) @ way), a, d, L))
+        if len(bent) > 1 and ends:  # what they lead to: columns under a gable, in the middle of the square
+            _, a, d, L = max(ends, key=lambda q: q[0])
+            portico(M, j, tuple(a), tuple(d), L, j.ground, .97 * (m.eave - j.ground), look, deep=5.0)
+        out += [replace(m, poly=g) for g in sorted(getattr(left, "geoms", [left]), key=lambda g: -g.area) if g.area > 40]
+    return out
+
+
+def porches(j, M, A, look) -> list:
+    """Broad shallow blocks under gables, set against a domed church's walls from the ground up, are its porticoes (all four of St Isaac's had been solid)."""
+    out = []
+    for m in A:
+        q = np.asarray(m.poly.minimum_rotated_rectangle.exterior.coords)[:4, :2]
+        e = np.hypot(*(np.roll(q, -1, 0) - q).T)
+        k = int(np.argmax(e))
+        W, deep = float(e[k]), float(e[(k + 1) % 4])
+        rest = shapely.union_all([n.poly for n in A if n is not m and n.foot < j.ground + 2 and n.eave > j.ground + .7 * (m.eave - j.ground)])
+        if m.role in ("body", "nave") and m.kind != roofs.FLAT and m.foot < j.ground + 2 and W > 20 and 5 < deep < 22 and W > 1.7 * deep and m.poly.area > .93 * W * deep and rest.area > 4 * m.poly.area:
+            sides = ((q[k], q[(k + 1) % 4]), (q[(k + 2) % 4], q[(k + 3) % 4]))
+            for a, b in sides + tuple((b, a) for a, b in sides):  # the long side at the church's wall; the other three stand free
+                d = (b - a) / W
+                if m.poly.contains(shapely.Point(o.at(a, d, W / 2, deep / 2))) and rest.distance(shapely.Point(o.at(a, d, W / 2, -1.5))) < .3 and rest.distance(shapely.Point(o.at(a, d, W / 2, deep + 2))) > 1:
+                    h = min(.9 * (m.eave - j.ground), .5 * W)
+                    up = min(.9, h * .08)
+                    hc = (h - up) / 1.19
+                    n = 8 if W > 34 else 6
+                    wide, front = min(W * .96, hc * .4 * n), deep - 1.6 - hc / 19.5
+                    portico(M, j, tuple(a), tuple(d), W, j.ground, h, look, k=n, deep=front)
+                    for t in np.arange(front - hc * .3, 2.2, -hc * .3):  # two more rows behind the first, at its ends
+                        for i in (0, 1, n - 2, n - 1):
+                            o.column(M, o.at(a, d, W / 2 + wide * ((i + .5) / n - .5), float(t)), j.ground + up, j.ground + up + hc, hc / 19.5, look.columns, tuple(d))
+                    M.__dict__.setdefault("fronts", []).append((tuple(a), tuple(d), W, h))
+                    break
+            else:
+                out.append(m)
+            continue
+        out.append(m)
+    return out
 
 
 def stoa(j, M, A, look):
