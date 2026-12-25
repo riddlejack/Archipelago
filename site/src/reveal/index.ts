@@ -15,8 +15,10 @@ import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
-/** So far from where a photo says it was taken its camera is looked for, meters, where the photo doesn't say how sure it is of that. (?round=60) */
 const ROUND = Number(new URLSearchParams(location.search).get('round'));
+/** So far from where a photo is said to be taken its camera is looked for, meters (?round=60). A phone writes how sure it is of its spot, or at least a height;
+ *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago half were 30 to 90 m off. */
+const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 60);
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
 const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
@@ -211,13 +213,13 @@ export class Reveal {
     if (this.doing === 'line') this.does('line');
     const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
     try {
-      const r = await look(this.image, this.parts, { x: 0, z: 0, error: ROUND || (shot.placed && shot.near ? Math.min(60, Math.max(15, 10 + 1.5 * shot.near)) : 30), bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
+      const r = await look(this.image, this.parts, { x: 0, z: 0, error: round(shot), bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
       this.seeking = 'done';
-      // (also what it calls the best of nothing is shown: of the first three such, two looked the right way. How sure it may call itself has not been measured
-      // on enough photos yet: until then the last word is the visitor's)
+      // (also what it calls the best of nothing is shown: of the first three such, two looked the right way. Where it says yes, it was right
+      // in every one of the photos of Chicago it was tried on)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
-      await this.found(camera(r.pose), 'maybe');
+      await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
     } catch (e) {
       if (!stop.aborted) console.warn('no camera', e);
       this.missed = !best && !this.touched;
