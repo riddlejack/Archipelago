@@ -450,8 +450,8 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, now: bool = False) -> bool:
-    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world. `now`: it was taken at the world's own time of the year."""
+def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, today: bool = False) -> bool:
+    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world. `today`: it was taken at the world's own time of the year."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
     if up is None:
@@ -510,7 +510,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, now: b
             if more is not None:
                 q["stood"] = told[len(T):]
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
-        if now and not old and (w.when.month - 1 + (6 if w.frame.lat < 0 else 0)) % 12 in (7, 8, 9, 10) and (far := needles.turned(up, told, image, w.data.get("library") or [], library.assets(), w.origin_elevation)):
+        if today and not old and (w.when.month - 1 + (6 if w.frame.lat < 0 else 0)) % 12 in (7, 8, 9, 10) and (far := needles.turned(up, told, image, w.data.get("library") or [], library.assets(), w.origin_elevation)):
             q["turned"] = far
             print(f"  the woods are {far[0]:.0%} into their autumn colours, as in the photo")
     if old and image is not None and len(T):
