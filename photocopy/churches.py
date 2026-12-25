@@ -619,7 +619,7 @@ def flank(j, M, m, s, look, gabled):
         n = row_of(M, s, look, m)
     f = j.family
     if look.plinth and s.low < j.ground + 1:
-        M.ledge(a, o.at(a, d, s.L), j.base - 0.4, s.low + 0.55, 0.12, ends=False)
+        M.ledge(a, o.at(a, d, s.L), j.base - 0.4, s.low + 0.55, 0.12, kind=BLANK, ends=False)  # (of the wall's stone: on falling ground it stands two metres high, and a pale one looked like boards leaning there)
     if f.cornice[0] and not gabled:
         o.cornice(M, [a, o.at(a, d, s.L)], s.eave - 0.06, f.cornice[1], f.cornice[0], kind=TRIM)
         if look.corbels and s.L > 3 and H > 3:
@@ -630,6 +630,10 @@ def flank(j, M, m, s, look, gabled):
         w = float(np.clip(H * 0.075, 0.45, 1.3))
         for i in range(n + 1):
             u = min(max(i * s.L / n, w / 2), s.L - w / 2)
+            at, piers = o.at(a, d, u), M.__dict__.setdefault("piers", [])
+            if any(math.hypot(at[0] - x, at[1] - z) < 2.6 * w + .4 and abs(d[0] * e[0] + d[1] * e[1]) > .5 for x, z, e in piers):
+                continue  # the outline has a jog there: one pier is enough
+            piers.append((at[0], at[1], d))
             o.buttress(M, a, d, u, w, w * 1.5, j.base - 0.4, s.eave - 0.2, pin=H * 0.22 if look.pins and H > 11 else 0)
     elif look.strips and n and H > 4:
         for i in range(n + 1):

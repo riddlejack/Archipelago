@@ -255,7 +255,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const lifts1 = step(abs(f0.w.sub(23)), 0.5).mul(step(3.55, rowAt(rowId, 1).x)).mul(step(4.5, rowAt(rowId, 1).y)).mul(oneMinus(plain)).toVar();
       // an old church or a castle knows how far under a ledge each place on its walls lies (soot.py)
       If(wallA.y.greaterThan(99.5), () => {
-        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.62), float(0.3), step(199.5, wallA.y))); col.mulAssign(dirt.tint);
+        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.62), float(0.3), step(199.5, wallA.y)).mul(oneMinus(step(abs(f0.w.sub(18)), 0.5).mul(0.72)))); col.mulAssign(dirt.tint); // (plaster is painted over every thirty years: on it the tongues are a shade, or a yellow hall looks like planks)
       });
       // what was built since the war and stands three floors high is as often hung with slabs of stone or concrete as rendered: a hand's breadth of shade between them, and no two of one tone
       const young1 = oneMinus(step(0.1, rec(12).x)).toVar();

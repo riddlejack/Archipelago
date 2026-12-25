@@ -192,6 +192,9 @@ def _stand(w, raw, i: int) -> None:
 ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atia(?:le?|ux)|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)
 
 
+SERVES = re.compile(r"bauh[uü]tte|sakristei|sacrist|sagrestia|schatzkammer|kapitel|chapter ?house|cloister|clo[iî]tre|claustro|chiostro|kreuzgang|kruisgang|tr[eé]sor\b|treasury", re.I)
+
+
 def cloisters(w, raw) -> int:
     """The ranges joined to an abbey's church (refectory, dormitory, the abbot's lodging) are one house with it: halls of its stone, whatever the town around has. How many."""
     from . import gothic
@@ -214,6 +217,9 @@ def cloisters(w, raw) -> int:
         else:
             ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
             todo = [near.index(i), *ward]
+        if i in minster:  # what serves it says so by its name, whatever class the map gives it (Cologne wore a white cottage at its feet: the masons' yard, "retail")
+            ward |= {k for k in range(len(near)) if near[k] != i and not raw[near[k]][0].get("castle") and 20 < G[k].area < 1500 and G[k].distance(raw[i][1]) < 6
+                     and (raw[near[k]][0].get("height") or 0) < 25 and SERVES.search(str((raw[near[k]][0].get("names") or {}).get("primary") or ""))}
         while todo:
             for k in b[a == todo.pop()]:
                 if (k := int(k)) in own and k not in ward and G[k].distance(raw[i][1]) < 45:
