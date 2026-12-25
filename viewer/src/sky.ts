@@ -138,7 +138,7 @@ export class Sky {
   /** the light a town throws at its own sky, by how many houses it has */
   town(doc: WorldDoc): void { this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0; }
 
-  constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, public doc: WorldDoc) {
+  constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
     (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(ShadedSun, SunLight);
     this.pmrem = new THREE.PMREMGenerator(renderer as never);
     this.table = new THREE.DataTexture(new Uint16Array(W * (H + A) * 4), W, H + A, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -175,16 +175,6 @@ export class Sky {
     this.dome.renderOrder = 1000; // last, so that only the sky one sees is worked out
     scene.add(this.dome, this.dark.stars);
     scene.fogNode = this.fog();
-  }
-
-  /** Go by these papers from now on, where it was begun with no more than the hour and the weather (App.dawn). */
-  of(doc: WorldDoc): void {
-    const other = JSON.stringify(doc.weather) !== JSON.stringify(this.doc.weather);
-    this.doc = this.dark.doc = doc;
-    if (other) { this.low.record(doc.weather); this.blow(); }
-    this.amount(null);
-    this.town(doc);
-    this.setFor = -1;
   }
 
   /** the weather of another hour than the world's own (weather.ts), while somebody has asked for it */

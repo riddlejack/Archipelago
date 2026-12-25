@@ -178,14 +178,3 @@ def test_no_tar_hangs_down_a_bank():
     assert -1.1 < a < .6 and 1.4 < c < 3.1 and off.area == pytest.approx(120 * (c - a), rel=.1)
     assert carriage.hung(SimpleNamespace(grids=[g], ground=[(.3 * x + .2 * z).astype(np.float32)])) is None  # the steepest street there is
     assert carriage.hung(SimpleNamespace(grids=[g], ground=[np.where(x < 0, 0, -.9).astype(np.float32)])) is None  # a step as high as a table is a ledge
-
-
-def test_a_road_that_gets_broader_is_still_the_same_tar():
-    way = lambda c, seed, name=None, cls="secondary", half=3.0: carriage.Way(np.array(c, float), [[-half, half, "cars", 0]], cls, 0, True, seed, half, name, age=seed)
-    first, broad, last, side = way([(0, 0), (200, 0)], .2), way([(200, 0), (260, 2)], .7, half=4.0), way([(320, 4), (260, 2)], .9), way([(200, 0), (200, 80)], .4, cls="residential")
-    other = way([(320, 4), (400, 6)], .6, "Elm Street")
-    other_ = way([(400, 6), (460, 8)], .1, "Oak Street")
-    carriage._one_road([first, broad, last, side, other, other_])
-    assert first.seed == broad.seed == last.seed == .2 and broad.age == .2
-    assert broad.from_ == 200 and last.from_ == 0  # drawn the other way, it counts from its own end
-    assert side.seed == .4 and other_.seed == .1  # round a corner, and where the name changes, it is another

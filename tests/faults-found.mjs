@@ -63,8 +63,6 @@ const bad = await page.evaluate(async () => {
   if (car) await broken('car in the air', ['goers'], car.x, car.z, () => { car.y += 1; return () => { car.y -= 1; }; }, 1);
   const grass = () => { const was = a.terrain.classAt, lift = a.paving.lift, r = (x, z) => Math.hypot(x - sx, z - sz) < 4; a.terrain.classAt = function (x, z) { return r(x, z) ? 1 : was.call(this, x, z); }; a.paving.lift = function (x, z) { return r(x, z) ? 0 : lift.call(this, x, z); }; return () => { delete a.terrain.classAt; delete a.paving.lift; }; };
   await broken('path breaks off', ['breaks'], sx, sz, grass, 6);
-  const scrap = () => { const was = a.terrain.classAt, lift = a.paving.lift, r = (x, z) => Math.hypot(x - sx, z - sz); a.terrain.classAt = function (x, z) { return r(x, z) < 2 ? 3 : r(x, z) < 5 ? 4 : was.call(this, x, z); }; a.paving.lift = function (x, z) { return r(x, z) < 5 ? 0 : lift.call(this, x, z); }; return () => { delete a.terrain.classAt; delete a.paving.lift; }; };
-  await broken('scrap of tar', ['scraps'], sx, sz, scrap, 3);
   const ring = a.terrain.rings[0], n = ring.ring.height.n, at = Math.floor((sz - ring.ring.cz + ring.ring.half) / ring.ring.cell) * n + Math.floor((sx - ring.ring.cx + ring.ring.half) / ring.ring.cell);
   await broken('spike in the land', ['land'], sx, sz, () => { ring.h[at] += 6; return () => { ring.h[at] -= 6; }; });
   const road = a.paving.group.children.find((m) => m.geometry.attributes.who && [...m.geometry.attributes.who.array].some((v, i) => i % 4 === 3 && v < 2)), Q = road?.geometry.attributes.position.array, I = road?.geometry.index.array;

@@ -200,17 +200,3 @@ def test_a_gravel_street_runs_on_through_a_paved_harbour_yard():
     out = quays.pave(w, 0, k)
     assert (out[lane(-20)] == surface.GRAVEL).all()  # the map says so
     assert (out[lane(20)] == surface.PAVING).all() and (out[lane(0)] == surface.PAVING).all()
-
-
-def test_a_street_laid_level_on_a_bank_is_not_tilted_with_the_yard_below():
-    n = 128
-    x, z = Grid(n / 2, n).centres()
-    ground = np.where(x < 0, 2.0, .7) + .05 * np.sin(z * .9) * (x > 0)
-    k = np.full((2 * n, 2 * n), surface.PAVING, np.uint8)
-    w = world(ground, k)
-    apron.even(w)
-    assert w.ground[0][(x > -5) & (x < 0) & (abs(z) < 40)].min() < 1.9  # as it was
-    w = world(ground, k)
-    w.data["tar"] = shapely.box(-8, -64, -1.5, 64)
-    apron.even(w)
-    assert np.allclose(w.ground[0][(x > -9) & (x < 0)], 2.0, atol=1e-3)

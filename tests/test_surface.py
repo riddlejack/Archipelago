@@ -50,25 +50,6 @@ def test_dry_ground_in_a_square_of_water_is_what_the_nearest_land_is():
     assert (out[:, 20:26] == 30).all() and (out[:, 26:] == 80).all()
 
 
-def test_squares_of_water_on_a_dry_hillside_go_by_the_sea_as_by_a_pond():
-    cover = np.full((40, 40), 30, np.uint8)
-    cover[:, 20:] = 80
-    sea = np.zeros((20, 20), bool)
-    sea[:, 13:] = True
-    assert (surface.dried(cover, sea) == 80).sum() == 40 * 14
-    assert surface.dried(cover, None) is cover and surface.dried(cover, np.zeros((20, 20), bool)) is cover
-
-
-def test_a_bank_by_a_quay_that_was_taken_for_water_is_no_yard():
-    k = np.full((40, 40), surface.GRASS, np.uint8)
-    k[:, 20:] = surface.PAVING
-    taken = np.zeros((40, 40), bool)
-    taken[:, 20:30] = True
-    slope = np.where(np.arange(40)[:, None] < 20, .5, .02) * np.ones((1, 40))
-    out = surface.unseen(k, taken, 1.0, slope)
-    assert (out[:20, 20:30] == surface.GRASS).all() and (out[20:, 20:] == surface.PAVING).all() and (out[:, 30:] == surface.PAVING).all()
-
-
 def test_snow_of_a_mountain_starts_where_it_lies_and_not_where_a_far_ring_dips_under_the_horizon():
     from types import SimpleNamespace as S
 
@@ -239,19 +220,3 @@ def test_a_road_that_parts_round_an_island_has_half_its_lanes_on_either_side():
     surface.fit_roads([before, left, right, alone], [], "GB")
     whole = before.props["fits"]
     assert left.props["fits"] == right.props["fits"] <= .6 * whole + .01 and alone.props["fits"] == surface.width_of(alone) > left.props["fits"]
-
-
-def test_a_lane_through_a_meadow_has_no_dust_along_it():
-    """The satellite's ten metre squares that a lane runs through are bare or a town to it. A gravel bar on the lane's other side stays one."""
-    n = 256
-    grid = surface.Grid(n / 2, n)
-    at = np.arange(n) - n / 2 + .5
-    cover = np.full((n, n), 30, np.uint8)
-    cover[:, np.abs(at) < 9] = 60
-    cover[:40, np.abs(at) < 9] = 50
-    cover[128:, at < -4] = 60  # the bar, down to the lane
-    lane = Feature(shapely.LineString([(0, -128), (0, 128)]), {"subtype": "road", "class": "residential"})
-    own = surface.beside_roads(cover, {"segment": [lane]}, grid)
-    assert own[:120][cover[:120] != 30].all() and not own[cover == 30].any()
-    assert own[140:, np.abs(at - 6) < 2].all() and not own[160:, at < -8].any()
-    assert not surface.beside_roads(cover, {}, grid).any()

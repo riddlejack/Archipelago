@@ -137,8 +137,7 @@ def lay(w, before: np.ndarray) -> None:
     v, off = (e * U[i]).sum(1), np.abs(e[:, 0] * U[i, 1] - e[:, 1] * U[i, 0])
     was = h.ravel()[c]
     # a wall hides a metre of ramp behind it, no more: the path is level from there, and before the wall nothing is higher than its foot
-    # (level a step past the flagstones, or between that cell and the next the hillside comes up through them: Hallstatt)
-    to = np.where(v > .7, np.where(v < 2 * H[i] + .8, T[i], was), np.where(v > -R[i] - .5, np.minimum(was, F[i]), was))
+    to = np.where(v > .7, np.where(v < 2 * H[i], T[i], was), np.where(v > -R[i] - .5, np.minimum(was, F[i]), was))
     to = np.where(off < .9, to, was)
     y = h.ravel().copy()
     y[c] = to

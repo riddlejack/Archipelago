@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from scipy import spatial
 
 from . import lanes, suburb, surface
 from . import nd as ndimage
@@ -44,7 +43,6 @@ class Way:
     stops: list = field(default_factory=list)  # (metres along, 1 for who drives along the line and -1 for who comes against it)
     kind: int = TAR
     age: float = .5
-    from_: float = 0.0  # how much of the same road lies before it
 
     def __post_init__(self):
         c = self.c = np.asarray(self.c, float)[:, :2]
@@ -136,49 +134,8 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
             kind = CONCRETE if told == "concrete" else TAR
         x = s.props.get("section") or [[-half, half, "cars", surface.one_way(s)]]
         out.append(Way(c, x, cls, surface.one_way(s), town, round(u, 4), half, s.name, parts, kind=kind, age=round(.25 + .75 * luck(12) ** .7 if cls != "motorway" else .5 * luck(12), 3)))
-    _one_road(out)
     out.sort(key=lambda q: (RANK.get(q.cls, 9), -q.half, -q.length))
     return out
-
-
-def _one_road(ways: list[Way], turn: float = .8) -> None:
-    """Where a road only gets broader, or comes into a village, it is still the same road: laid in the same years, worn alike, with or without a line down its middle. Each piece had dice of
-    its own, and the tar changed its colour along a ruler laid across the road. The longest says how the rest of them look."""
-    ends = []
-    for i, q in enumerate(ways):
-        for e in (0, 1):
-            d = q.c[-1] - q.c[-2] if e else q.c[0] - q.c[1]
-            ends.append((i, e, q.c[-e], d / max(np.hypot(*d), 1e-9)))
-    if not ends:
-        return
-    tree, found = spatial.cKDTree([p for _, _, p, _ in ends]), []
-    for a, b in tree.query_pairs(.3):
-        (i, _, _, d), (j, _, _, u) = ends[a], ends[b]
-        p, q = ways[i], ways[j]
-        if i != j and p.kind == q.kind == TAR and (p.name == q.name or not (p.name and q.name)) and abs(RANK.get(p.cls, 9) - RANK.get(q.cls, 9)) < 2 and -(d @ u) > turn:
-            found.append((d @ u, a, b))
-    goes = {}
-    for _, a, b in sorted(found):  # the straightest first, and each end goes on into one road only
-        if a not in goes and b not in goes:
-            goes[a], goes[b] = b, a
-    seen = set()
-    for i in sorted(range(len(ways)), key=lambda i: -ways[i].length):
-        if i in seen:
-            continue
-        seen.add(i)
-        for e in (0, 1):
-            at, way, far = 2 * i + e, 1, ways[i].length if e else 0.0
-            while (to := goes.get(at)) is not None and to // 2 not in seen:
-                j, into = to // 2, to % 2
-                seen.add(j)
-                q = ways[j]
-                q.seed, q.age = ways[i].seed, ways[i].age
-                if into != at % 2 and way == 1:  # drawn the same way: how far along it lies goes on as well
-                    q.from_ = far if e else far - q.length
-                    far = far + q.length if e else q.from_
-                else:
-                    way = 0
-                at = 2 * j + 1 - into
 
 
 def over(w) -> list[Way]:
@@ -343,7 +300,6 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
         return
     rows = [[round(q.seed, 4), q.kind, q.age, int(q.town), round(2 * q.half, 2), RANK.get(q.cls, 9), int(q.bridge is not None)] for q in [*streets, *decks]]
     P, I = np.concatenate(bed.p), np.concatenate(bed.i)
-    P[:, 3] += np.array([q.from_ for q in [*streets, *decks]], np.float32)[P[:, 9].astype(int)]
     _, first, which = np.unique(np.round(P.astype(np.float64) * 200).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     P, I = P[first], which.ravel()[I].astype(I.dtype)
     a, b, c = (P[I[:, k], :2].astype(float) for k in range(3))

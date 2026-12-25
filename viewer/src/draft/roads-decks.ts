@@ -32,13 +32,12 @@ function over(plot: Plot, x: number, z: number): { deep: number; top: number } |
  *  cut out of their roads and put up in the air, with a step of the bank at either end. */
 export function ashore(roads: Road[], plot: Plot): Road[] {
   if (!plot.shore) return roads;
-  const ends = roads.filter((r) => r.up).flatMap((r) => [[r.p[0], r.p[1]], r.p.slice(-2)]), bridged = (x: number, z: number): boolean => ends.some(([a, b]) => Math.hypot(a - x, b - z) < 1);
   return roads.flatMap((r) => {
     if (r.up || r.deep || r.rail) return [r];
     const l = new Line(r.p), m = Math.max(1, Math.round(l.length)), at = (i: number): number => (l.length * i) / m;
     const wet = Array.from({ length: m + 1 }, (_, i) => (over(plot, ...l.at(at(i)))?.deep ?? 0) > 0.35);
-    // (a brook that one steps over is none, but where a bridge ends short of its bank the last step goes over water too; and a gap of a few steps between two is no ground)
-    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2 && !(!a && bridged(...l.at(0))) && !(b === m && bridged(...l.at(l.length)))) wet.fill(false, a, b + 1); a = b; }
+    // (a brook that one steps over is none, and a gap of a few steps between two is no ground)
+    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2) wet.fill(false, a, b + 1); a = b; }
     if (!wet.includes(true)) return [r];
     for (let a = 1; a <= m; a++) if (!wet[a] && wet[a - 1]) { let b = a; while (b <= m && !wet[b]) b++; if (b <= m && b - a < 5) wet.fill(true, a, b); a = b; }
     const out: Road[] = [], piece = (a: number, b: number, up: boolean): void => {

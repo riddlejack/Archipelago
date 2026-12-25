@@ -90,8 +90,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       // nose to the kerb: turned from the way the street runs by the slant, toward its side
       const yaw = Math.atan2(p.dx * go, p.dz * go) - sign * go * slant + (nose * against < 0 ? Math.PI : 0) + (hash(id, 92) - 0.5) * 0.045;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      // (between its corners too: a house may stand out into the street with one of its own)
-      for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [0.33, 1], [0.33, -1], [-0.33, 1], [-0.33, -1]]) if (ok) {
+      for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (ok) {
         const a = x + fx * u * (len / 2 - 0.3) - fz * v * (wid / 2 - 0.2), b = z + fz * u * (len / 2 - 0.3) + fx * v * (wid / 2 - 0.2);
         if (roads.built.solid(a, b) || (how !== 'half' && ![ASPHALT, COBBLE].includes(ground.classAt(a, b)))) ok = false;
       }

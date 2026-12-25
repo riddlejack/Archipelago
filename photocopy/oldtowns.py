@@ -235,8 +235,7 @@ TOWNS = (
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
     # Verona and to the pastel fronts under tiles of Nafplio and Corfu, which are nothing like the concrete round them)
-    O("gr-saronic", ((37.3500, 23.4660, .5),), "town"),  # Hydra: captains' houses of two and three floors, not the flats of Athens
-    O("gr-athens", ((37.9738, 23.7285, .45),), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
+    O("gr-athens", ((37.9738, 23.7285, .45), (37.3500, 23.4660, .5)), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
     O("it-lazio", ((41.8965, 12.4745, 2.0), (45.4420, 10.9980, 1.0), (37.5660, 22.8000, .5), (39.6240, 19.9240, .6), (35.5170, 24.0170, .4)), "city"),
     O("it-venezia", ((45.4375, 12.3350, 3.0), (45.4080, 11.8760, .8), (45.5470, 11.5460, .7), (45.1590, 10.7940, .7), (45.6660, 12.2450, .6), (45.5280, 13.5680, .4), (45.0820, 13.6340, .4)), "city"),
     O("it-napoli", ((40.8495, 14.2575, 1.2),), "city"),

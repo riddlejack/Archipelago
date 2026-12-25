@@ -3,7 +3,7 @@
 // mirrors is the street (vehicle-street.ts).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, reflect, renderGroup, screenSize, select, sin, smoothstep, step,
+  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, reflect, renderGroup, select, sin, smoothstep, step,
   texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
@@ -123,7 +123,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(max(step(0.6, abs(f.nor.x)), step(0.6, f.nor.z))).mul(max(step(0.30, bright), max(is('box'), is('white')))).mul(max(step(fract(B.w.mul(83.1)), 0.72), is('white')));
     return k.rows.element(int(Object.keys(MAT).length * 2 - 1).add(max(i, int(1)))).mul(side);
   })()) as N;
-  const dusty = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)).sub(is('seam')))) as N, flake = dusty.z, ribbed = dusty.w;
+  const dusty = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)))) as N, flake = dusty.z, ribbed = dusty.w;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
   m.colorNode = Fn(() => {
@@ -149,13 +149,6 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
       });
     });
     if (!far) {
-      // a shut line narrower than two pixels is hit by some of them and missed by others, and was a row of dots: it is as much fainter instead
-      if (!wheel) If(ribbed.lessThan(-0.5), () => {
-        const seen = smoothstep(0.35, 2, select(L.lessThan(11), float(0.0052), float(0.010)) /* (the middle shape's are broader) */.div(L.mul(2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y)).max(1e-5)));
-        col.assign(mix(col.sub(0.003).max(0).div(more.w.mul(0.32).add(0.10)), col, seen));
-        coat.assign(mix(float(1), coat, seen));
-        rough.assign(mix(float(0.4), rough, seen));
-      });
       // flakes: each its own small mirror, seen only from close by
       If(flake.mul(drop(float(2.6), float(1.2), L)).greaterThan(0.01), () => {
         const g = texture(noiseTexture(), vec2(p.x.add(p.z), p.y.add(p.z.mul(0.7))).mul(31)).r.sub(0.5).mul(drop(float(2.6), float(0.9), L));

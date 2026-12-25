@@ -300,20 +300,3 @@ def test_a_leaning_tower_leans_and_what_is_told_after_it_does_not():
     assert by(("way", 90))[0] < -2.5  # clockwise from there: to the west
     b = things.measured([{"is": "lean", "by": 4}, pole])[1]
     assert abs(b[5] - .5) < .01
-
-
-def test_tar_runs_up_to_a_told_sidewalk_but_not_over_the_streets_own():
-    from photocopy import surface
-    g, fine = Grid(80, 160), Grid(80, 320)
-    parts = [{"is": "block", "of": "stone", "colour": "#cfc4a8", "size": [60, .3, 6], "at": [0, -.2, -4]}]  # from z -7 to -1
-    def after(kerbs):
-        k = np.full((320, 320), surface.PAVING, np.uint8)
-        w = SimpleNamespace(data={"touches": [{"thing": "Sidewalk", "at": "0,0", "parts": parts}], "fine": fine, "classes": [k], "tar": shapely.box(-40, 0, 40, 7), "kerbs": kerbs}, grids=[g],
-                            ground=[np.zeros((160, 160), np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
-        things.gutters(w)
-        return k == surface.ASPHALT
-    x, z = fine.centres()
-    gap = (z > -1) & (z < 0) & (abs(x) < 29)
-    bare = after(np.zeros((0, 6), np.float32))
-    assert bare[gap].all() and not bare[(z < -2) | (z > 7.5) | (abs(x) > 32)].any()
-    assert not after(np.column_stack([np.arange(-40, 40.5, .5), np.zeros(161)]).astype(np.float32)).any()

@@ -195,19 +195,6 @@ function begun(plot: Plot, r: number, layer: Shape[], s: Seen | null, { thick, d
   return { k, told, cover };
 }
 
-/** Where, in squares of a metre, people walk by the map. */
-function walked(plot: Plot, half: number): Uint8Array {
-  const on = new Uint8Array(1024 * 1024);
-  for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(footway|path|cycleway|pedestrian|bridleway)$/.test(String(s.props.class ?? '')) && s.props.subclass !== 'sidewalk') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
-    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], m = Math.max(1, Math.ceil(Math.hypot(dx, dz) * 1.5));
-    for (let e = 0; e <= m; e++) for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const c = Math.floor(p[i] + (dx * e) / m + half + u), j = Math.floor(p[i + 1] + (dz * e) / m + half + v);
-      if (c >= 0 && j >= 0 && c < 1024 && j < 1024) on[j * 1024 + c] = 1;
-    }
-  }
-  return on;
-}
-
 /** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). `begun_`: the near one as far as it goes without streets, if somebody has made that. */
 export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number, begun_: Early | null = null): Grounds & { asides: { name: string; ask: Aside }[] } {
   const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), red = iron(plot.frame.lat, plot.frame.lon), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = begun_?.low ?? new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
@@ -304,11 +291,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
         if (heap.length < (earthen ? (plot.old ? 3600 : 260) : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
       }
     }
-    // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it (but a walk that is in the map goes on over it: it broke off there, or lost a side)
-    const trod = r === 0 && laid ? walked(plot, l.half) : null;
+    // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it
     if (r === 0) for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) {
       const q = j * 1024 + i, sl = Math.hypot(h[q + 1] - h[q - 1], h[q + 1024] - h[q - 1024]) / 2;
-      if (sl > 0.55 && !plot.shore?.firm?.[q]) for (const o of [j * 4096 + i * 2, j * 4096 + i * 2 + 1, j * 4096 + 2048 + i * 2, j * 4096 + 2049 + i * 2]) if (k[o] === PAVING && !(trod?.[q] && sl < 1.2 && laid!.of[o] === PAVING)) k[o] = sl > 0.95 && !(plot.shore && sl < 2.2) ? ROCK : earthen ? SOIL : GRASS;
+      if (sl > 0.55 && !plot.shore?.firm?.[q]) for (const o of [j * 4096 + i * 2, j * 4096 + i * 2 + 1, j * 4096 + 2048 + i * 2, j * 4096 + 2049 + i * 2]) if (k[o] === PAVING) k[o] = sl > 0.95 && !(plot.shore && sl < 2.2) ? ROCK : earthen ? SOIL : GRASS;
     }
     if (r === 1 && plot.quayed) for (let o = 0; o < k.length; o++) if (plot.quayed[o] && k[o] !== ASPHALT && k[o] !== COBBLE && k[o] !== FOREST) k[o] = PAVING;
     const firm = r === 0 ? plot.shore?.firm : null;
