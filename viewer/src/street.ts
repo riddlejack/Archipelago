@@ -12,7 +12,7 @@ import { ASPHALT, Cells, PAVING, Roads, along, hash, stony, type At } from './ro
 import { STEP_ON, type Decks } from './decks';
 import type { Slabs } from './slabs';
 import { cycleOf } from './person-gait';
-import { smooth } from './doings-cast';
+import { UPRIGHT, footed, smooth } from './doings-cast';
 import { Rows } from './scooters';
 import { Riders, type Placed } from './riders';
 import type { OuterStreets } from './outskirt-street';
@@ -841,6 +841,10 @@ export class Street {
   /** How somebody stands who has stopped on their way: as they were told, or in a ring in which one after another has the word. */
   private stop(o: PersonAt, s: Stander, time: number): void {
     o.act = s.act; o.nth = s.of! > 1 ? s.nth : undefined;
+    if (s.steps) o.y += 0.1;
+    if (s.foot === undefined) s.foot = (!s.up && footed((x, z) => this.ground(x, z, false), s.x, s.z, s.yaw)) || null;
+    // (one foot higher than the other, or the lower one hangs in the air)
+    if (s.foot && (!s.act || UPRIGHT.has(s.act))) { o.act = s.foot; return; }
     if (s.go !== undefined) { o.turn = s.go; o.speed = STANCE; return; }
     if (!(s.of! > 1) || s.act) return;
     const t = time / 7 + hash(s.clan!, 68) * 40, u = t % 1;
