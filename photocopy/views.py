@@ -12,6 +12,7 @@ from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, 
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
+ASKED = 8.6  # the look at the very thing whose place was given, before every other
 WIDE = 66.0  # what one look takes in
 EYE = 1.65
 COMPASS = "north north-east east south-east south south-west west north-west".split()
@@ -1086,7 +1087,7 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         return []
     if m.get("bay"):  # the boat lies where the islands stand best about it: many behind one another, one or two of them tall
         best = max(((*_isles(f), x, z) for x, z, f in stood if float(w.height(x, z)[0]) + w.origin_elevation < .5), default=(0, m["bearing"], 0.0, 0.0))
-        return [(7.0, *best[2:], best[1], 6.0, None, "Among the islands")]
+        return [(ASKED, *best[2:], best[1], 6.0, None, "Among the islands")]
     (tx, tz, top), best = m["top"], None
     top -= w.origin_elevation
     for x, z, f in stood:
@@ -1103,7 +1104,7 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         v, x, z, to, up, *rest = best
         to, up = _aim(w, x, float(w.height(x, z)[0]) + EYE, z, to, up - 3, None)
         best = v, x, z, to, up + 3, *rest
-    return [(7.0 if best[0] > .2 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
+    return [(ASKED if best[0] > .2 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
 
 
 def _name(w, yaw, water, f, held: float = 0) -> str:
@@ -1227,7 +1228,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             v = v + .6
-        v = v + 1.1 * np.sqrt(_village(f, houses) * np.clip(wet, 0, 1))  # a village over the water: Oia, Positano, Manarola
+        over = _village(f, houses) * np.clip(wet, 0, 1)
+        v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)
@@ -1258,7 +1260,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
-        if out and v < max((o["score"] for o in out if o["name"] != home), default=v) - 1.6:
+        if out and v < max((min(o["score"], 7.0) for o in out if o["name"] != home), default=v) - 1.6:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
