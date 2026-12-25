@@ -34,6 +34,7 @@ def named(w) -> list[tuple[str, float, float]]:
     """Where the map says that one stands."""
     out = []
     houses = [q.geom for q in w.data["near"].get("building", [])]
+    built = [(q.name, q.geom) for q in w.data["near"].get("infrastructure", []) if q.props.get("class") == "bridge"]
     for kind in ("land", "place", "water"):
         for f in w.data["near"].get(kind, []):
             n = f.name or ""
@@ -46,6 +47,8 @@ def named(w) -> list[tuple[str, float, float]]:
             if any(q.distance(p) < 3 for q in by) or kind == "place" and len(by) > 5:  # a firm, or a shop: Arch Global Advisors turned an office block on Fifth Avenue into rock
                 continue
             if f.geom.geom_type != "Point" and f.geom.area > 9000:
+                continue
+            if any(q.distance(p) < (60 if name == n else 3) for name, q in built):  # Trefoil Arch in Central Park is a bridge of brick, and got a rock 17 m high over it
                 continue
             if not any(np.hypot(p.x - x, p.y - z) < 12 for _, x, z in out):
                 out.append((n, float(p.x), float(p.y)))
