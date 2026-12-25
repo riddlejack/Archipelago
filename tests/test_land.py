@@ -726,6 +726,9 @@ def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     street = Feature(shapely.LineString([(8, -40), (8, 40)]), {"class": "residential", "subtype": "road"})
     w = SimpleNamespace(grids=[g], ground=[(-.4 * x).astype(np.float32)], data={"near": {"infrastructure": [line((6, 30), (6, -30))], "segment": [street]}}, note=lambda *a: None)
     assert drywall.mapped(w) == 0  # a street's own wall is not the hill's
+    wall = line((6, 30), (6, -30))
+    w = SimpleNamespace(grids=[g], ground=[(-.4 * x).astype(np.float32)], data={"near": {"infrastructure": [wall]}, "told_land": [shapely.box(-20, -40, 20, 40)]}, note=lambda *a: None)
+    assert drywall.mapped(w) == 0 and wall.props["class"] == "terraced"  # nor is one built twice where a place file tells the terrace itself
 
 
 def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
@@ -793,3 +796,21 @@ def test_rust_in_a_pale_stone_is_ochre_and_never_pink():
     q = pale * shade
     assert q[1] > .93 * q[0] and q[2] < 1.05 * q[1]
     assert red[0] / red[1] > 1.1
+
+
+def test_the_two_rings_about_the_middle_meet_and_no_quay_runs_out_into_the_water():
+    from types import SimpleNamespace
+
+    from photocopy import relief
+    from photocopy.raster import Grid
+
+    near, mid = Grid(64, 128), Grid(256, 256)
+    x, z = mid.centres()
+    wet = x < -40
+    w = SimpleNamespace(grids=[near, mid], ground=[np.full((128, 128), 5., np.float32), np.where(wet, -4, 0).astype(np.float32)],
+                        data={"wet": {0: None, 1: wet}, "water_level": {0: None, 1: np.where(wet, -1., 0.)}})
+    relief.meet(w)
+    at = lambda a, b: float(mid.sample(w.ground[1], np.array([a]), np.array([b]))[0])
+    assert at(66., 0.) > 4.5  # just past the near ground's edge
+    assert at(150., 0.) == 0  # and well past it nothing has moved
+    assert w.ground[1][wet].max() <= -1.5  # under water it stays there

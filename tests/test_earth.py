@@ -352,3 +352,11 @@ def test_a_wrong_name_is_answered_with_the_nearest_one():
         earth.among(*earth.facts())("house.color <b>")
     assert "the nearest: house." in str(e.value) and "<b>" not in str(e.value) and len(str(e.value)) < 500
     assert earth._short(["house.wall", "flats.wall", "beds", "rock.beds"]) == "house|flats.wall, rock.beds, beds"
+
+
+def test_a_spot_south_of_the_equator_is_no_flag(monkeypatch):
+    from photocopy import __main__ as command
+    heard = []
+    monkeypatch.setattr(place, "run", heard.append)
+    command.main(["place", "start", "-26.3861,153.0900", "--name", "Noosa Heads"])
+    assert heard[0].at == (-26.3861, 153.09)

@@ -6,6 +6,7 @@
 // edges it has in common with others) is worked out once and kept with its mesh (Sheet), as is its place in the list the card reads: a step beside
 // a wall took 30 thousandths of a second when it was all done again, and takes 3.
 import * as THREE from 'three/webgpu';
+import { fine } from './cliff-sums';
 import {
   Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, renderGroup, select, smoothstep, step, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
@@ -42,7 +43,7 @@ class Sheet {
   known = 0;
   readonly who: Float32Array | undefined;
   constructor(readonly g: THREE.BufferGeometry) {
-    const P = (this.at = g.getAttribute('position').array as Float32Array), I = (this.squares = g.index!.array as Uint32Array), H = g.getAttribute('bk').array as Int8Array, n = (this.count = I.length / 6), F = (this.facts = new Float64Array(n * FACTS));
+    const P = (this.at = g.getAttribute('position').array as Float32Array), I = (this.squares = fine(g)), H = g.getAttribute('bk').array as Int8Array, n = (this.count = I.length / 6), F = (this.facts = new Float64Array(n * FACTS));
     this.who = g.getAttribute('who')?.array as Float32Array | undefined;
     this.ids = new Int32Array(n * 8).fill(-1);
     this.row = new Int32Array(n).fill(-1);
