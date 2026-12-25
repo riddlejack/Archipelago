@@ -1552,7 +1552,7 @@ def _stand(w, x: float, z: float) -> tuple[float, float, float]:
 
 def told(w) -> tuple[list[dict], list[dict]]:
     """The views people chose for places of the shared world: of those the spot lies in, and of those close by. `w.data["places"]` holds the places, the nearest last."""
-    here, by = [], []
+    here, by, about = [], [], math.inf  # about: how far off is the middle of the place whose view it is
     for q in reversed(w.data.get("places") or []):
         v = q.get("view") or {}
         if "at" not in v and "bearing" not in v:
@@ -1567,18 +1567,28 @@ def told(w) -> tuple[list[dict], list[dict]]:
         one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **{k: v[k] for k in ("clear", "lens") if k in v})
         if own:
             here.append(one)
+            about = min(about, math.hypot(*map(float, w.frame.xz(*q["at"]))))
         elif r < 380:
             by.append(one)
-    if not here and w.look is None:
-        for v in marvels.views(w):
-            for x, z in v["spots"]:
-                if w.grids[0].contains(x, z, 10) and _open(w, np.array([x]), np.array([z]), by=1).all():
-                    x, z, y = _stand(w, x, z)
-                    foot, (a, b) = v["at"] if v["at"] is not None else float(w.height(x, z)[0]), v["to"]
-                    here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
-                                     pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
-                    break
+    if w.look is None:
+        stood = [v for v in marvels.views(w) if v["away"] + 60 < about]  # (whoever asks for One World Trade Center gets the tower, and not all of Lower Manhattan from over the river)
+        own, here = here, []
+        for v in stood:
+            free = [q for q in v["spots"] if w.grids[0].contains(*q, 10) and _open(w, np.array([q[0]]), np.array([q[1]]), by=1).all()]
+            for x, z in sorted(free, key=lambda q: _walled(w, q, v["to"]))[:1]:  # (the steps to the Lincoln Memorial are a cabin to the map, and one had stood with one's nose to its boards)
+                x, z, y = _stand(w, x, z)
+                foot, (a, b) = v["at"] if v["at"] is not None else float(w.height(x, z)[0]), v["to"]
+                here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
+                                 pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
+        here += own
     return here, by
+
+
+def _walled(w, spot, to, near: float = 30.0) -> bool:
+    """Is the first thing one sees from there, looking that way, the wall of some house?"""
+    d = np.subtract(to, spot)
+    sight = shapely.LineString([spot, np.add(spot, d * min(near / max(math.hypot(*d), 1e-6), .8))])
+    return any(sight.intersects(f.geom) and not marvels.gone(w, f.geom) and not marvels.holds(w, f.geom.centroid) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and not f.props.get("is_underground"))
 
 
 def find(w, reach: float = 380, many: int = 5) -> list[dict]:

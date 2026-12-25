@@ -267,6 +267,8 @@ TOWNS = (
     O("mx-yucatan", ((20.9670, -89.6240, .8), (20.6890, -88.2020, .6), (19.8450, -90.5370, .5)), "town"),
     # (the medinas and bazaars from Tunis to Lahore: the kit of the city has their houses, and without a row they were laid out like its new quarters)
     O("sy-damascus", ((33.5110, 36.3070, .9), (36.1990, 37.1580, .9), (34.4360, 35.8450, .5)), "town"),
+    # (plastered white, on three and four floors with long balconies: the stone is Jaffa's and Jerusalem's)
+    O("il-tel-aviv", ((32.0800, 34.7800, 2.9), (32.0830, 34.8120, 1.4)), "city", "Tel Aviv", "aegean block 1", "aegean block 1", 6.0, 5, True),
     O("ye-sanaa", ((15.3550, 44.2140, .9),), "town"),
     O("ge-tbilisi", ((41.6905, 44.8075, .6),), "city"),
     O("ir-yazd", ((31.9000, 54.3680, .9),), "town"),
