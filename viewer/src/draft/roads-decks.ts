@@ -87,6 +87,22 @@ export function slim(roads: Road[]): void {
   }
 }
 
+/** A street along the water is no wider than the bank leaves it: the map knows its middle and the water's edge, and the width was guessed. */
+export function shy(roads: Road[], plot: Plot): void {
+  if (!plot.shore) return;
+  for (const r of roads) if (!r.up && !r.deep && !r.rail && CARRIAGE.has(r.cls)) {
+    const l = new Line(r.p), n = Math.max(2, Math.round(l.length / 3)), room: number[] = [], most = r.w / 2 + 0.7;
+    for (let i = 0; i < n; i++) {
+      const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s, 2);
+      if (over(plot, x, z)) continue; // (a ford, or a brook in its pipe)
+      for (const e of [-1, 1]) for (let d = 1; d < most; d += 0.5) if ((over(plot, x - v * d * e, z + u * d * e)?.deep ?? 0) > 0.35) { room.push(d); break; }
+    }
+    if (room.length < 3) continue; // (nine metres of it: less is where it comes to a bridge)
+    room.sort((a, b) => a - b);
+    r.w = Math.min(r.w, Math.max(2.6, 2 * (room[Math.floor(room.length * 0.15)] - 0.7)));
+  }
+}
+
 /** Heights of the decks: from bank to bank, with room below for what goes under. */
 export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet: (x: number, z: number) => boolean): Span[] {
   const all: { line: Line; side: [number, number]; open: [boolean, boolean]; with: number; road: Road; way: Way | null; y: [number, number]; at: [string, string]; bump: number; wet: boolean }[] = [], key = (p: [number, number]) => `${Math.round(p[0])},${Math.round(p[1])}`;

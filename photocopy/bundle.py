@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -343,6 +343,12 @@ def _spans(w: World, W: Writer) -> dict | None:
     return out | dict(tide=bridges.tide(w))
 
 
+def _housed(w: World, k: np.ndarray) -> np.ndarray:
+    """What lies under a house is no meadow and no wood, from a step inside its walls: the viewer parts a wood into its trees by these classes, and set some in the rooms."""
+    under = surface.rasterize([(p.buffer(-.7), 1) for p, *_ in w.data.get("footprints", [])], w.data["fine"]) > 0
+    return np.where(under & np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.SAND, surface.GRAVEL)), np.uint8(surface.ROOFTOP), k) if under.shape == k.shape else k
+
+
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
     W = Writer(out)
     fine: Grid = w.data["fine"]
@@ -353,8 +359,10 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         if (walls := _walled(w, r)) is not None:
             sky = np.minimum(sky + walls, 1)
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
-                          colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
+                          colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", _housed(w, k) if r == 0 else k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
+    if streets := outskirts.told(w, W):
+        rings[1]["streets"] = streets
     w.data.setdefault("peaks", [])
     doc = dict(photocopy=BUNDLE, builder=__version__, id=ident or Path(out).name, title=title, place=w.place)
     t = w.when.astimezone(timezone.utc)
@@ -444,8 +452,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bulbs"] = dict(count=len(strung), file=W.bin("bulbs", strung))
     if up := [*flags.flown(w), *things.flags(w)]:
         doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
-    if w.data.get("fountains"):
-        doc["fountains"] = w.data["fountains"]
+    if up := [*(w.data.get("fountains") or []), *things.jets(w)]:
+        doc["fountains"] = up
     if up := geysers.pack(w):
         doc["springs"] = up
     doc["photos"] = photos or []

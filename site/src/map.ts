@@ -1,36 +1,49 @@
 // A map of anywhere, drawn on the globe as one comes closer: land, water, streets, houses, straight out of the open map's own tiles.
 // There is no map service behind it. The same drawing is what a place looks like before it has been copied into 3D.
+// It is drawn aside from the page (plan-worker.ts), and the page moves the last picture along until the next one comes: so the globe never waits for a city.
 import MapWorker from './map-worker?worker';
+import PlanWorker from './plan-worker?worker';
 import { DATA } from './places';
-import type { MapAnswer, MapAsk, MapTile, Name, Theme } from './map-worker';
+import type { MapAnswer, MapAsk, Theme } from './map-worker';
+import { cover, level, ORDER, Plan, projector, type View } from './plan';
+import type { Drawn, PlanAsk } from './plan-worker';
 
-const D = Math.PI / 180, EARTH = 6371000;
-type Project = (lat: number, lon: number) => [number, number, number];
-interface Held { theme: Theme; z: number; x: number; y: number; paths: Map<string, Path2D>; names: Name[]; count: number; at: number; used: number; dead?: boolean }
-export interface View { lat: number; lon: number; /** pixels a metre */ px: number; w: number; h: number }
+export type { View };
+interface Tile { theme: Theme; z: number; x: number; y: number; came: boolean; used: number }
 
-const lonOf = (x: number, z: number) => (x / 2 ** z) * 360 - 180, latOf = (y: number, z: number) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) / D;
-/** the zooms fetched of each theme, and how many pixels a metre make each worth its bytes */
-const STEPS: Record<Theme, [number, number][]> = {
-  land: [[8, 0.0014], [10, 0.006], [12, 0.03]],
-  streets: [[8, 0.0024], [10, 0.0085], [12, 0.034], [14, 0.2]],
-  houses: [[14, 0.2]],
-};
-const ORDER: Theme[] = ['land', 'streets', 'houses'];
-const INK = '#131313', PAPER = '#f4f4f2';
-/** by sort: least width in pixels, width in metres, and a colour that lets nothing through, so that crossings and the tiles' seams don't show */
-const LINE: Record<string, [number, number, string]> = { path: [0.5, 1.6, '#c4c4c0'], road1: [0.6, 3.6, '#a9a9a5'], road2: [0.8, 6.5, '#8c8c88'], road3: [1, 8.5, '#6f6f6c'], road4: [1.3, 11, '#4f4f4d'], rail: [0.8, 2.2, '#7d7d7a'] };
+interface Picture { picture: ImageBitmap; view: View; moving: boolean; for: string }
+const across = (v: View): number => v.w / v.px;
 
 export class Streets {
   private readonly worker = new MapWorker();
-  private readonly tiles = new Map<string, Held>();
+  private readonly tiles = new Map<string, Tile>();
   private readonly asked = new Map<number, string>();
   private readonly shores = new Map<number, (at: { lat: number; lon: number } | null) => void>();
   private seq = 0;
   private broken = 0;
-  private readonly now = () => performance.now();
+  /** draws aside; null where the browser can't, and then `plan` draws here */
+  private aside: Worker | null = null;
+  private plan: Plan | null = null;
+  /** the picture that came last, and what it was drawn for */
+  private last: Picture | null = null;
+  /** one from farther out, which lies under it: what is seen beyond its edges when somebody goes back out */
+  private wide: Picture | null = null;
+  private out: { id: number; view: View; for: string } | null = null;
+  /** counts the tiles that have come */
+  private fresh = 0;
 
-  constructor(private readonly changed: () => void) {
+  /** `changed`: a tile has come. `drawn`: a picture has. */
+  constructor(private readonly changed: () => void, private readonly drawn: () => void) {
+    if (typeof OffscreenCanvas === 'function' && 'transferToImageBitmap' in OffscreenCanvas.prototype && new OffscreenCanvas(1, 1).getContext('2d')) {
+      this.aside = new PlanWorker();
+      this.aside.onmessage = (e: MessageEvent<Drawn>) => {
+        const { out } = this;
+        if (!out || out.id !== e.data.id) return e.data.picture?.close();
+        this.out = null;
+        if (e.data.picture) this.keep({ picture: e.data.picture, view: out.view, moving: e.data.moving, for: out.for });
+        this.drawn();
+      };
+    } else this.plan = new Plan();
     this.worker.postMessage({ settle: DATA });
     this.worker.onmessage = (e: MessageEvent<MapAnswer>) => {
       if ('shore' in e.data) { this.shores.get(e.data.id)?.(e.data.shore); this.shores.delete(e.data.id); return; }
@@ -39,10 +52,24 @@ export class Streets {
       const t = key ? this.tiles.get(key) : undefined;
       if (!t) return;
       if (e.data.error) { this.broken++; this.tiles.delete(key!); if (this.broken < 6) setTimeout(this.changed, 1500); return; }
-      t.at = this.now();
-      if (e.data.tile) this.fill(t, e.data.tile); else t.dead = true;
+      t.came = true;
+      this.fresh++;
+      const { tile } = e.data, { theme, z, x, y } = t;
+      this.tell({ add: key!, theme, z, x, y, tile }, tile ? tile.sorts.flatMap((s) => [s.xy.buffer, s.starts.buffer]) : []);
       this.changed();
     };
+  }
+  private keep(p: Picture): void {
+    const was = this.last;
+    this.last = p;
+    if (this.wide && across(this.wide.view) < across(p.view) * 1.2) { this.wide.picture.close(); this.wide = null; }
+    if (!was) return;
+    if (!this.wide && across(was.view) > across(p.view) * 1.8) this.wide = was; else was.picture.close();
+  }
+  private tell(q: PlanAsk, over: Transferable[] = []): void {
+    if (this.aside) this.aside.postMessage(q, over);
+    else if ('add' in q) this.plan!.add(q.add, q, q.tile);
+    else if ('drop' in q) this.plan!.drop(q.drop);
   }
   /** Where to stand for a name that lies in the water (shore.ts); null where it can stay, or where nobody says in time. */
   shore(at: { lat: number; lon: number }): Promise<{ lat: number; lon: number } | null> {
@@ -51,110 +78,52 @@ export class Streets {
   /** nothing can be had from the map just now */
   get lost(): boolean { return this.broken > 5; }
 
-  private fill(t: Held, tile: MapTile): void {
-    t.count = tile.count;
-    t.names = tile.names;
-    for (const s of tile.sorts) {
-      const p = new Path2D(), { xy, starts } = s;
-      for (let k = 0; k < starts.length; k++) {
-        const a = starts[k], b = k + 1 < starts.length ? starts[k + 1] : xy.length / 2;
-        p.moveTo(xy[a * 2] * 4096, xy[a * 2 + 1] * 4096);
-        for (let i = a + 1; i < b; i++) p.lineTo(xy[i * 2] * 4096, xy[i * 2 + 1] * 4096);
-        // (not closePath: Chrome goes through all of the path at each, and a city's tile stops the page for a second)
-        if (s.closed) p.lineTo(xy[a * 2] * 4096, xy[a * 2 + 1] * 4096);
-      }
-      t.paths.set(s.name, p);
-    }
-  }
-
-  private level(theme: Theme, px: number): number | null {
-    let z: number | null = null;
-    for (const [q, from] of STEPS[theme]) if (px >= from) z = q;
-    return z;
-  }
-  private cover(z: number, v: View): [number, number][] {
-    const n = 2 ** z, half = [v.w / 2 / v.px / EARTH / D / Math.max(0.05, Math.cos(v.lat * D)), v.h / 2 / v.px / EARTH / D], out: [number, number][] = [];
-    const tx = (lon: number) => ((lon + 180) / 360) * n, ty = (lat: number) => ((1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, lat)) * D)) / Math.PI) / 2) * n;
-    for (let y = Math.max(0, Math.floor(ty(v.lat + half[1]))); y <= Math.min(n - 1, Math.floor(ty(v.lat - half[1]))); y++) for (let x = Math.floor(tx(v.lon - half[0])); x <= Math.floor(tx(v.lon + half[0])); x++) out.push([((x % n) + n) % n, y]);
-    const cx = tx(v.lon), cy = ty(v.lat);
-    return out.sort((a, b) => Math.hypot(a[0] + 0.5 - cx, a[1] + 0.5 - cy) - Math.hypot(b[0] + 0.5 - cx, b[1] + 0.5 - cy)).slice(0, 24);
-  }
-
   /** Have what is seen from a view fetched, the middle first. */
   want(v: View): void {
     if (this.lost) return;
     for (const theme of ORDER) {
-      const z = this.level(theme, v.px);
+      const z = level(theme, v.px);
       if (z === null) continue;
-      for (const [x, y] of this.cover(z, v)) {
+      for (const [x, y] of cover(z, v)) {
         const key = `${theme}/${z}/${x}/${y}`;
-        if (this.tiles.has(key) || this.asked.size > 14) continue;
-        this.tiles.set(key, { theme, z, x, y, paths: new Map(), names: [], count: 0, at: 0, used: this.now() });
+        const there = this.tiles.get(key);
+        if (there) there.used = performance.now();
+        if (there || this.asked.size > 14) continue;
+        this.tiles.set(key, { theme, z, x, y, came: false, used: performance.now() });
         const id = ++this.seq;
         this.asked.set(id, key);
         this.worker.postMessage({ id, theme, z, x, y } satisfies MapAsk);
       }
     }
-    if (this.tiles.size > 130) for (const [k, t] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, 40)) if (t.at) this.tiles.delete(k);
+    if (this.tiles.size <= 130) return;
+    const old = [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, 40).filter(([, t]) => t.came).map(([k]) => k);
+    for (const k of old) this.tiles.delete(k);
+    this.tell({ drop: old });
   }
 
-  /** Draw it. `g` counts in the page's pixels, `r` device pixels each. True while something is still coming up. */
-  draw(g: CanvasRenderingContext2D, r: number, v: View, project: Project, calm: boolean): boolean {
-    const now = this.now(), see = [...this.tiles.values()].filter((t) => t.at && !t.dead), levels = new Map(ORDER.map((t) => [t, this.level(t, v.px)]));
-    let moving = false;
-    const names: { n: Name; at: DOMMatrix; t: Held; k: number }[] = [];
-    for (const theme of ORDER) {
-      const want = levels.get(theme) ?? null;
-      const mine = see.filter((t) => t.theme === theme && (want === null ? false : t.z <= want) || (t.theme === theme && v.px > (STEPS[theme].find(([z]) => z === t.z)?.[1] ?? 0) * 0.3)).sort((a, b) => a.z - b.z);
-      const full = want !== null && this.cover(want, v).every(([x, y]) => { const t = this.tiles.get(`${theme}/${want}/${x}/${y}`); return t && t.at && (calm || now - t.at > 600); });
-      for (const t of mine) {
-        if (full && t.z < want!) continue; // what is finer has come
-        const o = project(latOf(t.y, t.z), lonOf(t.x, t.z)), a = project(latOf(t.y, t.z), lonOf(t.x + 1, t.z)), b = project(latOf(t.y + 1, t.z), lonOf(t.x, t.z));
-        if (o[2] < 0 || Math.max(o[0], a[0], b[0], a[0] + b[0] - o[0]) < 0 || Math.min(o[0], a[0], b[0]) > v.w || Math.max(o[1], a[1], b[1]) < 0 || Math.min(o[1], a[1], b[1]) > v.h) continue;
-        t.used = now;
-        const k = calm ? 1 : Math.min(1, (now - t.at) / 600), wide = Math.hypot(a[0] - o[0], a[1] - o[1]) / 4096, metres = (EARTH * 2 * Math.PI * Math.cos(latOf(t.y + 0.5, t.z) * D)) / 2 ** t.z / 4096;
-        if (k < 1) moving = true;
-        if (wide < 1e-5) continue;
-        const m = new DOMMatrix([((a[0] - o[0]) / 4096) * r, ((a[1] - o[1]) / 4096) * r, ((b[0] - o[0]) / 4096) * r, ((b[1] - o[1]) / 4096) * r, o[0] * r, o[1] * r]);
-        g.save();
-        g.setTransform(m);
-        const lap = 0.3 / wide; // over its neighbour by a hair, or a seam shows
-        g.beginPath(); g.rect(-lap, -lap, 4096 + 2 * lap, 4096 + 2 * lap); g.clip();
-        const fill = (n: string, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.fillStyle = c; g.fill(p, 'evenodd'); } };
-        const line = (n: string, w: number, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.strokeStyle = c; g.lineWidth = w / wide; g.stroke(p); } };
-        g.lineCap = g.lineJoin = 'round';
-        if (theme === 'land') {
-          fill('wood', '#dededa', 1); fill('park', '#e6e6e2', 1);
-          fill('water', '#b4b4b0', 1); line('stream', 1, '#b4b4b0', 1);
-        } else if (theme === 'streets') {
-          for (const n of ['path', 'road1', 'road2', 'road3', 'road4', 'rail']) { const [least, m2, c] = LINE[n]; line(n, Math.max(least, (m2 / metres) * wide), c, n === 'path' || n === 'road1' ? Math.min(1, v.px / 0.25) : 1); }
-          if (t.z === 14 && v.px > 0.55) for (const n of t.names) names.push({ n, at: m, t, k });
-        } else {
-          fill('house', INK, 1); line('house', 0.7, PAPER, 1); // (a hair of paper between neighbors)
-        }
-        g.restore();
-      }
+  /** Draw it. `g` counts in the page's pixels, `r` device pixels each. While something moves (`busy`) the picture is coarser and reaches over the window's edges;
+   *  where the view is widening it is drawn for what will be seen soon, `wider` times as much.
+   *  True where it has to be drawn again. */
+  draw(g: CanvasRenderingContext2D, r: number, v: View, calm: boolean, busy: boolean, wider = 1): boolean {
+    if (this.plan) return this.plan.draw(g, r, v, calm);
+    const over = busy ? (wider > 1 ? 1.5 : 1.25) : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
+    const is = [v.lat, v.lon, view.px, view.w, view.h, v.sx, v.sy, fine, this.fresh].join(), { last } = this;
+    if (!this.out && (last?.for !== is || last.moving)) {
+      this.out = { id: ++this.seq, view, for: is };
+      this.tell({ id: this.out.id, view, r: fine, calm });
     }
-    // the streets' names, along them, where there is room
+    if (!last) return false;
+    const place = projector(v);
     g.save();
     g.setTransform(r, 0, 0, r, 0, 0);
-    g.font = '650 13px Franklin, "Helvetica Neue", Arial, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    const taken: [number, number, number][] = [];
-    names.sort((a, b) => b.n.rank - a.n.rank || b.n.long - a.n.long);
-    for (const { n, at, k } of names) {
-      const p = at.transformPoint({ x: n.x * 4096, y: n.y * 4096 }), x = p.x / r, y = p.y / r, sx = Math.hypot(at.a, at.b) / r, long = n.long * 4096 * sx;
-      if (x < -50 || y < -50 || x > v.w + 50 || y > v.h + 50) continue;
-      const w = g.measureText(n.text).width;
-      if (w + 10 > long || taken.some(([a, b, c]) => Math.hypot(a - x, b - y) < c + w / 2 + 14)) continue;
-      taken.push([x, y, w / 2]);
-      let turn = n.turn + Math.atan2(at.b, at.a);
-      if (Math.cos(turn) < 0) turn += Math.PI;
-      g.save(); g.translate(x, y); g.rotate(turn);
-      g.globalAlpha = k; g.strokeStyle = PAPER; g.lineWidth = 5; g.strokeText(n.text, 0, 0); g.fillStyle = INK; g.fillText(n.text, 0, 0);
-      g.restore();
+    for (const p of v.px > 0.0025 ? [this.wide, last] : [last]) {
+      if (!p) continue;
+      const q = p.view, by = v.px / q.px, [x, y, z] = place(q.lat, q.lon), at: [number, number, number, number] = [x - (q.w / 2 + q.sx) * by, y - (q.h / 2 + q.sy) * by, q.w * by, q.h * by];
+      if (z < 0 || by > 60 || by < 1 / 60) continue;
+      if (p === last && this.wide) { g.fillStyle = '#f4f4f2'; g.fillRect(...at); }
+      g.drawImage(p.picture, ...at);
     }
     g.restore();
-    return moving;
+    return false;
   }
 }

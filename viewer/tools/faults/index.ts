@@ -191,7 +191,8 @@ class Checks {
         lowest = Math.min(lowest, g); highest = Math.max(highest, g);
         if (d > 0.25) { drowned++; deep = Math.max(deep, d); }
         if (bed > 0.6) wet++;
-        if (y > this.ground(x, z) + 0.45 && this.soup.touching(x, y - 0.42, z, 0.29) < 0) { air++; gap = Math.max(gap, y - this.ground(x, z)); }
+        // (a bay window ends over the street and hangs from the wall a metre behind it)
+        if (y > this.ground(x, z) + 0.45 && this.soup.touching(x, y - 0.42, z, 0.29) < 0 && this.soup.touching(x, y - 1.5, z, 1.4) < 0) { air++; gap = Math.max(gap, y - this.ground(x, z)); }
       }
       const n = feet.size, is = `house ${i}, ${r2(wide)} m wide, ${r2(top - door)} m tall`;
       if (drowned > 0.35 * n) this.add('house under water', cx, door, cz, deep, `${is}: the water stands ${r2(deep)} m over its ground floor`);
@@ -235,9 +236,9 @@ class Checks {
       if (roof && foot < roof - 1) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
       else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
       else {
-        let by = 0; // walls that stand free of houses too: half a metre off is still through its roots
-        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22) >= 0) by = 1;
-        if (by) this.add('tree against a wall', x, y, z, tall, `the trunk of ${is} stands less than half a metre from a wall`);
+        let by = 0; // a house's: along a garden's fence trees do grow
+        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0) by = 1;
+        if (by) this.add('tree against a wall', x, y, z, tall, `the trunk of ${is} stands less than half a metre from a house`);
       }
       const w = this.deep(x, z, g);
       if (w > 0.7) this.add('tree in water', x, y, z, w, `${is} stands in ${r2(w)} m of water`);
@@ -271,8 +272,9 @@ class Checks {
         }
       }
       const is = `${s.c} ${s.n ?? ''}`.trim();
+      // (a drive or a yard's lane may well end in a building: a garage, a loading dock, a passage)
       if (wet > 3) this.add('road under water', wx, wy, wz, deep, `${r2(wet)} m of ${is} run up to ${r2(deep)} m under water`);
-      if (through > 4 && drives) this.add('road through a house', tx, this.ground(tx, tz), tz, through, `${r2(through)} m of ${is} run through houses`);
+      if (through > 4 && drives && !/^service/.test(s.c)) this.add('road through a house', tx, this.ground(tx, tz), tz, through, `${r2(through)} m of ${is} run through houses`);
       if (jump > (drives ? 0.45 : 1.1) && s.c !== 'steps') this.add('step in a road', jx, this.ground(jx, jz), jz, jump, `${is} goes ${r2(jump)} m up or down within a metre`);
     });
     void ends;
@@ -307,9 +309,10 @@ class Checks {
         if (long > 1.2 && long < 60 && L[after - 1].s - L[j].s > 3 && L[i - 1].s - L[before].s > 3 && Math.abs(m.x) < REACH && Math.abs(m.z) < REACH && !s.b && !plan?.solid(m.x, m.z) && this.deep(m.x, m.z, this.ground(m.x, m.z)) < 0.1) this.add('path breaks off', m.x, this.ground(m.x, m.z), m.z, long, `nothing is drawn for ${r2(long)} m in the middle of ${s.c} ${s.n ?? ''}`);
         i = j;
       }
-      // a street that is in the map and not on the ground
-      if (/^(motorway|trunk|primary|secondary|tertiary|residential|living_street|unclassified|service)/.test(s.c) && !s.b) for (let i = 0; i < L.length; i++) if (!L[i].on) {
-        let j = i; while (j < L.length && !L[j].on) j++;
+      // a street that is in the map and not on the ground (one of bare earth or sand is there)
+      const bare = (q: { x: number; z: number; on: boolean }): boolean => q.on || [0, 5].includes(a.terrain.classAt(q.x, q.z));
+      if (/^(motorway|trunk|primary|secondary|tertiary|residential|living_street|unclassified|service)/.test(s.c) && !s.b) for (let i = 0; i < L.length; i++) if (!bare(L[i])) {
+        let j = i; while (j < L.length && !bare(L[j])) j++;
         const long = L[j - 1].s - L[i].s, m = L[(i + j) >> 1];
         if (long > 15 && Math.abs(m.x) < REACH && Math.abs(m.z) < REACH && !plan?.solid(m.x, m.z)) this.add('street not drawn', m.x, this.ground(m.x, m.z), m.z, long, `nothing is drawn of ${r2(long)} m of ${s.c} ${s.n ?? ''}`);
         i = j;
