@@ -113,7 +113,7 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
     outer: thrifty ? null : lend('outer', { lat, lon, to: AFIELD }).catch(() => undefined),
-    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v)),
+    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v, data, REACH)),
     base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
     // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
     trade: lend('trade', { lat, lon, far: trade(), thrifty: !!thrifty }).catch(() => undefined),
