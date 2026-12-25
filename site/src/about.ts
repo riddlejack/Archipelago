@@ -8,6 +8,7 @@ const ALWAYS: [string, string, string][] = [
   ['Mapterhorn', 'https://mapterhorn.com/attribution', 'heights of the ground, out of the open surveys of many countries'],
   ['Copernicus Sentinel-2', 'https://sentinel.esa.int/web/sentinel/missions/sentinel-2', 'colors of the ground, seen by satellite, European Union'],
   ['NASA Blue Marble', 'https://visibleearth.nasa.gov/', 'the Earth from outside'],
+  ['Ansel Adams, The Tetons and the Snake River, 1942', 'https://catalog.archives.gov/id/519904', 'the photo on the front page, National Archives, public domain'],
   ['Natural Earth', 'https://www.naturalearthdata.com', 'coasts on the globe'],
   ['Libre Franklin', 'https://github.com/impallari/Libre-Franklin', 'the typeface, by Impallari Type, SIL Open Font License'],
 ];

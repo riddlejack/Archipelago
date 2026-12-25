@@ -478,3 +478,15 @@ def test_a_pond_on_a_slope_stands_behind_a_dam():
     assert G[rim].min() < -1 and out[rim & (G < 1)].min() > 1 and np.array_equal(out[wet], G[wet])
     assert np.array_equal(out[x < -45], G[x < -45]) and np.hypot(*np.gradient(out, g.cell))[~wet & ~rim].max() < 1.6
     assert np.array_equal(water._dammed(g, G, wet, wet, lev, False), G)  # a river has none
+
+
+def test_a_river_one_cell_wide_from_corner_to_corner_still_runs_to_its_mouth():
+    from photocopy import water
+    wet = np.zeros((90, 90), bool)
+    wet[4:14, 4:40] = True
+    for i in range(20):  # a thread that goes on by the corners alone
+        wet[14 + i, 40 + i] = True
+    wet[34:44, 60:86] = True
+    y = np.linspace(80, 60, 90)[None, :].repeat(90, 0)
+    lev, _, _ = water._run(wet, y, 2.0)
+    assert lev[8, 6] > 77 and lev[38, 82] < 63 and lev[8, 6] > lev[8, 36] > lev[38, 64] > lev[38, 82]
