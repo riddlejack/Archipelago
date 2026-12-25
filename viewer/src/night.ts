@@ -49,7 +49,7 @@ export class Night {
   private drawn = false;
   private readonly size = new THREE.Vector2();
 
-  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly doc: WorldDoc, private readonly low: Clouds, private readonly held: boolean) {
+  constructor(private readonly renderer: THREE.WebGPURenderer, public doc: WorldDoc, private readonly low: Clouds, private readonly held: boolean) {
     this.blank.needsUpdate = true;
     this.picture = new THREE.RenderTarget(SIDE, SIDE, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
     this.picture.texture.colorSpace = THREE.NoColorSpace;

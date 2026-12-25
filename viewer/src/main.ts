@@ -13,11 +13,11 @@ const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLE
 
 /** One world, from the photo on the glass to the place behind it. */
 async function world(path: string, back: string | null): Promise<void> {
-  let rest: Promise<WorldDoc> | undefined;
+  let rest: Promise<WorldDoc> | undefined, begun: App | null = null;
   if (q.has('early')) { // opened while its draft is still being made (stage.ts)
     App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
     const stage = Stage.of(q)!;
-    void stage.coming().then((c) => App.ahead(c));
+    void stage.coming().then((c) => { App.ahead(c); if (c.eve) (begun = new App('./')).dawn(c.eve, c); }); // (a finished place has no kit)
     const told = await Promise.race([stage.told(), ...(q.get('lies') === 'off' ? [] : [stage.lying()])]);
     if (typeof told === 'string') path = told; else hand(told);
     // (perhaps no more than its ground and its sky: its trees, its houses and its first views come one after another in the next seconds)
@@ -28,7 +28,7 @@ async function world(path: string, back: string | null): Promise<void> {
   }
   // (in a frame the page around it has seen to that, a picture to keep is to be the same from any card, and `?less=off` is for who would rather have it all)
   if (!q.has('joined') && !q.has('still') && !q.has('hold') && !q.has('less') && !PHONE && (await weak())) lighten();
-  const app = new App(path.endsWith('/') ? path : `${path}/`);
+  const app: App = begun ?? new App(path.endsWith('/') ? path : `${path}/`);
   app.src.rest = rest;
   if (rest) Stage.of(q)!.fit((files, doc) => app.src.given(files, doc));
   (window as unknown as { photocopy: App }).photocopy = app;

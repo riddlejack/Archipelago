@@ -46,7 +46,9 @@ export function squaresAhead(src: Source, list: Surface[]): void {
 }
 
 /** The two arrays, and what each layer is. A layer is one size of one surface; `at(surface)` says which is its first. */
+let made = 0;
 export class Surfaces {
+  readonly id = ++made;
   colour!: THREE.DataArrayTexture;
   /** red and green the slope along and up the picture, blue the height, alpha how much lower or higher than what is round it */
   relief!: THREE.DataArrayTexture;

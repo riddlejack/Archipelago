@@ -156,6 +156,11 @@ def test_a_hillside_over_the_gorge_is_no_bank():
     h = np.clip((x - 5) * 1.1, 0, 15.4).astype(np.float32)
     w = N(grids=[g], ground=[h], data={"bank": {0: (x > 3) & (x < 21)}, "wet": {0: x < 3}, "sand": {}, "aerial": None, "sats": [sat]})
     assert cliffs.raw(w) is None
+    # a low narrow one as well over a harbour's still water, which cuts into nothing; a river does
+    h = np.clip((x - 5) * 1.1, 0, 5.5).astype(np.float32)
+    for sea in (False, True):
+        w = N(grids=[g], ground=[h], data={"bank": {0: (x > 3) & (x < 21)}, "wet": {0: x < 3}, "sand": {}, "aerial": None, "sats": [sat]} | ({"sea": {0: x < 3}} if sea else {}))
+        assert (cliffs.raw(w) is None) == sea
 
 
 def test_the_level_skin_behind_a_brink_goes_only_where_the_ground_comes_up_for_it():
