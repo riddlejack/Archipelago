@@ -54,6 +54,7 @@ import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
 import { atOnce, between, breath, unseen } from './breath';
+import { Raised } from './raised';
 import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
@@ -110,6 +111,9 @@ export class App {
   snow!: Snow;
   show: Show | null = null;
   ready = false;
+  /** how far it has been put up (raised.ts) */
+  readonly up = new Raised();
+  get raised(): number { return this.up.value; }
   /** Told when the graphics card lets go of the page (out of memory, asleep, a new driver): nothing is drawn any more after that. */
   onLost: ((why: string) => void) | null = null;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -180,6 +184,7 @@ export class App {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     App.come = true;
+    this.up.done('papers');
     this.src.ahead(files(doc));
     // (a draft hands itself over while its first views are still being chosen: what follows here down to the plants asks for none of them, nor for the hour
     // or who is about, and `later` is there before anything that does)
@@ -195,6 +200,7 @@ export class App {
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
     this.renderer = await App.begin(this.q);
+    this.up.done('card');
     const lost = this.renderer.onDeviceLost;
     this.renderer.onDeviceLost = (info) => { lost.call(this.renderer, info); this.halt(); this.onLost?.(info.message); };
     buildBlocksOnce();
@@ -244,15 +250,19 @@ export class App {
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
+    this.up.done('ground');
     await breath();
     const paving = Paving.load(this.src, doc, this.terrain, layers); // (aside, and the street waits for it)
     paving.catch(() => undefined);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
+    this.up.done('water');
     await breath();
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    this.up.done('plants');
     this.paving = await paving;
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
+    this.up.done('houses');
     if (doc.trees) this.trees.ground((x, z) => this.terrain.height(x, z));
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     await breath();
@@ -263,14 +273,18 @@ export class App {
     this.plants.seen(doc);
     await breath();
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
+    this.up.done('rocks');
     await breath();
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
+    this.up.done('life');
     await breath();
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z), begun);
+    this.up.done('streets');
     await breath();
     if (roofs) Horizon.roofs = roofs;
     await breath();
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
+    this.up.done('trimmings');
     await breath();
     this.screens = new Screens(doc, this.sky);
     this.flags = new Flags(doc.flags ?? [], this.sky);
@@ -285,6 +299,7 @@ export class App {
       this.plants.brink.taken = (x, z) => this.scars.holds(x, z);
     }
     this.scene.add((await Afield.load(this.src, doc.afield)).group, this.sticks.group, this.scars.group, this.trimmings.group, this.screens.group, this.bulbs.group, this.flags.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.up.done('things');
     await breath();
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
@@ -299,6 +314,7 @@ export class App {
     await this.sky.ready();
     await breath();
     this.sky.bake();
+    this.up.done('sky');
 
     // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
     if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.paving.group, 0.4], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
@@ -331,6 +347,7 @@ export class App {
     this.light();
     if (when) { const w = await asked; if (w) await this.date(then, w); else console.warn(`no weather is known for ${when}`); }
     if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens.here, this.flags.here]); // a script waits for what the lit boards show
+    this.up.done('ready');
     this.ready = true;
   }
 
@@ -665,6 +682,7 @@ export class App {
     if (await rock) await this.shaders.whole(() => this.draw());
     this.sky.street?.again(); // (what glass mirrors was drawn first of all, with half the town still missing)
     this.open = true;
+    this.up.whole();
   }
 
   /** Lay a photo onto the world. `more`: what is to be done just before the world is measured from where it was taken. */

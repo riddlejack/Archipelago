@@ -543,8 +543,11 @@ async function opens(world, engine, query) {
       await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}-changes-${k}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
     const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
     const made = await within(20, page.evaluate(() => window.photocopy?.shaders?.made)).catch(() => null);
+    // when each step of putting it up was done, seconds (viewer/src/raised.ts), and when the page stood still
+    const steps = await within(20, page.evaluate(() => performance.getEntriesByType('mark').filter((m) => m.name.startsWith('raised: ')).map((m) => `${m.name.slice(8)} ${(m.startTime / 1000).toFixed(1)}`).join(', '))).catch(() => null);
+    const stops = await within(20, page.evaluate(() => window.__card?.stops?.map((s) => [s.at, s.ms, ...(s.card ?? []).slice(0, 2)]))).catch(() => null);
     const said = say.length ? await within(30, page.evaluate((all) => all.map((what) => { try { return new Function('a', `return ${what}`)(window.photocopy); } catch (e) { return String(e); } }), say)).catch((e) => String(e)) : undefined;
-    return { opened, there, said, made, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
+    return { opened, there, steps, stops, said, made, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
