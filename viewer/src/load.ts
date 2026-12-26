@@ -87,7 +87,7 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
-export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** x, z and half the breadth of the great house it looks at, down a street or over a square: no lamp stands before that */ great?: [number, number, number]; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** more of what one looks at from there, which no lamp may stand before: x, z and half its breadth */ shows?: [number, number, number][]; /** x, z and half the breadth of the great house it looks at, down a street or over a square: no lamp stands before that */ great?: [number, number, number]; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
 /** x, z of its foot, its middle `y` over the ground, the way it faces, its size in metres, its post's colour and breadth, and its face as a picture */
 export interface PostedDoc { x: number; z: number; y: number; yaw: number; w: number; h: number; out: 'rect' | 'disc' | 'up' | 'down'; post: string; broad: number; face: string }
 export interface CalledDoc { n: string; k: 'worship' | 'school' | 'civic'; x: number; z: number; /** the way its board looks */ yaw: number }
@@ -121,7 +121,7 @@ export interface WorldDoc {
   /** who is about here and what they do */
   /** the year it is to look like, where that is before 2000 */
   era?: number;
-  /** a draft of a famous old center (photocopy/oldtowns.py) */
+  /** the old middle of a town (photocopy/oldtowns.py) */
   old?: boolean;
   /** a draft in a land where every sill is full of geraniums: Alsace, the Alps */
   flowers?: boolean;

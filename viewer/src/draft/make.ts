@@ -3,11 +3,14 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { unhoused } from './bridges';
+import { bastions } from './ramparts';
+import { summits } from './summits';
+import { Decks } from '../decks';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
 import { cleared, handmade, instead, roadway, stood } from './made';
-import { known, recall } from './moots-known';
+import { SHOWN, known, recall } from './moots-known';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -42,6 +45,7 @@ import { pack, packed } from './parcel';
 import { vines, wine as vinous } from './vineyards';
 import { spiky, whole } from './raster';
 import { below, hidden, vista, mountains } from './vistas';
+import { follow, sink, type Sunk } from './sink';
 import { lidded, water } from './water';
 import { yards } from './yards';
 
@@ -547,7 +551,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   map.building = unhoused(map);
-  map.ruin = doubtful(map);
+  map.bastion = bastions(map, kit.cc, lat);
+  map.ruin = doubtful(map, frame);
   // (a line that is slow with it is waited for a little: without it the map's slabs hang where the tower stands)
   const hand = await Promise.race([fetched.handmade, new Promise<Awaited<typeof fetched.handmade>>((f) => setTimeout(f, 4000, []))]);
   map.stood = cleared(hand, map);
@@ -559,6 +564,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
   if (kit.cc !== 'US') for (const land of H.lands.slice(0, 2)) unspanned(land, segments); // (the survey of the United States must take every bridge out: what stands there is a bank with walls)
+  if (H.native > 8) summits(H.lands, [...base, ...mid], H.up);
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   // (somebody typed 120 floors for a house of twelve: a tower that nobody has a name for, thinner than any that stands, is a slip of the hand)
@@ -587,7 +593,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const lines = await lining;
   lined(map, lines); // (before anything is laid beside a street)
   const housedBy = await housing;
-  map.place = housedBy.places; plot.known = housedBy.known;
+  map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
@@ -627,11 +633,19 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   skied.catch(() => null);
   if (known_) await skied;
   // (nor does which house stands where: who puts them up begins now, and is told how the ground lies when the streets are laid. The towers miles off come with them, where those are known by now)
-  const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
+  const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, light: [...(map.light ?? []), ...(map.infrastructure ?? []).filter((q) => q.props.class === 'lighthouse')], land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
   const free = (s: Shape): boolean => !instead(hand, s.p[0]);
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building).filter(free)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
+  // (what a street took away beside a pool or a brook, the water in it follows: sink.ts)
+  let sunk: Sunk | null = null;
+  const dug = (H.lands[0].h as Float32Array).slice(), lying = (trod: () => Uint8Array): void => {
+    const { bodies, stillLevel, wet: [on] } = wet.held;
+    if (!on || !stillLevel[0]) return;
+    sunk = sink(bodies.filter((b) => !b.sea && !b.twice).flatMap((b) => b.parts.filter((q) => q.ring === 0).map(({ p }) => ({ p, runs: b.runs, pool: b.kind === 'pool', area: b.area, level: b.level, thin: b.thin ?? 99 }))), H.lands[0], dug, on, stillLevel[0], trod());
+    if (sunk && plot.shore) { const { down } = sunk; plot.shore.level = plot.shore.level.map((y, o) => y - down[o]); }
+  };
+  const way = await roads(plot, { lying, level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
   const { sat, around, begun } = await skied, sats = [sat, sat];
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
@@ -653,6 +667,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const strewn = near.classes[0].slice(); // (the trees need not wait to hear of the yards)
   Object.assign(files, near.files); mark('near');
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
+  if (sunk && rest.water.files['w_pos.gzb']) follow(rest.water.files['w_pos.gzb'] as Float32Array, rest.water.files['w_body.gzb'] as Uint8Array, rest.water.doc.water!.bodies, sunk, H.lands[0].n, H.lands[0].half);
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
   // (the blocks past the near mile look like the houses in it, and stand on ground that is as it will be)
@@ -727,7 +742,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
   const frame_ = framing(plot, way.screens, s, stones), lookouts = way.views(), green = await growing, rocks = mountains(plot, land, green.trunks, H.up), choice = chosen(lookouts, green.trunks, plot, frame_, busy, rocks);
   await trod;
-  const outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls, rocks), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls);
+  const up = new Decks(way.doc), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls, rocks, (x, z) => up.height(x, z)), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls);
   const built = await raised, B = built.doc.buildings, beds = way.hedges ? (files[way.hedges.file] as Float32Array).slice() : null; // (the page has them as they were)
   const { views: streets, lively } = choice([...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
@@ -752,6 +767,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (nobody meets a famous square past a waste bin, nor may anybody leave a scooter on it)
   const halls = known(frame).flatMap((k) => k.spots.map(([x, z]) => [Math.round(x), Math.round(z), 75] as [number, number, number]));
   if (halls.length && way.doc.things) way.doc.things = way.doc.things.filter((t) => t[0] !== 'bin' || !views.some((v) => Math.hypot(t[1] - v.x, t[3] - v.z) < 16));
+  if (halls.length && views[0]) views[0].shows = SHOWN.map(([la, lo, w]): [number, number, number] => [...frame.plan(la, lo).map((v) => +v.toFixed(1)) as [number, number], w]).filter(([x, z]) => Math.hypot(x - views[0].x, z - views[0].z) < 110);
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)

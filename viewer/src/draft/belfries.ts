@@ -16,12 +16,14 @@ export interface Belfry { /** the share of its top that the next stage takes up 
 /** Where churches were built Gothic, or built on in that manner. */
 const LANDS = /^(FR|BE|LU|NL|GB|IE|DE|CH|CZ|NO|DK|SE|FI|EE|LV|US|CA|AU|NZ)$/;
 /** Spires of open work: latitude, longitude, stone or iron. */
-const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone']];
+/** How high their tips stand over the street, where the map stops short. */
+const TIPS: readonly (readonly [number, number, number])[] = [[48.5818, 7.7511, 142]];
+const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone'], [42.3407, -3.7044, 'stone']];
 /** The slate country from the Eifel and the Mosel to the Sauerland and Hesse, whose church towers wear curved hoods. */
 const HOODS = (lat: number, lon: number): boolean => lat > 49.4 && lat < 51.7 && lon > 5.9 && lon < 9.6;
 
 /** Stone that a railway and a century of coal have blackened, how much of its light is left. */
-const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.16], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
+const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.085], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
 const soot = (la: number, lo: number): number => SOOTY.find(([a, b]) => Math.abs(a - la) < 0.0009 && Math.abs(b - lo) < 0.0014)?.[2] ?? 1;
 /** The outline of such a hood: how broad, how high. */
 export const HOOD: readonly Pt[] = [[1.06, 0], [0.86, 0.1], [0.74, 0.24], [0.66, 0.4], [0.5, 0.55], [0.26, 0.68], [0.15, 0.78], [0.05, 0.95], [0, 1]];
@@ -30,7 +32,7 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
   // (elsewhere only the few churches that are known to be Gothic, or for their towers)
   const wide = LANDS.test(cc) || (cc === 'RO' && lat > 45.3 && lat < 47.4 && lon > 23 && lon < 26.3), known = wide ? [] : [...famed(lat, lon), ...bodies(lat, lon)], ours = (h: House): boolean => wide || known.some(([x, z]) => Math.hypot(h.x - x, h.z - z) < 110);
   if (!wide && !known.length) return;
-  const some = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 34) && compact(h)), whole = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 2), k = 111195 * Math.cos((lat * Math.PI) / 180);
+  const some = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && !h.ward && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 34) && compact(h)), whole = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && !h.ward && h.far < 2 && h.area > 2), k = 111195 * Math.cos((lat * Math.PI) / 180);
   if (some.length > 3) { const was = all.length; mended(all, whole); if (all.length < was) some.splice(0, some.length, ...some.filter((h) => all.includes(h))); }
   // the same tower told twice: once as it is, and once more as a plain shaft up to its tip or as slices of its spire (Cologne). Only the first is raised
   const twice = new Set<House>();
@@ -64,7 +66,13 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
       if (under < h.foot - 3) h.foot = under;
     }
     towers.push(h);
-    h.belfry = { borne, open, bell: !steep && h.roof === 'pyramidal' && borne === 0 && across > 3.4 && HOODS(la, lo) };
+    const tall = h.ground + h.eave - h.foot, tip = open && across > 7 ? TIPS.find(([a, b]) => Math.abs(a - la) < 0.0008 && Math.abs(b - lo) < 0.0012)?.[2] : undefined; if (tip) h.rise = Math.max(h.rise, tip - h.eave);
+    h.belfry = { borne, open, ...(open === 'stone' && h.hung && h.edges.length > 6 && tall > 24 ? { airy: true } : {}), /* (Strasbourg's octagon is four stairs and eight arches, and the sky between them) */ bell: !steep && h.roof === 'pyramidal' && borne === 0 && across > 3.4 && HOODS(la, lo) };
+  }
+  // a pointed roof of which nobody told how high it is, is part of the height that is told; and between the Rhine and the Baltic a church tower ends in one whatever the map leaves out
+  // (Saint James's in Rothenburg stood there with the flat tops of Notre-Dame)
+  for (const h of towers) if (!h.hung && h.rise < 0.5 && h.belfry!.borne === 0 && !h.belfry!.open && h.area < 200 && (h.roof === 'pyramidal' || (h.roof !== 'flat' && /^(DE|AT|CH|LI|CZ|SK|PL|DK|SE|NO|FI|EE|LV|LT|LU|SI|HU|RO)$/.test(cc)))) {
+    const up = Math.min(0.4 * h.eave, 2.9 * Math.sqrt(h.area)); h.eave -= up; h.rise = up; h.roof = 'pyramidal'; if (HOODS(lat - h.z / 111195, lon + h.x / k)) h.belfry!.bell = true;
   }
   helmed(towers, some, cc, lat, lon);
   // limestone that has stood six hundred years in the rain is gray: cream is what a plastered parish church is painted, and white is no cathedral at all
@@ -170,7 +178,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
       if (fine) M.ledge(a, b, y1 - 0.58, y1 - 0.42, 0.1);
       const q = square ? Math.min(1.1, across * 0.075) + 0.2 : 0.1, clear = L - 2 * q, last = s + 1 === stages, low = !h.hung && s === 0, lights = clear > 4.6 ? 2 : clear > 1.1 ? 1 : 0;
       if (!lights || tall < 3.2 || (low && y1 - h.ground < 7)) continue;
-      const solid = !h.hung && stages > 2 && s < stages * 0.4, half = Math.min(1.25, (clear / lights) * (turret ? (told.glazed ? 0.4 : 0.3) : solid ? 0.1 : told.glazed ? 0.32 : 0.22)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = told.airy ? y + tall * 0.36 : Math.max(y + Math.max(1, tall * (solid ? 0.5 : last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9); // (its foot is nearly solid, with slits for the stair)
+      const solid = !h.hung && stages > 2 && s < stages * 0.4, half = Math.min(1.25, (clear / lights) * (turret ? (told.glazed ? 0.4 : 0.3) : solid ? 0.1 : told.glazed ? 0.32 : 0.22)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = told.airy ? y + tall * (tall > 24 ? 0.14 : 0.36) : Math.max(y + Math.max(1, tall * (solid ? 0.5 : last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9); // (its foot is nearly solid, with slits for the stair)
       if (y2 - y0 < 3.4 * half) continue;
       if (told.airy) { opened(M, at, L, Math.min(1.6, L * 0.3), y, y0, y2, y1); if (told.clock && !cornered(told.struts, h, -dz, dx)) clock(M, at, L / 2, y + tall * 0.22, Math.min(L * 0.46, tall * 0.1)); continue; }
       for (let c = 0; c < lights; c++) lancet(M, at, q + (clear * (c + 0.5)) / lights, half, y0, y2, !told.glazed, fine, 0.3 * h.facts[0] + 0.59 * h.facts[1] + 0.11 * h.facts[2] < 0.2);
@@ -223,7 +231,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
 }
 
 /** What it ends in: a steep cap, a curved hood of slate, or a cage of ribs that the sky shows through. */
-function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
+export function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
   const m = ring.length / 2, tip = top + h.rise, at = (i: number, t: number, k = 1 - t): [number, number, number] => [h.x + (ring[(i % m) * 2] - h.x) * k, top + h.rise * t, h.z + (ring[(i % m) * 2 + 1] - h.z) * k];
   const face = (a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], kind: number): void => {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0] || c[0] - a[0], d[1] - a[1], d[2] - a[2] || c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];

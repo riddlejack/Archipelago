@@ -2,7 +2,7 @@
 // water.ts reads: which way it runs, how far the shore is. Has to be done before anything else stands on the ground.
 import { Earcut } from 'three/src/extras/Earcut.js';
 import type { WaterDoc } from '../water';
-import { banked, brim, quantile, shored, terraced } from './brims';
+import { banked, brim, mouths, quantile, shored, terraced } from './brims';
 import { falls, type Named, type Stream } from './falls';
 import { drop } from './frame';
 import type { Files, Part, Plot, Rgb, Shape, Shore } from './plot';
@@ -16,6 +16,8 @@ const FAR = 160;
 /** up to so many metres from its middle to its bank running water is a brook, and goes down with the ground it lies on */
 const BROOK = 3;
 const PURE = [0.35, 0.06, 0.02], CLEAR: Record<string, Rgb> = { sea: [0.006, 0.022, 0.04], lake: [0.012, 0.034, 0.034], river: [0.0075, 0.0135, 0.0118], pool: [0.02, 0.16, 0.22] };
+/** A canal's, a dock's and a moat's: still, warm and full of green life, olive and never clear. The satellite can't see so narrow a water, or sees the shade of the houses in it. */
+const CANAL: Rgb = [0.023, 0.034, 0.021], DUG = /^(canal|dock|basin|harbou?r|moat|lock|ditch)$/;
 const RUNS = new Set(['river', 'stream', 'canal', 'tidal_channel', 'ditch', 'drain', 'brook']);
 /** what the map calls water and is none: a strait or a bay is a name laid over sea and town alike */
 export const NOT = new Set(['physical', 'spring', 'waterfall', 'wastewater', 'human_made/fish_pass']);
@@ -68,7 +70,7 @@ export function piersOf(plot: Plot): Float64Array[][] {
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 
 const english = (names: unknown): string | undefined => { try { return (JSON.parse(String(names)) as { common?: { en?: string } }).common?.en; } catch { return undefined; } };
-interface Body { /** a stream, or a river that is but a line on the map: how many steps from its middle its banks are. It lies as low as the lower of them */ thin?: number; /** all of it lies in another water of the map: drawn once is enough */ twice?: boolean; name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
+interface Body { /** people dug it: a canal, a dock, a moat */ dug?: boolean; /** a stream, or a river that is but a line on the map: how many steps from its middle its banks are. It lies as low as the lower of them */ thin?: number; /** all of it lies in another water of the map: drawn once is enough */ twice?: boolean; name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
 
 /** `layers`: the map's water, near, middle and far. */
 /** The tools both steps work with: `gather` takes a ring's map in, `likeRivers` tells rivers from lakes, `ring` lays a ring's water. */
@@ -91,7 +93,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       if (ocean) S.sea = true;
       const id = ocean ? 'sea' : `${r}/${s.id}`;
       let b = known.get(id);
-      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, en: english(s.props.names), kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: NaN })); bodies.push(b); }
+      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, en: english(s.props.names), kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), dug: DUG.test(cls) || DUG.test(kind), sea: ocean, parts: [], area: 0, level: NaN })); bodies.push(b); }
       // (the hole a jetty or a bridge's foot makes in a river would be an islet of sand on the coarser ground)
       const least = [0, 1500, 4e4, 1e6][r], way = Math.sign(turn(s.p[0]));
       b.parts.push({ p: r ? s.p.filter((q, i) => !i || Math.sign(turn(q)) === way || Math.abs(turn(q)) / 2 > least) : s.p, ring: r });
@@ -145,6 +147,13 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
     }
     const low = (b: Body): number => Math.min(...b.parts.filter((q) => q.ring === 0).map(({ p }) => brim(p, l.h, l.half, n) + drop(p[0][0], p[0][1])));
     list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && Number.isNaN(b.level)) b.level = +Math.min(quantile(sums[i], 0.25), r || b.area > 2e4 ? Infinity : low(b)).toFixed(2); });
+    // (a creek's mouth that the map has as a water of its own lies as high as the lake it opens into: at Rainbow Bridge it stood on the brink of a cliff, sixteen meters over Lake Powell)
+    if (!r && plot.living === 'country') for (const [b, k] of num) if (!b.runs && !b.sea && !b.name && b.kind === 'lake' && b.area < 5000) {
+      const to = new Map<number, number>();
+      for (const { p, ring } of b.parts) if (!ring) fill(p, l.half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) if (of[o] === k) for (const q of [o - 2, o + 2, o - 2 * n, o + 2 * n]) { const w = of[q], c = w && w !== k ? list[w - 1] : null; if (c && !c.runs && c.area > 5 * b.area) to.set(w, (to.get(w) ?? 0) + 1); } });
+      const [w, m] = [...to].sort((p, q) => q[1] - p[1])[0] ?? [0, 0], y = w ? (list[w - 1].sea ? seaAt : list[w - 1].level) : NaN;
+      if (m > 5 && y < b.level) b.level = y;
+    }
     // (a basin the map has twice, or a pond told again inside its lake, gets no cell of its own)
     for (const [b, k] of num) if (!b.runs && !b.sea && Number.isNaN(b.level)) { let own = 0, all = 0; for (const { p } of b.parts.filter((q) => q.ring <= r)) fill(p, l.half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { all++; if (!of[o] || of[o] === k) own++; } }); b.twice = all > 0 && !own; }
     if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < (S.sea ? 2e6 : 4e5) && sums[num.get(b)! - 1].length), S.sea ? seaAt : NaN);
@@ -182,6 +191,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       }
       // (and no higher than the lower of its two banks)
       if (!r) banked(f, l.h, n, (o) => { const t = run[o] ? (list[of[o] - 1]?.thin ?? 99) : 99; return t < 99 ? t : 0; });
+      if (!r && plot.living !== 'city') mouths(f, l.h, n, l.cell, (o) => run[o] === 1, (o) => (!on[o] || run[o] ? NaN : own[o] ? seaAt : list[of[o] - 1].level));
       runLevel[r] = f;
       if (S.sea) for (let o = 0; o < n * n; o++) f[o] = Math.max(f[o], seaAt - 0.02 - 0);
     }
@@ -212,7 +222,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
     const N4 = [1, -1, n, -n, n + 1, n - 1, -n + 1, -n - 1];
     for (let o = n + 1; o < n * n - n - 1; o++) if (!on[o] && dl[o] < l.cell * 1.6) { let up = -1e9; for (const k of N4) if (on[o + k]) up = Math.max(up, lev[o + k]); if (up > -1e8 && l.h[o] < up + 0.12) l.h[o] = up + 0.12; }
 
-    if (!r) shored(l.h, lev, n, (o) => on[o] === 1, (o) => !run[o] && !own[o]);
+    if (!r) shored(l.h, lev, n, (o) => on[o] === 1, (o) => !own[o] && (!run[o] || (list[of[o] - 1].thin ?? 99) === 99));
     if (!r) for (const b of list) if (!b.runs && !b.sea && (b.kind === 'pool' || b.area < 3000) && Number.isFinite(b.level)) for (const q of b.parts) if (q.ring === 0) terraced(q.p, b.level - drop(q.p[0][0], q.p[0][1]), l.h, l.half, n, b.kind === 'pool', (o) => on[o] === 1);
 
     // ---- the map: which way it flows, how far the shore is
@@ -237,6 +247,13 @@ export function water(plot: Plot, layers: Shape[][], wind: number): Water {
   const { gather, likeRivers, ring } = works(plot, held, files), { stillLevel } = held;
   layers.forEach(gather);
   likeRivers();
+  // (no lake lies on a slope: what is long and slender there is a creek, whatever the map calls it)
+  for (const b of bodies) if (!b.runs && !b.sea && !b.name && b.kind === 'lake' && b.area < 2e4) {
+    const { n, half, h } = plot.lands[0], s: number[] = [];
+    let round = 0;
+    for (const { p, ring } of b.parts) if (!ring) { round += long([...p[0], p[0][0], p[0][1]]); fill(p, half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) s.push(h[o]); }); }
+    if (s.length > 60 && (4 * b.area) / round < 14 && quantile(s, 0.9) - quantile(s, 0.1) > 3) { b.runs = true; b.kind = 'river'; }
+  }
   // where they come to a brink they fall
   const brinks = bodies.filter((b) => b.runs).flatMap((b) => b.parts), broad = (x: number, z: number, u: number, v: number): number => {
     for (const { p } of brinks) if (within(p, x, z)) { let w = 1; for (const s of [-1, 1]) for (let d = 1; d < 90 && within(p, x + u * d * s, z + v * d * s); d++) w++; return w; }
@@ -268,7 +285,7 @@ export function water(plot: Plot, layers: Shape[][], wind: number): Water {
 
 /** Goes on where `water` ended, with the map of the far rings (`beyond`) and what the satellite saw near and far: their files and the papers of all the water. */
 export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen | null)[]): Part {
-  const files: Files = {}, { lands } = plot, { bodies, wet, doc, runLevel, seaCells, whose } = held, seaAt = plot.sea, { gather, likeRivers, ring } = works(plot, held, files), first = lands.length - beyond.length;
+  const files: Files = {}, { lands } = plot, { bodies, wet, doc, runLevel, seaCells, whose, stillLevel } = held, seaAt = plot.sea, { gather, likeRivers, ring } = works(plot, held, files), first = lands.length - beyond.length;
   const pos: number[] = [], idx: number[] = [], who: number[] = [];
   beyond.forEach((list, k) => gather(list, first + k));
   likeRivers();
@@ -308,7 +325,9 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
     }
     return got[0].length > 12 ? got.map(median) : null;
   };
-  const look = (b: Body): { back: number[]; takes: number[] } => (b.kind === 'pool' ? { back: [0.016, 0.115, 0.15], takes: [0.35, 0.05, 0.02] } : optics(told(b) ?? CLEAR[b.kind] ?? CLEAR.lake));
+  const green = (c: number[] | null): number[] => (c ? c.map((v, i) => Math.max(v, CANAL[i])) : [...CANAL]);
+  const near0 = (b: Body): number => Number(b.parts.some((q) => q.ring === 0));
+  const look = (b: Body): { back: number[]; takes: number[] } => (b.kind === 'pool' ? { back: [0.016, 0.115, 0.15], takes: [0.35, 0.05, 0.02] } : optics(b.dug ? green(told(b)) : told(b) ?? (plot.living !== 'country' && near0(b) ? CANAL : CLEAR[b.kind] ?? CLEAR.lake)));
   // Running water is one body, and has the colour of what flows here, not of a broader river two valleys on. A brook's bed of pale stones, as bright as mud and gray, is not its water; and where
   // none was seen, one beside a lake that is milky from a glacier is as turquoise as the lake.
   const milky = (c: number[]): boolean => c[1] > 0.032 && c[1] > 2 * c[0] && c[2] > 1.8 * c[0];
@@ -316,21 +335,35 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
   // red is a deep one, where water is darkest: with its colors taken as they came, the Aare was a harbor's teal and not the pale green turquoise that everybody there has a picture of.
   const murk = (c: number[]): { back: number[]; takes: number[] } => { if (!milky(c)) return optics(c); const q = optics([c[0] + 0.18 * (c[1] - c[0]), c[1], c[2] * 0.82]); return { back: q.back, takes: q.takes.map((v) => Math.max(v, 0.6)) }; };
   const flows = (rivers: Body[]): { back: number[]; takes: number[] } => {
+    if (rivers[0]?.dug) {
+      const lagoon = bodies.find((q) => q.sea), c = lagoon ? told(lagoon) : null; // (Venice's canals are as turquoise as the lagoon they belong to)
+      return optics(c && milky(c) ? c : green(rivers.filter((b) => b.dug).map(told).find(Boolean) ?? null));
+    }
     for (const b of rivers) { const c = told(b); if (c && !(b.area < 2e5 && c[0] > 0.035 && c[1] < 1.17 * c[0] && c[2] > 0.76 * c[0])) return murk(c); }
     for (const b of still) if (!b.runs && b.kind !== 'pool' && b.area > 2e5 && b.parts.some((q) => q.ring < 2)) { const c = told(b); if (c && milky(c)) return murk(c); }
     return optics(CLEAR.river);
   };
-  const running = still.filter((b) => b.runs), near0 = (b: Body): number => Number(b.parts.some((q) => q.ring === 0)),
+  const runs = (x: number, z: number): number => {
+    let y = NaN;
+    for (let r = Math.max(Math.abs(x), Math.abs(z)) < lands[0].half - 4 ? 0 : 1; r < 3 && !Number.isFinite(y); r++) {
+      const f = runLevel[r], { n, half, cell } = lands[r], o = Math.floor((z + half) / cell) * n + Math.floor((x + half) / cell);
+      if (f) y = calm(f, n, half, x, z);
+      if (!Number.isFinite(y) && wet[r]?.[o]) y = stillLevel[r][o] - 0.03; // (where the map draws it on into its lake)
+    }
+    return Number.isFinite(y) ? y : plot.ground(x, z) - 0.05;
+  };
+  const running = still.filter((b) => b.runs),
     // (there is room for so many: what lies before one's feet comes before the lakes of the next province)
     lakes = still.filter((b) => !b.runs && !b.twice).sort((a, b) => near0(b) - near0(a) || b.area - a.area).slice(0, 230).sort((a, b) => b.area - a.area), sheet = (b: Body, k: number): void => {
     for (const { p, ring } of b.parts) {
       const l = lands[Math.min(2, ring)], inner = ring ? lands[ring - 1].half : 0, side = b.runs ? (ring ? 128 : (b.thin ?? 99) < 99 ? 6 : 24) : inner || 600; // (pieces that end where the nearer square does, or a lake lay there twice)
       tiles(p, side, l.half, inner, (tri) => {
+        if (b.runs && ring < 2) bent(tri, runs, ring ? 12 : 3, ring ? 0.4 : 0.12);
         const o = pos.length / 3;
         for (let i = 0; i < tri.v.length; i += 2) {
           const x = tri.v[i], z = tri.v[i + 1];
           let y = b.level - drop(x, z);
-          if (b.runs) { y = NaN; for (let r = Math.max(Math.abs(x), Math.abs(z)) < lands[0].half - 4 ? 0 : 1; r < 3 && !Number.isFinite(y); r++) { const f = runLevel[r]; if (f) y = calm(f, lands[r].n, lands[r].half, x, z); } if (!Number.isFinite(y)) y = plot.ground(x, z) - 0.05; }
+          if (b.runs) y = runs(x, z);
           pos.push(x, y, z); who.push(k);
         }
         for (let i = 0; i < tri.i.length; i += 3) {
@@ -494,6 +527,34 @@ function tiles(rings: Float64Array[], side: number, half: number, inner: number,
       const i = Earcut.triangulate(v, holes, 2);
       if (i.length) out({ v, i });
     }
+  }
+}
+
+/** A river's sheet goes over rapids and falls as its level does: pieces of twenty-four meters lay straight across, up to five meters over the bank below Niagara. An edge whose middle
+ *  lies off the level (`off`) is cut there, however often, down to `least` meters; whoever shares an edge cuts it alike. */
+function bent(t: { v: number[]; i: number[] }, level: (x: number, z: number) => number, least: number, off: number): void {
+  const { v } = t, y: number[] = [];
+  for (let i = 0; i < v.length; i += 2) y.push(level(v[i], v[i + 1]));
+  for (let round = 0; round < 5; round++) {
+    const mid = new Map<number, number>(), next: number[] = [], cut = (a: number, b: number): number => {
+      const key = Math.min(a, b) * 1e6 + Math.max(a, b), had = mid.get(key);
+      if (had !== undefined) return had;
+      let m = -1;
+      if (Math.hypot(v[a * 2] - v[b * 2], v[a * 2 + 1] - v[b * 2 + 1]) > least) {
+        const x = (v[a * 2] + v[b * 2]) / 2, z = (v[a * 2 + 1] + v[b * 2 + 1]) / 2, h = level(x, z);
+        if (Math.abs(h - (y[a] + y[b]) / 2) > off) { m = y.length; v.push(x, z); y.push(h); }
+      }
+      mid.set(key, m);
+      return m;
+    };
+    for (let i = 0; i < t.i.length; i += 3) {
+      let [a, b, c] = [t.i[i], t.i[i + 1], t.i[i + 2]], [p, q, r] = [cut(a, b), cut(b, c), cut(c, a)];
+      for (let k = 0; k < 2 && (p < 0 || (q < 0 && r >= 0)); k++) [a, b, c, p, q, r] = [b, c, a, q, r, p]; // (turned until the first edge is cut, and the second if two are)
+      if (p < 0) next.push(a, b, c); else if (q < 0) next.push(a, p, c, p, b, c); else if (r < 0) next.push(p, b, q, a, p, q, a, q, c); else next.push(a, p, r, p, b, q, r, q, c, p, q, r);
+    }
+    const done = next.length === t.i.length;
+    t.i = next;
+    if (done) return;
   }
 }
 

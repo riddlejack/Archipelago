@@ -15,6 +15,7 @@
 // trackpad, drags, walks, rides, flies and comes down. Back come, for each of these, how many frames a second there were, how long 95 of 100 took at most, every
 // stop longer than a quarter of a second, how sharp it was drawn and how many new pictures of the world a second there were behind the camera's (pieces.ts), how far one got, whether one was ever under the ground; and a picture every dozen seconds.
 // With "whose": true besides, whose work the page does while riding ("rides"), and NAME-riding-profile.json for Chrome's own tools.
+// --web may be the packed site itself ("Photocopy/site"): its places are then opened in its own view.html, the page a visitor gets.
 // "from": where the world lies below --worlds, if that is not its name: a pack's place, "worlds/n41w088/chicago-river/5dfd9033aed5" with --worlds "Finished places".
 // "loaded": true puts a second window beside it that keeps the graphics card busy, as somebody's other work does.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
@@ -35,6 +36,7 @@ try { pw = need('playwright-core'); } catch { try { pw = need('playwright'); } c
 await mkdir(out, { recursive: true });
 
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
+const door = (await stat(join(web, 'view.html')).catch(() => null)) ? 'view.html' : '';
 let came = () => {}; // told of each picture the page hands back
 const server = createServer(async (q, r) => {
   const path = decodeURIComponent(new URL(q.url, 'http://x').pathname);
@@ -747,7 +749,7 @@ async function stay(world, engine) {
   try {
     if (world.whose) await page.addInitScript(news);
     await page.addInitScript(pace);
-    await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
+    await page.goto(`${home}/${door}?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
     const t1 = performance.now(), is = async (f) => within(60, page.evaluate(f)).catch(() => false);
     while (!(await is(() => !!(window.photocopy?.ready && window.photocopy.show)))) { if (sec(t1) > 240) throw new Error('not open after four minutes'); await nap(250); }
     const opened = sec(t1);

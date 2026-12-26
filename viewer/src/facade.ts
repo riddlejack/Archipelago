@@ -17,7 +17,7 @@ import { soiled } from './soiled';
 import { dressed } from './skylights';
 import { footlights } from './floodlight';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
-import { BARE, ROUND, ROUND_SHARE, SHOP_HIGH, SHUT, fronts, greeted, lotNode, rollers } from './openings';
+import { BARE, HOME, ROUND, ROUND_SHARE, SHOP_HIGH, SHUT, fronts, greeted, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
 import { seesBeyond } from './temporal';
 import { Surfaces } from './materials';
@@ -333,6 +333,17 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         });
        });
       }
+      // a cathedral black with soot is no one gray: masons of six centuries put pale blocks among the black ones, whole stretches were cleaned, and rain washes what it reaches
+      // (and a pale one is no plaster either: one still counts its courses from across the square, a stretch renewed is lighter, and gray stays where rain never comes)
+      If(step(abs(f0.w.sub(19)), 0.5).mul(step(abs(f3.w.sub(3)), 0.5)).mul(step(18, f8.y.sub(f8.x))).greaterThan(0.5), () => {
+        const black3 = step(dot(wall, vec3(0.21, 0.72, 0.07)), 0.1);
+        const bed3 = floor(p.y.div(0.62)).toVar(), one3 = h2(floor(u.div(1.1).add(h1(bed3.add(seed.mul(7))))), bed3.add(seed.mul(41))), told3 = smoothstep(0.7, 0.2, max(du, dv)).mul(smoothstep(0.003, 0.014, max(du, dv))); // (up close the stone brings its own joints)
+        const wash3 = texture(noiseTexture(), vec2(u.div(mix(float(11), float(4.7), black3)).add(seed), p.y.div(31))).b.mul(0.55).add(texture(noiseTexture(), vec2(u.div(13).add(seed.mul(5)), p.y.div(17))).r.mul(0.45)).toVar();
+        const pale3 = mix(float(0.35), step(float(0.94).sub(smoothstep(0.45, 0.62, wash3).mul(0.3)), one3), told3);
+        const seam3 = smoothstep(0.42, 0.5, abs(fract(p.y.div(0.62)).sub(0.5))).mul(told3), clean3 = smoothstep(0.36, 0.64, wash3).toVar();
+        col.mulAssign(mix(mix(vec3(0.86, 0.85, 0.84), vec3(1.05, 1.04, 1.02), clean3), mix(vec3(0.62, 0.61, 0.62), vec3(1.5, 1.46, 1.36), clean3), black3)
+          .mul(mix(float(1), one3.mul(mix(float(0.2), float(0.34), black3)).add(mix(float(0.9), float(0.83), black3)), told3)).mul(pale3.mul(black3).mul(0.75).add(1)).mul(oneMinus(seam3.mul(0.14))));
+      });
       const flatN = normalize(n.add(T.mul(rel.x)).sub(vec3(0, 1, 0).mul(rel.y))).toVar();
       N0.assign(flatN);
       ao.assign(smoothstep(-0.6, 3.5, y).mul(0.32).add(0.68));
@@ -1007,6 +1018,10 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const dadoS = floor(f7.z.div(10)).mul(0.1), footed = step(yg, dadoS.add(sin(u.mul(1.7).add(seed)).mul(0.03))).mul(step(0.05, dadoS)).mul(oneMinus(step(6, dadoS))).toVar();
             const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(bricked /* (the very wall that goes on over the shop: laid anew here, the bricks of Siena were twice as big round every window) */, trimC.mul(s.tint), footed), max(walledF, openF.mul(0.8))).toVar();
             skinC.assign(mix(skinC, mix(trimC.mul(s.tint).mul(0.92), hue.mul(1.1).add(0.006), paintedF), framed));
+            // (in most old streets of lime and plaster the foot of a wall is painted against the splashes, in a gray or a darker shade of the wall's own color, up to the knee or the hip)
+            const footO = old.mul(step(0.4, shares.y.sub(shares.x))).mul(oneMinus(lobby)).mul(step(dadoS, 0.05)).mul(step(abs(f0.w.sub(18)), 0.5)).mul(step(h1(seed.mul(31).add(7)), 0.72)).mul(oneMinus(smoothstep(-0.012, 0.012, yg.sub(h1(seed.mul(17).add(3)).mul(0.45).add(0.5)).add(sin(u.mul(2.1).add(seed)).mul(0.012))))).toVar();
+            const shoeC = mix(wall.mul(vec3(0.60, 0.57, 0.54)), vec3(0.27, 0.255, 0.235), step(0.55, h1(seed.mul(41).add(5))).mul(0.8)).mul(mix(float(0.86), float(1.06), grime)).toVar();
+            skinC.assign(mix(skinC, shoeC, footO.mul(max(walledF, openF.mul(0.8)))));
             // (an old opening has jambs and a lintel of cut stone, two of three do: bare plaster round modern glass was a wall somebody had sawn open. Trastevere)
             const jambF = walledF.mul(old).mul(step(nameless, 0.5)).mul(step(h1(sr.add(123)), 0.66)).mul(cover(sxP, pierF.sub(0.17), pw.sub(pierF).add(0.17), du).mul(cover(yg, float(-1), headY.add(0.2), dv)).sub(span).max(0)).toVar();
             skinC.assign(mix(skinC, mix(trimC, vec3(0.50, 0.46, 0.38), 0.55).mul(s.tint).mul(h2(floor(yg.div(0.62)), sr.mul(57)).mul(0.14).add(0.9)), jambF));
@@ -1260,19 +1275,23 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const homely = step(0.4, fract(sort)).mul(oneMinus(lobby)).toVar();
             If(homely.greaterThan(0.5), () => {
               pZ.assign(1);
-              const two = step(3.2, w_).toVar(), gate = step(0.66, h1(sr.add(61))).mul(two).toVar(), half = mix(float(0.52), float(1.02), gate).toVar(), side = step(h1(sr.add(62)), 0.5), at = mix(w_.mul(0.5), mix(w_.mul(0.3), w_.mul(0.7), side), two).toVar();
+              const two = step(3.2, w_).toVar(), own = (k: number): N => lotNode(si.add(HOME), float(k), rowId) /* (whole numbers: trimmings-lay.ts frames the same door and window in relief) */, gate = step(0.66, own(61)).mul(two).toVar(), half = mix(float(0.52), float(1.02), gate).toVar(), side = step(own(62), 0.5), at = mix(w_.mul(0.5), mix(w_.mul(0.3), w_.mul(0.7), side), two).toVar();
               const inward = vec2(V.x, V.y).div(V.z).mul(0.12).toVar(), dx = sx.sub(at).toVar(), dp = dx.add(inward.x.clamp(half.mul(-0.6), half.mul(0.6))).toVar(), yp = yg.add(inward.y).toVar(), high = min(mix(float(2.2), float(2.85), gate), zone.sub(0.3)).toVar(), over = (x: N): N => high.sub(x.mul(x).mul(gate).mul(0.42));
               const hole = line(dx, half, du).mul(cover(yg, float(-1), over(dx), dv)).toVar(), casing = line(dx, half.add(0.15), du).mul(cover(yg, float(-1), over(dx).add(0.16), dv)).toVar(), leaf = line(dp, half, du).mul(cover(yp, float(-1), over(dp), dv)).toVar();
               const wood = mix(accent, vec3(0.115, 0.058, 0.028), step(0.45, h1(sr.add(64)))).toVar(), px = abs(abs(dp).sub(half.mul(mix(float(0), float(0.5), gate)))).toVar(), panelW = half.mul(mix(float(0.74), float(0.36), gate)), row1 = abs(fract(yp.sub(0.12).div(0.68)).sub(0.5)).mul(0.68).toVar();
               const panel = cover(px, float(-1), panelW, du).mul(cover(row1, float(-1), float(0.27), dv)).toVar(), rim = panel.mul(oneMinus(cover(px, float(-1), panelW.sub(0.025), du).mul(cover(row1, float(-1), float(0.245), dv)))).toVar(), slit = max(line(dp, 0.008, du).mul(gate), oneMinus(leaf));
               // the window
               const wx = sx.sub(w_.sub(at)).toVar(), wp = wx.add(inward.x).toVar(), pane = line(wx, float(0.46), du).mul(cover(yg, float(1.05), float(2.3), dv)).mul(two).toVar(), sillS = line(wx, float(0.58), du).mul(cover(yg, float(0.95), float(2.42), dv)).mul(two).toVar();
-              const boarded = step(0.66, h1(sr.add(63))).toVar(), slat = smoothstep(0.2, 0.8, abs(fract(yp.div(0.062)).sub(0.5)).mul(2)), back = line(wp, float(0.42), du).mul(cover(yp, float(1.1), float(2.25), dv)).mul(oneMinus(line(wp, 0.02, du))).mul(oneMinus(line(yp.sub(1.72), 0.015, dv))).toVar();
+              const boarded = step(0.66, own(63)).toVar(), slat = smoothstep(0.2, 0.8, abs(fract(yp.div(0.062)).sub(0.5)).mul(2)), back = line(wp, float(0.42), du).mul(cover(yp, float(1.1), float(2.25), dv)).mul(oneMinus(line(wp, 0.02, du))).mul(oneMinus(line(yp.sub(1.72), 0.015, dv))).toVar();
               const bars = max(line(abs(fract(wx.div(0.125)).sub(0.5)).sub(0.5).mul(0.125), 0.0085, du), line(abs(fract(yg.sub(1.05).div(0.42)).sub(0.5)).sub(0.5).mul(0.42), 0.012, dv)).toVar();
               const lit3 = mix(mix(sash, vec3(0.022, 0.026, 0.03), back), mix(wood, sash, 0.5).mul(mix(float(0.62), float(1.06), slat)), boarded), glass3 = pane.mul(back).mul(oneMinus(boarded)).toVar(), barred = pane.mul(bars).mul(oneMinus(boarded)).toVar();
               const stone3 = mix(trimC, wall, 0.25).mul(mix(float(0.86), float(1.04), grime));
-              const plain3 = step(abs(f0.w.sub(18)), 0.5).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
+              const plain3 = step(abs(f0.w.sub(18)), 0.5).max(step(abs(f0.w.sub(19)), 0.5).mul(smoothstep(0.30, 0.52, dot(wall, vec3(0.21, 0.72, 0.07)))).mul(0.8)).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
               col.assign(mix(skinC.mul(mix(float(0.88), float(1.04), grime)), wall.mul(mix(float(0.95), float(1.02), grime)), plain3));
+              // (one coat over a whole wall is a sheet of paper to whoever stands before it: rain runs from the sill, hands have mended it, and its foot is splashed or painted. Cuenca)
+              const mended = texture(noiseTexture(), vec2(u.div(5.3).add(seed.mul(3)), yg.div(4.1))).r, wet = texture(noiseTexture(), vec2(u.div(0.9).add(seed), yg.div(9))).g, under3 = line(wx, float(0.5), du).mul(two).mul(cover(yg, float(0.1), float(0.95), dv));
+              col.mulAssign(mix(float(0.90), float(1.03), smoothstep(0.35, 0.62, mended)).mul(oneMinus(wet.mul(under3).mul(0.16))));
+              col.assign(mix(col, shoeC, footO));
               col.assign(mix(col, stone3, max(casing, sillS)));
               col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), mix(stone3.mul(0.5), vec3(0.012), leaf), slit), hole)); // (past the leaf one sees the side of the opening, in the shade)
               col.assign(mix(col, lit3, pane)); col.assign(mix(col, vec3(0.018, 0.018, 0.02), barred));

@@ -56,7 +56,7 @@ export interface Sighted { lat: number; lon: number; /** metres above the ground
 export const findSight = ({ picture, data, signal }: Omit<FindStreet, 'places'>): Promise<{ camera: Sighted | null; took: Record<string, number>; bytes: number; /** what the sums said, for tests */ raw: RawCamera | null }> => next(async () => {
   const d = await ask(picture, data, [], true, signal) as Extract<Word, { camera: unknown }>, c = d.camera, wide = picture instanceof HTMLImageElement ? picture.naturalWidth : picture.width, high = picture instanceof HTMLImageElement ? picture.naturalHeight : picture.height;
   if (!c || c.first < 14) return { camera: null, took: d.took, bytes: d.bytes, raw: c };
-  return { camera: { lat: c.lat, lon: c.lon, up: c.up, bearing: c.bearing, pitch: c.pitch, roll: c.roll, vfov: (2 * Math.atan((high / Math.max(wide, high)) / 2 / c.focal) * 180) / Math.PI, error: Math.hypot(3 * c.loose, c.tied, 2), sure: c.first >= 30 && c.near < 80 && c.loose < 10, sight: c.sight, points: c.points, credit: c.credit }, took: d.took, bytes: d.bytes, raw: c };
+  return { camera: { lat: c.lat, lon: c.lon, up: c.up, bearing: c.bearing, pitch: c.pitch, roll: c.roll, vfov: (2 * Math.atan((high / Math.max(wide, high)) / 2 / c.focal) * 180) / Math.PI, error: Math.hypot(3 * c.loose, c.tied, 2), sure: c.first >= 30 && c.near < 80 && c.loose < 10 && c.rival < 0.75, sight: c.sight, points: c.points, credit: c.credit }, took: d.took, bytes: d.bytes, raw: c };
 });
 /** Points in common below which nothing is said, and from which it is the right street. In Chicago, 70 photos of streets that are not in the index had 14 at most; of 103
  *  that belong there 63 had 16 or more. From 45 on, 30 of 32 were right within 100 m. */
