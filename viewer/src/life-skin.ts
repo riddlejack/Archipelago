@@ -445,7 +445,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
             }
             on.assign(smoothstep(0.05, 0.13, d2.sub(d1)).mul(smoothstep(0.30, 0.48, P.y)));
           }).ElseIf(kind.lessThan(6.5), () => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); })
-          .ElseIf(kind.greaterThan(8.5), () => { other.assign(col.mul(0.42)); on.assign(smoothstep(-0.5, 0.9, sin(t.mul(12.5664).add(hair.mul(2)))).mul(0.62).mul(mix(float(0.35), float(1), smoothstep(0.42, 0.62, P.y)))); }); // a tabby's, soft-edged and of its own coat's color, faint on the belly
+          .ElseIf(kind.greaterThan(8.5), () => { other.assign(col.mul(0.42)); on.assign(smoothstep(0.0, 1.0, sin(t.mul(8.6).add(mid.mul(3.2)).add(hair.mul(1.6)))).mul(0.62).mul(smoothstep(0.38, 0.62, big.mul(0.5).add(hair.mul(0.5))).mul(0.65).add(0.35)).mul(mix(float(0.35), float(1), smoothstep(0.42, 0.62, P.y)))); }); // a tabby's: soft-edged, of its own coat's color, uneven and broken, faint on the belly
       });
       col.assign(mix(col, other.mul(hair.mul(0.5).add(0.75)), on));
       // wool: each sheep greyer or whiter than the next, each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind
