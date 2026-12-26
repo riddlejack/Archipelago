@@ -3,7 +3,7 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { carless } from './carless';
-import { famous } from './greats';
+import { famous, lookedAt } from './greats';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -703,8 +703,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])));
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
-  if (over && over.score! > 2) others.splice(over.score! > (over.name.startsWith('Along') ? 2.8 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
+  if (over && over.score! > 1.6) others.splice(over.score! > (over.name.startsWith('Along') ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
   const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
+  if (views[0] && !views[0].great && !great) Object.assign(views[0], lookedAt(plot, views[0]));
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !(main && great)) {
     const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt) - 0.12 * Math.max(0, (noon - 1.5 * 3.6e6 - t) / 3.6e6); }, was = ms; // (nor before people are about)

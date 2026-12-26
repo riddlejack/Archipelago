@@ -1,7 +1,10 @@
 // Fetches the depth network that lining up a photo uses: Depth Anything V2, small (Apache 2.0), 19 MB, checked against its known sum.
-//   node tools/network.mjs DATA      puts it in DATA/lineup/near.onnx
+// The second one, which tells house, tree, water, road and sky apart, lies in this repository (nets/kinds.onnx, 10 MB: EfficientViT-B1 on ADE20K, Apache 2.0,
+// its 150 answers added up to five) and is laid beside it.
+//   node tools/network.mjs DATA      puts them in DATA/lineup/near.onnx and DATA/lineup/kinds.onnx
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const FROM = 'https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_q4f16.onnx';
@@ -17,3 +20,4 @@ else {
   await writeFile(to, bytes);
   console.log(`${to}, ${(bytes.length / 1e6).toFixed(1)} MB`);
 }
+await copyFile(fileURLToPath(new URL('../nets/kinds.onnx', import.meta.url)), join(to, '..', 'kinds.onnx'));

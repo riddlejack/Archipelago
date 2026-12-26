@@ -1,6 +1,8 @@
 // The world as the graphics card sees it when only shapes count: how far everything is, what kind of thing it is, which way it faces.
 // Plain WebGL 2 on a canvas of its own, so that it runs in a worker, whatever the page itself is drawn with.
+import { matrix } from './camera';
 import type { Grid, House, Scene } from './types';
+import type { Moved } from './settle';
 
 export const AWAY = 'the graphics card went away';
 export const SKY = 0, HOUSE = 1, GROUND = 2, OTHER = 3;
@@ -21,15 +23,26 @@ void main(){
   o = vec4(floor(q / 256.) / 255., mod(q, 256.) / 255., way / 255., kind / 255.);
 }`;
 
+/** Which triangle it is: the number of its last corner, and of the shell it belongs to. */
+const NAMED = `#version 300 es
+layout(location=0) in vec3 at; uniform mat4 to; uniform vec3 eye; out vec3 p; flat out int name;
+void main(){ p = at - eye; name = gl_VertexID; gl_Position = vec4(at, 1.) * to; }`;
+const NAMES = `#version 300 es
+precision highp float; precision highp int; in vec3 p; flat in int name; uniform float clear, shell; out vec4 o;
+void main(){ if (length(p) < clear) discard; o = vec4(float(name & 255), float((name >> 8) & 255), float((name >> 16) & 255), shell) / 255.; }`;
+
 /** Triangles that lie together, in as many versions as COARSE has cells: where each begins in the list, and how many corners it has. */
 interface Lot { box: Float64Array; from: number[]; count: number[]; kind: number }
-interface Part { vao: WebGLVertexArrayObject; lots: Lot[]; kind: number }
+interface Part { vao: WebGLVertexArrayObject; lots: Lot[]; kind: number; buffer: WebGLBuffer }
+/** The triangles as they came in, with the house each belongs to. */
+export interface Shell { position: Float32Array; index: Uint32Array; part: Uint32Array | null; /** by corner: the house, where there are any */ of: Int32Array | null; corners: { from: Uint32Array; list: Uint32Array } | null }
 export interface Tile { x: number; y: number; w: number; h: number; matrix: Float32Array; eye: [number, number, number]; back: [number, number, number]; /** pixels to a radian at its middle */ f: number; /** pixels that may be lost */ fine: number }
 /** Corners closer together than this many meters are drawn as one, once that is less than a pixel or two (`fine`). */
 const COARSE = [0, 0.6, 1.2, 2.5, 5, 12];
 
 export class Draw {
   readonly gl: WebGL2RenderingContext;
+  readonly shells: Shell[] = []; private named: { program: WebGLProgram; at: Record<string, WebGLUniformLocation | null> } | null = null; private bent = new Set<number>();
   private parts: Part[] = []; private at: Record<string, WebGLUniformLocation | null> = {}; private target: WebGLFramebuffer; private store: WebGLRenderbuffer | null = null; private program: WebGLProgram; /** what `tiles` drew last */ sheet: WebGLTexture | null = null;
   private many: { multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offsets: Int32Array, oo: number, n: number): void } | null;
   private counts = new Int32Array(4096); private offsets = new Int32Array(4096);
@@ -39,22 +52,26 @@ export class Draw {
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl; this.many = gl.getExtension('WEBGL_multi_draw');
-    const program = this.program = gl.createProgram()!;
-    for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); gl.attachShader(program, s); }
-    gl.linkProgram(program); gl.useProgram(program);
+    const program = this.program = this.made(VERTEX, FRAGMENT); gl.useProgram(program);
     for (const n of ['to', 'eye', 'back', 'kind', 'clear', 'plan']) this.at[n] = gl.getUniformLocation(program, n);
     this.target = gl.createFramebuffer()!;
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DITHER); gl.clearColor(0, 0, 0, 0);
-    if (scene.houses?.length) { const m = blocks(scene.houses, middle, far); this.add(m.position, m.index, HOUSE); }
-    for (const s of scene.solids ?? []) this.add(s.position, s.index, s.kind === 'house' ? HOUSE : s.kind === 'ground' ? GROUND : OTHER);
+    if (scene.houses?.length) { const m = blocks(scene.houses, middle, far); this.add(m.position, m.index, HOUSE, m.part); }
+    for (const s of scene.solids ?? []) this.add(s.position, s.index, s.kind === 'house' ? HOUSE : s.kind === 'ground' ? GROUND : OTHER, s.part);
     scene.ground.forEach((g, i) => { const m = sheet(g, scene.ground.slice(0, i), 0.4 * i); if (m.index.length) this.add(m.position, m.index, GROUND); });
   }
-  private add(position: Float32Array, index: Uint32Array, kind: number): void {
+  private made(vertex: string, fragment: string): WebGLProgram {
+    const gl = this.gl, program = gl.createProgram()!;
+    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); gl.attachShader(program, s); }
+    gl.linkProgram(program); return program;
+  }
+  private add(position: Float32Array, index: Uint32Array, kind: number, part: Uint32Array | null = null): void {
+    this.shells.push({ position, index, part, of: null, corners: null });
     const gl = this.gl, vao = gl.createVertexArray()!, { index: all, lots } = sorted(position, index, this.middle, kind);
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, position, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const buffer = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, position, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, all, gl.STATIC_DRAW);
-    this.parts.push({ vao, lots, kind }); this.triangles += index.length / 3;
+    this.parts.push({ vao, lots, kind, buffer }); this.triangles += index.length / 3;
   }
   /** The lots a tile can see, each as coarse as it may be. */
   private lots(p: Part, t: Tile): number {
@@ -109,6 +126,47 @@ export class Draw {
       }
     }
   }
+  /** The corners of every house of a shell. */
+  private corners(shell: number): { from: Uint32Array; list: Uint32Array } {
+    const s = this.shells[shell]; if (s.corners) return s.corners;
+    const of = s.of = new Int32Array(s.position.length / 3).fill(-1); let most = 0; s.part!.forEach((p, t) => { if (p > most) most = p; for (let k = 0; k < 3; k++) of[s.index[t * 3 + k]] = p; });
+    const from = new Uint32Array(most + 2); for (const p of of) if (p >= 0) from[p + 1]++; for (let i = 1; i < from.length; i++) from[i] += from[i - 1];
+    const put = from.slice(), list = new Uint32Array(from[most + 1]); of.forEach((p, i) => { if (p >= 0) list[put[p]++] = i; }); return (s.corners = { from, list });
+  }
+  private heights = new Map<number, [number, number]>();
+  /** Foot and roof of a house. */
+  spans(shell: number, part: number): [number, number] {
+    const key = shell * 1e7 + part, had = this.heights.get(key); if (had) return had;
+    const { from, list } = this.corners(shell), P = this.shells[shell].position; let low = Infinity, high = -Infinity; for (let i = from[part]; i < from[part + 1]; i++) { const y = P[list[i] * 3 + 1]; if (y < low) low = y; if (y > high) high = y; }
+    this.heights.set(key, [low, high]); return [low, high];
+  }
+  /** Some houses stand a little elsewhere from now on; whatever is not named goes back to its place. */
+  bend(moved: Map<number, Moved>): void {
+    const gl = this.gl, now = new Set([...moved.keys()].map((k) => Math.floor(k / 1e7)));
+    for (const shell of new Set([...now, ...this.bent])) {
+      const { position } = this.shells[shell]; let P = position;
+      if (now.has(shell)) { P = position.slice(); for (const [key, m] of moved) { if (Math.floor(key / 1e7) !== shell) continue; const { from, list } = this.corners(shell), part = key % 1e7, [foot, roof] = this.spans(shell, part); for (let i = from[part]; i < from[part + 1]; i++) { const o = list[i] * 3; P[o] += m.x; P[o + 1] += m.roof * Math.max(0, Math.min(1, (P[o + 1] - foot) / Math.max(1, roof - foot))); P[o + 2] += m.z; } } }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.parts[shell].buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P);
+    }
+    this.bent = now;
+  }
+  /** One picture, whole and fine: how far everything is along the view (Infinity for the sky), which house it is (-1 for none), and which way it faces. Highest row first. */
+  survey(eye: [number, number, number], r: number[], f: number, w: number, h: number, moved: Map<number, Moved>): { depth: Float32Array; part: Int32Array; way: Uint8Array } {
+    const gl = this.gl, t: Tile = { x: 0, y: 0, w, h, matrix: matrix(...eye, r, [-w / 2 / f, w / 2 / f, -h / 2 / f, h / 2 / f]), eye, back: [r[2], r[5], r[8]], f, fine: 0 }; if (moved.size || this.bent.size) this.bend(moved);
+    const a = this.tiles([t], w, h), b = new Uint8Array(w * h * 4), n = w * h, depth = new Float32Array(n), part = new Int32Array(n).fill(-1), way = new Uint8Array(n);
+    const { program, at } = (this.named ??= (() => { const program = this.made(NAMED, NAMES); return { program, at: Object.fromEntries(['to', 'eye', 'clear', 'shell'].map((k) => [k, gl.getUniformLocation(program, k)])) }; })());
+    gl.useProgram(program); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniformMatrix4fv(at.to, false, t.matrix); gl.uniform3fv(at.eye, eye);
+    this.parts.forEach((p, i) => {
+      gl.bindVertexArray(p.vao); gl.uniform1f(at.shell, i + 1); gl.uniform1f(at.clear, p.kind === OTHER ? 14 : p.kind === HOUSE ? 2 : 0); const k = this.lots(p, t);
+      if (this.many) this.many.multiDrawElementsWEBGL(gl.TRIANGLES, this.counts, 0, gl.UNSIGNED_INT, this.offsets, 0, k); else for (let q = 0; q < k; q++) gl.drawElements(gl.TRIANGLES, this.counts[q], gl.UNSIGNED_INT, this.offsets[q]);
+    });
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); if (gl.isContextLost()) throw new Error(AWAY);
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0, q = (h - 1 - y) * w * 4; x < w; x++, o++, q += 4) {
+      depth[o] = a[q + 3] === SKY ? Infinity : metres[a[q] * 256 + a[q + 1]]; way[o] = a[q + 2]; const shell = b[q + 3] - 1;
+      if (shell >= 0 && this.shells[shell].part) { if (!this.shells[shell].of) this.corners(shell); part[o] = shell * 1e7 + this.shells[shell].of![b[q] + b[q + 1] * 256 + b[q + 2] * 65536]; }
+    }
+    return { depth, part, way };
+  }
   close(): void { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
@@ -162,17 +220,18 @@ function together(P: Float32Array, cell: number): Uint32Array {
   return out;
 }
 /** White blocks: every outline drawn up from its foot to its roof. */
-export function blocks(houses: House[], middle: [number, number], far: number): { position: Float32Array; index: Uint32Array } {
-  const P: number[] = [], I: number[] = [];
-  for (const { ring, foot, roof } of houses) {
+export function blocks(houses: House[], middle: [number, number], far: number): { position: Float32Array; index: Uint32Array; part: Uint32Array } {
+  const P: number[] = [], I: number[] = [], part: number[] = [];
+  for (const [k, { ring, foot, roof }] of houses.entries()) {
     const n = ring.length >> 1;
     if (n < 3 || Math.hypot(ring[0] - middle[0], ring[1] - middle[1]) > far) continue;
     const b = P.length / 3, low = foot - 1.5; // the foot goes a little into the ground, which may slope
     for (let i = 0; i < n; i++) P.push(ring[i * 2], low, ring[i * 2 + 1], ring[i * 2], roof, ring[i * 2 + 1]);
     for (let i = 0; i < n; i++) { const a = b + i * 2, c = b + ((i + 1) % n) * 2; I.push(a, c, a + 1, a + 1, c, c + 1); }
     for (const t of ears(ring)) I.push(b + t * 2 + 1);
+    while (part.length < I.length / 3) part.push(k);
   }
-  return { position: new Float32Array(P), index: new Uint32Array(I) };
+  return { position: new Float32Array(P), index: new Uint32Array(I), part: new Uint32Array(part) };
 }
 /** An outline cut into triangles, one ear after the other. */
 export function ears(ring: ArrayLike<number>): number[] {

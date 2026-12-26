@@ -36,7 +36,7 @@ function opened(v: number[], ring: boolean): number[] {
  *  out again. It runs straight on from corner to corner, if that way is all tar. Moves the points of the edge (`ox`, `oz`: from the tar to the pavement; `read`: how far off the tar,
  *  below 0 on it) and hands back how far out on the tar each may then lie. */
 export function bitten(x: number[], z: number[], ox: number[], oz: number[], closed: boolean, step: number, read: (x: number, z: number) => number): Float32Array {
-  const n = x.length, over = new Float32Array(n).fill(1.1), most = Math.min(n >> 1, Math.round(12 / step)), w = (i: number): number => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+  const n = x.length, over = new Float32Array(n).fill(0.6), most = Math.min(n >> 1, Math.round(12 / step)), w = (i: number): number => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
   const corner = x.map((_, i) => {
     if (!closed && (i < 2 || i > n - 3)) return false;
     const a = w(i - 2), b = w(i + 2), ux = x[i] - x[a], uz = z[i] - z[a], vx = x[b] - x[i], vz = z[b] - z[i], k = Math.hypot(ux, uz) || 1, l = Math.hypot(vx, vz) || 1;
