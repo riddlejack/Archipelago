@@ -31,7 +31,7 @@ If you can run commands, look a second time with a map. It brings most photos fr
 
 node map.mjs --at LAT,LON --km KM --out map.png
 
-round your best guess, with KM 1.2 times your radius, 0.25 to 1.5. Look at map.png: which street, corner, quay or path sees the things in the photo in that order from left to right? Then draw it closer round that spot, with your view as a cone: --km 0.2 --mark LAT,LON,FACING,ACROSS. What stands in the cone must be what the photo shows, in the same order. Names you can read on signs, but don't know, are looked up over the whole Earth by ${tools}name.mjs: node name.mjs "Place Georges Bertin". Move the spot until it all fits, read it off the grid to five decimals, and give the radius you then believe, 0.01 km if you are that sure.` : ''}
+round your best guess, with KM 1.2 times your radius, 0.25 to 1.5. Look at map.png: which street, corner, quay or path sees the things in the photo in that order from left to right? Then draw it closer round that spot, with your view as a cone: --km 0.2 --mark LAT,LON,FACING,ACROSS. What stands in the cone must be what the photo shows, in the same order. Names you can read on signs, but don't know, are looked up over the whole Earth by ${tools}name.mjs: node name.mjs "Place Georges Bertin". Move the spot until it all fits, read it off the grid to five decimals, and give the radius you then believe, 0.01 km if you are that sure. Where the map left you in doubt, give the spot from it first and your first guess in a line of its own after it; where nothing on it fits, keep your first guess and its radius.` : ''}
 
 End your answer with one line for each place, just like this:
 

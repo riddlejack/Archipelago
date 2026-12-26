@@ -22,7 +22,7 @@ export function groups(all: Guessed[]): Group[] {
   const out: Group[] = [];
   for (const { lat, lon, error, from, bearing, within = 180 } of all) {
     if (error > FAR) continue;
-    const r = Math.min(WIDE, from === 'map' ? Math.max(15, 1.5 * error) : Math.max(from ? 100 : LEAST, (from ? 1.3 : INNER) * error)), of = (g: Group) => { const [x, z] = new Frame(g.lat, g.lon).plan(lat, lon); return { x, z, error: r }; };
+    const r = Math.min(WIDE, error <= 100 && from !== 'street' ? error + 15 : Math.max(from ? 100 : LEAST, (from ? 1.3 : INNER) * error)), of = (g: Group) => { const [x, z] = new Frame(g.lat, g.lon).plan(lat, lon); return { x, z, error: r }; };
     const g = out.find((g) => { const { x, z } = of(g); return Math.hypot(x, z) < WIDE; });
     // (one whose whole round lies in that of another is no new spot)
     if (!g) { if (out.length < MOST) out.push({ lat, lon, spots: [{ x: 0, z: 0, error: r }], bearing: bearing !== undefined && within <= 90 ? bearing : null, within }); } else { const s = of(g); if (!g.spots.some((o) => Math.hypot(o.x - s.x, o.z - s.z) + r <= o.error * 1.15)) g.spots.push(s); }
