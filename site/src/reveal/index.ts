@@ -10,7 +10,7 @@ import { where } from '../world';
 import { Known, camera, cool, look } from './auto';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
-import { hills, street, type Hint } from './hills';
+import { hint, type Hint } from './hills';
 import { Plan } from './plan';
 import { prune } from './leaves';
 import { Sheet, type Look } from './sheet';
@@ -27,6 +27,8 @@ const year = (s: Shot): number | null => {
 /** So far from where a photo is said to be taken its camera is looked for, meters (?round=60). A phone writes how sure it is of its spot, or at least a height;
  *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago three were 68 to 87 m off. */
 const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 100);
+/** Where the visitor's AI is that sure of the spot, meters, it is taken at its word, and the camera is looked for there. */
+const CLOSE = 300;
 /** Many a place on a map is wrong by more than that: where nothing fits well, it is looked for once more this far round. A phone knows better where it was. */
 const WIDE = 300, wide = (s: Shot): boolean => !ROUND && !(s.placed && (s.near || typeof s.high === 'number'));
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
@@ -47,6 +49,8 @@ export interface Ask {
   name: () => string;
   /** whether the place was finished before, and isn't made just now */
   finished: () => boolean;
+  /** what the place is called, told by a guess that is looked at just now */
+  called?: (name: string) => void;
   /** the visitor wants to be somewhere else: back to the globe */
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
@@ -63,7 +67,11 @@ export interface Meeting {
 }
 
 /** A photo is to be stepped into. */
-export function begin(ask: Ask): Reveal { return new Reveal(ask); }
+export function begin(ask: Ask): Reveal {
+  const r = new Reveal(ask);
+  if (new URLSearchParams(location.search).has('photo')) (window as unknown as { photocopyReveal: unknown }).photocopyReveal = { now: r, told: () => r.told(), bare: (look: Look) => r.bare(look) };
+  return r;
+}
 
 type Doing = 'wait' | 'spot' | 'line' | 'slide' | 'in';
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -176,19 +184,27 @@ export class Reveal {
     this.looking = true;
     this.does('spot');
     try {
-      const h = (await street(image, spot, stop).catch((e: unknown) => { if (stop.aborted) throw e; return null; })) ?? (await hills(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop));
+      const h = await hint(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop, shot.guesses);
       this.looking = false;
       if (this.doing !== 'spot') return;
       if (!h) return this.does('spot');
       this.hint = h;
       // (whoever has moved the map already is asked first; and any street like it is a better guess than the middle of the town)
       const now = globe.view;
-      if ((h.sure === 'yes' || h.by === 'street') && !this.cone?.turned && Math.abs(now.lat - from.lat) + Math.abs(now.lon - from.lon) < 1e-5) this.show(0); else this.does('spot');
+      if ((h.sure !== 'yes' && h.by === 'hills') || this.cone?.turned || Math.abs(now.lat - from.lat) + Math.abs(now.lon - from.lon) >= 1e-5) return this.does('spot');
+      this.show(0);
+      // (where it is as good as told, one is taken there; a hand on the map holds it back)
+      const s = h.spots[0];
+      if (h.sure !== 'yes' && !(h.by === 'ai' && s.error <= CLOSE)) return;
+      await wait(calm ? 600 : 2000);
+      const at = globe.view;
+      if (!stop.aborted && this.doing === 'spot' && !this.guess && !this.cone?.turned && Math.hypot(at.lat - s.lat, at.lon - s.lon) < 2e-4) this.chosen();
     } catch (e) { if (!stop.aborted) console.warn('no hint', e); this.looking = false; }
   }
   private show(i: number): void {
     const s = this.hint!.spots[(this.guess = i)];
     this.ask.globe.glide(s);
+    if (s.name) this.ask.called?.(s.name);
     if (s.bearing !== undefined) this.cone!.turn(s.bearing);
     this.does('spot');
   }
@@ -281,7 +297,7 @@ export class Reveal {
     try {
       const image = this.image, at = (error: number, onGuess: (c: Camera) => void) => look(image, this.parts, { x: 0, z: 0, error, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, onGuess);
       let r = await at(this.room || round(shot), (g) => { best = g; void this.glide(g); });
-      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'street') && wide(shot)) {
+      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'street' || this.hint?.by === 'ai') && wide(shot)) {
         best = camera(r.pose);
         this.wider = true;
         this.does('line');
@@ -361,9 +377,9 @@ export class Reveal {
     this.go.hidden = d === 'wait' || d === 'in';
     this.go.disabled = false;
     if (d === 'spot') {
-      const { hint: far, guess } = this, more = far ? far.spots.length : 0, hill = far?.by === 'hills', by = far?.spots[guess]?.credit?.[0];
+      const { hint: far, guess } = this, more = far ? far.spots.length : 0, on = far?.spots[guess], told = on?.name !== undefined, hill = !told && far?.by === 'hills', by = on?.credit?.[0];
       this.head.textContent = guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? (hill ? 'The hills fit here' : 'It looks like this street') : hill ? 'The hills may fit here' : 'It may be here';
-      this.says(guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
+      this.says(told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
       if (far && guess < 0) this.more.append(word(hill ? 'Show me where the hills fit' : 'Show me a street like it', () => this.show(0)));
       else if (more > 1) this.more.append(word('Next guess', () => this.show((this.guess + 1) % more)));
       if (by) this.more.append(el('span', { class: 'like' }, 'Like ', /^https:\/\//.test(by.page) ? el('a', { class: 'word', href: by.page, target: '_blank', rel: 'noopener' }, `a photo by ${by.author}`) : `a photo by ${by.author}`, `, ${by.license}`));
@@ -784,6 +800,21 @@ export class Reveal {
     this.plan.show(c, Math.atan(Math.tan((c.vfov * D) / 2) * this.aspect) / D, !this.root.hasAttribute('data-held'));
     this.pinned.replaceChildren(...(this.doing === 'line' ? this.pins.filter((p) => p !== this.pulled).map((p) => { const [x, y] = seen(c, r, p.p); return el('button', { type: 'button', style: `transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`, 'aria-label': 'Take this pin out', title: 'Take this pin out', onclick: () => { this.remember(); this.free = true; this.pins = this.pins.filter((q) => q !== p); this.does('line'); } }); }) : []));
     if (this.app) this.follow();
+  }
+
+  /** The camera as it stands now, on the globe; and the bare layers, without a word over them: for whoever measures how well they lie on each other (tools/photo.mjs). */
+  told(): object {
+    const { x, y, z, yaw, pitch, roll, vfov } = this.camera, { lat, lon } = this.ask.spot;
+    return { lat: lat - z / 111195, lon: lon + x / (111195 * Math.cos(lat * D)), eye: y - this.ground(x, z), x, y, z, yaw: ((yaw % 360) + 360) % 360, pitch, roll, vfov };
+  }
+  bare(look: Look): { x: number; y: number; width: number; height: number } {
+    this.moving++;
+    this.root.setAttribute('data-bare', '');
+    if (this.doing === 'line') this.does('slide');
+    Object.assign(this.look, look);
+    this.draw();
+    const { x, y, w: width, h: height } = this.rect;
+    return { x, y, width, height };
   }
 
   /** Where the photo was taken from and how it looked, once it is lined up: what a link or an agent's prompt can hold. */

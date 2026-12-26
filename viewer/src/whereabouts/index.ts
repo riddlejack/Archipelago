@@ -8,10 +8,13 @@
 import Finder from './finder?worker';
 import type { Ask, Word } from './finder';
 import type { Place, Spot as Whole } from './search';
+import type { Stretch } from './outline';
 export type { Place } from './search';
 
-export type Spot = Omit<Whole, 'fit' | 'score'> & { /** degrees from the top of the photo to its bottom */ vfov: number; /** degrees the bearing and `vfov` may be off, four times in five */ bearingError: number; vfovError: number; /** metres above the sea */ eye: number };
-export interface Answer { spots: Spot[]; sure: 'yes' | 'maybe' | 'no'; /** milliseconds since the start at which each step was done */ took: Record<string, number>; /** whether the graphics card did it */ card: boolean }
+export type Spot = Omit<Whole, 'fit' | 'score'> & { /** degrees from the top of the photo to its bottom */ vfov: number; /** degrees the bearing and `vfov` may be off, four times in five */ bearingError: number; vfovError: number; /** metres above the sea */ eye: number;
+  /** the line the land draws in the photo from there, for the first three spots: rows as shares of the photo's height, at even steps from its left side to its right */ ridge?: number[] };
+export interface Answer { spots: Spot[]; sure: 'yes' | 'maybe' | 'no'; /** milliseconds since the start at which each step was done */ took: Record<string, number>; /** whether the graphics card did it */ card: boolean;
+  /** the edge of the sky in the photo that was held against the land, told as `ridge` is; null: left out */ read: (number | null)[] }
 type Picture = ImageBitmap | ImageData | HTMLImageElement | HTMLCanvasElement;
 export interface FindSpot {
   /** upright (createImageBitmap turns it by itself) */
@@ -20,6 +23,11 @@ export interface FindSpot {
   across?: number | null;
   /** the lowest row of the sky in each column of the photo, NaN where there is none (lineup's readPhoto); without it the edge is looked for here, which trees and clouds mislead sooner */
   skyline?: ArrayLike<number> | null;
+  /** where the sky ends at far land (hills, coast, islands), and not at trees, roofs, wires or clouds, as somebody who looked at the photo says: from and to, shares of its
+   *  width. Everything else is left out. Clouds and trees are what most often leads this astray. */
+  land?: Stretch[];
+  /** better still, that edge traced by eye: points as shares of the photo's width and height, one list for each unbroken stretch. It is moved to the sharpest edge close by. */
+  line?: [number, number][][];
   /** the site's data folder (sources.ts) */
   data?: string;
   signal?: AbortSignal; onStep?: (part: number) => void; /** false: without the graphics card */ card?: boolean;
@@ -39,7 +47,7 @@ function sized(line: ArrayLike<number>, w: number, k: number): Float32Array {
   return Float32Array.from({ length: w }, (_, x) => line[Math.min(line.length - 1, Math.floor(((x + 0.5) * line.length) / w))] * k);
 }
 
-export function findSpot({ picture, places, across, skyline, data, signal, onStep, card }: FindSpot): Promise<Answer> {
+export function findSpot({ picture, places, across, skyline, land, line, data, signal, onStep, card }: FindSpot): Promise<Answer> {
   return new Promise((yes, no) => {
     const stopped = () => new DOMException('stopped', 'AbortError');
     if (signal?.aborted) { no(stopped()); return; }
@@ -51,8 +59,8 @@ export function findSpot({ picture, places, across, skyline, data, signal, onSte
       if ('part' in d) { onStep?.(d.part); return; }
       end();
       if ('error' in d) { no(new Error(d.error)); return; }
-      yes({ sure: d.found.sure, took: d.took, card: d.card, spots: d.found.spots.map(({ fit, score, ...s }) => ({ ...s, eye: fit.eye, vfov: (2 * Math.atan(tall / fit.focal) * 180) / Math.PI, bearingError: across ? 3 : 5, vfovError: across ? 1 : 5 })) });
+      yes({ sure: d.found.sure, took: d.took, card: d.card, read: d.read, spots: d.found.spots.map(({ fit, score, ...s }, i) => ({ ...s, ridge: d.ridges[i], eye: fit.eye, vfov: (2 * Math.atan(tall / fit.focal) * 180) / Math.PI, bearingError: across ? 3 : 5, vfovError: across ? 1 : 5 })) });
     };
-    w.postMessage({ photo, places, data, card, lens: across ? 1 / Math.tan((across * Math.PI) / 360) : undefined, skyline: skyline ? sized(skyline, photo.w, photo.w / skyline.length) : null } satisfies Ask);
+    w.postMessage({ photo, places, land, line, data, card, lens: across ? 1 / Math.tan((across * Math.PI) / 360) : undefined, skyline: skyline ? sized(skyline, photo.w, photo.w / skyline.length) : null } satisfies Ask);
   });
 }
