@@ -40,7 +40,7 @@ const NO_TUBS = set('US CA AU NZ GB IE');
 /** where windows on the street have iron before them, on the ground floor */
 const CAGED = set('MX GT SV HN NI CR PA CO VE EC PE BO PY BR CU DO ES MA DZ TN LY EG LB SY JO IQ KE UG TZ NG GH ET CM SN CI IN PK BD LK NP PH ID KH VN');
 /** and those where the rooms upstairs have them as well */
-const CAGED_ALL = set('MA DZ TN EG NG GH UG');
+const CAGED_ALL = set('MA DZ TN EG NG GH UG IN BD NP');
 /** where windows have a slab of concrete over them */
 const SLABBED = set('IN PK BD NP LK MV');
 /** where a lantern by the front door is usual */
@@ -261,14 +261,14 @@ export class Layout {
         if (unit && us && !under && there !== 1 && o.ww > 0.74 && r < (front ? 0.13 : 0.2)) {
           const c = mix(CASING, [0.42, 0.40, 0.34], this.r(i + 40, k));
           this.put('windowUnit', u, y + 0.03, -0.04 - (under ? 0 : back0), Math.min(o.ww - 0.06, 1.15), 1, 1, c, SKIN.plain, 80);
-        } else if (warm && !facet && !under && back0 < 0.12 && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
+        } else if (warm && !facet && !under && w.storey < 4.4 /* (nobody hangs one on a palace or a town hall) */ && back0 < 0.12 && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
           // hung beside the window where there is wall enough, or under it
           const side = (w.bw - o.ww) / 2, spot = Math.min(u + o.ww / 2 + side - 0.02, w.L - 0.52), beside = side > 0.62 && !f.shutters && !there && spot > u + o.ww / 2 + 0.44; // (none past the corner)
           if (beside) this.put('fanUnit', spot, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
           else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
         }
         // or a line under the sill, out on two arms, with the day's washing
-        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && w.floors < 11 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) && this.free(u - o.ww, u + o.ww, 0.5)) {
+        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && w.floors < 11 && w.storey < 4.4 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) * (this.south ? 2 : 1) && this.free(u - o.ww, u + o.ww, 0.5)) {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
@@ -521,6 +521,9 @@ export class Layout {
       if (f.surround) this.put('moulding', u, head, 0, wide + 0.3, 0.2, deep, f.trim, stone, 110);
       if (grand) for (const e of [-1, 1]) this.put('bracket', u + e * (dw + 0.13), head - 0.36, 0, 0.13, 0.38, 0.34, f.trim, stone, 70);
     }
+    // (posts of stone carry a stone, also where the ceiling leaves no room for a moulded head. Dinan)
+    const bare = f.surround >= 2 && this.house(40) < 0.6 && !round && head + 0.25 >= w.first - (w.mask ? 0.3 : 0);
+    if (bare) this.put('ledge', u, sill + Math.min(dh + 0.6, w.first - sill - 0.04) - 0.02, 0, dw * 2 + 0.44, 0.22, 0.09, f.trim, stone, 60);
     if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, round ? dh + 0.44 - dw : Math.min(dh + 0.6, w.first - sill - 0.04), 0.07, f.trim, stone, 60);
     // a warehouse that is flats and offices now has an awning out over its steps, and a lamp on either side
     const loft = w.face === FRONT && f.type === 0 && w.storey > 3.55 && w.floors >= 4 && (this.cc === 'US' || this.cc === 'CA') && w.L > 14;
@@ -852,10 +855,12 @@ export class Layout {
     const i = Math.round(a * 10);
     if (this.r(110 + i, k) < 0.22) this.pot(a + 0.3, y + 0.01, deep - 0.42);
     if (this.r(120 + i, k) < 0.14) this.put('box', b - 0.45, y, 0.05, 0.55, 0.8, 0.35, pick([[0.45, 0.43, 0.38], [0.06, 0.09, 0.14], [0.16, 0.09, 0.05]], this.r(121 + i, k)), SKIN.plain, 70);
-    if (WASHING.has(this.cc) && this.r(130 + i, k) < 0.2) this.washing(a + 0.1, b - 0.1, y + 1.0, deep + 0.16, i + k);
+    if (WASHING.has(this.cc) && this.r(130 + i, k) < (this.south ? 0.38 : 0.2)) this.washing(a + 0.1, b - 0.1, y + 1.0, deep + 0.16, i + k);
     else if (FLOWERS.has(this.cc) && this.r(140 + i, k) < 0.4) this.planter((a + b) / 2, y + 0.72, deep + 0.02, Math.min(1.6, b - a));
   }
 
+  /** Naples, Bari and Palermo dry their linen over the street */
+  private get south(): boolean { return this.cc === 'IT' && this.doc.anchor.lat < 41.6 && !!this.doc.old; }
   private washing(a: number, b: number, y: number, out: number, seed: number): void {
     const n = Math.min(7, Math.floor((b - a) / 0.55));
     if (n < 2) return;
@@ -998,7 +1003,7 @@ export class Layout {
       while (it.n && i + along < many && list[shop + along]?.n === it.n) along++;
       if (it.n && !again) {
         // (in an old center a board is no higher than 60 cm and ends soon after its name: right over the eye a longer one is a black plank with no word on it)
-        const old = !!this.doc.old, high = old ? Math.min(tall, 0.58) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
+        const old = !!this.doc.old, high = old ? Math.min(tall, 0.48) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
         // (and none is over the head of whoever arrives: its word would stand outside the picture)
         if (old && this.lens(mid, 1.6 + long / 2)) continue;
         this.put('board', mid, y0 + (tall - high) / 2, 0, Math.max(1, long), high, depth, [pack(back), pack(ink), how], 0, 150, { code: size, extra: shop });

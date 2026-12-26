@@ -129,6 +129,10 @@ def lay(w, touches: list[dict], whole: bool = False, green: list[dict] | None = 
         w.data.pop(k, None)
     (w.data.get("fronts") or {}).pop("touches", None)
     w.data["touches"] = touches
+    there = set(w.data.get("footprint_keys") or [])
+    back = {k: p for k, p in (w.data.get("lots") or {}).items() if k not in there}  # houses that are gone from this world already have to be told so again, or they come back
+    w.data["footprints"] = [*(w.data.get("footprints") or []), *((p, 8.0, True) for p in back.values())]
+    w.data["footprint_keys"] = [*(w.data.get("footprint_keys") or []), *back]
     T.correct(w)
     T.houses(w)
     w.data["sketched"] = None if whole else 900

@@ -1694,7 +1694,6 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
         elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway", "untoothed") if p.get(k)}}
             sub = _carried(_one_roof(_body(poly, sub)))
-            sub = landmarks.under_the_bell(p, sub, (getattr(w, "place", None) or {}).get("cc") or "")
             made = [q["facade_material"] for q, _ in sub if q.get("facade_material")]
             if len(made) > 2 and len(set(made)) == 1:  # what somebody says of all the storeys goes for the towers beside them, of which nobody said a thing
                 sub = [(q if q.get("facade_material") or q.get("facade_color") or q.get("roof_shape") == "flat" and (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9) else {**q, "facade_material": made[0]}, g) for q, g in sub]
@@ -2043,6 +2042,7 @@ def raise_all(w, log) -> None:
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
+    steps = getattr(w, "fact", lambda name: None)("house.stoops")
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None), where)
@@ -2266,6 +2266,7 @@ def raise_all(w, log) -> None:
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
+            fam = fam if steps is None else replace(fam, stoop=float(steps.value))
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
