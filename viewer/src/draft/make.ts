@@ -12,6 +12,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
+import type { Top } from './maker';
 import { beaches } from './beach';
 import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, bareRings, floored, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
@@ -182,6 +183,20 @@ function uncounted(all: Shape[]): void {
   const more = near.map((b) => Number(b.props.num_floors)).filter((n) => n > 1).sort((p, q) => p - q);
   if (more.length < 20 || more[more.length >> 1] < 3 || near.length - more.length < 0.2 * near.length) return;
   for (const b of all) if (Number(b.props.num_floors) === 1 && !Number(b.props.height) && b.p[0] && Math.abs(turn(b.p[0])) > 120) delete b.props.num_floors;
+}
+
+/** What a photo shows of a house stands before all that is told of it. */
+function seenIn(tops: Top[], all: Shape[], frame: Frame): void {
+  for (const t of tops) {
+    const [x, z] = frame.plan(t.lat, t.lon);
+    let best: Shape | null = null, off = 0.8;
+    for (const s of all) {
+      if (s.kind !== 3 || !s.p[0] || Math.abs(s.p[0][0] - x) > 1 || Math.abs(s.p[0][1] - z) > 1) continue;
+      const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1);
+      if (d < off) { off = d; best = s; }
+    }
+    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); }
+  }
 }
 
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
@@ -454,7 +469,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half; making = true;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
@@ -479,6 +494,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const stated = async (): Promise<Shape[]> => {
     const [all, row] = await Promise.all([roofs, rows]), own = all.map((s) => ({ ...s, props: { ...s.props } })), close = own.filter((b) => b.layer === 'building' && b.kind === 3 && b.p[0] && Math.hypot(b.p[0][0], b.p[0][1]) < 400);
     if (row.cc === 'CZ') uncounted(own);
+    if (o.tops) seenIn(o.tops, own, frame);
     if (close.filter((b) => !Number(b.props.height) && !Number(b.props.num_floors)).length < 0.3 * close.length) return own;
     const seen = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 1500, null))]);
     if (seen) measured(own, seen);
@@ -514,6 +530,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   if (kit.cc === 'CZ' && how !== 'country') uncounted(map.building);
+  if (o.tops) seenIn(o.tops, map.building, frame);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
