@@ -1984,6 +1984,7 @@ def build(w: World, log=None) -> World:
     kerbline.true(w)
     embank.eased(w, was, True)
     kerbline.parted(w)
+    paving.gutters(w)
     drywall.settled(w)
     embank.returned(w)
     aside.stepped(w)  # (and where the ground was dug before a wall since)
