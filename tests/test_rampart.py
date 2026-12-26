@@ -50,3 +50,10 @@ def test_where_a_way_comes_up_beside_it_there_is_no_wall():
     rampart.lay(w)
     walls = shapely.union_all([shapely.LineString(q[0]) for q in w.data["embanked"]])
     assert walls.distance(shapely.Point(20, -5.6)) > .8 and walls.distance(shapely.Point(20, 5.6)) < .8
+
+
+def test_a_path_that_ends_on_the_ramp_leaves_no_gap_in_its_wall():
+    walk = Feature(shapely.LineString([(20, 0), (20, 5.2)]), {"subtype": "road", "class": "footway"})
+    w, _ = ramp(more=[walk])
+    rampart.lay(w)
+    assert shapely.union_all([shapely.LineString(q[0]) for q in w.data["embanked"]]).distance(shapely.Point(20, 5.6)) < .8

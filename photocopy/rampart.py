@@ -72,7 +72,7 @@ def lay(w) -> None:
         for i, k in zip(who, which):
             q = shapely.get_coordinates(shapely.line_interpolate_point(ways[k].geom, (s := ways[k].geom.project(pts[i])) + np.array([-1, 1]) * min(1, max(s, 1e-3))))
             d = q[1] - q[0]
-            way[i] |= abs(d @ up[i]) > .5 * np.hypot(*d)
+            way[i] |= abs(d @ up[i]) > .5 * np.hypot(*d) and ways[k].geom.distance(shapely.Point(p[i] - up[i] * 1.2)) < surface.width_of(ways[k]) / 2  # (one that ends up there does not)
         on &= ~way
         own = np.zeros(n, bool)  # a deck's own sides go down to the ground, and need no other wall
         own[np.unique(decks.query(pts, predicate="within")[0])] = True
