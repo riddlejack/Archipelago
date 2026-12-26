@@ -20,6 +20,9 @@ function jumps(l: Line, plot: Plot, sharp: number, slope: number, long: number, 
     if (no[i]) continue;
     let a = i - 1, b = i + 1;
     while (b < m && rise(b - 1, b + 1) > sharp) b++;
+    // (it may begin or end where nothing is dug: what is left of it is)
+    while (no[a]) a++;
+    while (no[b]) b--;
     while (rise(a, b) > slope * (at(b) - at(a)) && at(b) - at(a) < long) { const c = a > 0 && !no[a - 1], d = b < m && !no[b + 1]; if (c) a--; if (d) b++; if (!c && !d) break; }
     const last = out[out.length - 1];
     if (rise(a, b) <= 1.25 * slope * (at(b) - at(a)) && rise(a, b) > 0.8 * sharp && !no[a] && !no[b] && !(last && last.to >= at(a))) out.push({ from: at(a), to: at(b), a: y[a], b: y[b] });
@@ -86,11 +89,12 @@ export function ended(all: Road[], plot: Plot, house: (x: number, z: number) => 
 }
 
 /** A drive that leaves the shelf of a greater street, or comes to its pavement from below, does so on a ramp: it went over the edge there. `shut`: where nothing is dug for the way with this number. */
-export function ramped(ways: readonly Way[], plot: Plot, shut: (x: number, z: number, way: number) => boolean): void {
+export function ramped(ways: readonly Way[], plot: Plot, shut: (x: number, z: number, way: number, near: number) => boolean): void {
   ways.forEach((q, i) => {
     if (q.cls !== 'service' || q.kerbed) return;
-    const no = (x: number, z: number): boolean => shut(x, z, i);
-    for (const g of jumps(q.line, plot, 0.42, 0.26, 26, no)) dig(new Line(piece(q.roads[0].r, q.line, g.from, g.to).p), plot, g.a, g.b, q.half + 0.6, 2.5, no);
+    const no = (x: number, z: number): boolean => shut(x, z, i, 2.8), own = (x: number, z: number): boolean => shut(x, z, i, 1.9);
+    // (steeper where there is no length for that: a drive like that is bad to climb, but a drop is none)
+    for (const slope of [0.26, 0.36]) for (const g of jumps(q.line, plot, 0.42, slope, 26, no)) dig(new Line(piece(q.roads[0].r, q.line, g.from, g.to).p), plot, g.a, g.b, q.half + 0.6, 2.5, own);
   });
 }
 

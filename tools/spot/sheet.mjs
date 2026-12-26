@@ -6,7 +6,7 @@ export const SIZE = 1500, RAD = Math.PI / 180, mx = (lon) => (lon + 180) / 360, 
 const latAt = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / RAD, lonAt = (x) => x * 360 - 180;
 
 /** One vector tile, read by hand: layers of { type, tags, parts }, points as shares of the tile. */
-function tile(b) {
+export function tile(b) {
   const text = new TextDecoder(), view = new DataView(b.buffer, b.byteOffset, b.byteLength), layers = {};
   const each = (from, to, see) => { let p = from; const v = () => { let r = 0, m = 1, c; do { c = b[p++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
     while (p < to) { const k = v(), w = k & 7, f = k >> 3; if (w === 0) see(f, v()); else if (w === 2) { const l = v(); see(f, p, p + l); p += l; } else if (w === 5) { see(f, view.getFloat32(p, true)); p += 4; } else { see(f, view.getFloat64(p, true)); p += 8; } } };
@@ -32,7 +32,7 @@ function tile(b) {
   return layers;
 }
 /** One tile of heights (a PNG of plain colours), as metres above the sea, 256 by 256. */
-async function heights(b, inflate) {
+export async function heights(b, inflate) {
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength), parts = []; let p = 8, c = 3;
   while (p < b.length) { const n = view.getUint32(p), type = String.fromCharCode(...b.subarray(p + 4, p + 8)); if (type === 'IHDR') c = b[p + 17] === 6 ? 4 : 3; if (type === 'IDAT') parts.push(b.subarray(p + 8, p + 8 + n)); p += 12 + n; }
   const raw = await inflate(new Uint8Array(await new Blob(parts).arrayBuffer())), w = 256 * c, px = new Uint8Array(w * 256), up = new Float32Array(65536);
@@ -40,7 +40,7 @@ async function heights(b, inflate) {
     const i = y * w + x, a = x >= c ? px[i - c] : 0, u = y ? px[i - w] : 0, d = x >= c && y ? px[i - w - c] : 0, q = a + u - d, [qa, qu, qd] = [Math.abs(q - a), Math.abs(q - u), Math.abs(q - d)];
     px[i] = raw[y * (w + 1) + 1 + x] + (f === 1 ? a : f === 2 ? u : f === 3 ? (a + u) >> 1 : f === 4 ? (qa <= qu && qa <= qd ? a : qu <= qd ? u : d) : 0);
   } }
-  for (let i = 0; i < 65536; i++) up[i] = px[i * c] * 256 + px[i * c + 1] + px[i * c + 2] / 256 - 32768;
+  for (let i = 0; i < 65536; i++) { const h = px[i * c] * 256 + px[i * c + 1] + px[i * c + 2] / 256 - 32768; up[i] = h > -12000 ? h : NaN; } // (some tiles hold nothing)
   return up;
 }
 /** `km`: from the middle to the edge. `marks`: [lat, lon, bearing, across], drawn as cones. `plain`: without cliffs, walls and single trees, seconds sooner. `get`: fetches an address, null where there is nothing. `inflate`: unpacks zlib's bytes.

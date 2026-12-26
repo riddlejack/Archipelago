@@ -8,6 +8,7 @@ import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
+import { ruins } from './doubt';
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
@@ -79,7 +80,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   if (!laid.length) return { ...h, foot, rough };
   // (Holland has no stone: its old towns are laid with bricks set on edge, brown red to purple, lanes and quays and all. What the map calls paving stones is that; slabs a metre long lay in Delft)
   if (plot.old && plot.kit.cc === 'NL') return { ...h, brick: [0.144, 0.097, 0.083], tint: [[0.144, 0.097, 0.083]], rough, one: true, foot: [...foot.filter((q) => q[0] === 4), [5, all]] };
-  const [ex, ez] = plot.frame.corner, flag = flagged(plot), known = plot.old && !flag && !CAST.test(plot.kit.cc) && h.setts === SETTS && laid.some((q) => q[0] === SETTS) ? trodden(plot) : 0, small = known === SETTS, main = flag ? STONE : h.setts === COBBLES ? COBBLES : known && laid.some((q) => q[0] === known) ? known : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  const [ex, ez] = plot.frame.corner, flag = flagged(plot), known = plot.old && !flag && plot.kit.id !== 'it-lazio' /* (whatever the map calls them, Rome's are its small black setts: slabs lay in Trastevere) */ && !CAST.test(plot.kit.cc) && h.setts === SETTS && laid.some((q) => q[0] === SETTS) ? trodden(plot) : 0, small = known === SETTS, main = flag ? STONE : h.setts === COBBLES ? COBBLES : known && laid.some((q) => q[0] === known) ? known : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
   return { ...h, ...(flag ? { hewn: STONE } : {}), ...(known ? { told: true } : {}), ...(/^(BE|LU|DE|AT|CH|LI|CZ|PL|SK|HU|SI|DK|SE|EE|LV|LT)$/.test(plot.kit.cc) ? { carts: true } : {}), ...(small && !h.sett && bedded(plot) ? { sett: plot.kit.cc === 'PL' ? [0.245, 0.23, 0.206] : HEWN_HARD } : {}), rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
@@ -180,7 +181,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
   const held = [...parting(plot, low, field, houses), ...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
   const closed = (x: number, z: number): boolean => inside(x, z) || (plot.shore?.wet[Math.floor(z + HALF) * 2 * HALF + Math.floor(x + HALF)] ?? 0) === 1;
-  ramped(low, plot, (x, z, q) => field.read(x, z, q, false) < 2.8 || closed(x, z));
+  ramped(low, plot, (x, z, q, near) => { const d = field.read(x, z, q, false), by = field.ways[field.who]; return (!!by && d < (by.kerbed ? near : by.cls === 'service' ? -9 : 1.2)) || closed(x, z); });
   flights(all, plot, (x, z) => field.read(x, z) < 2.8 || closed(x, z));
   ended(all, plot, inside);
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
@@ -369,7 +370,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
       });
     }
   }
-  const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF, (x, z) => { const d = field.read(x, z); return d < 0.25 || (d < 2 && !!low[field.who]?.kerbed); }); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
+  const bridges = decks(over, plot, field, (draw) => { ruins(plot.map.ruin ?? [], plot, draw); climbs = stairs(all, plot, houses, draw, HALF, (x, z) => { const d = field.read(x, z); return d < 0.25 || (d < 2 && !!low[field.who]?.kerbed); }); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
   const gardens = plots as Fronts | null;
   if (gardens && planted.rows.length) { const first_ = gardens.hedges?.kinds.length ?? 0; gardens.hedges = { kinds: [...(gardens.hedges?.kinds ?? []), ...planted.kinds] }; gardens.rows = Float32Array.from([...gardens.rows, ...planted.rows.map((v, i) => (i % 7 ? v : v + first_))]); }
   if (gardens?.rows.length) files['garden.gzb'] = gardens.rows;

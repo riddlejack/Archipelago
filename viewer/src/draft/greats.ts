@@ -5,7 +5,7 @@ import { lie, tipOf } from './capitols';
 import { within, type Plot, type Shape } from './plot';
 
 /** `tips`: where it is tallest, and how tall it is there */
-interface Great { x: number; z: number; high: number; wide: number; fame: number; name: string; tips: [x: number, z: number, high: number][]; ids: Set<string>; /** a capitol: its outline (capitols.ts) */ seat?: ArrayLike<number> }
+interface Great { x: number; z: number; high: number; wide: number; fame: number; name: string; tips: [x: number, z: number, high: number][]; ids: Set<string>; /** a capitol: its outline (capitols.ts) */ seat?: ArrayLike<number>; /** the draft's middle lies in it: somebody has asked for this very house */ asked?: true; /** a bridge: its outline */ span?: ArrayLike<number>; /** a house: its own */ plan?: ArrayLike<number> }
 interface Wall { x: number; z: number; r: number; p: ArrayLike<number>; top: number; id: string }
 type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>;
 type Found = ViewDoc & { worth: number };
@@ -24,7 +24,7 @@ const middle = (p: ArrayLike<number>): [x: number, z: number, r: number] => {
 };
 /** The great houses round about, and whatever may stand before them. */
 function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
-  const all = plot.map.building ?? [], parts = new Map<string, Shape[]>(), greats: Great[] = [], walls: Wall[] = [];
+  const all = [...(plot.map.building ?? []), ...(plot.map.stood ?? []) /* (what one walks about under: made.ts) */], parts = new Map<string, Shape[]>(), greats: Great[] = [], walls: Wall[] = [];
   for (const s of plot.map.building_part ?? []) { const k = String(s.props.building_id ?? ''); if (k) (parts.get(k) ?? (parts.set(k, []), parts.get(k)!)).push(s); }
   for (const s of all) {
     if (s.kind !== 3 || !s.p.length || s.props.is_underground === true) continue;
@@ -35,12 +35,25 @@ function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
     // (the map has Atlanta's at 29 metres, and only one language for it; it is drawn with its dome, and what the town is known by)
     if (dome && r > 20) { greats.push({ x, z, high: dome, wide: r, fame: 16, name, tips: [[x, z, dome]], ids: new Set([id]), seat: p }); continue; }
     const kind = [s.props.class, s.props.subtype].map((v) => String(v ?? '')), fame = Math.max(tongues(s), ...mine.map(tongues)), grand = kind.some((k) => GRAND.test(k));
-    if (r < 9 || (grand ? fame < 2 && r < 22 : fame < 5)) continue;
+    // (whoever types the Colosseum gets its very middle, and wants to see it: it goes before all that is more famous)
+    const asked = fame > 3 && r > 4 && (within(s.p, 0, 0) || Math.hypot(x, z) < Math.max(12, 0.5 * r));
+    // (a consulate has its country's name in every language there is)
+    if (!asked && kind.some((k) => /embassy|consulate|diplomatic/.test(k)) || /konsolos|consulat|consolato|konsulat|embass|botschaft|embajad/i.test(name)) continue;
+    if (!asked && (r < 9 || (grand ? fame < 2 && r < 22 : fame < 5))) continue;
     const high = told || Math.min(30, 8 + r * 0.6), tips = mine.filter((q) => tall(q) > 0.6 * high).map((q): [number, number, number] => { const [a, b] = middle(q.p[0]); return [a, b, tall(q)]; });
-    greats.push({ x, z, high, wide: r, fame: fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
+    greats.push({ x, z, high, wide: r, ...(asked && { asked, plan: p }), fame: asked ? 60 : fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
+  }
+  // (and whoever types a bridge stands on it, over the water, and wants to see it from the bank)
+  for (const s of plot.map.infrastructure ?? []) {
+    if (s.kind !== 3 || !s.p[0] || !/bridge|viaduct|aqueduct/.test(`${s.props.subtype} ${s.props.class}`) || (!within(s.p, 0, 0) && Math.hypot(s.p[0][0], s.p[0][1]) > 700)) continue;
+    const [x, z, r] = middle(s.p[0]), name = String(s.props['@name'] ?? '');
+    if (tongues(s) < 2 || !name || r < 12 || Math.hypot(x, z) > Math.max(30, 0.5 * r) || r > 330) continue;
+    greats.push({ x, z, high: Math.max(9, Math.min(60, n0(s.props.height))), wide: r, fame: 60, name, tips: [[x, z, 9]], ids: new Set(), asked: true, span: s.p[0] });
   }
   return { greats, walls };
 }
+/** How far a spot lies from an outline. */
+const near = (p: ArrayLike<number>, x: number, z: number): number => { let d = Infinity; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], t = Math.max(0, Math.min(1, ((x - p[j]) * dx + (z - p[j + 1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(p[j] + dx * t - x, p[j + 1] + dz * t - z)); } return d; };
 /** The great house somebody looks at who stands on a spot that was chosen by hand. */
 export function lookedAt(plot: Plot, v: ViewDoc): Pick<ViewDoc, 'great' | 'pitch'> {
   const a = (v.yaw * Math.PI) / 180, s = Math.sin(a), c = -Math.cos(a);
@@ -57,12 +70,13 @@ const rise = (plot: Plot, g: Great, x: number, z: number, y: number): number => 
 const tilt = (up: number, least: number): number => +Math.max(least, Math.min(18, up + 2.5 - HALF)).toFixed(1);
 
 /** The view to the greatest house there is: down a street that leads to it, or over the square before it. Null where there is none. `spoils`: how badly walls close by
- *  spoil a view; `flank`: how well houses stand along both sides of it; `shops`: where there are some. */
-export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout?: boolean) => number, flank: (v: Stand) => number, shops: readonly (readonly [number, number])[]): ViewDoc | null {
+ *  spoil a view; `flank`: how well houses stand along both sides of it; `shops`: where there are some; `under`: how well one stands on the ground of a spot, 0 in water. */
+export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout?: boolean) => number, flank: (v: Stand) => number, shops: readonly (readonly [number, number])[], under: (x: number, z: number) => number): ViewDoc | null {
   const { greats, walls } = known(plot);
   if (!greats.length) return null;
   greats.sort((a, b) => b.fame - a.fame); greats.length = Math.min(greats.length, 14);
-  const fame = (g: Great, more = 0): number => 1.2 * Math.log2(1 + Math.min(40, g.fame + more));
+  // (who typed one house does not mean the greater one next door: Hagia Sophia showed the Blue Mosque)
+  const one = greats.some((g) => g.asked), fame = (g: Great, more = 0): number => (one && !g.asked ? 0.6 : 1) * 1.2 * Math.log2(1 + Math.min(40, g.fame + more));
   /** Whether nothing stands before a far spot. */
   const free = (x: number, z: number, y: number, X: number, Z: number, Y: number, g: Great, by: Wall[]): boolean => {
     const dx = X - x, dz = Z - z, L = dx * dx + dz * dz;
@@ -77,6 +91,8 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         if (u > 0.01 && u < 0.99 && v >= 0 && v <= 1 && y + (Y - y) * u < plot.ground(w.x, w.z) + w.top) return false;
       }
     }
+    // (nor the hill it stands on: from the road below Atlanta's capitol one saw a bank of grass and the dome)
+    for (let k = 1; k < 9; k++) if (plot.ground(x + 0.1 * k * dx, z + 0.1 * k * dz) > y + 0.1 * k * (Y - y) + 0.2) return false;
     return true;
   };
   /** How much crowns leave open of what lies so far off that way, and as wide as told for each metre of the way. */
@@ -164,22 +180,26 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
       }
     }
   }
-  // ---- up the walk to a capitol's front: its dome in the middle, a wing on either hand
+  const water = (x: number, z: number): boolean => under(x, z) === 0;
+  // ---- up the walk to a capitol's front, its dome in the middle, a wing on either hand; or from wherever one sees best what was asked for
   // (after the avenue that ends in it, where there is one: Austin's Congress Avenue says more than the lawn)
   for (const g of greats) {
-    if (!g.seat || (best && best.name.startsWith('Along ') && best.worth >= 2 && g.name && spot(g, 8)[0] === best.great?.[0])) continue;
-    const { way, long, deep } = lie(g.seat), by = walls.filter((w) => Math.hypot(w.x - g.x, w.z - g.z) < 3 * g.high + w.r), foot = plot.ground(g.x, g.z);
-    for (const [ox, oz, off] of [[-way[1], way[0], deep], [way[1], -way[0], deep], ...(deep > 0.85 * long ? [[way[0], way[1], long], [-way[0], -way[1], long]] : [])]) for (let d = Math.max(1.45 * g.high, 0.5 * off + 40); d < 2.7 * g.high; d += 7) for (const aside of [0, 5, -5]) {
-      const x = g.x + ox * d - oz * aside, z = g.z + oz * d + ox * aside;
-      if (Math.max(Math.abs(x), Math.abs(z)) > 470 || by.some((w) => Math.hypot(w.x - x, w.z - z) < w.r + 4 && within([w.p], x, z))) continue;
-      const y = plot.ground(x, z) + 1.62, up = rise(plot, g, x, z, y), l = Math.hypot(g.x - x, g.z - z), ux = (g.x - x) / l, uz = (g.z - z) / l;
-      let worth = fame(g) * Math.min(1, up / 24) * (up > 33 ? 0.8 : 1), seen = 0;
+    if (!g.seat && !g.asked) continue;
+    if (g.seat && best && best.name.startsWith('Along ') && best.worth >= 2 && spot(g, 8)[0] === best.great?.[0]) continue;
+    const { way, long, deep } = lie(g.seat ?? g.span ?? g.plan ?? [-1, -1, 1, -1, 1, 1, -1, 1]), turn = Math.atan2(way[0], way[1]), by = walls.filter((w) => Math.hypot(w.x - g.x, w.z - g.z) < 3.4 * g.high + 2.2 * g.wide + w.r), foot = plot.ground(g.x, g.z), broad = g.seat ? long : 1.5 * g.wide;
+    const from: [x: number, z: number, off: number][] = g.seat ? [[-way[1], way[0], deep], [way[1], -way[0], deep], ...(deep > 0.85 * long ? [[way[0], way[1], long], [-way[0], -way[1], long]] as [number, number, number][] : [])] : Array.from({ length: 32 }, (_, i) => [Math.sin(turn + (i * Math.PI) / 16), Math.cos(turn + (i * Math.PI) / 16), 2 * g.wide]);
+    const d0 = g.seat ? Math.max(1.45 * g.high, 0.5 * deep + 40) : Math.max(1.3 * g.high, 1.15 * g.wide + 12), d1 = g.seat ? 2.7 * g.high : Math.min(460, Math.max(3.2 * g.high, 3 * g.wide + 30));
+    for (const [ox, oz, off] of from) for (let d = d0; d < d1; d += g.seat ? 7 : Math.max(7, (d1 - d0) / 14)) for (const aside of g.seat ? [0, 5, -5] : [0]) {
+      const x = g.x + ox * d - oz * aside, z = g.z + oz * d + ox * aside, stand = under(x, z);
+      if (!stand || (g.span && near(g.span, x, z) < 9) || Math.max(Math.abs(x), Math.abs(z)) > 470 || by.some((w) => Math.hypot(w.x - x, w.z - z) < w.r + 4 && within([w.p], x, z))) continue;
+      const y = plot.ground(x, z) + 1.62, up = rise(plot, g, x, z, y), l = Math.hypot(g.x - x, g.z - z), ux = (g.x - x) / l, uz = (g.z - z) / l, across = (2 * Math.atan2(g.wide * 0.75, l) * 180) / Math.PI;
+      let worth = fame(g) * (up > 33 ? 0.8 : 1) * (g.seat ? Math.min(1, up / 24) : Math.min(1, Math.max(up / 24, across / 42)) * (across > 62 ? 0.7 : 1) * stand * (g.span ? (0.25 + 0.75 * Math.abs(ox * way[1] - oz * way[0])) * (water((g.x + x) / 2, (g.z + z) / 2) ? 1 : 0.4) : /* (what was built to be looked at lies square to the way up to it) */ 0.8 + 0.2 * Math.max(Math.abs(ox * way[0] + oz * way[1]), Math.abs(ox * way[1] - oz * way[0])) ** 60)), seen = 0;
       if (best && worth <= best.worth) continue;
-      for (const a of [-0.3, 0, 0.3]) for (const [h, k] of [[0.25, 0.13333], [0.8, 0.2]]) seen += free(x, z, y, g.x - uz * a * long, g.z + ux * a * long, foot + g.high * h, g, by) ? k : 0;
-      const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux, uz), pitch: tilt(up, 3) };
+      for (const a of [-0.3, 0, 0.3]) for (const [h, k] of [[0.25, 0.13333], [0.8, 0.2]]) seen += free(x, z, y, g.x - uz * a * broad - ux * (g.seat ? 0 : 0.3 * g.wide), g.z + ux * a * broad - uz * (g.seat ? 0 : 0.3 * g.wide), foot + g.high * h, g, by) ? k : 0;
+      const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux, uz), pitch: tilt(up, g.seat ? 3 : 1) };
       worth *= seen ** 1.5 * leaves(x, z, ux, uz, d - 0.5 * off, 0.2, (foot + 0.4 * g.high - y) / l) * Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.8 : 1);
       if (best && worth <= best.worth) continue;
-      best = { ...v, y: +y.toFixed(2), name: `Before the ${g.name.replace(/^the /i, '')}`, great: spot(g, 16), score: +worth.toFixed(2), worth };
+      best = { ...v, y: +y.toFixed(2), name: `Before ${g.seat ? `the ${g.name.replace(/^the /i, '')}` : g.name || 'it'}`, great: spot(g, 16), score: +worth.toFixed(2), worth };
     }
   }
   if (!best) return null;
