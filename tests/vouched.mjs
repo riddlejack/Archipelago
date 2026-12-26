@@ -8,4 +8,5 @@ is('the lines alone', vouched({ by: 'lines', sure: 'yes', spots: [{ ...at, error
 is('photos of the same street', vouched({ by: 'lines', sure: 'maybe', spots: [{ ...at, error: 15 }, street] }, at), true);
 is('photos of a street farther off', vouched({ by: 'lines', sure: 'maybe', spots: [{ ...at, error: 15 }, { ...street, lat: 41.878 }] }, at), false);
 is('a famous sight', vouched({ by: 'sight', sure: 'yes', spots: [{ ...at, error: 5 }] }, at), true);
+is('a sight that is only perhaps in it', vouched({ by: 'sight', sure: 'maybe', spots: [{ ...at, error: 5 }] }, at), false);
 process.exit(bad ? 1 : 0);

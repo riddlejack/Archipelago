@@ -17,7 +17,7 @@ import { Finder } from './finder';
 import { Frame } from './frame';
 import { closer, NEAR } from './reveal/closer';
 import { again as onMap, eyed, type Guess, guesses as places_, question } from './reveal/guesses';
-import { sight } from './reveal/sights';
+import { sight, Unequipped } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
 import { landing, unnamed, type Landing } from './arrive';
@@ -291,9 +291,15 @@ function waits(s: Shot | null): void {
   old.checked = !!s.old;
   // (the page knows some of the world's famous sights: then there is nothing to ask)
   const ask = el('button', { type: 'button', class: 'main', onclick: () => asks(s) }, 'Ask my AI');
-  s.sight ??= sight(s.url).catch(() => null);
-  void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
-  lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Your photo stays in this browser, so your own AI has to look.'), ask,
+  const seen = el('p', { class: 'aside', role: 'status' });
+  s.sight ??= sight(s.url);
+  void s.sight.then((c) => {
+    if (!c || waiting !== s || now || s.guesses) return;
+    const there = () => go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, c.sure === 'yes' ? 'A famous sight' : 'It may be here', s);
+    if (c.sure !== 'yes') seen.replaceChildren(`It may show ${c.name}. `, word('Look there', there));
+    else if (!finder.field.value.trim() && !lying.querySelector('textarea')?.value) there();
+  }, (e: unknown) => { if (e instanceof Unequipped) seen.textContent = 'Famous sights aren\u2019t recognized here: this copy of the site doesn\u2019t have the files for it.'; else console.warn('no sight', e); });
+  lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Your photo stays in this browser, so your own AI has to look.'), ask, seen,
     el('p', {}, 'Or type a place, or find it on the globe. ', word('Take it off again', () => waits(null))),
     el('label', {}, old, 'It\u2019s an old print'),
     ...(phone ? [el('p', { class: 'aside' }, 'Next time, tap Options in the photo picker and turn on Location, and it goes there by itself.')] : []));
@@ -697,6 +703,7 @@ function trouble(e: unknown, me: Going): void {
     : rests ? (e.until ? `That’s a lot of places in an hour. The maps are free for everybody, so there’s a limit. You can copy more from ${new Date(e.until + 6e4).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Rough copies are resting for now: more people came than the open maps can take.')
     : busy ? 'The open maps this is copied from are busy right now.'
     : /memory|device|lost|allocation/i.test(why) ? 'The graphics card stopped drawing this place. It may have run out of room, and closing other tabs often helps.'
+    : /^This copy of the site/.test(why) ? why
     : `Couldn’t make this place. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
   // (what is finished needs none of those maps)

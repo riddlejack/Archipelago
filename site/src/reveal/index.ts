@@ -202,9 +202,11 @@ export class Reveal {
     if (shot.guesses && shot.guesses[0].radius <= 1) this.begins(shot.guesses[0]);
     try {
       // (a sight on the other side of the Earth from what somebody typed is another photo's)
-      const seen = await shot.sight?.catch(() => null), far = seen && !shot.guesses && Math.hypot(seen.lat - spot.lat, (seen.lon - spot.lon) * Math.cos(spot.lat * D)) > 0.4;
+      const seen = await shot.sight?.catch(() => null), off = (s: Spot) => Math.hypot(seen!.lat - s.lat, (seen!.lon - s.lon) * Math.cos(s.lat * D)) * 111.2;
+      // (and one that is only perhaps in it has to lie where the visitor's AI looks for the photo)
+      const far = seen && (shot.guesses ? seen.sure !== 'yes' && !shot.guesses.some((g) => off(g) < Math.max(2, g.radius)) : off(spot) > 45);
       if (stop.aborted) return;
-      const h: Hint | null = seen && !far ? { by: 'sight', sure: 'yes', spots: [seen] } : await hint(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop, shot.guesses, shot.eyed);
+      const h: Hint | null = seen && !far ? { by: 'sight', sure: seen.sure === 'yes' ? 'yes' : 'maybe', spots: [seen] } : await hint(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop, shot.guesses, shot.eyed);
       this.looking = false;
       if (this.doing !== 'spot') return;
       if (!h) return this.does('spot');
@@ -212,7 +214,7 @@ export class Reveal {
       // (whoever has moved the map already is asked first; and any street like it is a better guess than the middle of the town)
       const now = globe.view;
       if (this.cone?.turned || Math.abs(now.lat - from.lat) + Math.abs(now.lon - from.lon) >= 1e-5) return this.does('spot');
-      if (h.sure !== 'yes') {
+      if (h.sure !== 'yes' && h.by !== 'sight') { // (a sight's camera is known already; whether it is this sight, the visitor sees)
         const f = await this.tried(image, h, stop);
         if (f === undefined || stop.aborted || this.doing !== 'spot') return this.doing === 'spot' ? this.does('spot') : undefined;
         if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' && vouched(h, f) ? 'yes' : 'maybe', spots: [f, ...h.spots] };
@@ -356,8 +358,9 @@ export class Reveal {
         const c = r && r.sure === 'yes' ? camera(r.pose) : null;
         this.seeking = 'done';
         // (its direction and lens hold to a tenth of a degree; only where it stands among our houses is mended)
-        await this.found(c && Math.hypot(c.x - x, c.z - z) < Math.max(8, 2 * f.near) && Math.abs(((c.yaw - at.yaw + 540) % 360) - 180) < 2.5 ? { ...at, x: c.x, y: c.y, z: c.z } : at, 'yes');
-        return cool();
+        await this.found(c && Math.hypot(c.x - x, c.z - z) < Math.max(8, 2 * f.near) && Math.abs(((c.yaw - at.yaw + 540) % 360) - 180) < 2.5 ? { ...at, x: c.x, y: c.y, z: c.z } : at, f.sure);
+        if (f.sure === 'yes') cool();
+        return;
       }
       this.seeking = 'done';
       this.loose = f.sure === 'yes' && f.loose > 25 ? Math.round(f.loose / 10) * 10 : 0;
@@ -466,8 +469,8 @@ export class Reveal {
     this.go.disabled = false;
     if (d === 'spot') {
       const { hint: far, guess } = this, more = far ? far.spots.length : 0, on = far?.spots[guess], famous = far?.by === 'sight' && !guess, told = on?.name !== undefined && !famous, hill = !told && far?.by === 'hills', by = on?.credit?.[0], lines = far?.by === 'lines' && !guess, { trial } = this;
-      this.head.textContent = trial ? 'Could it be here?' : lines && far!.sure === 'yes' ? 'The buildings fit here' : famous ? `This is ${on!.name}` : guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? (hill ? 'The hills fit here' : 'It looks like this street') : hill ? 'The hills may fit here' : 'It may be here';
-      this.says(trial ? `Your photo is being held against the buildings at ${trial[1] > 1 ? `${trial[1]} places. This is number ${trial[0] + 1}` : 'this place'}. If you know better, move the map.` : famous ? 'Many people have photographed it, and from their open photos the page knows where you stood.' : lines ? 'Your photo\u2019s lines were compared with the buildings here. If you know better, move the map and turn the cone.' : told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
+      this.head.textContent = trial ? 'Could it be here?' : lines && far!.sure === 'yes' ? 'The buildings fit here' : famous ? `This ${far!.sure === 'yes' ? 'is' : 'may be'} ${on!.name}` : guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? (hill ? 'The hills fit here' : 'It looks like this street') : hill ? 'The hills may fit here' : 'It may be here';
+      this.says(trial ? `Your photo is being held against the buildings at ${trial[1] > 1 ? `${trial[1]} places. This is number ${trial[0] + 1}` : 'this place'}. If you know better, move the map.` : famous ? (far!.sure === 'yes' ? 'Many people have photographed it, and from their open photos the page knows where you stood.' : 'Some open photos of it look like yours, too few to be sure. If you were there, look from here. If not, move the map to where you were.') : lines ? 'Your photo\u2019s lines were compared with the buildings here. If you know better, move the map and turn the cone.' : told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
       if (trial) this.more.append(); else if (far && guess < 0) this.more.append(word(hill ? 'Show me where the hills fit' : 'Show me a street like it', () => this.show(0)));
       else if (more > 1) this.more.append(word('Next guess', () => this.show((this.guess + 1) % more)));
       if (!trial && this.ask.closer) this.more.append(word('Show my AI a map', this.ask.closer));

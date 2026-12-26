@@ -1,7 +1,7 @@
 """Bakes the place search of the website: every town, landmark, peak, park and island as small static JSON files.
 
     python site/tools/places.py fetch --out /tmp/places-raw          # reads Overture's name columns
-    python site/tools/places.py bake  --raw /tmp/places-raw --out /home/user/site-data/places
+    python site/tools/places.py bake  --raw /tmp/places-raw --out site/data/places
 
 The first takes about a quarter of an hour and downloads some 8 GB, the second three minutes and 5 GB of memory.
 

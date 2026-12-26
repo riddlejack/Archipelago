@@ -1,0 +1,13 @@
+THE SIGHTS
+
+These files let a web page tell where a photo of a famous sight was taken. They were worked out from 21,565 photographs on Wikimedia Commons. No photograph is in them: of
+each there are a fingerprint of 128 numbers, up to 256 points with 64 numbers for the looks of each, and where its camera stood.
+
+Every file ID.bin begins with the list of its photographs: the page on Wikimedia Commons, the author and the license. Name them wherever an answer rests on them; the page does.
+
+The cameras are those of MegaScenes (Tung et al., MegaScenes: Scene-Level View Synthesis at Scale, ECCV 2024), CC BY 4.0, https://megascenes.github.io
+They were laid on the map, thinned and packed by locate/sights.py in https://github.com/riddlejack/archipelago.
+Each photograph is under its author's own open license, most of them CC BY-SA or CC BY. What was worked out here is given under CC BY-SA 4.0:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+If a photograph is yours and you want it left out, open an issue at https://github.com/riddlejack/archipelago/issues with the address of its page.

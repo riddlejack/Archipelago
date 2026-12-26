@@ -267,3 +267,4 @@ jobs:
       - run: node tests/tops.mjs
       - run: node tests/begun.mjs
       - run: node tests/vouched.mjs
+      - run: node tests/site-data.mjs

@@ -2,17 +2,38 @@
 
 One page: a globe with a search, a rough draft of any place made in the visitor's own browser, and a prompt that hands the place to somebody's coding agent to be made better. All of it is static files. There is no server of ours, no account and no counting of visitors.
 
+    npm start                         # all of it: what it is built with, its data, the page, http://127.0.0.1:8080
+
+It needs Node 20.19 or later. What is there already is not done again. The same in single steps:
+
     npm ci && (cd ../viewer && npm ci)
+    npm run data                      # site/data/, some 580 MB to download, 790 MB on the disk
     npm run build                     # dist/
-    node tools/serve.mjs --data DIR   # http://127.0.0.1:8080, DIR holding kits/, lib/ and places/
+    npm run serve                     # --data DIR for data that lies elsewhere, --port 8081 for another port
+
+`npm run data` fetches the packs that `data.json` names, from a release of this repository, and checks each against its sum. `-- --only region,sights` takes only those, `-- --check` says what is missing and what doesn't work without it, `-- --from DIR` takes the packs from a folder or another address. Only `region` has to be there. The rest can be left out: the server says at its start what that costs, and the page says it to whoever asks for it.
+
+| pack | download | holds | without it |
+| --- | --- | --- | --- |
+| `region` | 239 MB | `kits/`, `lib/`, `half/`, `skies/` | no place can be drawn |
+| `search` | 48 MB | `places/` | names of towns and sights aren't found |
+| `buildings` | 57 MB | `tall/` | no far towers and no landmarks made with care; houses in Latin America, Africa and South Asia come out at guessed heights |
+| `reading` | 31 MB | `eye/` | churches, castles and palaces are drawn without a look at their photos |
+| `sights` | 206 MB | `sight/`, `street/print.onnx`, `street/points.onnx` | a photo of a famous sight isn't recognized |
+| `lineup` | 19 MB, from Hugging Face | `lineup/` | a photo is lined up by its edges and sky alone |
+
+Whose work is in them stands in the `CREDITS.txt` of each folder (`credits/` here) and in [CREDITS.md](../CREDITS.md). To send out new data: `node tools/data.mjs DATA --pack OUT` writes the packs and prints their sizes and sums for `data.json`; put them on a release with a new name, and that name into `from`. A release that has gone out is never changed, so that an older copy of the repository goes on working.
 
 What a host has to serve, beside `dist/`:
 
 | where | what | made by |
 | --- | --- | --- |
-| `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all`; after a change to `photocopy/library`, `python -m photocopy.kits renew`, or trees of the old kind stop drafts from opening |
+| `data/kits/`, `data/lib/`, `data/half/` | what each region has in common, the files it names, and those in half size for phones | `python -m photocopy.kits all`; after a change to `photocopy/library`, `python -m photocopy.kits renew`, or trees of the old kind stop drafts from opening. A kit that isn't in `kits/index.json` is passed over, and its towns get another region's houses: `python -m photocopy.kits index --out DATA` writes the index anew |
 | `data/lineup/` | the depth network with which a photo is lined up (viewer/src/lineup), 19 MB; without it sky and edges have to do | `node tools/network.mjs DATA` |
 | `data/skies/` | which satellite pictures are the clearest, by square and month; without it each visitor's browser asks the archive, a second or more | `node tools/skies.mjs --data DATA`, once a year |
+| `data/tall/` | every tall building (`*.bin`), where measured house heights lie (`rise/`), landmarks people have made (`made/`), cobbled and paved streets (`laid/`), and what is known of great buildings (`known/`) | `python -m photocopy.tall --out DATA`, `python -m photocopy.rise --out DATA` (two minutes; without it houses in Latin America come out far too tall), `viewer/tools/great/known.py` |
+| `data/eye/` | the network that reads a great building's photo, and our small table on top | TinyCLIP; nothing in this repository makes these two files |
+| `data/sight/`, `data/street/` | the famous sights, and the two networks that look for them. `street/` can hold an index of a town's streets as well ([locate/](../locate/README.md)); none comes with the packs | `python -m locate.sights`, `python -m locate.browser` |
 | `data/places/` | the place search | `tools/places.py` |
 | `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
 | `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |

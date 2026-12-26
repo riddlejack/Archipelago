@@ -1,5 +1,5 @@
 // Checks the place search against places whose position is known, and times it.
-//   node site/tools/search-check.mjs /home/user/site-data/places [-v]
+//   node site/tools/search-check.mjs site/data/places [-v]
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";

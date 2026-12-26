@@ -1,6 +1,6 @@
-# Photocopy: turn any photo into the real place in 3D
+# Photocopy: turn a photo into the real place in 3D
 
-Give it a photo. It works out where the camera stood and which way it faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up so that from the exact spot the photo and the world are one picture. Then you can walk out of the frame.
+Give it a photo and roughly where it was taken, which most phones write into the file. It works out which way the camera faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up. Where the view has a skyline, a shore or a river to go by, the photo and the world become one picture. Then you can walk out of the frame. [What it can't do yet](#what-it-cant-do-yet) is written down as well.
 
 ![One view of the Tetons and the Snake River, split down the middle by a white line. Left, Ansel Adams' photograph of 1942. Right, the 3D model of the same place, in color. The ridges, the terrace and the river run on across the line.](docs/photocopy/pictures/adams-1942.jpg)
 
@@ -26,16 +26,26 @@ A folder of photos becomes a globe, with every picture hanging over the spot it 
 
 ## Try it
 
-    git clone --depth 1 https://github.com/riddlejack/archipelago && cd archipelago
+There are two ways in. **The site** draws a quick copy of anywhere on Earth in your browser, and finds photos of famous sights by itself:
+
+    git clone --depth 1 https://github.com/riddlejack/archipelago
+    cd archipelago/site
+    npm start
+
+It needs [Node](https://nodejs.org) 20.19 or later. The first time it downloads some 580 MB of data, builds the page and says at which address it is; after that it starts in seconds. If a piece of the data is missing, it says which, and what doesn't work without it. [More about the site](site/README.md).
+
+**The builder** makes one place as well as it can, from the finest surveys there are:
+
+    cd archipelago
     pip install -e .
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday
 
-No photo at hand? The one above comes along:
+A photo that doesn't carry its place needs `--at LAT,LON`. No photo at hand? The one above comes along:
 
     python -m photocopy make docs/photocopy/examples/adams-1942.jpg --at 43.754,-110.624 --accuracy 60 --bearing 264 --old --when 1942-06-05T17:30
 
-Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes, an old photo's some ten. The download is some 400 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with. A world takes minutes, and longer on a slow computer or for an old photo: the one above took 13 on a small cloud machine. The download is some 430 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
 
 **With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 
@@ -88,7 +98,15 @@ It also reads what each part of the photo shows, water, sand, rock, trees, house
 
 A street has no skyline worth the name. There it goes by the corners and roof lines of the houses, from every spot nearby and from the windows and roofs above it. It found by itself that a 1995 picture of Ludlow Street in New York was shot from fifteen metres up.
 
+It doesn't find every street, though: see [what it can't do yet](#what-it-cant-do-yet).
+
 A wood, a wall, a hill in cloud: some photos give it too little. Those need two landmarks pinned, which is what `plate` is for. Indoor photos cannot be matched to anything.
+
+## What it can't do yet
+
+- **Find just any photo.** Without a place in the file, only the site can find one by itself, and only at the 454 famous sights it knows. We gave it 285 street photos it had never seen, cut into 523 pictures. Of the 349 cut from photos taken near one of its sights, though many didn't show it, it was sure of 45: 43 within 25 m of where the photo's own GPS put it, the other two 38 and 55 m off. Of ten more it said "maybe", and nine of those were within 30 m. It claimed none of the 174 from elsewhere. For any other photo you say where it was, or ask your own AI.
+- **Line up most streets by itself.** Started 25 to 40 m from the true spot, the site found one of ten ordinary street photos. You can drag the drawing until its lines lie on your photo.
+- **Draw great buildings well at once.** The site's quick copy knows a cathedral's outline, height and colors, and guesses the rest. Ordinary towns look believable and general: the houses are of the right size and in the right place, and their fronts are made up.
 
 ## Where the world comes from
 
@@ -130,7 +148,7 @@ Projects and films are sharpest within about a hundred metres of where the photo
 
 ## Your photos stay yours
 
-Everything runs on your computer. The only things sent out are requests for map tiles round the spot, and a search of Wikimedia Commons for photos of the same few kilometres (`--no-others` leaves that out). Exports remove what the camera wrote into the file and round the location to about a kilometre unless you ask otherwise. A place is still recognisable to anyone who knows it, so think before you publish your own front door.
+Everything runs on your computer, and the photo itself is never sent anywhere. What goes out are requests for map tiles round the spot, which tell those servers what area you are looking at, on the site the words you type into the address search, and a search of Wikimedia Commons for photos of the same few kilometres (`--no-others` leaves that out). Exports remove what the camera wrote into the file and round the location to about a kilometre unless you ask otherwise. A place is still recognisable to anyone who knows it, so think before you publish your own front door.
 
 ## Also here
 

@@ -217,7 +217,7 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | Which buildings are great ones, their age, manner and height, in rough drafts | Wikidata | [CC0](https://www.wikidata.org/wiki/Wikidata:Licensing) |
 | Facts of a great building (towers, stone, heights), read in the visitor's browser and not kept | Wikipedia's articles and their pictures on Wikimedia Commons; no text or picture is shown | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), pictures each by its own |
 | What that eye was shown to learn towers, roofs, fronts and manners from: 706 photographs sorted by hand, 6,000 by their building's style (none is kept, here or in the table) | [Google Landmarks Dataset v2](https://github.com/cvdfoundation/google-landmark), photographs from Wikimedia Commons | annotations CC BY 4.0, photographs each under its own open license |
-| The eye that tells towers, roofs, fronts, paint and manners off a great building's picture (not in the repository) | [TinyCLIP](https://github.com/microsoft/Cream/tree/main/TinyCLIP) ViT-39M/16, Microsoft; the small table on top is ours | MIT |
+| The eye that tells towers, roofs, fronts, paint and manners off a great building's picture (not in the repository, but in the site's data: `npm run data` in `site/`) | [TinyCLIP](https://github.com/microsoft/Cream/tree/main/TinyCLIP) ViT-39M/16, Microsoft; the small table on top is ours | MIT |
 | How the world builds, counted (`photocopy/almanac`: walls, roofs, floors, colours, road surfaces and widths) | Overture Maps Foundation, © OpenStreetMap contributors | [ODbL](https://opendatacommons.org/licenses/odbl/1-0/): the tables are a derived database and stay under it |
 | Kinds of rock (`photocopy/almanac/rock.xz`) | USGS and Esri, Global Ecological Land Units 2015, after GLiM, Hartmann and Moosdorf 2012 | [Public domain](https://www.sciencebase.gov/catalog/item/63c9d475d34e06fef14f3b22) |
 | Species met round a place (`photocopy/almanac/nature.xz`) | iNaturalist Open Dataset and its observers; counts only, no pictures | [Open Data on AWS](https://registry.opendata.aws/inaturalist-open-data) |
@@ -254,6 +254,12 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 ## Pictures
 
 Ansel Adams, "The Tetons and the Snake River", 1942, in the README and in `docs/photocopy/examples/`: National Archives, Records of the National Park Service, [public domain](https://commons.wikimedia.org/wiki/File:Adams_The_Tetons_and_the_Snake_River.jpg).
+
+## Famous sights (the site's data)
+
+`npm run data` in `site/` fetches files that tell where a photo of one of 454 much photographed sights was taken. They were worked out from 21,565 photographs on Wikimedia Commons, each under its author's own open license. No photograph is in them: a fingerprint, up to 256 points and the place of the camera are kept of each, with its page, its author and its license, and the page names those a find rests on. The cameras are those of [MegaScenes](https://megascenes.github.io) (Tung et al. 2024), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), laid on the map by `locate/sights.py`. What we worked out is given under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+The two networks that look for them are [EigenPlaces](https://github.com/gmberton/EigenPlaces) (Berton et al. 2023), MIT, and [ALIKED](https://github.com/Shiaoming/ALIKED) (Zhao et al. 2023), BSD 3-Clause.
 
 ## Code and networks
 

@@ -6,7 +6,9 @@
   "scripts": {
     "check": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "serve": "node tools/serve.mjs"
+    "data": "node tools/data.mjs",
+    "serve": "node tools/serve.mjs",
+    "start": "node tools/start.mjs"
   },
   "devDependencies": {
     "libheif-js": "^1.23.7",
