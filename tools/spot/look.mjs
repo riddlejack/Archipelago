@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A PHOTO, AND YOUR OWN AI TO FIND WHERE IT WAS TAKEN, with nothing to copy and nothing to paste. The page opens with the photo in it; the page asks, your Claude looks, and what
 // it says reaches the page word by word: with the first place it names the maps are fetched and the copy is begun.
-//   node look.mjs photo.jpg [--site https://photocopy.world/] [--model opus] [--effort low] [--no-open] [--port 0]
+//   node look.mjs photo.jpg [--site https://photocopy.world/] [--model opus] [--effort low] [--second opus] [--no-open] [--port 0]
+// Two are asked, who don't hear each other: with a map in hand both look for the corner, and where they agree it is nearly always right. --second none asks only one.
 // Everything runs on this computer. The page comes from --site through a small server that only this computer can reach; the photo goes to Claude, by your own account, and to
 // nobody else. Claude Code has to be installed and signed in (`claude`). It is given no tools: it can look at the photo and answer, and nothing more.
 // For tests: --play FILE has answers read from a file instead, a line of three equals signs between them, --pace so many letters a second after --think seconds.
@@ -11,6 +12,8 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const args = process.argv.slice(2), opt = (n, or) => { const i = args.indexOf(`--${n}`); return i < 0 ? or : args[i + 1]; }, flag = (n) => args.includes(`--${n}`);
 const file = args[0] && !args[0].startsWith('--') ? resolve(args[0]) : null;
@@ -19,8 +22,8 @@ const site = new URL(opt('site', 'https://photocopy.world/')), key = randomBytes
 const KINDS = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.heic': 'image/heic', '.heif': 'image/heif', '.tif': 'image/tiff', '.tiff': 'image/tiff' };
 
 /** One talk with an AI. `say` gives it words and pictures (base64 JPEG or PNG) and hands on what it answers, bit by bit. */
-function claude() {
-  const p = spawn(opt('claude', 'claude'), ['-p', '--model', opt('model', 'opus'), '--effort', opt('effort', 'low'), '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
+function claude(model) {
+  const p = spawn(opt('claude', 'claude'), ['-p', '--model', model, '--effort', opt('effort', 'low'), '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
     '--system-prompt', 'You find out where photos were taken. You answer in the form you are asked for, at once and with nothing before it.',
     '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'], { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'inherit'] });
   let rest = '', now = null, gone = null;
@@ -54,7 +57,8 @@ function played(path) {
   return { end: () => undefined, say: async (words, pictures, hear) => { const text = all.shift(); if (!text) throw new Error('No more answers in the file.'); await wait(+opt('think', 3)); for (const w of text.match(/\S+\s*/g) ?? []) { await wait(w.length / pace); hear(w); } } };
 }
 
-const ai = opt('play') ? played(opt('play')) : claude(); // (it starts at once: by the time the page asks, it is there)
+// (they start at once: by the time the page asks, they are there)
+const first = opt('model', 'opus'), other = opt('second', first), voices = opt('play') ? opt('play').split(',').map(played) : [first, ...(other === 'none' ? [] : [other])].map(claude);
 const body = async (q) => { const all = []; let n = 0; for await (const c of q) { if ((n += c.length) > 4e7) throw new Error('too much'); all.push(c); } return JSON.parse(Buffer.concat(all).toString('utf8')); };
 const server = createServer(async (q, r) => {
   const { port } = server.address(), u = new URL(q.url, `http://127.0.0.1:${port}`);
@@ -65,12 +69,13 @@ const server = createServer(async (q, r) => {
     if (u.pathname === '/look/photo') { r.writeHead(200, { 'content-type': KINDS[extname(file).toLowerCase()] ?? 'application/octet-stream', 'content-length': statSync(file).size, 'cache-control': 'no-store' }); return createReadStream(file).pipe(r); }
     if (u.pathname !== '/look/say' || q.method !== 'POST') { r.writeHead(404); return r.end(); }
     try {
-      const { words, pictures = [] } = await body(q), from = since();
+      const { voice = 1, words, pictures = [] } = await body(q), from = since(), ai = voices[voice - 1];
+      if (!ai) { r.writeHead(404); return r.end(); }
       r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       const send = (o) => r.write(`data: ${JSON.stringify(o)}\n\n`);
       let first = null;
       try { await ai.say(words, pictures, (text) => { first ??= since(); send({ text }); }); send({ done: true }); } catch (e) { console.error(e.message); send({ error: e.message }); }
-      console.log(`asked after ${from} s with ${pictures.length} pictures, first word after ${first ?? '-'} s, answered after ${since()} s`);
+      console.log(`${voice}: asked after ${from} s with ${pictures.length} pictures, first word after ${first ?? '-'} s, answered after ${since()} s`);
       return r.end();
     } catch { if (!r.headersSent) r.writeHead(400); return r.end(); }
   }
@@ -84,8 +89,7 @@ const server = createServer(async (q, r) => {
     const a = await fetch(new URL(`.${u.pathname}${u.search}`, site), { method: q.method, headers: head, signal: stop.signal });
     const keep = Object.fromEntries([...a.headers].filter(([k]) => !/^(content-encoding|transfer-encoding|connection|keep-alive|set-cookie|strict-transport-security|alt-svc)$/.test(k) && !(k === 'content-length' && a.headers.has('content-encoding'))));
     r.writeHead(a.status, keep);
-    if (a.body && q.method === 'GET') for await (const c of a.body) if (!r.write(c)) await new Promise((f) => { r.once('drain', f); r.once('close', f); });
-    r.end();
+    if (a.body && q.method === 'GET') await pipeline(Readable.fromWeb(a.body), r); else r.end();
   } catch { if (!r.headersSent) r.writeHead(502); r.end(); }
 });
 server.listen(+opt('port', 0), '127.0.0.1', () => {
@@ -93,4 +97,4 @@ server.listen(+opt('port', 0), '127.0.0.1', () => {
   console.log(at);
   if (!flag('no-open')) { const [cmd, ...more] = process.platform === 'darwin' ? ['open'] : process.platform === 'win32' ? ['cmd', '/c', 'start', ''] : ['xdg-open']; spawn(cmd, [...more, at.replace(/&/g, process.platform === 'win32' ? '^&' : '&')], { stdio: 'ignore', detached: true }).on('error', () => console.log('Open that address in your browser.')).unref(); }
 });
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { ai.end(); process.exit(0); });
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { for (const v of voices) v.end(); process.exit(0); });
