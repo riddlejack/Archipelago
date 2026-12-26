@@ -429,12 +429,15 @@ def build_one(j: Job):
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
     """The building's blocks, and whether anybody measured them."""
+    from . import clothhall
     f = j.family
     if j.laser is not None:
         x, z, y, cell = j.laser
         if len(y) >= 10:
             got = roofs.measured(j.poly, x, z, y, cell, j.ground)
             return (_tented(j, y, rng) if _blurred(j, got, y) else got), True
+    if f.name == "cloth hall" and j.near and j.tags.get("cloth") and not j.tags.get("part") and (great := clothhall.roof(j, j.ground + j.height, j.height)):
+        return great, False
     if j.tags.get("guild") and j.poly.area > guilds.GREAT and (one := roofs.one_hip(j.poly, j.ground + j.height, f.pitch, 7.0)):
         return one, False
     if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
@@ -1203,6 +1206,8 @@ def _above(j, M, blocks, main, rng):
         for b in main:
             if b.kind == roofs.MANSARD:
                 _dormers(j, M, b, rng)
+    if f.name == "cloth hall" and j.near and j.tags.get("cloth") and not j.tags.get("part"):
+        clothhall.corners(j, M)
     if f.dormers and j.near:
         put = []
         for b in sorted(main, key=lambda b: -b.poly.area):
@@ -1359,7 +1364,7 @@ def weathered(clay, rng):
         return clay
     age = rng.beta(2.2, 1.5)
     grey = float(clay @ (.21, .72, .07)) * np.array([1.16, .99, .74])
-    return (clay * (1 - .7 * age) + grey * .7 * age) * (.82 - .3 * age) * rng.uniform(.88, 1.12)
+    return (clay * (1 - .5 * age) + grey * .5 * age) * (.94 - .3 * age) * rng.uniform(.88, 1.12)
 
 
 def colours(j: Job, rng, pitched: bool) -> dict:

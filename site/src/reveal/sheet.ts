@@ -1,6 +1,7 @@
 // THE PAPER MODEL, DRAWN: white blocks and hills with toner edges, behind the photo and over it. It is a small WebGL picture of its own, so that it is there
 // long before the viewer's megabyte of program is, and it is drawn only when something has moved.
 import type { Blocks, Marks, Paper } from '../../../viewer/src/draft/paper';
+import { bend } from './tops';
 import { axes, focal, type Camera, type Rect } from './view';
 
 /** a square of ground is cut in pieces of so many cells a side; the farther off one lies, the fewer of its points are taken */
@@ -307,17 +308,12 @@ export class Sheet {
   bend(all: { x: number; z: number; foot: number; corners: number; east: number; south: number; roof: number }[]): void {
     const { gl } = this;
     for (const m of this.masses) {
-      const { ring, start, foot, roof, from, index, position } = m.blocks;
+      const { ring, start, foot, position } = m.blocks;
       let any = false;
       for (const h of all) for (let i = 0; i < foot.length; i++) {
         // (one that was bent before lies up to some meters off its place on the map)
         if (start[i + 1] - start[i] !== h.corners || Math.abs(foot[i] - h.foot) > 0.01 || Math.hypot(ring[2 * start[i]] - h.x, ring[2 * start[i] + 1] - h.z) > 4) continue;
-        const dx = h.x + h.east - ring[2 * start[i]], dz = h.z + h.south - ring[2 * start[i] + 1], up = h.roof - roof[i];
-        let a = Infinity, b = -1;
-        for (let k = from[i]; k < from[i + 1]; k++) { a = Math.min(a, index[k]); b = Math.max(b, index[k]); }
-        for (let v = a; v <= b; v++) { position[3 * v] += dx; position[3 * v + 2] += dz; if (v & 1) position[3 * v + 1] += up; }
-        for (let k = start[i]; k < start[i + 1]; k++) { ring[2 * k] += dx; ring[2 * k + 1] += dz; }
-        roof[i] = h.roof;
+        bend(m.blocks, i, h.x + h.east - ring[2 * start[i]], h.z + h.south - ring[2 * start[i] + 1], h.roof);
         any = true;
         break;
       }

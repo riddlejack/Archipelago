@@ -509,3 +509,17 @@ def test_iron_railings_are_the_low_countries():
         w.frame = SimpleNamespace(lat=51.05, lon=3.72)
         return laid(w)[0].more.get("rail")
     assert rail("1905", "BE") == rail("1720", "NL") == "iron" and rail("1720", "BE") is None and rail("1905", "FR") is None
+
+
+def test_stones_go_on_from_the_deck_to_the_first_kerb(monkeypatch):
+    """Ghent: the deck ends, the street's kerb begins a step later, and bare ground came through between the two from wall to wall."""
+    from types import SimpleNamespace as NS
+    from photocopy import paving
+    monkeypatch.setattr(paving, "on_deck", lambda w, b: (3, (.2, .18, .16)))
+    b = NS(c=np.array([[0., 0.], [10., 0.], [20., 0.]]), half=np.array([5., 5., 5.]), outline=shapely.box(0, -5, 20, 5))
+    street, house = shapely.box(22, -4, 60, 4), shapely.box(-30, -20, -1, 20)
+    got = paving.landings(NS(data={"bridges": [b]}), [street, house])
+    all_ = shapely.union_all([g for g, _ in got])
+    assert all_.contains(shapely.box(20.05, -3.9, 21.95, 3.9)) and all_.contains(shapely.box(-.95, -4.9, -.05, 4.9))
+    assert all_.intersection(shapely.union_all([street, house, b.outline])).area < .01 and {k for _, k in got} == {3}
+    assert all_.bounds[2] < 24

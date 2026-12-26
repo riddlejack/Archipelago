@@ -183,7 +183,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
   const held = [...parting(plot, low, field, houses), ...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
   const closed = (x: number, z: number): boolean => inside(x, z) || (plot.shore?.wet[Math.floor(z + HALF) * 2 * HALF + Math.floor(x + HALF)] ?? 0) === 1;
-  ramped(low, plot, (x, z, q) => field.read(x, z, q, false) < 2.8 || closed(x, z));
+  ramped(low, plot, (x, z, q, near) => { const d = field.read(x, z, q, false), by = field.ways[field.who]; return (!!by && d < (by.kerbed ? near : by.cls === 'service' ? -9 : 1.2)) || closed(x, z); });
   flights(all, plot, (x, z) => field.read(x, z) < 2.8 || closed(x, z));
   ended(all, plot, inside);
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)

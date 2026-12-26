@@ -22,7 +22,7 @@ export function builtOf(cc: string): { face: number[]; cap: number[]; stuff: num
   return { face: tone(wall), cap: tone(cope), stuff, course: stuff === BRICK ? 4 : 19 };
 }
 /** Draws faces that are told which way they look, whatever order their corners come in. */
-export const facing = (draw: Quad) => (look: number[], p: number[][], ...as: [number, number, number[], number]): void => {
+export const facing = (draw: Quad) => (look: number[], p: number[][], ...as: [number, number, number[], number?]): void => {
   const [q, r, s, t] = p, u = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], v = [t[0] - r[0], t[1] - r[1], t[2] - r[2]];
   draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, ...as);
 };
@@ -255,7 +255,7 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const w = finer(w0);
     // (which way a bank runs round its water is not said, so each face is told which way it looks)
     let look = [0, 1, 0];
-    const quad = (p: number[][], ...as: [number, number, number[], number]): void => turned(look, p, ...as);
+    const quad = (p: number[][], ...as: [number, number, number[], number?]): void => turned(look, p, ...as);
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.n[i][0] * t, y, w.p[i][1] + w.n[i][1] * t];
     const raw = w.p.map((_, i) => { const y = [1.8, 2.6, 3.4].map((t) => { const q = at(i, t, 0); return plot.ground(q[0], q[2]); }).sort((a, b) => a - b); return Math.max(w.low[i] + 0.5, y[1]); });
     const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -5; k <= 5; k++) if (raw[i + k] !== undefined) { const f = 6 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
