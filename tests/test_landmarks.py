@@ -563,3 +563,16 @@ def test_a_town_halls_gothic_tower_is_built_storey_over_storey():
     P, K = m["position"], m["kind"]
     lights = P[(K == o.HOLE) | (K == o.GLASS)][:, 1]
     assert 90 < P[:, 1].max() < 97 and all(((lights > y) & (lights < y + 9)).any() for y in (40, 48, 56, 63)), "open lights on every storey"
+
+
+def test_a_town_hall_with_nothing_but_its_name_is_seen_as_one():
+    """Leuven's, the most carved of them all: "civic" on the map, ten metres high, and one was shown the church across the street."""
+    from types import SimpleNamespace as NS
+    f = lambda name, g, **p: NS(name=name, geom=g, props=p)
+    hall = f("Stadhuis van Leuven", shapely.box(0, 0, 50, 36), subtype="civic", height=10.1, names={"primary": "Stadhuis van Leuven"})
+    near = {"building": [hall, f("Sint-Pieterskerk", shapely.box(0, 60, 80, 100), **{"class": "church"})]}
+    w = NS(place={"cc": "BE"}, data={"near": near}, frame=NS(lat=50.8790, lon=4.7009))
+    assert landmarks.signed_halls(w) == 1 and landmarks.signed_halls(w) == 0
+    assert hall.props["class"] == "townhall" and hall.props["height"] == 21
+    raw = [(dict(q.props, name=q.name), q.geom, True) for q in near["building"]]
+    assert landmarks.town_halls(w, raw) == 1 and raw[0][0]["cloth"] and raw[0][0]["height"] == 21

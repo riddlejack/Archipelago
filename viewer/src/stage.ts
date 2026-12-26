@@ -207,6 +207,8 @@ export class Stage {
     this.spare.frame.remove();
     this.spare = this.telling = this.sooner = this.ground = null;
   }
+  /** What was told of the world that is on its way is of no use: a new frame waits for another. */
+  anew(): void { if (this.spare && !this.fresh) { this.unspare(); this.early(); } }
   /** Let go of every world; not of a frame that waits for its first one. */
   close(): void {
     this.drop();

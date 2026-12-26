@@ -8,7 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
 const home = process.env.VITE_HOME ?? '';
 const card: Plugin = {
   name: 'card', apply: 'build',
-  generateBundle() { this.emitFile({ type: 'asset', fileName: 'card.jpg', source: readFileSync(new URL('card.jpg', import.meta.url)) }); for (const f of ['map', 'sheet', 'chrome', 'name']) this.emitFile({ type: 'asset', fileName: `spot/${f}.mjs`, source: readFileSync(new URL(`../tools/spot/${f}.mjs`, import.meta.url)) }); },
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'card.jpg', source: readFileSync(new URL('card.jpg', import.meta.url)) }); for (const f of ['map', 'sheet', 'chrome', 'name', 'stand']) this.emitFile({ type: 'asset', fileName: `spot/${f}.mjs`, source: readFileSync(new URL(`../tools/spot/${f}.mjs`, import.meta.url)) }); },
   transformIndexHtml: { order: 'pre', handler: (html, at) => (home && at.path.endsWith('/index.html') ? ([['og:url', `${home}/`], ['og:image', `${home}/card.jpg`], ['og:image:width', '1200'], ['og:image:height', '630']] as const).map(([property, content]) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const })) : []) },
 };
 // (spot/: the maps an AI holds a photo against, src/reveal/guesses.ts)

@@ -321,7 +321,8 @@ class Checks {
           const own = p[k + 1] + (p[k + 4] - p[k + 1]) * f, deck = (a.street as unknown as { decks: { height(x: number, z: number, kerb: boolean, by: number): number | null } | null }).decks?.height(x, z, false, own) ?? null; // (the map may end a bridge a few metres before its deck does)
           let g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
           // (behind a quay's wall the ground is dug away under the flagstones, which are part of the wall: one walks on those)
-          if (d > 0.3) { let stone = Infinity; this.soup.plumb(x, z, (y) => { if (y > g + d && y < Math.min(stone, g + d + 9)) stone = y; }); if (stone < Infinity) { g = stone; d = 0; } }
+          // (of several, on what is as high as the last step was: a walk along the brink was sent down the wall's own leaning face)
+          if (d > 0.3) { const last = was; let stone = Infinity, by = Infinity; this.soup.plumb(x, z, (y) => { const off = last === null ? y : Math.abs(y - last); if (y > g + d && y < g + d + 9 && off < by) { stone = y; by = off; } }); if (stone < Infinity) { g = stone; d = 0; } }
           if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)

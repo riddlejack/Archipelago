@@ -397,3 +397,24 @@ def test_where_roofs_are_flat_the_few_that_slope_are_the_ones_written_down():
     said = SimpleNamespace(shares={"gabled": 1.0}, sure=1.0, how="told")
     told = v.Counted(27.175, 78.042, lambda name: said if name == "house.roof_shape" else None)
     assert np.mean([v.roofed(plain, told, 6, "IN", rng).pitched for _ in range(100)]) > .85  # somebody looked
+
+
+def test_red_on_a_chart_is_the_regions_own_red():
+    """Delft: three roofs in four are named "red" there, and the chart's red weathered to the brown of a barn."""
+    from types import SimpleNamespace as NS
+    from photocopy import facades as fa, vernacular as v
+    home, f = NS(covers={"house": {"red": 1.0}}, colours={}), fa.FAMILIES["dutch town house"]
+    got = {v.Counted.painted(home, f, "house", s).roof[0] for s in range(12)}
+    assert got <= set(f.roof) and all(fa.linear(c)[0] > 3 * fa.linear(c)[2] for c in got)
+
+
+def test_the_family_says_how_many_roofs_are_red_and_the_satellite_which():
+    """From above all the tiles of Delft are a brown: the two reddest thirds of them are the orange ones."""
+    from types import SimpleNamespace as NS
+    from photocopy import facades as fa, vernacular as v
+    f = fa.FAMILIES["dutch town house"]
+    jobs = [NS(family=f, tags={"roof_seen": [.08 + .001 * i, .065, .05, .8]}) for i in range(60)]
+    got = v._ranked(jobs)
+    red = [fa.linear(got[i])[0] > 3 * fa.linear(got[i])[2] for i in range(60)]
+    assert red == [False] * 20 + [True] * 40
+    assert v._ranked(jobs[:9]) == {}

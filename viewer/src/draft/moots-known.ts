@@ -13,11 +13,11 @@ export interface Row { y: number; high: number; wide: number; lights: number; at
  *  many metres' height with a statue over the door; `up`: how high its sill lies */
 export interface Gate { at: number; wide: number; high: number; rise: number; deep?: number; splay?: number; steps?: number; up?: number; frame?: number }
 /** One side of a hall, by the way it looks (degrees from north). `arches`: men walk or trade under them. `arms`: the coats of arms of those who ruled there. */
-export interface Front { faces: number; within?: number; rows: readonly Row[]; strings?: readonly number[]; gates?: readonly Gate[]; arches?: { wide: number; high: number; step: number; rise: number; from?: number; to?: number }; arms?: { y: number; many: number } }
-export type Crown = 'arches' | 'frieze' | 'flat' | 'walk' | 'rail';
+export interface Front { faces: number; within?: number; rows: readonly Row[]; strings?: readonly number[]; gates?: readonly Gate[]; arches?: { wide: number; high: number; step: number; rise: number; from?: number; to?: number; /** half columns between them */ columns?: boolean }; arms?: { y: number; many: number } }
+export type Crown = 'eaves' | 'arches' | 'frieze' | 'flat' | 'walk' | 'rail';
 export type Head = 'siena' | 'columns' | 'stages' | 'lantern' | 'frame';
 /** `from`: where its shaft ends and its head begins; `dial`: how high, how big, which way */
-export interface Bells { at: P2; /** half its breadth, where the map draws none */ half?: number; from: number; tip: number; head: Head; dial?: readonly [number, number, number] }
+export interface Bells { at: P2; /** half its breadth, where the map draws none */ half?: number; from: number; tip: number; head: Head; dial?: readonly [number, number, number]; /** its stone, if not the hall's */ wall?: RGB }
 export interface Hall {
   /** a spot inside its outline, and in those of pieces that belong to it */
   at: P2; also?: readonly P2[];
@@ -27,6 +27,8 @@ export interface Hall {
   fronts?: readonly Front[]; bells?: readonly Bells[];
   /** a block that stands higher than the rest: a spot in it, how high; a disc with a sun on it, how high, how big, which way */
   block?: { at: P2; high: number; sun?: readonly [number, number, number]; cots?: number };
+  /** how far it goes back from its front, and how high stands what was built on behind, which has neither teeth nor walk */
+  deep?: readonly [number, number];
   /** a clock on its wall: how far along, how high, how big, which way */
   clock?: readonly [number, number, number, number];
   /** marble figures before the door, over life size */
@@ -37,13 +39,15 @@ export interface Hall {
 export interface Extra { at: P2; is: 'fan' | 'basin' | 'giant'; r: number; high: number; faces: number; left?: number; right?: number }
 
 const PALE: RGB = [0.57, 0.485, 0.385], ROSE: RGB = [0.54, 0.38, 0.295];
+/** The limestone of San Gimignano's towers. */
+export const GRAY: RGB = [0.42, 0.375, 0.315];
 export const HALLS: readonly Hall[] = [
   { // Palazzo Pubblico, Siena (as photocopy/marvels/siena.py has it)
     at: [43.31806, 11.33207], high: 25, block: { at: [43.31806, 11.331996], high: 33.6, sun: [28.7, 2.05, 315], cots: 5 },
     bells: [{ at: [43.31828, 11.332194], from: 62.6, tip: 87.3, head: 'siena', dial: [31, 2.35, 315] }],
   },
   { // Palazzo Vecchio, Florence: as high as it is broad
-    at: [43.76926, 11.256346], high: 40.5, crown: 'walk', giants: { front: 262, at: [16.6, 23.6], out: 2.6 },
+    at: [43.76926, 11.256346], high: 40.5, crown: 'walk', deep: [30, 31], giants: { front: 262, at: [16.6, 23.6], out: 2.6 },
     fronts: [{ faces: 262, rows: [{ y: 14.2, high: 4.1, wide: 2.5, lights: 2, step: 5.6 }, { y: 23.6, high: 4.1, wide: 2.5, lights: 2, step: 5.6 }, { y: 7.6, high: 1.2, wide: 0.9, lights: 1, step: 5.6 }], strings: [13.6, 23], gates: [{ at: 20.1, wide: 3.1, high: 5.6, rise: 0.5, splay: 0.9, steps: 4 }] }],
     bells: [{ at: [43.769296, 11.255998], from: 66, tip: 94, head: 'columns', dial: [48.6, 1.9, 262] }],
   },
@@ -66,18 +70,19 @@ export const HALLS: readonly Hall[] = [
   },
   { // Palazzo d'Accursio, Bologna: arches at its left, the pope's great door, windows of baked clay
     at: [44.494, 11.342307], also: [[44.493658, 11.342282]], high: 21, crown: 'frieze', brick: true,
-    fronts: [{ faces: 100, strings: [8.3], arches: { wide: 4.5, high: 6.6, step: 6.1, rise: 0.62, to: 15 }, gates: [{ at: 21, wide: 3.3, high: 6.4, rise: 0.5, frame: 19 }],
-      rows: [{ y: 10.1, high: 2.3, wide: 1.6, lights: 2, rise: 0.4, step: 6.1, to: 15 }, { y: 15.2, high: 2.3, wide: 1.6, lights: 2, rise: 0.4, step: 6.1, to: 15 }, { y: 9.2, high: 4.7, wide: 2.4, lights: 2, rise: 0.75, step: 4.9, from: 27 }, { y: 16.6, high: 1.5, wide: 1.5, lights: 1, rise: 0.3, step: 4.9, from: 27 }] }],
+    fronts: [{ faces: 100, strings: [8.3], arches: { wide: 4.2, high: 6.6, step: 5.5, rise: 0.62, to: 16.4 }, gates: [{ at: 21, wide: 3.3, high: 6.4, rise: 0.5, frame: 19 }],
+      rows: [{ y: 10.1, high: 2.3, wide: 1.6, lights: 2, rise: 0.4, step: 5.5, to: 16.4 }, { y: 15.2, high: 2.3, wide: 1.6, lights: 2, rise: 0.4, step: 5.5, to: 16.4 }, { y: 9.2, high: 4.7, wide: 2.4, lights: 2, rise: 0.75, step: 4.9, from: 27 }, { y: 16.6, high: 1.5, wide: 1.5, lights: 1, rise: 0.3, step: 4.9, from: 27 }] }],
     bells: [{ at: [44.493644, 11.342202], half: 4.3, from: 31, tip: 46, head: 'lantern', dial: [26.4, 2.3, 100] }],
   },
   { // Palazzo del Podestà, Bologna, which got a new front in 1484
-    at: [44.494117, 11.343239], high: 19, crown: 'rail', brick: true,
-    fronts: [{ faces: 190, strings: [9, 9.9, 17.4], arches: { wide: 4.4, high: 7.2, step: 6.6, rise: 0.5 }, rows: [{ y: 10.4, high: 5, wide: 2.3, lights: 2, rise: 0.5, step: 6.6 }] }],
+    at: [44.494117, 11.343239], high: 19, crown: 'rail', wall: [0.5, 0.42, 0.325], trim: [0.54, 0.465, 0.37], smooth: true,
+    fronts: [{ faces: 190, strings: [9, 9.9, 17.4], arches: { wide: 4.4, high: 7.2, step: 6.6, rise: 0.5, columns: true }, rows: [{ y: 10.4, high: 5, wide: 2.3, lights: 2, rise: 0.5, step: 6.6 }] }],
   },
   { // Palazzo Vecchio del Podestà, San Gimignano, with the vault where it was cool on the hottest day
     at: [43.467781, 11.043548], high: 13.6, crown: 'flat', wall: [0.4, 0.26, 0.175], brick: true, trim: [0.41, 0.35, 0.26], foot: { to: 7.7, wall: [0.4, 0.34, 0.25] },
     fronts: [{ faces: 255, gates: [{ at: 10.2, wide: 7.6, high: 6.6, rise: 0.5, deep: 7, splay: 0.6 }, { at: 3, wide: 1.9, high: 3, rise: 0.4, splay: 0.4 }], rows: [{ y: 8.4, high: 2.2, wide: 1.5, lights: 1, rise: 0.3, at: [2.6, 6.5, 11] }] },
       { faces: 170, rows: [{ y: 8.4, high: 2.2, wide: 1.5, lights: 1, rise: 0.3, step: 5.4 }, { y: 4, high: 1.4, wide: 0.9, lights: 1, rise: 0.4, step: 5.4 }] }],
+    bells: [{ at: [43.467855, 11.043534], half: 2.9, from: 45, tip: 52, head: 'frame', wall: GRAY }], // the Rognosa, over which no family might build
   },
 ];
 /** What stands beside them and has no height on the map. */

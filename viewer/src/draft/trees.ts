@@ -13,10 +13,21 @@ const MOST = 210_000;
 
 /** the spruce, the cypress and the juniper among the plain shapes (NAMES in photocopy/trees.py) */
 const CONES = new Set([1, 3, 14]);
+const PINE = 7;
 /** (nobody plants one in a pavement: broad and leafy to the ground, it shuts a lane) */
 const SHRUB = 4;
 /** Countries whose towns in the wet tropics have grown solid: few yards are left for a palm. */
 const DENSE = /^(SG|HK|MO|TW|JP|CN|US)$/;
+
+/** What stands along streets and in gardens. What grew shut in by a wood has a ball of leaves on a bare pole: among houses stands the form that had room, or none
+ *  (in Naperville one stood over the roofs). And where few yards have a pine, a whole street of them is nobody's street: the lots fall patch by patch. */
+export function roomy(l: Kind[], w: Kind['where'], library: unknown): Kind[] {
+  if (w === 'wood') return l;
+  const lent = (k: Kind) => (k.kind >= 64 ? (library as { id?: string; look?: string }[] | undefined)?.[k.kind - 64] : undefined);
+  const open = l.filter((k) => !/-crowded$/.test(lent(k)?.id ?? '')), sum = (q: Kind[]): number => q.reduce((a, k) => a + k.share, 0), pines = open.filter((k) => k.kind === PINE || lent(k)?.look === 'pine');
+  if (!open.length) return l;
+  return w === 'garden' && sum(pines) < 0.2 * sum(open) ? open.map((k) => (pines.includes(k) ? { ...k, share: k.share * 0.25 } : k)) : open;
+}
 
 /** What it asks of the ground. */
 export type Soil = Pick<Grounds, 'classes' | 'low' | 'built'>;
@@ -27,8 +38,8 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
   const fits = (k: Kind, w: Kind['where']): boolean => { const l = k.kind >= 64 ? (kit.trees.library as unknown as { id?: string; look?: string; flute?: number }[] | undefined)?.[k.kind - 64] : undefined; if (w !== 'wood' && (l?.flute ?? 0) > 2) return false; /* (nor does a kapok put its buttresses into a pavement) */ return !hot || !(/^prunus-(yedo|avium|serr)/.test(l?.id ?? '') || (w !== 'wood' && (CONES.has(k.kind) || /spruce|cypress|cedar|fir|juniper/.test(l?.look ?? '')))); };
   // (and in a desert town what gives the street its look is what needs no hose: the broad crowns that lists of city trees are full of stand in few places)
   const thirsty = (k: Kind): boolean => kit.biome === 13 && k.kind >= 64 && /^(ulmus|acer|populus|platanus|quercus|fraxinus|tilia)/.test((kit.trees.library as unknown as { id?: string }[] | undefined)?.[k.kind - 64]?.id ?? '');
-  const by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3) && fits(k, w)).map((k) => (w !== 'wood' && thirsty(k) ? { ...k, share: k.share * 0.12 } : k));
-  const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
+  const by = (w: Kind['where']) => roomy(kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3) && fits(k, w)), w, kit.trees.library).map((k) => (w !== 'wood' && thirsty(k) ? { ...k, share: k.share * 0.12 } : k));
+  const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood, lone = roomy(wood, 'street', kit.trees.library); // (lone: what stands on open grass had room as well)
   if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0, trunks: [] };
   const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
   // every tree is drawn by lot from where on Earth it stands, so that the drafts next to this one have the same
@@ -186,7 +197,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     else {
       // gardens: where houses are near; open grass has a tree here and there, in clumps
       const lawn = plot.map.building?.length ? around(on, X, Z) : 0, kept = mx < H - 1 ? on.low[Math.floor(Z + H) * 1024 + Math.floor(X + H)] === 254 : on.built > 0.08;
-      l = yard ? planted : lawn > 0.04 ? tended : wood;
+      l = yard ? planted : lawn > 0.04 ? tended : lone;
       if (s0 && plot.living !== 'country' && (lawn > 0.04 || kept || yard)) {
         // in a town and its parks: as many as cover what the satellite shows under leaves, all of them on the ground that no house stands on
         let shade = Math.min(0.92, Math.max(0, crowns(s0, X, Z, lawn <= 0.04 && !yard) - (yard ? 0.12 : 0)) / (1 - 0.8 * Math.min(0.75, lawn)));
