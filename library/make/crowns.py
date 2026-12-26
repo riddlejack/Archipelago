@@ -750,7 +750,7 @@ def palm(sp: dict, rng, open_: float) -> Tree:
             v = d * math.cos(el) + np.array([0, math.sin(el), 0])
             v = unit(v + _any(rng) * .08)
             u = across(v, np.cross([0, 1, 0], d) + _any(rng) * .25)
-            o = crown - [0, (f * k.get("deep", 4) / 4 if not old else ((f - 1) / k["dead"] + 1 + rng.normal(0, .09)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
+            o = crown - [0, (f * k.get("deep", 4) / 4 if not old else ((f - 1) / k["dead"] + 1 - k.get("tucked", 0) + rng.normal(0, .09)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
             if k.get("nods"):  # a stiff fan on a stalk of its own: its blade is bent down from the stalk's end, so that it shows its face to whoever stands before the tree
                 stalk, over = L * k["held"], u * (1 if u[1] > 0 or abs(v[1]) > .95 else -1)
                 over = unit(over + across(v, _any(rng)) * k.get("rolls", .35))
