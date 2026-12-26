@@ -14,7 +14,7 @@ def town(broad, laid=paving.SETTS, cc="IT", aged=True, cross=False):
     lanes = [lane([(0, 0), (0, 90)], np.column_stack([0 * s, s]), np.tile([1.0, 0], (len(s), 1)), broad)]
     if cross:
         lanes.append(lane([(-45, 45), (45, 45)], np.column_stack([s - 45, 0 * s + 45]), np.tile([0, -1.0], (len(s), 1)), broad))
-    w = SimpleNamespace(place={"cc": cc}, data={"aged": aged, "lanes": lanes, "kerbs": np.zeros((5, 12), np.float32), "kerb_runs": [[0, 5, laid]]})
+    w = SimpleNamespace(place={"cc": cc}, data={"aged": aged, "lanes_laid": lanes, "kerbs": np.zeros((5, 12), np.float32), "kerb_runs": [[0, 5, laid]]})
     return w, paving.gutters(w)
 
 
