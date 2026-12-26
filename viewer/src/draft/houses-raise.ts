@@ -690,6 +690,7 @@ const belfry = (h: House, top: number): boolean => h.use === 'church' && Math.sq
 function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number): void {
   // (a tower the map does know, or a storey of one: where its bells hang there are openings on every side, and narrow lights up the stair)
   const body = top - h.foot, across = Math.sqrt(h.area);
+  if (h.towered) return; // (nor do bells hang in its buttresses and gables: Cologne had boards all over its south side)
   if (belfry(h, top)) {
     const high = Math.min(6.5, body * 0.32, across * 0.9), y1 = top - Math.max(0.7, high * 0.22);
     for (const e of h.edges) {
@@ -722,7 +723,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
     return;
   }
   if (h.dome && inside(h.rings[0], h.x, h.z)) cupola(M, h, h.dome, top, peak);
-  if (h.towered || front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
+  if (front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
   const y = Math.max(peak + w * 2.2, h.ground + h.eave * 1.45), bell = y - w * 1.9;
   M.box(x, z, front.dx, front.dz, w, w, h.foot, bell, BLANK, TRIM);
   M.box(x, z, front.dx, front.dz, w + 0.15, w + 0.15, bell, bell + 0.25, TRIM);
