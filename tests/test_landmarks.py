@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import math
+from dataclasses import replace
 import numpy as np
 import shapely
 
@@ -526,24 +527,8 @@ def _great_tower(cc="NL"):
     poly = shapely.union_all([g for _, g in parts])
     p = {"name": "Nieuwe Kerk", "what": "church", "height": 108.0, "parts": parts, **brick}
     kin, f = landmarks.look("church", p, "low", poly.area, 7, cc, 52.0, 4.4)
+    kin = replace(kin, spot=())  # (three storeys or more are built by storied.py, which test_storied.py looks at: this is what goes for towers of fewer)
     return buildings.Job(poly, 0., 0., 108., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}, where="low")
-
-
-def test_a_dutch_tower_changes_its_stone_on_the_way_up():
-    from photocopy import buildings, facades as fa, flanks
-    j = _great_tower()
-    m = buildings.assemble([j], ["a"])
-    (g0, a0, a1, pale), (g1, b0, b1, black) = m["stones"]["a"]
-    assert (a0, b0) == (37, 57) and a1 < 60 and b1 > 100 and fa.linear(pale)[0] > 6 * fa.linear(black)[0]
-    F, T = m["facts"], np.zeros((1, 16))
-    G, S = flanks.storeys(m, F, T, {0: [3, 2, 1, 1, 0, 1]})
-    assert len(G) == 3 and G[1, 3] == fa.ASHLAR and G[0, 3] == fa.BRICK and S[1, 0] == 3 and list(m["flanks"]) == [0, 0]
-    used = np.unique(m["index"])
-    y, of, kind = m["position"][used, 1], m["building"][used], m["kind"][used]
-    assert y[of == 1].min() >= 36.9 and y[of == 2].min() >= 56.9 and y[(of == 0) & (kind == 3)].max() < 60
-    m["facts"] = G
-    flanks.whole(m)
-    assert len(m["facts"]) == 1 and not m["building"].any()
 
 
 def test_the_highest_storey_with_room_tells_the_time_and_the_spire_stands_in():
@@ -557,7 +542,6 @@ def test_the_highest_storey_with_room_tells_the_time_and_the_spire_stands_in():
     assert np.hypot(foot[:, 0], foot[:, 2]).max() < .8 * 5.6
     f = _great_tower().family
     assert all(c[0] == "#" and int(c[1:3], 16) < int(c[3:5], 16) + 12 for c in f.accent), "slate and lead, no copper"
-    assert not _great_tower("BE").tags["look"].storey
 
 
 def test_a_town_halls_gothic_tower_is_built_storey_over_storey():

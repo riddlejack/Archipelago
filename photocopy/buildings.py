@@ -424,7 +424,7 @@ def build_one(j: Job):
         soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items, j.tags.get("towers"), j.tags.get("stones")
+    return *M.arrays(), *done, M.items, j.tags.get("towers"), M.__dict__.get("coats")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -1435,13 +1435,12 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     nv = nt = nr = 0
     things: list[tuple] = []
     told: dict = {}
-    stones: dict = {}  # storeys of another stone (flanks.storeys)
+    coats: list[tuple] = []  # and of any other (coats.py)
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
         P, N, U, K, R, T, rows, top, seen, flat, items, towers, *more = r
-        if more and more[0]:
-            stones[key] = more[0]
+        coats += [(len(out["facts"]), c[:6], c[6]) for c in (more[0] if more else None) or []]
         if towers and j.near and j.laser is None:
             told[key] = towers
         i = len(out["facts"])
@@ -1463,7 +1462,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, stones=stones)
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, coats=coats)
 
 
 def _twice(parts: dict, whole: list) -> set:

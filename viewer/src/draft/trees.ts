@@ -200,7 +200,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
         keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
       }
     }
-    if (before.length && c !== FOREST && before.some(([p, q, r, t]) => X > p && X < r && Z > q && Z < t)) keep *= 0.03;
+    if (before.length && c !== FOREST && before.some(([p, q, r, t]) => X > p && X < r && Z > q && Z < t)) keep = 0;
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = lush && palm(k) ? 1.6 /* (a palm has its crown over the roofs, and stands close beside a wall) */ : k.h[1] * k.r * size;
     if (c !== FOREST && !clear(X, Z, plot.living === 'city' && !lush ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(lush ? 2.2 : 3, Math.max(lush ? 1.2 : 1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)
