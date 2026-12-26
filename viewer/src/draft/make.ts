@@ -202,7 +202,7 @@ function seenIn(tops: Top[], all: Shape[], frame: Frame): void {
       const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1);
       if (d < off) { off = d; best = s; }
     }
-    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
+    if (best) { const low = Number(best.props.min_height) || 0; delete best.props['@measured']; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
   }
 }
 
@@ -485,7 +485,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** the same, where the photo is still being looked at: the houses wait for it, and all else is made meanwhile */ later?: Promise<Top[]>; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half; making = true;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
@@ -641,7 +641,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   step({ part: 'houses', done: 0.1 });
   const skies = tall ?? skyline(await beyond, map.building).filter(free), feet = { h: H.lands[0].h as Float32Array, yards: plot.yards };
   if (!tall) void o.lend('stand', lots(skies)).catch(() => null);
-  const raising = o.lend('raise', feet).catch(async () => { await o.lend('stand', lots(skies)); return o.lend('raise', feet); }); // (once more, if whoever had begun with them has let go)
+  const stands = async (): ReturnType<typeof raise_> => { await o.lend('stand', lots(skies)); return raise_(); }, raise_ = () => o.lend('raise', feet);
+  // (what a photo shows of them may come only now: then they are begun with once more)
+  const raising = (o.later ?? Promise.resolve([])).then((seen) => { if (!seen.length) return raise_().catch(stands); seenIn(seen, [...map.building, ...(map.building_part ?? [])], frame); return stands(); }); // (once more, too, if whoever had begun with them has let go)
   raising.catch(() => null);
   step({ part: 'ground', done: 0.1 });
   const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1, await begun);
