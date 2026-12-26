@@ -18,7 +18,7 @@ import { again as onMap, eyed, type Guess, guesses as places_, question } from '
 import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
-import { landing, type Landing } from './arrive';
+import { landing, unnamed, type Landing } from './arrive';
 import { WET } from './shore';
 import { Makers } from './makers';
 import { ahead, rest } from '../../viewer/src/ahead';
@@ -81,7 +81,7 @@ const finder = new Finder({
   // (a photo is looked for from the town that was typed, not from the one place in it that is finished)
   built: (text) => {
     const t = norm(text);
-    return t.length < 2 || waiting ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
+    return t.length < 2 || waiting ? [] : [...unnamed(text), ...places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }))];
   },
 });
 /** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore; a country's in the middle of nowhere, and one is
