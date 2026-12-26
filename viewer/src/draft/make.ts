@@ -586,7 +586,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const lines = await lining;
   lined(map, lines); // (before anything is laid beside a street)
   const housedBy = await housing;
-  map.place = housedBy.places; plot.known = housedBy.known;
+  map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
@@ -626,7 +626,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   skied.catch(() => null);
   if (known_) await skied;
   // (nor does which house stands where: who puts them up begins now, and is told how the ground lies when the streets are laid. The towers miles off come with them, where those are known by now)
-  const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
+  const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, light: [...(map.light ?? []), ...(map.infrastructure ?? []).filter((q) => q.props.class === 'lighthouse')], land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
   const free = (s: Shape): boolean => !instead(hand, s.p[0]);
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building).filter(free)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
