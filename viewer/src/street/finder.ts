@@ -1,12 +1,13 @@
 // The worker that finds a photo's street (index.ts asks it). It keeps its two networks until it is let go.
 import * as ort from 'onnxruntime-web';
+import { sightOf, type Known as KnownSights, type RawCamera } from '../sight/find';
 import { agree, alike, facing, pointsOf, same, spotsOf, tilesIn, type Find, type Known, type Place, type Points } from './sums';
 
 export interface Look { data: Float32Array; w: number; h: number }
-export interface Ask { print: Look; points: Look; places: Place[]; /** the folder of the index, whole address */ from: string; machine: string }
+export interface Ask { print: Look; points: Look; places: Place[]; /** the folder of the index, whole address */ from: string; machine: string; /** the folder of the sights: asks for the photo's very camera, anywhere on Earth */ sights?: string; /** the photo's true width and height, the longer 640: `points` is stretched a little to sides that 32 divides */ size: [number, number] }
 export interface Credit { page: string; author: string; license: string }
 export interface Raw { lat: number; lon: number; spread: number; weight: number; points: number; bearing?: number; credit: Credit[] }
-export type Word = { spots: Raw[]; took: Record<string, number>; bytes: number } | { error: string };
+export type Word = { spots: Raw[]; took: Record<string, number>; bytes: number } | { camera: RawCamera | null; took: Record<string, number>; bytes: number } | { error: string };
 
 type Row = [page: string, author: string, license: string, bearing?: number, focal?: number, wide?: number];
 /** Finds whose points are compared: more find no more. */
@@ -25,13 +26,34 @@ const run = async (s: ort.InferenceSession, l: Look): Promise<Float32Array[]> =>
   return s.outputNames.map((n) => Float32Array.from(out[n].data as Float32Array));
 };
 
+const machinery = (machine: string): void => { ort.env.wasm.wasmPaths = { wasm: machine }; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error'; }; // (more threads would start this very file again, and wait for ever)
+const kept = new Map<string, Promise<ArrayBuffer>>();
+const once = (at: string): Promise<ArrayBuffer> => { const had = kept.get(at) ?? file(at); kept.set(at, had); had.catch(() => kept.delete(at)); return had; };
+async function camera({ print, points, from, machine, sights, size: [w, h] }: Ask): Promise<Word> {
+  const t0 = performance.now(), took: Record<string, number> = {}, since = (what: string): void => { took[what] = Math.round(performance.now() - t0); };
+  bytes = 0; machinery(machine);
+  const known = once(`${sights}sight.json`);
+  if (!(await known.catch(() => null))) return { camera: null, took, bytes }; // no sights on this site
+  const prints = once(`${sights}prints.bin`), eye = net(`${from}print.onnx`), hand = net(`${from}points.onnx`);
+  for (const p of [prints, eye, hand]) p.catch(() => undefined);
+  const [one] = await run(await eye, print);
+  since('print');
+  const c = await sightOf(JSON.parse(new TextDecoder().decode(await known)) as KnownSights, await prints, one, async () => {
+    const [xy, score, looks] = await run(await hand, points);
+    since('points');
+    return { points: { n: score.reduce((s, v) => s + (v > 0.01 ? 1 : 0), 0), xy: xy.map((v, i) => (v * (i & 1 ? h : w)) / (i & 1 ? points.h : points.w)), looks }, w, h };
+  }, (name) => file(sights + name));
+  since('done');
+  return { camera: c, took, bytes };
+}
+
 async function find({ print, points, places, from, machine }: Ask): Promise<Word> {
   const t0 = performance.now(), took: Record<string, number> = {}, since = (what: string): void => { took[what] = Math.round(performance.now() - t0); };
   bytes = 0;
   const known = (await (await got(`${from}street.json`)).json()) as Known, tiles = tilesIn(known, places);
   since('known');
   if (!tiles.length) return { spots: [], took, bytes };
-  ort.env.wasm.wasmPaths = { wasm: machine }; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error'; // (more threads would start this very file again, and wait for ever)
+  machinery(machine);
   const files = Promise.all(tiles.map((t) => file(`${from}t/${t}.bin`))), eye = net(`${from}print.onnx`), hand = net(`${from}points.onnx`);
   hand.catch(() => undefined); files.catch(() => undefined);
   const [one] = await run(await eye, print);
@@ -60,4 +82,4 @@ async function find({ print, points, places, from, machine }: Ask): Promise<Word
   };
   return { spots: best.map((s) => ({ ...bearing(s), lat: s.lat, lon: s.lon, spread: s.spread, weight: s.weight, points: agreed[s.members[0]], credit: s.members.slice(0, 3).map((i) => credit(all[i])) })), took, bytes };
 }
-self.onmessage = ({ data }: MessageEvent<Ask>) => { void find(data).catch((e) => ({ error: String(e) })).then((w) => (self as unknown as Worker).postMessage(w satisfies Word)); };
+self.onmessage = ({ data }: MessageEvent<Ask>) => { void (data.sights ? camera(data) : find(data)).catch((e) => ({ error: String(e) })).then((w) => (self as unknown as Worker).postMessage(w satisfies Word)); };
