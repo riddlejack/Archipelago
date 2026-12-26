@@ -90,6 +90,21 @@ def test_no_tar_shows_between_the_bricks_of_holland():
     assert json.loads(out.stdout) == [12, 3]  # setts; old tar where blocks are cast
 
 
+def test_a_market_that_is_only_ways_and_yards_is_gray_from_end_to_end():
+    w = world(lambda s: s.__setitem__((slice(60, 140), slice(60, 140)), (.135, .114, .092)))
+    w.data.update(near={}, mid={}, aged=True, open=[])
+    w.frame = SimpleNamespace(lat=52.01, lon=4.36)
+    brick = paving.habit(w).brick
+    way = lambda x, z: np.array([[x + 4 * i, z, 0, 1, 6, .03, 0, 1, 0, 0, 0] for i in range(10)], np.float32)
+    w.data["kerbs"], w.data["kerb_runs"] = np.concatenate([way(-20, -3), way(45, 60)]), [[a, 10, paving.BLOCKS, *brick, 0, 0, 0, 0, 0, 0, 0, .5] for a in (0, 10)]
+    w.data["manners"] = paving._streets(w, w.data["kerb_runs"], 0)
+    paving._as_seen(w, [shapely.box(-40, -40, 40, -3), shapely.box(-40, 3, 40, 40)])
+    a, b = w.data["kerb_runs"]
+    assert a[2] == paving.SETTS and np.allclose(a[3:6], (.135, .114, .092), atol=1e-3) and len(a) == 14
+    assert b[2] == paving.BLOCKS and tuple(b[3:6]) == brick
+    assert [q[3] for q in w.data["manners"]] == [paving.SETTS, paving.BLOCKS]
+
+
 def test_holland_walks_on_bricks_but_not_where_none_were_seen():
     w = world(lambda s: None)
     w.data.update(near={}, mid={}, aged=True)

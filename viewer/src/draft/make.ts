@@ -29,7 +29,7 @@ import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
-import { bare, doorsteps } from './bare';
+import { bare, doorsteps, unspanned } from './bare';
 import type { Close } from './heights';
 import { paper, type Paper } from './paper';
 import { pack, packed } from './parcel';
@@ -517,6 +517,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
+  for (const land of H.lands.slice(0, 2)) unspanned(land, segments);
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   // (somebody typed 120 floors for a house of twelve: a tower that nobody has a name for, thinner than any that stands, is a slip of the hand)

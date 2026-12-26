@@ -1774,12 +1774,33 @@ def from_orbit(w, found: list) -> None:
         if len(c) * (2 * g.half / n) ** 2 < max(400, .4 * core.area):
             continue
         light = c.sum(1)
-        w.data["seen_stone"].append((q, tuple(float(v) for v in np.clip(np.median(c[light >= np.median(light)], 0), .04, .55))))
+        w.data["seen_stone"].append((core.buffer(7).intersection(q), tuple(float(v) for v in np.clip(np.median(c[light >= np.median(light)], 0), .04, .55))))
     much = [q.area for q, _ in w.data["seen_stone"]]
     if sum(much) > 1500:
         w.data["town_stone"] = tuple(float(v) for v in np.average([c for _, c in w.data["seen_stone"]], axis=0, weights=much))
+    if hasattr(w, "receipt"):  # (asked a second time)
+        w.receipt[:] = [r for r in w.receipt if r["part"] != "colour of the squares"]
     if much:
         w.note("colour of the squares", "surveyed", "Sentinel-2", f"{len(much)} wide enough for the satellite to see their stones")
+
+
+def _as_seen(w, left: list) -> None:
+    """Many a market is no more to the map than a few ways across it, and its paving comes from the ground's classes: now that all of it is known the satellite is asked
+    again. Where it sees gray in a town of bricks, the ways that cross it are of small gray stones as well."""
+    beside, h = w.data.get("manners") or [], habit(w)
+    from_orbit(w, [*w.data["open"], *left, *(q[0] for q in beside)])
+    gray = [(g, c) for g, c in w.data["seen_stone"] if c[0] < 1.3 * c[1]] if h.brick else []
+    if not gray:
+        return
+    shapely.prepare([g for g, _ in gray])
+    for r in w.data["kerb_runs"]:
+        if r[2] != BLOCKS or tuple(r[3:6]) != h.brick:
+            continue
+        k = w.data["kerbs"][r[0]:r[0] + r[1]].astype(float)
+        for g, c in gray:
+            if shapely.contains_xy(g, *(k[:, :2] + k[:, 2:4] * k[:, 4:5] / 2).T).mean() > .5:
+                r[2:6] = SETTS, *c
+    w.data["manners"] = [next(((q[0], q[1], q[2], SETTS, c, *q[5:]) for g, c in gray if g.contains(q[0].representative_point())), q) if q[3] == BLOCKS and tuple(q[4]) == h.brick else q for q in beside]
 
 
 def town(w, h: Habit) -> tuple:
@@ -2040,6 +2061,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
             on = [q & ~told for q in on]
         if on[0].shape == w.ground[0].shape:
             _true(w, on[1], on[0])
+    _as_seen(w, left)
     _, tint, h = _stone(w)
     laid = [q for q in h.foot if q[0] == SETTS and embank.village(w)] or [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
@@ -2049,6 +2071,9 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     w.data["manners"] = beside
     kinds = squares.as_beside(left, beside, lambda i, g: _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1))
     kinds = [CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else k for i, (g, k) in enumerate(zip(left, kinds))]
+    if h.brick:
+        gray = shapely.union_all([g for g, c in w.data["seen_stone"] if c[0] < 1.3 * c[1]])
+        kinds = [SETTS if k == BLOCKS and gray.contains(g.representative_point()) else k for g, k in zip(left, kinds)]
     squares.lay(w, houses, list(zip(left, kinds)), tint, h.high, poured=ramps_, like=like, edge=tuple(v * .8 for v in h.kerb))
     if hems := [(hems[i], p) for i, p in squares.free_of([q.buffer(squares.EDGE / 2, cap_style="flat") for q in hems], w.data["paved"] + left)]:
         squares.lay(w, houses, [(p, CONCRETE) for _, p in hems], lambda *_: tuple(v * .8 for v in h.kerb), h.high, along=[q for q, _ in hems])
