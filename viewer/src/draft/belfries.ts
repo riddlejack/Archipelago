@@ -16,7 +16,7 @@ export interface Belfry { /** the share of its top that the next stage takes up 
 /** Where churches were built Gothic, or built on in that manner. */
 const LANDS = /^(FR|BE|LU|NL|GB|IE|DE|CH|CZ|NO|DK|SE|FI|EE|LV|US|CA|AU|NZ)$/;
 /** Spires of open work: latitude, longitude, stone or iron. */
-const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone']];
+const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone'], [42.3407, -3.7044, 'stone']];
 /** The slate country from the Eifel and the Mosel to the Sauerland and Hesse, whose church towers wear curved hoods. */
 const HOODS = (lat: number, lon: number): boolean => lat > 49.4 && lat < 51.7 && lon > 5.9 && lon < 9.6;
 

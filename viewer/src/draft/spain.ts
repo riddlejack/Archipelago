@@ -3,7 +3,7 @@
 // centuries later: sacristies, chapter houses and courts in the manner of Rome, pale stone between flat pilasters, a heavy cornice, a balustrade and a vase over every pilaster.
 import { BLANK, IRON, LEVEL, TRIM, type Mesh, type Pt } from './houses-mesh';
 import { lancet, pinnacle } from './belfries';
-import { cross, traceried, wheel } from './cathedral';
+import { cross, traceried, wheel, within } from './cathedral';
 import { coping, portal } from './westfront';
 import type { Edge, House } from './houses-raise';
 
@@ -32,9 +32,9 @@ export function spanish(all: House[], cc: string, lat: number, lon: number): voi
     }
   }
   for (const h of church) {
-    if (h.spain || h.belfry || h.area < 240 || h.eave > 15 || h.roof !== 'flat' || h.far > 1) continue;
+    if (h.spain || h.belfry || h.area < 240 || h.area > 2600 || h.eave > 15 || h.roof !== 'flat' || h.far > 1) continue;
     const by = great.filter((g) => Math.hypot(g.x - h.x, g.z - h.z) < 80).sort((p, q) => q.area - p.area)[0];
-    if (!by) continue;
+    if (!by || church.some((g) => g !== h && g.eave > 16 && g.area > 90 && within(h.rings[0], g.x, g.z))) continue; // (León's aisles, which the map draws in one piece round the nave, are no wing)
     h.spain = { is: 'wing', x: 0, z: 0 }; h.gothic = undefined; h.towered = true; h.eave = Math.max(h.eave, 11.5);
     for (const q of [0, 1, 2]) { h.facts[q] = h.facts[44 + q] = Math.min(0.62, by.facts[q] * 1.1); h.facts[8 + q] = Math.min(0.66, by.facts[q] * 1.2); } h.facts[3] = 19; h.facts[48] = 0.2;
   }
@@ -42,7 +42,7 @@ export function spanish(all: House[], cc: string, lat: number, lon: number): voi
 
 const at = (e: Edge): P => (u, o) => [e.x + e.dx * u - e.dz * o, e.z + e.dz * u + e.dx * o];
 /** A vase of stone with a flame, on its pedestal. */
-const vase = (M: Mesh, c: Pt, dx: number, dz: number, y: number, tall: number, fine: boolean): void => { const q = tall * 0.13; M.box(c[0], c[1], dx, dz, q * 1.25, q * 1.25, y, y + tall * 0.34, BLANK, TRIM); M.turned(c[0], c[1], [[q * 0.9, y + tall * 0.34], [q * 0.4, y + tall * 0.42], [q * 1.15, y + tall * 0.56], [q * 1.05, y + tall * 0.62], [q * 0.45, y + tall * 0.68], [q * 0.62, y + tall * 0.78], [q * 0.3, y + tall * 0.9], [0, y + tall]], fine ? 9 : 5, TRIM); };
+const vase = (M: Mesh, c: Pt, dx: number, dz: number, y: number, tall: number, fine: boolean): void => { const q = tall * 0.13; M.box(c[0], c[1], dx, dz, q * 1.25, q * 1.25, y, y + tall * 0.34, BLANK, TRIM); M.turned(c[0], c[1], [[q * 0.85, y + tall * 0.34], [q * 0.42, y + tall * 0.38], [q * 0.66, y + tall * 0.46], [q * 0.92, y + tall * 0.55], [q * 0.94, y + tall * 0.6], [q * 0.7, y + tall * 0.66], [q * 0.4, y + tall * 0.72], [q * 0.34, y + tall * 0.82], [q * 0.5, y + tall * 0.87], [q * 0.5, y + tall * 0.92], [0, y + tall]], fine ? 9 : 5, TRIM); };
 
 /** A wing in the manner of Rome. */
 function wing(M: Mesh, h: House): number {

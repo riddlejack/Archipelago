@@ -24,7 +24,7 @@ const TILED: readonly (readonly [number, number, number])[] = [[48.2085, 16.3731
 export const bodies = (lat: number, lon: number): Pt[] => near(BODIES, lat, lon);
 
 export const top = (h: House): number => h.ground + h.eave;
-function within(p: number[], x: number, z: number): boolean {
+export function within(p: number[], x: number, z: number): boolean {
   let on = false;
   for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) on = !on;
   return on;
@@ -60,6 +60,7 @@ function crossed(mine: House[]): void {
     const far = Math.max(...some.flatMap((h) => (h.hung ? [] : h.edges.map((e, i) => { const mx = e.x + (e.dx * e.L) / 2 - x, mz = e.z + (e.dz * e.L) / 2 - z; return s * (e.dz * az + e.dx * ax) > 0.9 && Math.abs(mx * ax + mz * az - w.at) < e.L / 2 - 2 && Math.min(...h.gothic!.bare[i]) - Math.max(e.ga, e.gb) < 1.5 ? s * (-mx * az + mz * ax) : 0; }))), 0);
     if (far < w.far - 6 || far > w.far + 16) continue;
     const m = Math.max(far, w.far) + 0.4; w.h.cross = { x: x + ax * w.at - az * m * s, z: z + az * w.at + ax * m * s, nx: -az * s, nz: ax * s, half: Math.min(9.5, w.L / 2), top: w.top, deep: Math.abs(far - w.far) + 1 };
+    for (const h of some) (h.gothic!.shun ??= []).push({ x: w.h.cross.x, z: w.h.cross.z, dx: w.h.cross.nz, dz: -w.h.cross.nx, r: w.h.cross.half + 1.6 });
   }
 }
 /** Does one of its walls run through here? */
@@ -99,7 +100,7 @@ export function gothic(all: House[], great: House[], lat: number, lon: number, r
   if (mine.length > 420) return;
   for (const h of mine) {
     const s = STONES.find(([a, b, r]) => Math.hypot((b - lon) * k - h.x, (lat - a) * 111195 - h.z) < r);
-    if (s) { s[3].forEach((v, i) => { h.facts[i] = v; h.facts[8 + i] = Math.min(0.62, v * 1.12); }); h.facts[3] = 19; }
+    if (s) { s[3].forEach((v, i) => { h.facts[i] = v; h.facts[8 + i] = Math.min(0.62, v * 1.12); if (!/^(dome|onion)$/.test(h.roof)) h.facts[16 + i] = [0.075, 0.048, 0.032][i]; else if (h.area < 60) h.facts[16 + i] = v; /* (a dome wears this color, a door as well) */ if (h.area < 60 && h.roof !== 'flat') h.facts[4 + i] = v; }); h.facts[3] = 19; if (h.area < 60 && h.roof !== 'flat') h.facts[7] = 18; /* (its needles are of stone as well) */ }
     else { // (one church is of one stone, whatever color the map gives a scrap of it)
       const t = [...great].sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
       if (t && t !== h && !h.belfry && (t.facts[3] === 19 || t.facts[3] === 16)) for (const i of [0, 1, 2, 3, 8, 9, 10]) h.facts[i] = t.facts[i];
@@ -126,7 +127,7 @@ export function gothic(all: House[], great: House[], lat: number, lon: number, r
     if (h.roof === 'gabled' && h.area > 500 && h.edges.length === 4 && at(h, TILED)) { h.gothic.tiled = true; [h.facts[16], h.facts[17], h.facts[18]] = [0.44, 0.36, 0.1]; }
     h.towered = true; h.facts[23] = 3;
 
-    if (h.roof !== 'flat' && h.facts[7] !== 20 && h.facts[7] !== 22) { h.facts[7] = 21; if (h.facts[4] > 0.2) { h.facts[4] = 0.12; h.facts[5] = 0.122; h.facts[6] = 0.128; } } // (its roof is of slate, not of plaster)
+    if (h.roof !== 'flat' && h.facts[7] !== 20 && h.facts[7] !== 22 && h.facts[7] !== 18) { h.facts[7] = 21; if (h.facts[4] > 0.2) { h.facts[4] = 0.12; h.facts[5] = 0.122; h.facts[6] = 0.128; } } // (its roof is of slate, not of plaster)
   }
   // (a city has more than one: Paris' great front went to a church across the river that is longer than Notre-Dame)
   const left = new Set(great), sets: House[][] = [];

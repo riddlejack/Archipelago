@@ -24,7 +24,9 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
   const e = nave.edges.reduce((a, b) => (b.L > a.L ? b : a)), s = (e.dx > 0.25 || (Math.abs(e.dx) <= 0.25 && e.dz < 0) ? -1 : 1) * (turned ? -1 : 1), ax = e.dx * s, az = e.dz * s, dx = az, dz = -ax; // (out of the front, and along it)
   const far = (x: number, z: number): number => (x - nave.x) * ax + (z - nave.z) * az, side = (x: number, z: number): number => (x - nave.x) * dx + (z - nave.z) * dz;
   // the two towers that flank it: alike in height, one on each side, and nothing further west
-  const own = great.filter((t) => !t.hung && t.area > 45 && Math.hypot(t.x - nave.x, t.z - nave.z) < 105 && far(t.x, t.z) > 8);
+  // (where only its spire was found, the tower is what bears that: Burgos)
+  const bears = (t: House): House => (t.hung ? all.filter((o) => !o.hung && o.use === 'church' && o.area > 45 && o.area < 500 && Math.hypot(o.x - t.x, o.z - t.z) < 3.5 && top(o) > t.foot - 3).sort((p, q) => top(q) - top(p))[0] ?? t : t);
+  const own = [...new Set(great.map(bears))].filter((t) => !t.hung && t.area > 45 && Math.hypot(t.x - nave.x, t.z - nave.z) < 105 && far(t.x, t.z) > 8);
   let pair: [House, House] | null = null, best = 0;
   for (const a of own) for (const b of own) {
     const u = side(a.x, a.z), v = side(b.x, b.z);
