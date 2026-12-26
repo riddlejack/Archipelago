@@ -242,9 +242,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       const a = points[i], q = b * m + a, c = k[o], x = (i + 0.5) * cell - l.half;
       if (q !== was) { was = q; sl = Math.hypot(h[q + 1] - h[q - 1], h[q + m] - h[q - m]) / (2 * l.cell); }
       if (bank && bank[q] < 8 && bank[q] > 0 && sl > 0.4 && sl < 2.2 && c !== SAND) k[o] = GRASS; // (the bank of a town's river is grown over)
+      else if (r === 0 && plot.wine && c === ROCK && sl < 1.6) k[o] = SCRUB; // (what the map calls a cliff between two vineyards is a bank a man high, with brambles on it)
       else if (sl > 0.62 && !BUILDS[c] && c !== SAND && c !== SNOW) {
-        const g = seen ? green(s!, x, z) : 0.4, hold = (c === SOIL && told[o] ? 62 /* (a slope of vines is earth between low walls, too fine for the heights to tell) */ : c === FOREST ? 52 : 38) + 9 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
-        if (sl > Math.tan((hold * Math.PI) / 180)) k[o] = ROCK;
+        const g = seen ? green(s!, x, z) : 0.4, hold = (c === SOIL && told[o] ? 80 /* (a slope of vines is earth between low walls, too fine for the heights to tell) */ : r === 0 && plot.wine ? 74 /* (and the banks between two of them are grown over) */ : c === FOREST ? 52 : 38) + 9 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
+        if (sl > Math.tan((Math.min(hold, 84) * Math.PI) / 180)) k[o] = ROCK;
       } else if (c === PAVING && sl > 0.55) k[o] = SOIL;
       if (s) {
         const e = row < 0 || columns[i] < 0 ? -1 : row + columns[i], p0 = e < 0 ? -1 : s.rgb[e];

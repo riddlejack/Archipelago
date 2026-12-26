@@ -25,16 +25,18 @@ export function prune(trees: Trees, image: HTMLImageElement, c: Camera): number 
   }
   // (black and white, or brown all over like an old print: there only what is as bright as the sky is surely no leaf)
   const plain = color < 2 || blue < 0.01, leaf = Array.from({ length: w * h }, (_, k) => { const [R, G, B] = px.subarray(4 * k); return plain ? R + G + B < 510 : leafy(R, G, B); });
-  return trees.fell(c.x, c.z, FAR, (x, y, z, high, wide) => {
+  return trees.fell(c.x, c.z, FAR, (x, y, z, high, broad) => {
+    // (under a crown one sees the twigs that hang out of its round, and a few of them are enough to hide a tower)
+    const over = Math.hypot(x - c.x, z - c.z) < 1.5 * broad, wide = over ? 1.3 * broad : broad, deep = (over ? 0.5 : 0.38) * high;
     // an egg for the crown, and each spot of the photo looks whether it would see it
-    const mx = (x - c.x) / wide, my = (y + 0.62 * high - c.y) / (0.38 * high), mz = (z - c.z) / wide, m = mx * mx + my * my + mz * mz;
+    const mx = (x - c.x) / wide, my = (y + 0.62 * high - c.y) / deep, mz = (z - c.z) / wide, m = mx * mx + my * my + mz * mz;
     let all = 0, green = 0;
     for (let k = 0; k < leaf.length; k++) {
-      const a = ways[3 * k] / wide, b = ways[3 * k + 1] / (0.38 * high), d = ways[3 * k + 2] / wide, n = a * a + b * b + d * d, s = a * mx + b * my + d * mz;
+      const a = ways[3 * k] / wide, b = ways[3 * k + 1] / deep, d = ways[3 * k + 2] / wide, n = a * a + b * b + d * d, s = a * mx + b * my + d * mz;
       if (m > 1 && (s <= 0 || s * s < n * (m - 1))) continue;
       all++;
       if (leaf[k]) green++;
     }
-    return all > 0.01 * leaf.length && green < 0.3 * all;
+    return all > (over ? 0 : 0.01) * leaf.length && green < 0.3 * all;
   });
 }
