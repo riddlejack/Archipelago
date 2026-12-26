@@ -7,15 +7,7 @@ export interface Guess { lat: number; lon: number; radius: number; chance: numbe
 
 const EXAMPLE = 'PLACE 12.34567, -98.76543 | 0.3 km | 60 % | facing 135 +- 20 | name of the spot, town, country';
 const WIDE = 'ACROSS 67', HIGH = 'HIGH 1.6', LAND = 'LINE 0,31 4,33.5 8,34; 60,30 64,29';
-export const QUESTION = `Where was the photo taken that I am giving you with this?
-
-Find where the CAMERA stood. Look at signs, buildings, plants, road markings, the shape of the land and the line of the hills. If you can search the web or look at maps, use them to pin the spot down, for a few minutes at most.
-
-If this is mainly a picture of a person, or was taken indoors, don't guess. Answer only: ASK ME
-
-Otherwise give up to five places, best first: the exact spot if you can name it, then truly different spots, towns or countries that would fit as well, not small shifts of the first. A program will hold my photo against the map at each of them, so be honest about how far off you may be. Below 1 km only if you recognize this very spot; if you recognize the area but not the spot, say how large the area is; if nothing in the photo names the place, say how far your guess could really be off, 50 or 200 km. End your answer with one line for each place, just like this:
-
-${EXAMPLE}
+const ANSWER = `${EXAMPLE}
 
 That is the latitude and longitude in degrees, the radius in km that you are 80 percent sure of, the chance that it is this place, which way the camera looked there, and its name. FACING is the compass direction from the camera to the middle of the photo, in degrees clockwise from north (90 is east), and how far off that may be: work it out from which street or side of a building it shows, from what stands behind it on a map, or from the shadows and the time of day. If you can't, say +- 180.
 
@@ -26,6 +18,36 @@ ${HIGH}
 ${LAND}
 
 ACROSS is how many degrees you think the photo sees across its long side (a phone's main camera about 67, its wide one about 100 to 105, a long lens 10 to 30). HIGH is how many meters the camera was above the ground or street right below it: 1.6 for somebody standing, also on a bridge or a hill, and more from a window, a balcony, a roof, a tower, a ship or a drone. LINE is the edge where the sky meets far land (hills, mountains, islands, a far coast) or the open sea, traced by eye: points as percent of the photo's width from the left and of its height from the top, from left to right, one about every 3 to 5 percent and at every peak, dip and bend. Put a semicolon where something near hides that edge (trees, roofs, poles, people) or a cloud covers it, and go on after it. Pale snow against a pale sky counts. Write LINE none if there is no far land or sea.`;
+/** The question for the visitor's AI. `tools`: where the page keeps the map tool (tools/spot/), for an AI that can run commands. */
+export const question = (tools?: string): string => `Where was the photo taken that I am giving you with this?
+
+Find where the CAMERA stood. Look at signs, buildings, plants, road markings, the shape of the land and the line of the hills. If you can search the web or look at maps, use them to pin the spot down, for a few minutes at most.
+
+If this is mainly a picture of a person, or was taken indoors, don't guess. Answer only: ASK ME
+
+Otherwise give up to five places, best first: the exact spot if you can name it, then truly different spots, towns or countries that would fit as well, not small shifts of the first. A program will hold my photo against the map at each of them, so be honest about how far off you may be. Below 1 km only if you recognize this very spot; if you recognize the area but not the spot, say how large the area is; if nothing in the photo names the place, say how far your guess could really be off, 50 or 200 km.${tools ? `
+
+If you can run commands, look a second time with a map. It brings most photos from hundreds of meters to some fifteen, so it is worth half a minute. Put ${tools}map.mjs, ${tools}sheet.mjs and ${tools}chrome.mjs into an empty folder (short scripts that only draw OpenStreetMap; they need Node and Chrome, and send nothing of the photo) and run
+
+node map.mjs --at LAT,LON --km KM --out map.png
+
+round your best guess, with KM 1.2 times your radius, 0.25 to 1.5. Look at map.png: which street, corner, quay or path sees the things in the photo in that order from left to right? Then draw it closer round that spot, with your view as a cone: --km 0.2 --mark LAT,LON,FACING,ACROSS. What stands in the cone must be what the photo shows, in the same order. Move the spot until it is, read it off the grid to five decimals, and give the radius you then believe, 0.01 km if you are that sure.` : ''}
+
+End your answer with one line for each place, just like this:
+
+${ANSWER}`;
+const NAMED = 'Named on the map:';
+/** The second one, that goes with a map the page has drawn (closer.ts). */
+export const again = (words: string): string => `Here is a map round the place you named, north up. Red lines are latitudes, blue ones longitudes; houses carry their heights, and an orange cone, if there is one, is the view you had in mind.
+
+Hold my photo against it. What is seen from left to right, near and far? Which street, corner, quay or path sees these things in this order? Work out from two things on the map which way the camera looked. Read the spot where the CAMERA stood off the grid to five decimals, and say honestly how far off you may still be, 0.01 km if you are sure of the corner. If the photo can't have been taken on this map, name the place you now believe in.
+
+${NAMED}
+${words}
+
+End your answer with one line for each place, the best first, just like this:
+
+${ANSWER}`;
 
 /** What it says of the photo itself: the degrees it sees across its long side, how high the camera was, and the edge of far land as points in shares of its width and height, a list for each stretch. */
 export interface Eyed { across: number | null; /** meters over the ground below, where that is more than somebody standing there */ high: number | null; line: [number, number][][] }
@@ -39,6 +61,7 @@ const NUMBER = '[-+]?\\d{1,3}[.]\\d+', PAIR = new RegExp(`(${NUMBER})\\s*°?\\s*
 /** What an AI has answered: its places, best first; 'ask' where it was told not to guess; null where there is no place in it. */
 export function guesses(answer: string): Guess[] | 'ask' | null {
   const out: Guess[] = [];
+  if (answer.includes(NAMED)) return null; // (the second question, pasted by mistake)
   for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\bPLACE\s)/)) {
     const line = raw.replace(/[*`_]/g, ''), p = PAIR.exec(line);
     if (!p || line.includes('12.34567, -98.76543')) continue;

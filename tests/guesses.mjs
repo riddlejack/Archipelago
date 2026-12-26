@@ -1,6 +1,6 @@
 // What people's AIs answer to "where was this taken" (site/src/reveal/guesses.ts): are the places read out of it?
 //   node --experimental-strip-types --no-warnings tests/guesses.mjs
-import { eyed, guesses, QUESTION } from '../site/src/reveal/guesses.ts';
+import { again, eyed, guesses, question } from '../site/src/reveal/guesses.ts';
 const tests = [
   ['as asked', 'It is the bridge.\n\nPLACE 41.88880, -87.62420 | 0.1 km | 70 % | Michigan Avenue Bridge, Chicago, USA\nPLACE -33.85, 151.21 | 12 km | 20 % | Sydney', [[41.8888, -87.6242, 0.1, 0.7, 'Michigan Avenue Bridge, Chicago, USA'], [-33.85, 151.21, 12, 0.2, 'Sydney']]],
   ['all in one line, as some apps paste it', 'PLACE 41.88880, -87.62420 | 0.1 km | 70 % | Chicago PLACE 48.85, 2.35 | 3 km | 5 % | Paris', [[41.8888, -87.6242, 0.1, 0.7, 'Chicago'], [48.85, 2.35, 3, 0.05, 'Paris']]],
@@ -8,7 +8,8 @@ const tests = [
   ['compass letters and meters', 'PLACE 33.8568° S, 151.2153° E | 150 m | 90% | Opera House', [[-33.8568, 151.2153, 0.15, 0.9, 'Opera House']]],
   ['only coordinates', '48.8584, 2.2945', [[48.8584, 2.2945, 5, null, '']]],
   ['told not to guess', 'ASK ME', 'ask'],
-  ['the question itself, pasted by mistake', QUESTION, null],
+  ['the question itself, pasted by mistake', question('https://example.org/spot/'), null],
+  ['the second question, pasted by mistake', again('48.85198, 2.40145  cafe: Le Buzenval'), null],
   ['nothing in it', 'I am sorry, I can\u2019t tell. Perhaps 2 or 3 places in Europe.', null],
   ['no such place', 'PLACE 141.2, 300.5 | 1 km | 10 % | nowhere', null],
 ];
