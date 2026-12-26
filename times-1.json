@@ -1,0 +1,345 @@
+[
+ {
+  "name": "naperville",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 46,
+   "longest": 2383,
+   "late": 23,
+   "aside": true
+  },
+  "spots": {
+   "at": {
+    "locality": "Naperville",
+    "country": "United States",
+    "cc": "US",
+    "rc": "US-IL"
+   },
+   "views": [
+    [
+     "Along Appomattox Circle",
+     0,
+     0,
+     282,
+     3.278
+    ],
+    [
+     "Along Merrimac Circle",
+     -157.12,
+     59.19,
+     219.6,
+     2.94
+    ],
+    [
+     "Along Williamsburg Drive",
+     75.8,
+     -102.53,
+     180.6,
+     3.254
+    ],
+    [
+     "Along Montgomery Court",
+     -198.49,
+     -34.23,
+     230.3,
+     2.531
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json",
+   "404 http://127.0.0.1:49171/site/data/skies/16.json",
+   "404 http://127.0.0.1:49171/site/data/skies/15.json",
+   "404 http://127.0.0.1:49171/site/data/tall/laid/index.json"
+  ],
+  "opened": 55.1,
+  "there": 73.6,
+  "stops": [
+   {
+    "at": 2181,
+    "ms": 1296,
+    "card": []
+   },
+   {
+    "at": 3536,
+    "ms": 632,
+    "card": []
+   },
+   {
+    "at": 4225,
+    "ms": 367,
+    "card": []
+   },
+   {
+    "at": 4927,
+    "ms": 326,
+    "card": []
+   },
+   {
+    "at": 5980,
+    "ms": 599,
+    "card": [
+     "createRenderPipeline 1 12"
+    ]
+   },
+   {
+    "at": 7843,
+    "ms": 297,
+    "card": []
+   },
+   {
+    "at": 9418,
+    "ms": 726,
+    "card": [
+     "createShaderModule 9 159",
+     "writeTexture 2 18",
+     "writeBuffer 29 10"
+    ]
+   },
+   {
+    "at": 10143,
+    "ms": 1123,
+    "card": []
+   },
+   {
+    "at": 11266,
+    "ms": 506,
+    "card": []
+   },
+   {
+    "at": 12497,
+    "ms": 4718,
+    "card": [
+     "writeTexture 54 1286",
+     "createShaderModule 4 82",
+     "createPipelineLayout 2 35"
+    ]
+   },
+   {
+    "at": 17214,
+    "ms": 1230,
+    "card": [
+     "writeTexture 26 850",
+     "submit 47 18"
+    ]
+   },
+   {
+    "at": 18579,
+    "ms": 370,
+    "card": []
+   },
+   {
+    "at": 18949,
+    "ms": 1061,
+    "card": []
+   },
+   {
+    "at": 20009,
+    "ms": 564,
+    "card": [
+     "writeTexture 12 173",
+     "createBindGroup 131 31",
+     "createBuffer 121 24",
+     "submit 33 15",
+     "getMappedRange 120 11"
+    ]
+   },
+   {
+    "at": 20573,
+    "ms": 612,
+    "card": [
+     "writeTexture 12 60",
+     "submit 52 17"
+    ]
+   },
+   {
+    "at": 21695,
+    "ms": 320,
+    "card": [
+     "submit 19 13"
+    ]
+   },
+   {
+    "at": 22015,
+    "ms": 293,
+    "card": []
+   },
+   {
+    "at": 22308,
+    "ms": 314,
+    "card": [
+     "writeTexture 14 213",
+     "createRenderPipelineAsync 1 15",
+     "createBuffer 141 11"
+    ]
+   },
+   {
+    "at": 22623,
+    "ms": 817,
+    "card": [
+     "writeTexture 14 716",
+     "submit 35 15"
+    ]
+   },
+   {
+    "at": 23685,
+    "ms": 674,
+    "card": [
+     "submit 38 24"
+    ]
+   },
+   {
+    "at": 24359,
+    "ms": 401,
+    "card": []
+   },
+   {
+    "at": 25075,
+    "ms": 424,
+    "card": [
+     "writeBuffer 2 31",
+     "submit 19 17"
+    ]
+   },
+   {
+    "at": 25710,
+    "ms": 452,
+    "card": []
+   },
+   {
+    "at": 26162,
+    "ms": 251,
+    "card": []
+   },
+   {
+    "at": 27044,
+    "ms": 379,
+    "card": [
+     "submit 19 31"
+    ]
+   },
+   {
+    "at": 28054,
+    "ms": 287,
+    "card": [
+     "copyExternalImageToTexture 1 16"
+    ]
+   },
+   {
+    "at": 28341,
+    "ms": 407,
+    "card": [
+     "submit 26 53"
+    ]
+   },
+   {
+    "at": 28747,
+    "ms": 255,
+    "card": []
+   },
+   {
+    "at": 29211,
+    "ms": 294,
+    "card": []
+   },
+   {
+    "at": 29505,
+    "ms": 501,
+    "card": [
+     "submit 13 280"
+    ]
+   },
+   {
+    "at": 33087,
+    "ms": 426,
+    "card": []
+   },
+   {
+    "at": 33513,
+    "ms": 619,
+    "card": []
+   },
+   {
+    "at": 37808,
+    "ms": 2842,
+    "card": [
+     "writeTexture 21 2126",
+     "createBuffer 103 24"
+    ]
+   },
+   {
+    "at": 42776,
+    "ms": 436,
+    "card": []
+   },
+   {
+    "at": 43865,
+    "ms": 473,
+    "card": []
+   },
+   {
+    "at": 44338,
+    "ms": 329,
+    "card": []
+   },
+   {
+    "at": 44919,
+    "ms": 288,
+    "card": []
+   },
+   {
+    "at": 45337,
+    "ms": 807,
+    "card": [
+     "writeTexture 13 129",
+     "copyExternalImageToTexture 3 32"
+    ]
+   },
+   {
+    "at": 46198,
+    "ms": 6351,
+    "card": [
+     "writeTexture 56 6254",
+     "getMappedRange 530 28",
+     "copyExternalImageToTexture 1 17"
+    ]
+   },
+   {
+    "at": 52978,
+    "ms": 278,
+    "card": []
+   },
+   {
+    "at": 63426,
+    "ms": 408,
+    "card": []
+   },
+   {
+    "at": 64000,
+    "ms": 329,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1825,\"map\":3633,\"sat\":4083,\"called\":4107,\"close\":7463,\"heights\":7571,\"places\":7985,\"rise\":7987,\"water\":11164,\"roads\":27809,\"near\":31505,\"ground\":32226,\"houses\":32978,\"trees\":35953,\"views\":36672,\"afield\":37317,\"pictures\":42395,\"yards\":42395,\"all\":42404}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
