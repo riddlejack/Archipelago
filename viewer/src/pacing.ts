@@ -306,8 +306,9 @@ export class Whole {
 /** How much of what a picture shown from elsewhere can bear is asked of it: over 1 it is seen to come apart, and the world is to be drawn whole in each frame, however few there are and
  *  however coarse. `speed` and `turn`: metres and turns (radians) a second; `takes`: ms from one world to the next; `clear`: metres to what is near. Things that are near go apart by the way the
  *  camera has gone, over how far off they are; and turning, one side of the picture comes in empty: a twenty-fifth of its width is the most that nobody sees. (GitHub's Mac, 2026-12-25: a
- *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.) */
-export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.35, ((turn * takes) / 2000) / 0.045); }
+ *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.)
+ *  A tenth of the way to what is near is as far as its edge can go without being seen to fray, and `clear` is half that way: 0.2 (0.35 until films of 2026-12-26). */
+export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.2, ((turn * takes) / 2000) / 0.045); }
 
 /** How much larger a picture has to be, each way, to be shown turned by so much (radians, sideways and upward; `kx`, `ky`: the lens, one over the tangent of half its angle) with nothing missing,
  *  and how far it may be turned then: a sixth more is the most. It is more than the angle on the side one turns to; and as everything there is nearer to the plane of the lens, it is farther from the

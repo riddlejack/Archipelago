@@ -817,7 +817,7 @@ export class App {
     // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on
     // like that. And no edge comes in empty by more than a hundredth of the window (over)
     const held = dt > 0.2 ? 0.4 : 1;
-    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
+    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.26 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());
@@ -880,12 +880,14 @@ export class App {
     let near = up;
     if (roofs) for (const t of [0, 0.15, 0.3]) {
       const x = e.x + v.x * t, y = e.y + v.y * t, z = e.z + v.z * t;
-      if (roofs.most < y - near * 2) continue;
-      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(SKYLINE ? this.far?.skyline.clear(x, y, z, near * 2) ?? 0 : 0, 15, y - roofs.most) * 0.5); continue; } // (known by the block out there, and off the map not at all)
-      near = Math.min(near, Math.max(0, y - roofs.at(x, z)) * 0.5);
+      if (roofs.peak < y - near * 2) continue;
+      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(SKYLINE ? this.far?.skyline.clear(x, y, z, near * 2) ?? 0 : 0, 15, y - roofs.peak) * 0.5); continue; } // (known by the block out there, and off the map not at all)
+      // (`roughly`: whatever stands there. What nothing can be hidden behind is near all the same: Marina City's open floors and a tower on legs were not there at all for `at`, and a flight past
+      // them at a ship's length had them in shreds, on GitHub's Mac, 2026-12-26)
+      near = Math.min(near, Math.max(0, y - roofs.roughly(x, z)) * 0.5);
       for (const d of [6, 12, 20, 32, 50, 75]) {
         if (d * 0.5 >= near) break;
-        for (let k = 0; k < 12; k++) near = Math.min(near, Math.hypot(d, Math.max(0, y - roofs.at(x + Math.sin(k * 0.5236) * d, z + Math.cos(k * 0.5236) * d))) * 0.5);
+        for (let k = 0; k < 12; k++) near = Math.min(near, Math.hypot(d, Math.max(0, y - roofs.roughly(x + Math.sin(k * 0.5236) * d, z + Math.cos(k * 0.5236) * d))) * 0.5);
       }
     }
     return Math.max(3, near);

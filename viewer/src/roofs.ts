@@ -17,6 +17,8 @@ const ALOFT = 3, WALL = 1.2;
 export class Roofs {
   /** the highest there is */
   readonly most: number = -Infinity;
+  /** ... of whatever stands there, also of what hides nothing (`roughly`) */
+  peak = -Infinity;
   private readonly top: Float32Array;
   /** the same without the caution: a house told in parts, one on the other, has undersides all through it and is missing above */
   private readonly all: Float32Array;
@@ -56,7 +58,7 @@ export class Roofs {
     }
     // (an upper part may stand on a lower one)
     for (const f of aloft.sort((p, q) => p.y - q.y)) fill(f.P, f.a, f.b, f.c, 0, (k, y) => { if (top[k] < f.y - ALOFT) open[k] = 1; else if (y > top[k]) top[k] = y; });
-    for (let k = 0; k < N * N; k++) if (!open[k]) this.sure[k] = top[k];
+    for (let k = 0; k < N * N; k++) { if (!open[k]) this.sure[k] = top[k]; if (top[k] > this.peak) this.peak = top[k]; }
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) if (top[j * N + i] > -Infinity) this.settle(j * N + i);
   }
 
@@ -88,7 +90,7 @@ export class Roofs {
       const faces = K[ix[i] * 4 + 1];
       if (!faces) continue;
       fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 0, (k, y) => {
-        if (high && faces > 25 && y > this.all[k]) this.all[k] = y;
+        if (high && faces > 25 && y > this.all[k]) { this.all[k] = y; if (y > this.peak) this.peak = y; }
         if (!this.behind) return;
         const m = (this.met ??= { k: new Uint32Array(1 << 16), y: new Float32Array(1 << 16), under: new Uint8Array(1 << 16), n: 0 });
         if (m.n === m.k.length) { m.k = longer(m.k); m.y = longer(m.y); m.under = longer(m.under); }
