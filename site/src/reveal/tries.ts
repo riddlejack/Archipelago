@@ -65,16 +65,18 @@ const CLEARLY = 0.3;
 export async function tries(picture: HTMLImageElement, all: Guessed[], lens: number[] | null, bearing: number | null, eyed: { across: number | null; high: number | null } | undefined, signal: AbortSignal, /** whether more than the lines says so */ vouched: (f: Fit) => boolean, on: (g: Group, i: number, of: number) => void): Promise<Fit | null> {
   const places = groups(all);
   let best: Fit | null = null, bar = 0, held: Fit | null = null;
+  const { width: w, height: h } = picture, wide = eyed?.across && !lens ? (w > h ? (2 * Math.atan((Math.tan((eyed.across * Math.PI) / 360) * h) / w) * 180) / Math.PI : eyed.across) : null;
   for (const [i, g] of places.entries()) {
     if (signal.aborted) return null;
     on(g, i, places.length);
     const t0 = performance.now(), f = await at(picture, g, lens, bearing, eyed?.high ?? null, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
     console.debug('tried:', i + 1, 'of', places.length, f?.sure ?? 'nothing', f?.score.toFixed(2), Math.round(performance.now() - t0), JSON.stringify(f && [f.lat, f.lon, f.bearing, f.vfov]));
+    // (a lens half as long and a few steps back draw nearly the same picture: whoever knows the spot to some meters knows the lens better than the lines do)
+    if (f && wide && all[0].error <= 100 && Math.abs(Math.log(Math.tan((f.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) > 0.35) { f.sure = 'no'; f.match = 0; }
     if (f?.sure === 'yes' && (!i || vouched(f))) return f;
     if (f && !i) {
       bar = f.score + CLEARLY;
-      const { width: w, height: h } = picture, wide = eyed?.across && !lens ? (w > h ? (2 * Math.atan((Math.tan((eyed.across * Math.PI) / 360) * h) / w) * 180) / Math.PI : eyed.across) : f.vfov;
-      held = { ...f, lat: g.lat, lon: g.lon, bearing: bearing ?? g.bearing ?? f.bearing, pitch: Math.abs(f.pitch) < 12 ? f.pitch : 0, roll: 0, vfov: wide, eye: eyed?.high ?? 1.6, loose: 0, sure: 'no', score: 0, tops: [], error: all[0].error };
+      held = { ...f, lat: g.lat, lon: g.lon, bearing: bearing ?? g.bearing ?? f.bearing, pitch: Math.abs(f.pitch) < 12 ? f.pitch : 0, roll: 0, vfov: wide ?? f.vfov, eye: eyed?.high ?? 1.6, loose: 0, sure: 'no', score: 0, tops: [], error: all[0].error };
       // (from a spot read off a map it is steps to the right camera: what lies well on the photo there is nearer to it than the spot itself, also where one house alone
       // is too little to be sure of)
       const turned = g.bearing === null ? 0 : Math.abs(((f.bearing - g.bearing + 540) % 360) - 180);

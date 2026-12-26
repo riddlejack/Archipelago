@@ -62,9 +62,9 @@ const NUMBER = '[-+]?\\d{1,3}[.]\\d+', PAIR = new RegExp(`(${NUMBER})\\s*°?\\s*
 export function guesses(answer: string): Guess[] | 'ask' | null {
   const out: Guess[] = [];
   if (answer.includes(NAMED)) return null; // (the second question, pasted by mistake)
-  for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\bPLACE\s)/)) {
+  for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\b(?:PLACE|LINE|ACROSS|HIGH)\s)/)) {
     const line = raw.replace(/[*`_]/g, ''), p = PAIR.exec(line);
-    if (!p || line.includes('12.34567, -98.76543')) continue;
+    if (!p || line.includes('12.34567, -98.76543') || /^\s*(LINE|ACROSS|HIGH)\b/i.test(line)) continue; // (points of the far land's edge look like places)
     const lat = +p[1] * (p[2]?.toUpperCase() === 'S' && +p[1] > 0 ? -1 : 1), lon = +p[3] * (p[4]?.toUpperCase() === 'W' && +p[3] > 0 ? -1 : 1);
     if (Math.abs(lat) > 85 || Math.abs(lon) > 180) continue;
     let rest = line.slice(p.index + p[0].length);
