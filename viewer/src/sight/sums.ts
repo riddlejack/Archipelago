@@ -185,12 +185,24 @@ export function cameraOf(mine: Points, w: number, h: number, theirs: Told[], loo
   const within = (c: Camera, near: number): number[] => Array.from({ length: s.n }, (_, i) => i).filter((i) => off(c, s, i) < near * near);
   let c: Camera & { loose: number } = { ...g.camera, loose: Infinity }, use = within(c, NEAR);
   for (let k = 0; k < 3; k++) { c = settle(c, s, use); const n = within(c, 3); if (n.length < 8) return null; use = n; }
-  const first = new Set(use.map((i) => s.of[i])).size;
-  for (const [near, least] of [[14, 0.5], [7, 0.45], [4, 0.4]]) {
-    s = look(c, mine, w, h, theirs, looks, near, least);
-    use = within(c, near + 4);
-    for (const tight of [near, 3, 3]) { if (use.length < 8) return null; c = settle(c, s, use); use = within(c, tight); }
+  const first = new Set(use.map((i) => s.of[i])).size, start = c, deep = middleOf(use.map((i) => [0, 1, 2].reduce((v, k) => v + c.turn[6 + k] * (s.world[3 * i + k] - c.at[k]), 0)));
+  // A long lens from afar and a short one from near show a flat front almost alike, and the points found so far were picked by the lens first guessed. So other lenses get their
+  // turn, each from as far off as keeps the size of things, and the one that explains most wins.
+  let best: { c: Camera & { loose: number }; s: Shared; use: number[]; worth: number } | null = null;
+  for (const k of [1, 0.8, 1.25, 0.64, 1.56]) {
+    c = { ...start, at: start.at.map((v, i) => v + start.turn[6 + i] * deep * (1 - k)), focal: start.focal * k };
+    for (const [near, least] of [[14, 0.5], [7, 0.45], [4, 0.4]]) {
+      s = look(c, mine, w, h, theirs, looks, near, least);
+      use = within(c, near + 4);
+      for (const tight of [near, 3, 3]) { if (use.length < 8) break; c = settle(c, s, use); use = within(c, tight); }
+      if (use.length < 8) break;
+    }
+    if (use.length < 8) continue;
+    const worth = use.reduce((v, i) => v + 1 - off(c, s, i) / 9, 0);
+    if (!best || worth > best.worth) best = { c, s, use, worth };
   }
+  if (!best) return null;
+  ({ c, s, use } = best);
   if (use.length < 8) return null;
   const span = (k: number, all: number): number => { const v = use.map((i) => s.xy[2 * i + k]).sort((a, b) => a - b); return (v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)]) / all; };
   return { ...c, points: use.length, first, span: Math.min(span(0, w), span(1, h)) };
