@@ -13,6 +13,7 @@ import { draft, forget, from, ready, Rest, type Step, type Told } from './draft'
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
+import { guesses as places_, QUESTION } from './reveal/guesses';
 import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
@@ -183,6 +184,7 @@ function fit(): void {
   for (let tight = 0; tight <= 4; tight++) {
     document.body.dataset.tight = String(tight);
     const words = all.filter((x) => x.offsetHeight), foot = tabs.offsetHeight ? tabs.getBoundingClientRect().top : innerHeight;
+    if (!words.length) break; // (an AI is being asked: the picture stays as it was)
     const left = frame.root.offsetHeight + foot - 14 - words[words.length - 1].getBoundingClientRect().bottom - (innerWidth < innerHeight ? 104 : 0);
     if (left < wide * .35 && tight < 4) continue;
     document.body.style.setProperty('--frame', `${Math.round(Math.max(96, Math.min(wide * .65, left)))}px`);
@@ -268,15 +270,34 @@ function waits(s: Shot | null): void {
   document.body.toggleAttribute('data-photo', !!s);
   finder.ask(s ? 'Place, street or address' : 'Or any place on Earth');
   frame.show(s?.url ?? null);
-  if (!s) { lying.replaceChildren(); dispatchEvent(new Event('resize')); return; }
+  if (!s) { document.body.removeAttribute('data-asks'); lying.replaceChildren(); dispatchEvent(new Event('resize')); return; }
+  document.body.removeAttribute('data-asks');
   const phone = /iPhone|iPad/.test(navigator.userAgent);
   const old = el('input', { type: 'checkbox', onchange: () => { s.old = old.checked; } });
   old.checked = !!s.old;
   lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Type what you know, or find the spot on the globe. ', word('Take it off again', () => waits(null))),
+    el('p', {}, word('I don\u2019t know. Ask my AI', () => asks(s))),
     el('label', {}, old, 'It\u2019s an old print'),
     ...(phone ? [el('p', { class: 'aside' }, 'Next time, tap Options in the photo picker and turn on Location, and it goes there by itself.')] : []));
   dispatchEvent(new Event('resize')); // (the globe makes room for it)
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
+}
+/** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
+function asks(s: Shot): void {
+  const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' });
+  const copy = el('button', { type: 'button', class: 'main', onclick: () => { void navigator.clipboard.writeText(QUESTION).then(() => { copy.textContent = 'Copied. Copy it again'; }, () => { field.value = QUESTION; field.select(); aside.textContent = 'Copy it from the field above, then empty the field.'; }); } }, 'Copy the question');
+  const read = (): void => {
+    const all = places_(field.value);
+    if (all === 'ask') { back(); lying.querySelector('p')!.prepend('Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this? '); return; }
+    if (!all) { aside.textContent = field.value.trim() ? 'There is no place in that. It needs the lines that begin with PLACE.' : ''; return; }
+    if (now) home();
+    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all })); // (the same photo, not a copy: the page lets go of the picture of any other)
+  };
+  const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
+  lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
+  document.body.toggleAttribute('data-asks', true);
+  dispatchEvent(new Event('resize'));
+  copy.focus({ preventScroll: true });
 }
 for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEventListener(k, (e) => {
   if (!e.dataTransfer?.types.includes('Files')) return;
@@ -378,7 +399,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
-    elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = undefined; waits(photo); },
+    called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
@@ -410,8 +432,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
-    const paper = rise?.hold() ?? null;
-    if (rise && !paper) earth.asleep = false;
+    const held = rise?.hold() ?? null;
+    void held?.then((p) => { if (!p) earth.asleep = false; });
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
@@ -438,6 +460,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
     reveal?.face(a);
+    const paper = await held;
+    if (gone()) return;
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there

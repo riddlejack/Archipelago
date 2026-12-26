@@ -83,6 +83,8 @@ export class SideBySide {
   private readonly on: boolean;
   /** in slices: how long a frame may make things ready, for how long it has, how many it has, and whether it left any for the next */
   private gather = false;
+  /** and whether a long shader may be written over several of them */
+  private bites = false;
   private slice_ = SLICE;
   private making = 0;
   private fresh = 0;
@@ -219,6 +221,12 @@ export class SideBySide {
           if (mine.fresh && mine.making > mine.slice_) { mine.left = true; return; }
           mine.fresh++;
           const from = performance.now(), before = mine.making;
+          // (while the page has something else to show, the longest go over several frames: that of a town's walls held the paper model up for half a second)
+          if ((mine.bites || written.halfway(object, material)) && written.can && of === scene && id === null && !camera.isOrthographicCamera && this._currentRenderContext?.renderTarget === wanted.in && !written.write(object, material, camera, lights, clipping, mine.bites ? Math.max(0, mine.slice_ - before) : Infinity)) {
+            mine.making = before + performance.now() - from;
+            mine.left = true;
+            return;
+          }
           direct.call(this, object, material, of, camera, lights, group, clipping, id);
           mine.making = before + performance.now() - from; // (it may have asked for shadows or a mirror, and those for more)
           return;
@@ -350,7 +358,8 @@ export class SideBySide {
   /** Before all is there that the first picture shows: make ready what is, a slice to each of the screen's frames, until that is done or `enough` says so. */
   async begin(frame: () => void, enough: () => boolean): Promise<void> {
     const next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, SPARED))); // (what is waited for comes in by steps, a file, then its picture: with nothing between two frames each step took one)
-    for (let k = 0; this.on && k < 200 && !enough(); k++) {
+    this.bites = new URLSearchParams(location.search).get('bites') !== 'off';
+    for (let k = 0; this.on && k < 400 && !enough(); k++) {
       this.left = false; this.fresh = this.making = 0; this.gather = true; this.made.frames++; this.slice_ = SPARED;
       const from = performance.now();
       this.as('whole', () => this.again(frame));
@@ -360,7 +369,7 @@ export class SideBySide {
       await next();
       if (!this.left && !this.unsent.size) break;
     }
-    this.gather = false; this.slice_ = SLICE;
+    this.gather = this.bites = false; this.slice_ = SLICE;
   }
 
   /** `mirrors`: what street glass and steel mirror is to be whole as well, and this has it drawn again. (A picture to keep once had it drawn after all this, in one go: 42 shaders that

@@ -17,7 +17,7 @@ from .ornament import BLANK, GILT, HOLE, LEVEL, TRIM
 
 NAME = re.compile(r"\bmahal\b|\bpalace\b|\bqila\b|\bquila\b|\bkila\b|\bgarh\b|\bkothi\b|महल|\bfort\b", re.I)
 FORT = re.compile(r"\bfort\b|\bqila\b|\bquila\b|\bkila\b|\bgarh\b", re.I)
-LATE = re.compile(r"hotel|cinema|theatre|theater|hall\b|marriage|banquet|museum shop|raj bhavan|victoria|marble|aga khan|st\.? george|william|bangalore|cubbon|lawns?\b|garden|restaurant|sweets|plaza|tower|apartment|society|residency|enclave", re.I)
+LATE = re.compile(r"hotel|cinema|theatre|theater|hall\b|marriage|banquet|museum shop|raj bhavan|victoria|marble|aga khan|st\.? george|william|bangalore|cubbon|lawns?\b|garden|resort|\bspa\b|emporium|saree|sarees|silver|\boyo\b|budget|guest|\bnear\b|paying|readymade|treebo|\brooms?\b|caf[eé]|jewel|textile|restaurant|sweets|plaza|tower|apartment|society|residency|enclave", re.I)
 
 
 def known(p: dict, area: float, cc: str, lat: float, lon: float) -> bool:
@@ -28,8 +28,19 @@ def known(p: dict, area: float, cc: str, lat: float, lon: float) -> bool:
     return p.get("class") in (None, "palace", "castle", "fort", "museum", "civic", "public", "government", "historic", "monument", "house", "residential") and not any(q.get("roof_shape") == "dome" for q, _ in p.get("parts") or [])
 
 
-STONE = (((26.924, 75.823), 6, ("#c9745a", "#c46c52", "#cf7f66")), ((26.913, 70.913), 30, ("#cfa565", "#c79b5a")), ((24.577, 73.683), 30, ("#e9e2d2", "#e4dccb")), ((26.298, 73.018), 12, ("#b07a5e", "#a9705a")),
+def halls(w):
+    """The spots the map calls a palace or a fort, where its outline has no name (Udaipur's City Palace is five of them on one blank shape of nine thousand square metres)."""
+    if (w.place.get("cc") or "") not in ("IN", "PK"):
+        return None
+    P = [f.geom for f in w.data["near"].get("place") or [] if f.geom.geom_type == "Point" and NAME.search(f.name or "") and not LATE.search(f.name) and not re.search(r"\bgarh\b|\bkothi\b", f.name, re.I)]
+    return shapely.STRtree(P) if P else None
+
+
+STONE = (((26.924, 75.823), 6, ("#c9745a", "#c46c52", "#cf7f66")), ((26.913, 70.913), 30, ("#cfa565", "#c79b5a")), ((24.577, 73.683), 30, ("#f1e2bf", "#ecdcb6")), ((26.298, 73.018), 12, ("#b07a5e", "#a9705a")),
          ((26.985, 75.851), 5, ("#d2ab72", "#cba56e")), ((27.18, 78.02), 30, ("#a9583f", "#a35139")), ((28.656, 77.241), 25, ("#a8513a", "#a24c36")), ((28.02, 73.31), 40, ("#b5654a", "#ad5f46")), ((26.23, 78.17), 20, ("#c4a272", "#bc9a6a")))
+
+
+PLASTERED = ("#f1e2bf", "#c9745a")  # Udaipur and Jaipur are painted
 
 
 def stone(lat: float, lon: float) -> tuple:
@@ -79,7 +90,7 @@ def raise_palace(j, M, look, rng):
     g, near, fort = j.ground, j.near, bool(FORT.search(j.tags.get("name") or ""))
     A = j.poly.area
     told = j.tags.get("height") or (j.height if j.laser is not None else None) or (j.tags["num_floors"] * 3.8 if j.tags.get("num_floors") else None)
-    H = float(told or np.clip(8.5 + .13 * math.sqrt(A), 10, 19) * (.8 if fort else 1))
+    H = float(told or np.clip(8.5 + .16 * math.sqrt(A), 10, 25) * (.8 if fort else 1))
     y1 = g + H
     rich = 1 if H < 9 else 2 if H < 17 else 3  # storeys of windows, over a wall without any
     st = min(4.0, (H - 2.5) / rich)

@@ -17,7 +17,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import facades as fa
-from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, road_tables, squares, stairs, suburb, surface
+from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, rampart, road_tables, squares, stairs, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
@@ -831,6 +831,21 @@ def _less(line, area):
         return shapely.union_all([g.difference(area.buffer(0)) for g in getattr(line, "geoms", [line]) if "LineString" in g.geom_type])
 
 
+def _within(g, at: np.ndarray, far: np.ndarray) -> np.ndarray:
+    """The cells no farther from any of these points than each reaches, and a few more round them. (Drawn as circles and joined, a town's points took five seconds.)"""
+    far = np.ceil(np.maximum(far, 0) * 2) / 2
+    m = int(far.max() / g.cell) + 2  # (a point outside reaches in)
+    r, c = (np.rint(q).astype(int) + m for q in g.rc(*at.T))
+    n, out = g.n + 2 * m, np.zeros((g.n, g.n), bool)
+    ok = (r >= 0) & (c >= 0) & (r < n) & (c < n)
+    for v in np.unique(far[ok]):
+        off = np.ones((n, n), np.uint8)
+        q = ok & (far == v)
+        off[r[q], c[q]] = 0
+        out |= ndimage.distance_transform_edt(off)[m:-m, m:-m] * g.cell <= v + g.cell
+    return out
+
+
 def _clear(at, way, far: float, area) -> float:
     """How far one gets from a point before the area ends."""
     ray = shapely.LineString([at, at + way * far]).intersection(area)
@@ -990,6 +1005,9 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             t = ndimage.gaussian_filter1d(np.gradient(at, axis=0), 1.2, axis=0, mode="nearest")
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
+            if inner is not None:  # (hundreds of looks from side to side: not each through all the tar of the town)
+                far = half + 10 + max((q[2] for q in yields[k][1]), default=0)
+                about = surface.cut(inner, *(at.min(0) - far), *(at.max(0) + far))
             # its last courses turn to lie along the street it opens into
             for tip, back in ((0, np.arange(n)), (n - 1, np.arange(n)[::-1])):
                 e = shapely.Point(at[tip])
@@ -1010,7 +1028,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 full, away = half - wide / 2 + wide_, np.hypot(at[:, 0] - x, at[:, 1] - z)
                 for i in np.flatnonzero(away < there + 6):
                     for side, d in ((a, -1), (b, 1)):  # (and round the corners as far as the kerb lets it)
-                        side[i] = max(side[i], full if away[i] < there + .8 or inner is None else min(full, _clear(at[i], out[i] * d, full, inner)))
+                        side[i] = max(side[i], full if away[i] < there + .8 or inner is None else min(full, _clear(at[i], out[i] * d, full, about)))
             if knots is not None and inner is not None:
                 # where it opens into a street that crosses, from kerb to kerb round both corners
                 near = np.minimum(np.arange(n), np.arange(n)[::-1]) * piece.length / (n - 1) < 12
@@ -1019,7 +1037,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                     near &= shapely.distance(shapely.points(at), shapely.MultiPoint([q[:2] for q in yields[k][1]])) > 14
                 for side, d in ((a, -1), (b, 1)):
                     for i in range(n):  # (and elsewhere the kerb draws back a little beside a drive)
-                        free = _clear(at[i], out[i] * d, half + 7, inner)
+                        free = _clear(at[i], out[i] * d, half + 7, about)
                         if half < free < half + (6.9 if near[i] else 1.2):
                             side[i] = free
                     for i, j in ((0, 1), (n - 1, n - 2)):  # the last lies along the very edge of what it opens into
@@ -1039,7 +1057,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                     ends[:, 2:4] /= np.hypot(*ends[:, 2:4].T)[:, None]
                     # it goes from gutter to gutter; along the very edge of the other street a kerb that bends away is met far off, or never
                     mid, o = np.stack([at[tip], at[tip] + (at[by] - at[tip]) * f]), ends[:, 2:4]
-                    reach = np.array([[_clear(mid[i], o[i] * d, half + 9, inner) for i in (0, 1)] for d in (-1, 1)])
+                    reach = np.array([[_clear(mid[i], o[i] * d, half + 9, about) for i in (0, 1)] for d in (-1, 1)])
                     if (reach[:, 1] > half - 1).all():
                         reach[:, 0] = np.clip(reach[:, 0], reach[:, 1] - .3, reach[:, 1] + 2.5)
                         ends[:, :2], ends[:, 4] = mid - o * reach[0][:, None], reach.sum(0)
@@ -1534,7 +1552,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
     g = w.grids[0]
     x, z = g.centres()
-    near = surface.rasterize([(shapely.MultiPoint(at[a:a + 400]).buffer(broad[a:a + 400].max() + soft), 1) for a in range(0, len(at), 400)], g) > 0
+    near = _within(g, at, broad + soft)
     x, z = x[near], z[near]
     tree = spatial.cKDTree(at)
     d, i = tree.query(np.column_stack([x, z]), k=6, workers=-1)
@@ -1617,6 +1635,12 @@ def even(w, points: np.ndarray, runs: list) -> None:
                 out.append((SimpleNamespace(geom=mid), float(np.median(wide)) / 2 + .2, shapely.LineString(k[a:b, :2] - k[a:b, 2:4] * .4)))
     _smooth(w, [q.geom.buffer(reach + .3) for q, reach, _ in out])
     _grade(w, out, .9, 1.8, most=2.8, beside=BESIDE)
+
+
+def _bed_kept(w, was: np.ndarray) -> None:
+    """A street by a river is laid level on its own side of the wall: where its pavement reaches over the water, the river's bed came up with it as humps of gravel."""
+    if (wet := (w.data.get("wet") or {}).get(0)) is not None and wet.any():
+        w.ground[0] = np.where(wet, np.minimum(w.ground[0], was), w.ground[0]).astype(was.dtype)
 
 
 def _lonely(s, houses) -> bool:
@@ -2022,9 +2046,11 @@ def lay(w) -> None:
     plan = Plan(w)
     before = w.ground[0].copy()
     level(w, plan)
+    _bed_kept(w, before)
     if w.data.get("bridges"):  # the street comes up to the deck, and goes no farther
         bridges.dig(w, w.data["bridges"])
         joins.lay(w)
+        rampart.lay(w)
     ledge.lay(w, before)
     _unheld(w)
     embank.sharp(w)  # (the fine edge of a wall was reckoned from the ground as it was before: a kerb climbed it by half a man's height)
@@ -2053,7 +2079,9 @@ def lay(w) -> None:
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
+    was = w.ground[0].copy()
     even(w, w.data["kerbs"], runs)
+    _bed_kept(w, was)
     suburb.let_down(w, w.data["kerbs"])
     suburb.raise_(w, w.data["kerbs"], plan.asphalt)
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]

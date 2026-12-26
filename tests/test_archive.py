@@ -131,3 +131,16 @@ def test_numbers_that_packing_would_not_shrink_stand_as_they_are():
 @node
 def test_the_page_reads_those_the_same(tmp_path):
     assert _node(tmp_path, "say([...numbers(new Uint8Array(given), 129)]);", list(RAW)) == archive._undo(RAW, 129, True).tolist()
+
+
+@node
+def test_a_great_storm_shuts_a_town_for_days(tmp_path, monkeypatch):
+    great = lambda model, name, *a: _winter(model, name, *a) * (2.5 if name in ("precipitation", "snowfall_water_equivalent") else 1)
+    monkeypatch.setattr(archive, "series", great)
+    said, b = archive.year(42.36, -71.07, datetime(2020, 12, 17, tzinfo=timezone.utc))
+    doc = dict(anchor=dict(lat=42.36, lon=-71.07, elevation=10), time=dict(utc="2020-07-01T16:00:00+00:00", offset_h=-4, zone="America/New_York"), weather=None, buildings=dict(count=3000), year=dict(file="year.gzb", **said))
+    after, days = _node(tmp_path, """
+const src = { bin: async () => new Uint8Array(Buffer.from(given.bytes, 'base64')).buffer };
+say(await Promise.all(given.at.map(async (t) => (await Weather.load(given.doc, src, t)).at(t))));""", dict(doc=doc, bytes=base64.b64encode(b.tobytes()).decode(), at=[(FROM + h) * 3600000 for h in (258, 350)]))
+    assert after["deep"] > .5 and after["lost"] > .9 and after["road"] == after["paved"] == 1, "no plough keeps up with two feet in half a day"
+    assert days["lost"] < .1 and days["road"] < .1 and days["deep"] > .4, "four days on it is dug out"

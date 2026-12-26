@@ -32,13 +32,15 @@ export const PARKED: Record<Model, () => Prop> = { scooter: parked('scooter'), c
  * ways people go is ridden (ITDP, Eurostat). */
 const PEDALS: [string, number][] = [['NL', 1], ['DK', 0.7], ['BE', 0.3], ['DE CH JP', 0.27], ['SE FI', 0.22], ['AT CN', 0.15], ['HU SI IT FR NO', 0.09], ['GB IE PL CZ EE LV LT', 0.05]];
 export const pedalled = (cc: string): number => PEDALS.find(([c]) => c.split(' ').includes(cc.toUpperCase()))?.[1] ?? 0;
-export type Put = (kind: Model | 'bicycle', x: number, z: number, yaw: number, tint: number) => boolean | void; // (false where nothing could be left there)
+export type Put = (kind: Model | 'bicycle', x: number, z: number, yaw: number, tint: number, /** on the road, right beside the kerb */ road?: boolean) => boolean | void; // (false where nothing could be left there)
 
 /** Rows of them: some instead of a parked car, some wherever a street has a strip to spare between its traffic and its walls. */
 export class Rows {
   readonly share: number;
   private readonly heavy: number;
   private n = 0;
+  /** where each stands already, by squares of four metres */
+  private readonly stood = new Map<number, [number, number, number][]>();
   /** where few have one, one or two stand by themselves in a town's streets, and nobody has ever seen a row */
   private readonly few: boolean;
   constructor(private readonly cc: string, private readonly roads: Roads, private readonly ground: Ground, private readonly built: Built) {
@@ -77,15 +79,19 @@ export class Rows {
     return out;
   }
 
-  private one(put: Put, x: number, z: number, yaw: number): boolean {
-    const i = this.n++;
-    return put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)]) !== false;
+  private one(put: Put, x: number, z: number, yaw: number, road = false): boolean {
+    const i = this.n++, cx = Math.floor(x / 4), cz = Math.floor(z / 4), at = (a: number, b: number): number => a * 4096 + b;
+    // (two streets that meet each have a row of their own: no two stand in the same spot)
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [X, Z, w] of this.stood.get(at(cx + a, cz + b)) ?? []) { const s = Math.sin(w), c = Math.cos(w); if (Math.abs((x - X) * s + (z - Z) * c) < 1.8 && Math.abs((x - X) * c - (z - Z) * s) < 0.55) return false; }
+    const here = this.stood.get(at(cx, cz)) ?? [], set = put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)], road) !== false;
+    if (set) { here.push([x, z, yaw]); this.stood.set(at(cx, cz), here); }
+    return set;
   }
 
   bays(slots: Slot[], which: Set<number>, put: Put): void {
     for (const i of which) {
       const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (this.few ? 0.85 : 1.2) /* (backed to the kerb and turned to where they will ride off: one that stood square to it looked left across the lane) */ * (hash(i, 405) < 0.85 ? 1 : -1), full = this.few ? 0.1 + hash(i, 406) * 0.3 : 0.45 + hash(i, 406) * 0.5;
-      for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across); }
+      for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across, true); }
     }
   }
 
@@ -136,7 +142,7 @@ export class Rows {
         if (packed && this.share < 0.6 && !sure) continue;
         // what is left beside the outermost cars, to the kerb; or else the outer edge of a broad pavement
         const sign = side ? 1 : -1, lane = Math.max(0, ...r.strips.filter((q) => q[2] === 'cars' || q[2] === 'bus').map((q) => ((q[0] + q[1]) / 2) * sign)), strip = r.w / 2 - lane - 1.15;
-        const [way, off, gap, on] = sure ? [1.2, r.w / 2 + 1.25, 0.78, false] : packed ? [0, 0, 0, false] : strip > 1.75 ? [1.2, r.w / 2 - 1.0, 0.78, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
+        const [way, off, gap, on] = sure ? [1.2, r.w / 2 + 1.25, 0.78, false] : packed ? [0, 0, 0, false] : strip > 1.75 ? [1.2, r.w / 2 - 1.0, 0.78, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.5, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
           const id = r.id * 131 + side * 57 + run, busy = this.built.density(along(r.line, s, p).x, p.z), seen = sees && this.ahead(p.x, p.z) > 0 /* (the street a visitor first looks along has a row of them) */, many = sure ? (seen ? 6 - before : 0) : (seen ? 2 : 0) + (this.share < 0.6 ? 2 + Math.floor(hash(id, 411) * (r.known ? 6 : 4)) : (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14));
           if (sure || hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1) * (seen ? 1.8 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
@@ -155,7 +161,7 @@ export class Rows {
             if (on && elsewhere(x - p.dz * 2.4 * sign, z + p.dx * 2.4 * sign, r)) continue; // (the middle of a divided road is nobody's kerb)
             if (this.built.solid(x, z) || (tar && !on && gap > 0) || !free(x, z, r, on || (tar && !gap && !elsewhere(x, z, r))) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4)) continue;
             if (hash(id * 17 + j, 413) < 0.12) continue; // somebody has just left
-            if (this.one(put, x, z, Math.atan2(p.dx, p.dz) - sign * turn) && sees && gap && gap < 1 && this.plain(x, z)) before++;
+            if (this.one(put, x, z, Math.atan2(p.dx, p.dz) - sign * turn, on) && sees && gap && gap < 1 && this.plain(x, z)) before++;
           }
           s += sure ? 2 : 3 + hash(id, 414) * 16;
         }

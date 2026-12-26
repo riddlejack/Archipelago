@@ -343,6 +343,9 @@ function crags(map: THREE.Texture, p: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
+/** metres: how deep the look goes into short grass */
+const FLEECE = 0.055;
+
 function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: N, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null, sward = lying): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
@@ -426,7 +429,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
-    const over_ = smoothstep(0.06, 0.28, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
+    const over_ = smoothstep(0.05, 0.18, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
     // (one side of the two by its weight, pick.ts, or both)
     const steep = chance.on ? step(dice(0), wall).toVar() : wall;
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
@@ -575,8 +578,24 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // too far off for tufts it has their colour all the same
     // (and where nothing lies on the ground for want of textures too, or the near square stands in the land like a lawn with ruled edges)
     if (sward) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      const off = smoothstep(95, 215, dist).max(over_.max(smoothstep(0.004, 0.05, dot(ray, n).negate()).mul(smoothstep(6, 14, dist)).mul(ABOVE) /* (a mown lawn has no tufts beyond a few steps, however flat one looks along it) */).mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
       If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(sward.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
+    }
+    // Short grass is a fleece: the look goes down through its tips a few steps at a time and stops at the first blade that stands in its way, so tips are light, the gaps between them dark, and all of it stands up.
+    // (as tufts beyond a few paces it was dashes on a sheet, and as a picture lying flat it was the sheet)
+    if (lying && g.index === 0) {
+      const fleece = same(float(1)).mul(smoothstep(75, 30, dist)).mul(smoothstep(0.03, 0.10, dot(ray, n).negate())).mul(smoothstep(0.35, 0.62, n.y)).mul(ABOVE).toVar();
+      If(fleece.greaterThan(0.01), () => {
+        const slant = ray.xz.div(max(abs(ray.y), 0.05)).mul(FLEECE).toVar(), left = float(1).toVar(), lit = float(0).toVar(), steps = 6;
+        for (let i = 0; i < steps; i++) {
+          const h = 1 - (i + 0.5) / steps, q = p.xz.sub(slant.mul(h)).toVar();
+          const tip = texture(noiseTexture(), q.div(5.1)).grad(dx.xz.div(5.1), dy.xz.div(5.1)).a.mul(0.72).add(texture(noiseTexture(), q.div(2.9).add(0.37)).grad(dx.xz.div(2.9), dy.xz.div(2.9)).g.mul(0.42)).sub(0.07);
+          const hit = smoothstep(h - 0.10, h + 0.10, tip).mul(left).toVar();
+          lit.addAssign(hit.mul(0.40 + 1.15 * h)); left.subAssign(hit);
+        }
+        const clump = texture(noiseTexture(), p.xz.div(3.7).add(0.61)).r.sub(0.5).mul(0.36).add(texture(noiseTexture(), p.xz.div(1.3)).b.sub(0.5).mul(0.45)).add(1);
+        col.mulAssign(mix(float(1), lit.add(left.mul(0.34)).div(0.98).mul(clump), fleece));
+      });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
     if (lying) {

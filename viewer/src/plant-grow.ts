@@ -11,6 +11,7 @@ import { LOOKS, bladed, dressed, hedge, shrubby, type BrushDoc, type Face, type 
 import { BROAD, CHIPS, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, herb, sapling } from './plant-shoot';
+import { LONG, trellised } from './plant-trellis';
 import { stock } from './plant-stock';
 import { flax } from './plant-flax';
 import { treefern } from './plant-treefern';
@@ -366,6 +367,7 @@ function bloom(b0: Bloom, seed: number): Plant {
         }
       }
     } else {
+      g.trim = true; // (a head that grew to stand for its neighbors would be as broad as a plate)
       const poppy = b.form === 'poppy', tilt = up.clone().add(dirOn(r).multiplyScalar(0.55)).normalize(), k = 0.8 + r() * 0.35;
       leaves(path, 5, 0.26, 0.14, 0.4);
       g.group(rk + 0.02, top);
@@ -381,7 +383,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): (() => Grown)[] => Array.from({ length: n }, (_, i) => () => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => () => hedge(seed + i * 7, leaf, extra, h[1], box, face));
   if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => () => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66, .64][i], i < 3 ? 0.62 : 0.22)); // (and one bush in four has only its first heads)
-  if (form === 'mum') return [0, 1, 2].map((i) => () => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
+  if (form === 'mum') return [0.62, 0.72, 0.82, 0.70].map((R, i) => () => mum(seed + i * 7, leaf, extra, at([0.5, 0.35, 0.4, 0.7][i]), R));
   if (form === 'fountain') return [0, 1].map((i) => () => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => () => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
@@ -417,7 +419,8 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => () => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
-  if (form === 'stock') return [0.2, 0.35, 0.5, 0.65, 0.8].map((t, i) => () => ({ plant: stock(seed + i * 7, at(t)), radius: 0.6, tall: at(t) }));
+  if (form === 'stock') return [0.2, 0.75, 0.35, 0.5, 0.9, 0.65, 0.05, 0.8].map((t, i) => () => ({ plant: stock(seed + i * 7, at(t)), radius: 0.6, tall: at(t) }));
+  if (form === 'trellis') return [0, 1, 2].map((i) => () => ({ plant: trellised(seed + i * 7, leaf, h[1], extra), radius: LONG / 2 / h[1], tall: h[1] }));
   if (form === 'vine') return [0.2, 0.5, 0.8].map((t, i) => () => shrubby(form, seed + i * 7, leaf, null, at(t), [0.50, 0.42, 0.46][i]));
   const o = LOOKS[form] ? form : 'shrub';
   return [0.2, 0.75].map((t, i) => () => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own ? dressed(o, own.doc, own.cells, at(t)) : bladed(o, latin)));

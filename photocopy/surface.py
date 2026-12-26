@@ -64,11 +64,32 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
         h = grid.half + 2 * grid.cell
         inside = (lo[:, 2] > grid.cx - h) & (lo[:, 0] < grid.cx + h) & (lo[:, 3] > grid.cz - h) & (lo[:, 1] < grid.cz + h)
         shapes = [q for q, k in zip(shapes, inside) if k]
+    h = grid.half + 3 * grid.cell  # (nor the far shores of a sea that is here but for a corner: Stockholm's has a thousand islands)
+    shapes = [(cut(g, grid.cx - h, grid.cz - h, grid.cx + h, grid.cz + h) if shapely.get_num_coordinates(g) > 1500 and _beyond(g, grid, h) else g, v) for g, v in shapes]
+    shapes = [(g, v) for g, v in shapes if not g.is_empty]
     out = np.full((grid.n, grid.n), fill, dtype)
     if shapes:
         t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
         burn(shapes, out=out, transform=t, all_touched=all_touched)
     return out
+
+
+def _beyond(g, grid: Grid, h: float) -> bool:
+    a, b, c, d = g.bounds
+    return a < grid.cx - 2 * h or b < grid.cz - 2 * h or c > grid.cx + 2 * h or d > grid.cz + 2 * h
+
+
+def beside(shapes: list, where: np.ndarray, grid: Grid, by: float) -> np.ndarray:
+    """Which of these outlines have, within `by` metres of the box round them, a cell of `where`: the others need not be widened and burnt to ask about those cells."""
+    if not len(shapes):
+        return np.zeros(0, bool)
+    q = np.array(shapes, object)
+    whole = np.zeros((grid.n + 1, grid.n + 1), np.int64)
+    whole[1:, 1:] = where.cumsum(0).cumsum(1)
+    lo = np.nan_to_num(shapely.bounds(q), nan=1e9)
+    edge = lambda v, c, more: np.clip(np.floor((v - c + grid.half) / grid.cell).astype(int) + more, 0, grid.n)
+    a, b, c, d = edge(lo[:, 0] - by, grid.cx, 0), edge(lo[:, 1] - by, grid.cz, 0), edge(lo[:, 2] + by, grid.cx, 1), edge(lo[:, 3] + by, grid.cz, 1)
+    return whole[d, c] - whole[b, c] - whole[d, a] + whole[b, a] > 0
 
 
 def cut(shapes, x0: float, z0: float, x1: float, z1: float):

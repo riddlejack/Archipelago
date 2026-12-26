@@ -13,12 +13,18 @@ from . import nd as ndimage
 
 BROAD = 42.0  # metres from bank to bank; beyond that it is a river with a town on it
 LONG = np.arange(6, 91, 4.0)  # metres ahead at which a look is asked
+STEPS = np.arange(.6, 7, .6)  # what stands within an arm's reach
 MOST = 160  # spots tried
+FAR = 90.0  # metres from end to end that a canal has at least
 
 
 def _lane(w) -> np.ndarray:
-    """The water that is narrow."""
+    """The water that is narrow, and goes on past the houses it runs between: a long pool in a square is no canal (the one on Chicago's Cityfront Plaza was)."""
     g, wet = w.grids[0], np.asarray(w.data["wet"][0], bool)
+    lab, n = ndimage.label(wet, np.ones((3, 3)))
+    if n:
+        goes_on = [math.hypot(*(s.stop - s.start for s in b)) * g.cell > FAR for b in ndimage.find_objects(lab)]
+        wet = np.array([False, *goes_on])[lab]
     broad = ndimage.binary_opening(wet, np.ones((int(BROAD / g.cell),) * 2)) if wet.any() else wet  # (what a square of that size fits into)
     return wet & ~ndimage.binary_dilation(broad, iterations=max(1, int(round(6 / g.cell))))
 
@@ -58,6 +64,18 @@ def meant(w):
     here = shapely.Point(0, 0)  # (but whoever names a spot inside the town hall means the town hall)
     within = any(f.name and f.geom.area > 150 and f.geom.contains(here) for f in w.data["near"]["building"])
     return (.8 if within else 2.4) * float(np.clip((90 - ndimage.distance_transform_edt(~lane)[r, c] * g.cell) / 60, 0, 1)), over
+
+
+def by_here(x: float, z: float) -> float:
+    """The canal meant is the one at the spot, and not one three streets on: from Delft's market place one looked at the church before that."""
+    return float(np.clip((170 - math.hypot(x, z)) / 110, 0, 1))
+
+
+def at_elbow(w, x: float, z: float, yaw: float) -> float:
+    """The share of the picture that a wall within arm's reach takes for its bricks: a third of the Oudegracht's at Utrecht."""
+    a = np.radians(yaw + np.arange(-34, 35, 6.8))
+    X, Z = (x + np.sin(a)[:, None] * STEPS).ravel(), (z - np.cos(a)[:, None] * STEPS).ravel()
+    return float((w.height(X, Z, "top") - w.height(X, Z) > 1.5).reshape(len(a), -1).any(1).mean())
 
 
 def _called(w, x: float, z: float) -> str:
@@ -104,7 +122,7 @@ def views(w, reach: float, stands) -> list[tuple]:
             if min(fronts) < .4:
                 continue
             shut = float((over(x + close[i, ..., 0], z + close[i, ..., 1]) > 1.5).any(0).mean())
-            v = 1.8 + (.7 + wish) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
+            v = 1.8 - 2.5 * max(at_elbow(w, x, z, math.degrees(A[i])) - .12, 0) + (.7 + wish * by_here(x, z)) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
             out.append((float(v), float(x), float(z), math.degrees(A[i]), i))
     best = []
     for v, x, z, yaw, _ in sorted(out, reverse=True):  # the best of each stretch of quay

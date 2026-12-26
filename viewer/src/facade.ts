@@ -17,7 +17,7 @@ import { soiled } from './soiled';
 import { dressed } from './skylights';
 import { footlights } from './floodlight';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
-import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
+import { BARE, ROUND, ROUND_SHARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
 import { cityLight, cityShare, paneShare } from './probe';
@@ -293,10 +293,11 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
       const wet0 = texture(noiseTexture(), vec2(u.div(15.7).add(seed.mul(5)), p.y.div(12.3))).toVar(), streak = mix(float(0.5), texture(noiseTexture(), vec2(u.add(wet0.g.sub(0.5).mul(1.1)).div(6.1).add(seed), p.y.div(34))).b, smoothstep(0.44, 0.74, wet0.r).mul(0.9).add(0.14)).toVar();
       // (most plaster is one even color: painted every ten or twenty years, it is dirty under its sills, its gutter and at its foot and nowhere else. One house in six has not been
       // done for a generation, nearly half of them where it rains on lime all winter. With clouds on every wall Clifden was a gray town)
-      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)))).mul(step(0.5, abs(kind.sub(3)))).toVar();
+      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)), float(0.95), smoothstep(0.58, 0.70, dot(f0.xyz, vec3(0.30, 0.59, 0.11)))) /* (white is lime, laid on anew each spring: a gray one in Cusco's plaza was a shed of concrete) */)).mul(step(0.5, abs(kind.sub(3)))).toVar();
       // (the bare wall a tall house turns to the lower one beside it is seldom painted with the front: the coat it got when it was built, gray and in patches. Clean and white it looked like paper. Brussels)
       const turned = step(abs(kind.sub(3)), 0.5).mul(step(abs(f0.w.sub(18)), 0.5)).mul(smoothstep(8, 9, f8.y.sub(f8.x))).mul(step(h1(seed.add(41)), 0.8)).toVar();
-      col.assign(mix(col, mix(col, vec3(1.07, 1, 0.87).mul(dot(col, vec3(0.30, 0.59, 0.11))), 0.5).mul(texture(noiseTexture(), vec2(u.div(17).add(seed.mul(3)), p.y.div(11))).b.mul(0.34).add(0.5)), turned));
+      col.assign(mix(col, mix(col, vec3(1.07, 1, 0.87).mul(dot(col, vec3(0.30, 0.59, 0.11))), 0.5).mul(texture(noiseTexture(), vec2(u.div(17).add(seed.mul(3)), p.y.div(11))).b.mul(0.20).add(0.58)), turned));
+      kept.assign(max(kept, turned.mul(0.7))); // (dull, but of one coat: with every cloud of an old front laid over it as well it looked smoked. Lucca, Rouen)
       col.mulAssign(mix(mix(float(0.91), float(1.05), grime), float(0.99), kept.mul(0.65)).mul(mix(float(1), mix(streak.mul(0.3).add(0.82), float(0.97), kept.mul(0.8)), laid.mul(-0.38).add(0.5).add(step(2.5, f3.w).mul(0.5)))));
       col.mulAssign(mix(float(0.72), float(1), smoothstep(-0.1, 1.4, y)));
       if (lent) { // a great old front of cut stone: black where a ledge kept the rain off, in tongues that hang down from it, and paler where it runs
@@ -500,7 +501,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const ww = min(f5.x.mul(mix(float(1), float(0.86), step(face, 1.5))), bw.sub(mix(float(0.36), float(0.05), curtain))).max(0.3).toVar();
         const wh = min(f5.y, ch.sub(f5.z).sub(mix(float(0.28), float(0.02), curtain))).max(0.4).toVar();
         const sill = min(f5.z.add(under.mul(lift)), ch.sub(wh).sub(0.1)).max(0.05).toVar();
-        const x0 = bw.sub(ww).mul(0.5).toVar(), x1 = x0.add(ww).toVar(), D = min(f6.z.mul(select(face.lessThan(1.5), float(0.8), float(1))), ww.mul(0.22).max(0.1)).toVar(); // (deeper than that, a slender window along a lane shows nothing but its own cheek, like a niche)
+        const x0 = bw.sub(ww).mul(0.5).toVar(), x1 = x0.add(ww).toVar(), D = min(f6.z.mul(select(face.lessThan(1.5), float(0.8), float(1))), ww.mul(church.mul(0.09).add(0.13)).max(0.07)).toVar(); // (deeper than that, a slender window along a lane shows nothing but its own cheek, like a niche: a thumb deep in timber, a hand in stone; a church's are deeper)
         // how windows share a tall wall, and its balconies; openings.ts has the same sums
         const rhythm = mod(f10.x, 8).toVar(), sleeve = floor(f10.x.div(8)).toVar(), sym = min(iu, bays.sub(1).sub(iu)).toVar(), each = mod(f12.y, 16), guard = floor(f12.y.div(256)).toVar();
         const cutIn = step(0.5, each).mul(step(0.5, iv)).mul(step(2.2, bw)).mul(step(1.5, bays)).mul(step(mod(sym.add(mod(floor(f12.y.div(16)), 16)), max(each, 1)), 0.5)).toVar(), inset = cutIn.mul(step(guard, 2.5)).toVar();
@@ -670,7 +671,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const dw = min(mix(mix(float(0.52), float(0.78), step(3.5, type).add(step(2.5, type)).min(1)), float(1.08), works), bw.mul(0.42)).toVar(), dc = fu.sub(bw.mul(0.5)).toVar(), dh = min(mix(mix(float(2.15), float(3.0), step(2.5, type)), float(2.5), works), first.sub(ground).sub(lift).sub(0.35)).toVar();
         const doorAt = isDoor.mul(step(abs(dc), dw.add(0.16).add(du.mul(3)))).mul(step(yg.sub(lift), dh.add(0.62).add(dv.mul(3)))).toVar();
         // (one window under the peak; a broad tall gable of plaster has a row to every floor of its loft, one fewer to each. Rothenburg)
-        const loft = p.y.sub(first.add(floors.mul(storey))).toVar(), tall9 = max(f8.y.sub(first.add(floors.mul(storey))), 0.1).toVar(), many9 = step(0.5, f6.w).mul(step(7.5, len)).mul(step(4.2, tall9)).toVar();
+        const loft = p.y.sub(first.add(floors.mul(storey))).toVar(), tall9 = max(f8.y.sub(first.add(floors.mul(storey))), 0.1).toVar(), many9 = step(0.5, f6.w).mul(step(7.5, len)).mul(step(3.4, tall9)).toVar();
         const row9 = floor(clamp(loft.sub(0.2).div(2.6), 0, 5)).mul(many9).toVar(), n9 = max(floor(len.mul(oneMinus(row9.mul(2.6).add(2.0).div(tall9))).sub(0.5).div(2.3)), 0).toVar(), shift9 = mod(n9.add(1), 2).mul(1.15).toVar();
         const mid9 = floor(u.sub(len.mul(0.5)).add(shift9).div(2.3).add(0.5)).mul(2.3).sub(shift9).mul(many9).toVar(), attics = attic.mul(mix(float(1), step(abs(mid9), n9.sub(1).mul(1.15).add(0.05)).mul(step(0.5, n9)), many9)).toVar();
         const gu = u.sub(len.mul(0.5)).sub(mid9).toVar(), gyA = loft.sub(row9.mul(2.6)).sub(0.55).toVar(), atticAt = attics.mul(step(abs(gu), du.mul(3).add(0.54))).mul(step(dv.mul(-3).sub(0.12), gyA)).mul(step(gyA, dv.mul(3).add(1.17))).toVar();
@@ -695,6 +696,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
             const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
             bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.085), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
+            // two or three lights side by side under one round arch, thin shafts between them and stone over their heads: a palace of the Middle Ages in Tuscany
+            const lancets = step(rowsN, 1.5).mul(step(1.5, cols)).mul(step(1.5, arch)).mul(oneMinus(curtain)).toVar(), light6 = ww.div(cols).mul(0.5).toVar(), at6 = fract(gx).mul(2).sub(1).toVar();
+            bar.assign(max(bar, lancets.mul(max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), 0.075, du), smoothstep(dv.negate(), dv, qy.sub(v1.sub(ww.mul(0.5))).sub(light6.mul(1.15).mul(sqrt(max(oneMinus(at6.mul(at6)), 0))).sub(0.1)))))));
             const rim = oneMinus(cover(qx, x0.add(0.06), x1.sub(0.06), du).mul(cover(qy, v0.add(0.07), v1.sub(0.06).sub(crown(qx)), dv)));
             frame.assign(max(bar, rim).mul(mix(float(1), float(0.0), curtain)).mul(oneMinus(blank1)));
             glass.assign(pane.mul(oneMinus(frame)).mul(oneMinus(blank1)));
@@ -863,9 +867,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         // --- the way in
         // a warehouse or a block of offices is entered by two broad leaves of glass in iron, not by a front door with a letter box
         where(doorAt.greaterThan(0.5), () => {
-          const dq = dc.add(V.x.div(V.z).mul(0.22)).toVar(), dy = yg.sub(lift).add(V.y.div(V.z).mul(0.22)).toVar();
+          const dq = dc.add(V.x.div(V.z).mul(0.14).clamp(dw.mul(-0.6), dw.mul(0.6)) /* (from along the street the better part of the leaf still shows past the cheek of its hole) */).toVar(), dy = yg.sub(lift).add(V.y.div(V.z).mul(0.14)).toVar();
           // (in an old center many a door framed in stone ends in a round arch, with a fanlight or a boarded half circle under it)
-          const roundD = old.mul(step(0.5, sur)).mul(oneMinus(works)).mul(oneMinus(church)).mul(step(h1(seed.add(71)), 0.45)).toVar(), spring = yg.sub(lift).sub(dh.add(0.42).sub(dw)).toVar(), arcD = (more: number): N => { const R = dw.add(more); return roundD.mul(R.sub(sqrt(max(R.mul(R).sub(dc.mul(dc)), 0)))); };
+          const roundD = old.mul(step(0.5, sur)).mul(oneMinus(works)).mul(oneMinus(church)).mul(step(lotNode(float(ROUND), float(0), rowId), ROUND_SHARE)).toVar(), spring = yg.sub(lift).sub(dh.add(0.42).sub(dw)).toVar(), arcD = (more: number): N => { const R = dw.add(more); return roundD.mul(R.sub(sqrt(max(R.mul(R).sub(dc.mul(dc)), 0)))); };
           const hole = cover(dc, dw.negate(), dw, du).mul(cover(yg.sub(lift), float(-0.02), dh.add(0.42).sub(arcD(0)), dv)).mul(isDoor).toVar(), about = cover(dc, dw.negate().sub(0.16), dw.add(0.16), du).mul(cover(yg.sub(lift), float(-0.02), dh.add(mix(float(0.62), float(0.58), roundD)).sub(arcD(0.16)), dv)).mul(isDoor);
           const slab = cover(dq, dw.negate(), dw, du).mul(cover(dy, float(-0.05), dh, dv)).toVar(), transom = cover(dq, dw.negate().add(0.04), dw.sub(0.04), du).mul(cover(dy, dh.add(0.07), dh.add(0.38), dv));
           // the leaf, or two where the way in is broad: panels set in a frame, some glazed above, some of boards; a knob, a flap for letters, a plate where boots knock
@@ -950,7 +954,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const nameless = step(0.2, fract(sort.add(0.05))).mul(oneMinus(lobby)).toVar(), broad = step(0.5, shares.y.sub(shares.x)).mul(step(7.2, w_)).mul(oneMinus(lobby)).max(nameless).toVar();
             walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
-            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), pw.mul(0.16).clamp(0.2, 0.55), w_.sub(2.9).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
+            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), mix(pw.mul(0.16).clamp(0.2, 0.55), pw.mul(0.24).clamp(0.25, 0.85), old), w_.sub(mix(float(2.9), float(2.4), old)).mul(0.5).clamp(0.25, mix(float(1.5), float(2.2), old)))).add(0.2).toVar();
+            headY.assign(mix(headY, min(headY, 2.95), walledF.mul(old))); // (half the ground floor of an old house is wall, and its openings end where a mason can reach. Siena)
             const cellM = floor(mid.div(pw)).clamp(0, cells.sub(1)).mul(pw).toVar();
             mid.assign(mix(mid, cellM.add(mid.sub(cellM).clamp(pierF.add(0.62), max(pw.sub(pierF).sub(0.62), pierF.add(0.63)))), walledF));
             const sxP = sx.sub(floor(sx.div(pw)).clamp(0, cells.sub(1)).mul(pw)).toVar(), span = cover(sxP, pierF, pw.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
@@ -968,7 +973,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             g2.mulAssign(oneMinus(max(leaf2, max(ajar, sillD))));
             // where the foot of the house is painted, the brush went over the piers between the shops too (Chefchaouen)
             const dadoS = floor(f7.z.div(10)).mul(0.1), footed = step(yg, dadoS.add(sin(u.mul(1.7).add(seed)).mul(0.03))).mul(step(0.05, dadoS)).mul(oneMinus(step(6, dadoS))).toVar();
-            const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(wall, trimC, footed).mul(s.tint), max(walledF, openF.mul(0.8))).toVar();
+            const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(bricked /* (the very wall that goes on over the shop: laid anew here, the bricks of Siena were twice as big round every window) */, trimC.mul(s.tint), footed), max(walledF, openF.mul(0.8))).toVar();
             // the room behind the glass, seen by carrying the ray on: things in the window, tables or racks in the middle of
             // the floor, then shelves along the walls and at the back, under a ceiling with its lamps
             const day = float(sky.day), go = vec2(V.x, V.y).div(max(V.z, 0.06)).toVar(), kindIs = (k: number): N => step(abs(sort.sub(k)), 0.5).mul(oneMinus(lobby)), eat = step(sort, 2.5).mul(oneMinus(lobby)).toVar(), cloth4 = kindIs(4).toVar(), grocer = kindIs(3).toVar();
@@ -1195,7 +1200,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const homely = step(0.4, fract(sort)).mul(oneMinus(lobby)).toVar();
             If(homely.greaterThan(0.5), () => {
               const two = step(3.2, w_).toVar(), gate = step(0.66, h1(sr.add(61))).mul(two).toVar(), half = mix(float(0.52), float(1.02), gate).toVar(), side = step(h1(sr.add(62)), 0.5), at = mix(w_.mul(0.5), mix(w_.mul(0.3), w_.mul(0.7), side), two).toVar();
-              const inward = vec2(V.x, V.y).div(V.z).mul(0.16).toVar(), dx = sx.sub(at).toVar(), dp = dx.add(inward.x).toVar(), yp = yg.add(inward.y).toVar(), high = min(mix(float(2.2), float(2.85), gate), zone.sub(0.3)).toVar(), over = (x: N): N => high.sub(x.mul(x).mul(gate).mul(0.42));
+              const inward = vec2(V.x, V.y).div(V.z).mul(0.12).toVar(), dx = sx.sub(at).toVar(), dp = dx.add(inward.x.clamp(half.mul(-0.6), half.mul(0.6))).toVar(), yp = yg.add(inward.y).toVar(), high = min(mix(float(2.2), float(2.85), gate), zone.sub(0.3)).toVar(), over = (x: N): N => high.sub(x.mul(x).mul(gate).mul(0.42));
               const hole = line(dx, half, du).mul(cover(yg, float(-1), over(dx), dv)).toVar(), casing = line(dx, half.add(0.15), du).mul(cover(yg, float(-1), over(dx).add(0.16), dv)).toVar(), leaf = line(dp, half, du).mul(cover(yp, float(-1), over(dp), dv)).toVar();
               const wood = mix(accent, vec3(0.115, 0.058, 0.028), step(0.45, h1(sr.add(64)))).toVar(), px = abs(abs(dp).sub(half.mul(mix(float(0), float(0.5), gate)))).toVar(), panelW = half.mul(mix(float(0.74), float(0.36), gate)), row1 = abs(fract(yp.sub(0.12).div(0.68)).sub(0.5)).mul(0.68).toVar();
               const panel = cover(px, float(-1), panelW, du).mul(cover(row1, float(-1), float(0.27), dv)).toVar(), rim = panel.mul(oneMinus(cover(px, float(-1), panelW.sub(0.025), du).mul(cover(row1, float(-1), float(0.245), dv)))).toVar(), slit = max(line(dp, 0.008, du).mul(gate), oneMinus(leaf));

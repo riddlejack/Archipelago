@@ -22,7 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import above, apron, armour, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ghats, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
-from . import marvels
+from . import hillside, marvels
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -90,7 +90,7 @@ def locate_names(frame: geo.Frame) -> dict:
     la, lo = frame.lat, frame.lon
     cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_in.json"
     if cache.is_file():
-        return json.loads(cache.read_text())
+        return _seated(json.loads(cache.read_text()))
     d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division_area", filesystem=overture._fs(), format="parquet")
     f = (pc.field("bbox", "xmin") <= lo) & (pc.field("bbox", "xmax") >= lo) & (pc.field("bbox", "ymin") <= la) & (pc.field("bbox", "ymax") >= la)
     t = d.to_table(columns=["names", "subtype", "country", "region", "division_id", "geometry"], filter=f)
@@ -106,7 +106,16 @@ def locate_names(frame: geo.Frame) -> dict:
         out[kind] = _own(some, _sorts(idx, some) if len({q for q, _ in some.values()}) > 1 else {})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
-    return out
+    return _seated(out)
+
+
+def _seated(names: dict) -> dict:
+    """The names of a place, with its city among them where the map has none: the old town of Stockholm lies in "Stockholm Municipality", and was called after its county."""
+    if not (names.get("locality") or names.get("village")) and (names.get("macrohood") or names.get("neighborhood")):
+        for k in ("localadmin", "county"):
+            if m := re.fullmatch(r"(.+?)(?: Municipality| [Kk]ommune?| Urban Municipality)", names.get(k) or ""):
+                return names | {"locality": m[1]}
+    return names
 
 
 def _sorts(idx: dict, some: dict) -> dict:
@@ -769,7 +778,7 @@ def _classes(w: World):
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
-            k = ghats.pave(w, embank.dressed(w, k))
+            k = infill.pave(w, ghats.pave(w, embank.dressed(w, k)))
         c = geysers.paint(w, r, k, water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -1256,7 +1265,7 @@ def _trees(w: World):
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     T = suburb.in_strips(w, T[~(falls.struck(w, T[:, 0], T[:, 1], T[:, 3]) | geysers.struck(w, T[:, 0], T[:, 1]))])
-    T = T[~(_through_floor(w, T) | plants.salted(w, T[:, 0], T[:, 1]) | _in_the_stream(w, T))]
+    T = T[~(_through_floor(w, T) | plants.salted(w, T[:, 0], T[:, 1]) | _in_the_stream(w, T) | ghats.covers(w, T[:, 0], T[:, 1]))]
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1317,6 +1326,8 @@ def _trees(w: World):
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
         off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
         P, i = np.delete(P, off, 0), np.delete(i, off)
+    in_it = _in_the_stream(w, P)  # those that were moved off a road, down its bank
+    P, i = P[~in_it], i[~in_it]
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]) + embank.sunk(w, P[:, 0].astype(float), P[:, 1].astype(float))
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
@@ -1840,6 +1851,11 @@ def build(w: World, log=None) -> World:
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     if n := doubt.clear(w):
         log(f"outlines on the map that are no buildings: {n}")
+    from . import landmarks
+    landmarks.signed_halls(w)
+    if n := infill.clinging(w):
+        log(f"houses on steep ground that no map has, seen by satellite: {n}")
+        w.note("houses on steep ground that no map has", "invented", "", f"{n:,}: that something is built there is measured, each outline is worked out")
     if n := ruins.fell(w):
         log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)
@@ -1928,6 +1944,7 @@ def build(w: World, log=None) -> World:
     embank.afar(w)
     embank.shores(w)
     ghats.dig(w)
+    hillside.seat(w)
     bridges.lay(w)
     elevated.lay(w)
     cliffs.find(w)

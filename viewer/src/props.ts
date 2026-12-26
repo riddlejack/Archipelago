@@ -49,6 +49,13 @@ export class Kit {
   box(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this {
     return this.put(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z));
   }
+  /** A flat sheet that says at each of its corners, in place of a colour, where on it that corner lies: from the left, from the top. */
+  pane(w: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0): this {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, from = this.c.length;
+    this.put(g, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0)).setPosition(x, y, z));
+    for (let i = 0; i < 4; i++) { this.c[from + i * 3] = uv.getX(i); this.c[from + i * 3 + 1] = 1 - uv.getY(i); this.c[from + i * 3 + 2] = 0; }
+    return this;
+  }
   /** A turned shape: pairs of radius and height, bottom to top. */
   turned(profile: [number, number][], x = 0, z = 0, seg = this.seg, twist = 0): this {
     return this.put(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg), new THREE.Matrix4().makeRotationY(twist).setPosition(x, 0, z), (i) => profile[i % profile.length][0]);

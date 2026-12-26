@@ -2,6 +2,7 @@
 // on it. Where they are is for traffic.ts to say; the bodies are the crowd's own (people.ts), dressed as the place dresses, in poses
 // made to fit what they ride (person-acts.ts).
 import * as THREE from 'three/webgpu';
+import { platesOf } from './bike-plates';
 import { Things } from './doings-gear';
 import type { GearName } from './doings-props';
 import type { WorldDoc } from './load';
@@ -38,7 +39,7 @@ const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0), Y = new TH
 /** told where the visitor's own bicycle is drawn */
 export type Placed = (x: number, y: number, z: number, q: THREE.Quaternion, size: number) => void;
 export class Riders {
-  private readonly things = new Things();
+  private readonly things: Things;
   private readonly known = new Map<number, Known>();
   private readonly cc: string;
   private readonly q = new THREE.Quaternion();
@@ -49,6 +50,7 @@ export class Riders {
 
   constructor(private readonly people: People, private readonly doc: WorldDoc) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
+    this.things = new Things(undefined, platesOf(doc));
     this.year = doc.traffic?.year;
     // before the first of them comes round the corner
     for (const k in doc.traffic?.bodies ?? {}) if (doc.traffic!.bodies[k] > 0.004) this.ready(k);
@@ -79,6 +81,7 @@ export class Riders {
     p.height = Math.max(1.58, Math.min(1.86, this.people.who(p.seed, p).height));
     const own = this.doc.traffic?.livery?.[c.kind]?.length;
     k = { p, back: null, thing: thing === 'scooter' ? modelOf(cc, r(689), this.year) : thing, ride: thing, halt: `${thing}Halt`, pedals, size: this.people.scale(p), one: own ? c.colour : (pedals ? FRAMES : TINTS)[Math.floor(r(684) * (pedals ? FRAMES : TINTS).length)], seen: 0 };
+    if (!pedals) k.one ^= Math.floor(r(690) * 512) & 0x107; // (its number goes by its colour, so no two are of quite the same: nobody sees this much)
     if (!pedals && r(685) < of(BEHIND, cc, 0.05)) { k.back = this.someone(c.id + 900001, { female: r(686) < 0.55, crash: (crash && r(687) < 0.8) || undefined }); k.back.height = p.height; k.back.act = 'pillion'; }
     this.known.set(c.id, k);
     return k;

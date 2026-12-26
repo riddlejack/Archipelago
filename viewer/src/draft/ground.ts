@@ -9,6 +9,7 @@ import { RINGS, dice, turn, type Files, type Plot, type Rgb, type Shape } from '
 import { at, blur, distance, lumps } from './raster';
 import { fill } from './roads-field';
 import type { Seen } from './sat';
+import { paintOf, quarters, rowed, type Paint } from './vineyards';
 
 export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5, ROCK = 6, GRAVEL = 7, FIELD = 8, SNOW = 9, SCRUB = 10, BED = 11, COBBLE = 12, PITCH = 13, ROOFTOP = 14, DECK = 15;
 /** linear, where nothing measured says otherwise */
@@ -77,8 +78,8 @@ export function floored(k: Uint8Array<ArrayBuffer>, roof: Uint8Array): Uint8Arra
   }
   return out;
 }
-export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; corner: readonly [number, number]; beds: Beds | null; h: Float32Array } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
-export const work = (a: Aside): Uint8ClampedArray<ArrayBuffer> => (a.sum === 'colour' ? colour(a.k, a.n, a.cell, a.half, a.s, a.kit, a.ring, a.corner, a.beds, a.h) : sky(a.h, a.n, a.cell, a.roof, a.tall));
+export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; corner: readonly [number, number]; beds: Beds | null; h: Float32Array; vines: Paint | null } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
+export const work = (a: Aside): Uint8ClampedArray<ArrayBuffer> => (a.sum === 'colour' ? colour(a.k, a.n, a.cell, a.half, a.s, a.kit, a.ring, a.corner, a.beds, a.h, a.vines) : sky(a.h, a.n, a.cell, a.roof, a.tall));
 
 /** Where houses stand on the near square, a byte a metre, and how high they are on the whole. */
 export interface Roofs { on: Uint8Array<ArrayBuffer>; tall: number }
@@ -194,7 +195,7 @@ function begun(plot: Plot, r: number, layer: Shape[], s: Seen | null, { thick, d
   }
   for (const { c, q, w } of said.sort((a, b) => b.a - a.a)) {
     fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
-    if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
+    if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : w === 'vineyard' ? 251 /* (no bush of the open country among the rows) */ : 0, j * 1024 + a, j * 1024 + e + 1); });
   }
   return { k, told, cover };
 }
@@ -241,9 +242,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       const a = points[i], q = b * m + a, c = k[o], x = (i + 0.5) * cell - l.half;
       if (q !== was) { was = q; sl = Math.hypot(h[q + 1] - h[q - 1], h[q + m] - h[q - m]) / (2 * l.cell); }
       if (bank && bank[q] < 8 && bank[q] > 0 && sl > 0.4 && sl < 2.2 && c !== SAND) k[o] = GRASS; // (the bank of a town's river is grown over)
+      else if (r === 0 && plot.wine && c === ROCK && sl < 1.6) k[o] = SCRUB; // (what the map calls a cliff between two vineyards is a bank a man high, with brambles on it)
       else if (sl > 0.62 && !BUILDS[c] && c !== SAND && c !== SNOW) {
-        const g = seen ? green(s!, x, z) : 0.4, hold = (c === FOREST ? 52 : 38) + 9 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
-        if (sl > Math.tan((hold * Math.PI) / 180)) k[o] = ROCK;
+        const g = seen ? green(s!, x, z) : 0.4, hold = (c === SOIL && told[o] ? 80 /* (a slope of vines is earth between low walls, too fine for the heights to tell) */ : r === 0 && plot.wine ? 74 /* (and the banks between two of them are grown over) */ : c === FOREST ? 52 : 38) + 9 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
+        if (sl > Math.tan((Math.min(hold, 84) * Math.PI) / 180)) k[o] = ROCK;
       } else if (c === PAVING && sl > 0.55) k[o] = SOIL;
       if (s) {
         const e = row < 0 || columns[i] < 0 ? -1 : row + columns[i], p0 = e < 0 ? -1 : s.rgb[e];
@@ -326,6 +328,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     // (and so is what grass a metre beside a walk or a drive still has)
     if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
+    const vast = r === 1 && plot.wine; // (from space vines are shrubs or crops, and the map of a whole district leaves out all but its largest vineyards)
+    if (vast) for (let o = 0; o < k.length; o++) if (!told[o] && (k[o] === SCRUB || k[o] === FIELD)) k[o] = SOIL;
     classes[r] = k;
     files[`class${r}.gzb`] = r === 0 ? floored(k, roof) : k;
   }
@@ -335,7 +339,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   const pile = first <= 1 && last > 1 ? beds(plot.frame, lands[1], sats[1]) : null;
   for (let r = first; r < last; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n;
-    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && (earthen || red) && r < 2 ? { ...kit.ground.colour, trodden: red ? RED : EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
+    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && (earthen || red) && r < 2 ? { ...kit.ground.colour, trodden: red ? RED : EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h, vines: r < 4 ? paintOf(plot, r === 1 && plot.wine ? [...quarters(l.half), ...layers[r]] : layers[r], l.half) : null } });
     const { file, min, max } = packed(l.h, l.n);
     files[`height${r}.gzb`] = file;
     if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: houses.tall } });
@@ -392,7 +396,7 @@ function stony(c: number[], rock: ArrayLike<number>, least = 0): void {
 }
 
 /** sRGB bytes with a fourth of nothing, ready for a canvas. */
-function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | null, kit: Record<string, Rgb>, ring: number, [ex, ez]: readonly [number, number], pile: Beds | null, h: Float32Array): Uint8ClampedArray<ArrayBuffer> {
+function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | null, kit: Record<string, Rgb>, ring: number, [ex, ez]: readonly [number, number], pile: Beds | null, h: Float32Array, vines: Paint | null): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(n * n * 4), mean = ALBEDO.map((a, c): Rgb => kit[c] ?? a), light = new Float32Array(16).fill(0.1);
   let built = 0;
   if (s) {
@@ -426,6 +430,12 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       if (LEAFY.has(v) && built > 0.08 && street) {
         const share = Math.min(0.19, 0.75 * built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
         for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.4 : 0.58));
+      }
+      // (a mown lawn in summer is a full green, and darker than what is paved: where a dot is never lawn alone, even its purest are pale mint: Levittown)
+      if (v === GRASS && built > 0.08 && mid[1] > mid[0]) {
+        const over = Math.min(1, 0.125 / Math.max(1e-3, mid[0] * 0.3 + mid[1] * 0.6 + mid[2] * 0.1));
+        for (let a = 0; a < 3; a++) mid[a] *= over;
+        mid[0] = Math.min(mid[0], 0.82 * mid[1]); mid[2] = Math.min(mid[2], 0.45 * mid[1]);
       }
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);
@@ -466,6 +476,7 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
     const q = o * 4;
     out[q] = curve[Math.min(4096, Math.max(0, (r * 4096) | 0))]; out[q + 1] = curve[Math.min(4096, Math.max(0, (g * 4096) | 0))]; out[q + 2] = curve[Math.min(4096, Math.max(0, (b * 4096) | 0))]; out[q + 3] = 255;
   }
+  if (vines) rowed(out, k, n, half, SOIL, vines);
   return out;
 }
 

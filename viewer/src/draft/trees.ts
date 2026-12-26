@@ -2,9 +2,10 @@
 // the kit says grow there.
 import { PORCH } from './houses-fronts';
 import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
-import { RINGS, dice, type Kit, type Part, type Plot } from './plot';
+import { RINGS, dice, within, type Kit, type Part, type Plot } from './plot';
 import { Files } from './roads-net';
 import { lumps } from './raster';
+import { fill } from './roads-field';
 import type { Seen } from './sat';
 
 type Kind = Kit['trees']['kinds'][number];
@@ -106,6 +107,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
       for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const by = beside(p[i] + ((p[i + 2] - p[i]) * t) / d, p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d); const off = by && free(...by); if (!off) continue; const [x, z] = off; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
     }
   }
+  const mapped = new Set(T);
   // (a street is left alone if somebody has mapped its trees)
   const known = new Map<number, number>(), patch = (x: number, z: number): number => Math.floor((x + 6000) / 12) * 1000 + Math.floor((z + 6000) / 12);
   for (const t of T) known.set(patch(t.x, t.z), 1 + (known.get(patch(t.x, t.z)) ?? 0));
@@ -126,6 +128,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     // (as many streets as the satellite sees leaves along)
     let leaves = 0, seen = 0;
     if (s0 && plot.living !== 'country') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 14); for (let q = 0; q < n; q++, seen++) leaves += crowns(s0, p[i] + ((p[i + 2] - p[i]) * (q + 0.5)) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * (q + 0.5)) / n); }
+    if (plot.old && (!seen || leaves / seen < 0.35)) continue; // (in an old town the map has the few there are, or it is an avenue one sees from above)
     const least = lush ? 0.85 : !lined || !seen ? 0.03 : leaves / seen < 0.04 ? 0.25 : c === 'residential' ? 0.85 : 0.6;
     if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(least, (leaves / seen - 0.06) * 4)) : (lush ? 0.45 : shy) * (c === 'residential' ? 1.2 : 1.35))) continue;
     from(Math.floor(dice(s.id) * 1e9), 3);
@@ -154,6 +157,15 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
   const far = Math.max(13, Math.sqrt((share * 6.7e7) / 90_000));
   // how far a crown reaches from its trunk, by the kinds there are
   const reach = (l: Kind[]): number => { let a = 0, b = 0; for (const k of l) { a += k.share * (0.4 * k.h[0] + 0.6 * k.h[1]) * k.r; b += k.share; } return b ? Math.max(1.6, a / b) : 3; }, broadG = reach(garden), broadW = reach(wood);
+  const rows = (plot.map.land_use ?? []).filter((q) => q.props.class === 'vineyard'), sheets = rows.length ? [H, M].map((half) => { const on_ = new Uint8Array(1024 * 1024); for (const q of rows) fill(q.p, half, 1024, (j, a, e) => { on_.fill(1, j * 1024 + a, j * 1024 + e + 1); }); return on_; }) : null;
+  const vined = (x: number, z: number): boolean => { if (!sheets) return false; const r = Math.max(Math.abs(x), Math.abs(z)) < H ? 0 : 1, half = [H, M][r]; return sheets[r][Math.floor(((z + half) / (2 * half)) * 1024) * 1024 + Math.floor(((x + half) / (2 * half)) * 1024)] === 1; };
+  // (the lawn before a cathedral is kept open for the look at it, whatever its green is taken for: Pisa's stood in a wood. A tree the map tells of stays)
+  const before: number[][] = [];
+  for (const b of plot.map.building ?? []) if (b.kind === 3 && /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? '')) && b.p[0]?.length > 7) {
+    const o = b.p[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, a = 0;
+    for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) { x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]); z0 = Math.min(z0, o[i + 1]); z1 = Math.max(z1, o[i + 1]); a += o[j] * o[i + 1] - o[i] * o[j + 1]; }
+    if (Math.abs(a / 2) > 1500 && Math.max(Math.abs(x0), Math.abs(z0)) < 1000) before.push([x0 - 60, z0 - 60, x1 + 60, z1 + 60]);
+  }
   // one net of squares for all of them: farther off, only some of its squares count, always the same ones
   const NET = 5.2, i0 = Math.floor((-M - ex) / NET), i1 = Math.ceil((M - ex) / NET), j0 = Math.floor((-M - ez) / NET), j1 = Math.ceil((M - ez) / NET), thin = [1, (NET / 7.5) ** 2, (NET / far) ** 2];
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
@@ -165,7 +177,9 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     // (behind the houses of a town trees stand in paved yards as well, clear of the streets; in a suburb of lawns what is paved is a drive or a walk)
     const yard = c === PAVING && !homes && (lush || (s0 !== null && plot.living !== 'country')) && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
     if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL && !yard) continue;
+    if (c === SOIL && vined(X, Z)) continue; // (nothing shades a vine)
     const g = s0 ? green(s0, X, Z) : 0.5;
+    if (yard && plot.old && s0 && crowns(s0, X, Z) < 0.45) continue; // (an open square may be far larger than what the map calls one)
     let l: Kind[], keep: number, size = 1, wide = 1;
     if (c === FOREST) { l = wood; keep = 0.93; wide = gap > 9 ? Math.min(1.7, gap / 8) : 1; size = 0.72 + 0.45 * lumps(X - ex, Z - ez, 70); }
     else if (c === SCRUB) { l = scrub; keep = (cold ? 0.05 : 0.13) * (0.3 + 1.6 * g) * (gap / 6); size = 0.8; }
@@ -186,6 +200,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
         keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
       }
     }
+    if (before.length && c !== FOREST && before.some(([p, q, r, t]) => X > p && X < r && Z > q && Z < t)) keep *= 0.03;
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = lush && palm(k) ? 1.6 /* (a palm has its crown over the roofs, and stands close beside a wall) */ : k.h[1] * k.r * size;
     if (c !== FOREST && !clear(X, Z, plot.living === 'city' && !lush ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(lush ? 2.2 : 3, Math.max(lush ? 1.2 : 1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)
@@ -199,7 +214,17 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     const w = Math.max(1, (kit.sections[String(s.props.class)]?.w ?? 3.4) / 2 - 0.2);
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
   }
-  for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
+  // (nor in the middle of an old town's lane where people walk: what leaves are seen there from above hang over a wall. One the map tells of stays)
+  if (plot.old) for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(pedestrian|living_street|residential|service|unclassified)$/.test(String(s.props.class))) for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
+    for (let t = 0; t < d; t += 0.9) for (let e = -4; e <= 4; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 2; }
+  }
+  // (nor on its squares, but where from above there is nothing else than leaves: Piazza della Signoria had a row of planes before the palace)
+  if (plot.old) for (const layer of ['land_use', 'land', 'infrastructure']) for (const s of plot.map[layer] ?? []) if (s.kind === 3 && /^(plaza|pedestrian|marketplace|square)$/.test(String(s.props.class ?? s.props.subtype ?? ''))) {
+    const o = s.p[0], xs = o.filter((_, i) => !(i & 1)), zs = o.filter((_, i) => i & 1), x1 = Math.min(511, Math.max(...xs)), z1 = Math.min(511, Math.max(...zs));
+    for (let x = Math.max(-512, Math.floor(Math.min(...xs))) + 0.5; x < x1; x++) for (let z = Math.max(-512, Math.floor(Math.min(...zs))) + 0.5; z < z1; z++) if (within(s.p, x, z) && !(s0 && crowns(s0, x, z) > 0.45)) lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] = 2;
+  }
+  for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i], by = Math.max(Math.abs(x), Math.abs(z)) < 512 ? lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] : 0; if (by === 2 && !mapped.has(T[i]) || by && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
   // (nor does one stand in the curb: its trunk is most of a meter behind it, or as far as there is room. In Levittown one grew out of the stone)
   if (plot.living !== 'country') for (const t of T) if (t.d < 260 * 260) {
     let u = 0, v = 0;

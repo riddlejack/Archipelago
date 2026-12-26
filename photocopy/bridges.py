@@ -562,10 +562,10 @@ def lay(w) -> None:
         at = p + t * d[:, None, None] + side * v[None, :, None]
         h = np.median(ground(at[..., 0].ravel(), at[..., 1].ravel()).reshape(len(d), len(v)), 1)
         near = h[1:7]
-        if h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
+        if wall := h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
             near = h
         y = float(np.median(near[near > near.max() - .8]))
-        if b.road is None and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it
+        if (b.road is None or wall) and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it; nor does a street's climb over the street it comes to, up the rock behind that (Setenil)
             low = float(np.median(ground(*on.T)))
             if low < y - 1.5:
                 return low, 0.0
@@ -1068,16 +1068,18 @@ def _approach(w, b, more: float, least: float, ends) -> float:
     if below.any():
         s = b.s[cKDTree(b.c).query(q[below])[1]]
         high[below] = np.minimum(high[below], np.maximum(high[below].max() - np.maximum(np.minimum(s, b.length - s) - min(4, .1 * b.length), 0) / 1.2, 0))
-    field = w.data.setdefault("_up", np.zeros_like(y))
+    field, road = w.data.setdefault("_up", (np.zeros_like(y), np.zeros(y.shape, bool)))
     field[m] = np.maximum(field[m], high)
+    road[m] |= np.where(ok, d - half[keep][k], 9).min(1) <= 1.6
     return up
 
 
 def _raised(w, B) -> None:
     """The ground, once every bridge has asked for its banks, and the ends of those that another one's bank reaches."""
-    field, g = w.data.pop("_up", None), w.grids[0]
-    if field is None:
+    had, g = w.data.pop("_up", None), w.grids[0]
+    if had is None:
         return
+    field = had[0]
     for b in B:
         out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
         want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
@@ -1089,6 +1091,7 @@ def _raised(w, B) -> None:
             b.y = b.y + more[0] * (1 - u) + more[1] * u
         b.more.pop("up", None)
     w.ground[0] = (w.ground[0] + field).astype(w.ground[0].dtype)
+    w.data["ramps"] = had  # between houses their sides are walls: rampart.py
 
 
 def _over_the_street(b, need, thick) -> None:
@@ -1128,7 +1131,7 @@ def _over_each_other(B) -> None:
 def _onward(w, b, e) -> np.ndarray | None:
     """Points along the first metres of the path on the ground that goes on from this end, if the map has one."""
     p = shapely.Point(*b.c[-e])
-    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 4 and not surface.raised(q) and q.props.get("class") != "steps"]
+    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 2.5 and not surface.raised(q) and q.props.get("class") != "steps"]
     far, _, g = min(near, default=(1e9, 0, None), key=lambda q: q[:2])
     if far > 2.5:
         return None

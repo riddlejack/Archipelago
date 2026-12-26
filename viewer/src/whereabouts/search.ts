@@ -79,7 +79,9 @@ export function judge(fits: Settled[], o: Outline, places: Place[]): Found {
   const most = Math.max(...places.map((p) => p.chance ?? 1)), before = places.map((p) => Math.max(-3, Math.log(Math.max(1e-9, p.chance ?? 1) / most)));
   const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.round(Math.max(120, Math.min(8000, 0.1 * f.far))), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score + before[f.g], place: f.g, fit: f })).sort((a, b) => b.score - a.score);
   if (!spots.length) return { spots, sure: 'no', ahead: 0 };
-  const rival = spots.find((s) => apart(s, spots[0]) > Math.max(1500, 2.5 * spots[0].error)), ahead = rival ? spots[0].score - rival.score : Math.max(...places.map((p) => p.radius)) > 4 ? 40 : 0, { score } = spots[0].fit;
+  const rival = spots.find((s) => apart(s, spots[0]) > Math.max(1500, 2.5 * spots[0].error)), all = o.w.reduce((n, w) => n + (w > 0 ? 1 : 0), 0) / o.w.length,
+    // (a line across half the photo says half as much)
+    ahead = (rival ? spots[0].score - rival.score : Math.max(...places.map((p) => p.radius)) > 4 ? 40 : 0) * Math.min(1, 1.3 * all), { score } = spots[0].fit;
   return { spots: spots.slice(0, 6), sure: ahead > Math.max(8, -0.16 * score) && score > -56 ? 'yes' : ahead > -0.05 * score && score > -75 ? 'maybe' : 'no', ahead };
 }
 /** Of several readings of the same photo, the one that stands out most. Where two are sure of different spots, neither is. */

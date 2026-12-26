@@ -8,14 +8,14 @@ import { PLUMELET, POMPON, SMALL, SOLID, TUFT, onSheet } from './plant-sheet';
 
 /** `R`: how far it spreads, in its own heights. `flower` null: still in leaf. */
 export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: number): Grown {
-  const r = mulberry(seed), g = new Plant(), rad = R * H, skinned = 4.3 * rad * (0.45 * rad + 0.62 * H), size = Math.max(0.0115, Math.sqrt(skinned / (Math.PI * 0.52 * 660))), ph = r() * 6.283, tone = 0.95 + r() * 0.1;
+  const r = mulberry(seed), g = new Plant(), rad = R * H, skinned = 4.3 * rad * (0.45 * rad + 0.62 * H), size = Math.max(0.0095, Math.sqrt(skinned / (Math.PI * 0.52 * 980))), ph = r() * 6.283, tone = 0.95 + r() * 0.1;
   // so many that they touch: the skin of the dome over what one of them covers
   const n = Math.round(Math.max(60, skinned / (Math.PI * size * size * 0.52)));
   g.trim = true; // (a leaf grown to stand for its neighbors hid the flowers: from ten meters a bed in full bloom was green)
-  const lumps = Array.from({ length: 6 }, () => ({ d: dirOn(r).setY(r()).normalize(), k: (r() - 0.35) * 0.13 }));
+  const lumps = Array.from({ length: 9 }, () => ({ d: dirOn(r).setY(r() * 0.8).normalize(), k: (r() - 0.45) * 0.30 }));
   /** where the dome's skin lies that way from its middle, a little lumpy, steep at the sides */
   const skin = (v: number, a: number, out = 1): THREE3 => {
-    const s = Math.sqrt(Math.max(0, 1 - v * v)) ** 0.72, d = new V(Math.cos(a) * s, v, Math.sin(a) * s), k = out * (1 + lumps.reduce((t, b) => t + b.k * Math.max(0, d.dot(b.d)) ** 3, 0));
+    const s = Math.sqrt(Math.max(0, 1 - v * v)) ** 0.72, d = new V(Math.cos(a) * s, v, Math.sin(a) * s), k = out * (1 + lumps.reduce((t, b) => t + b.k * Math.max(0, d.dot(b.d)) ** 5, 0));
     return new V(d.x * rad * k, H * (0.13 + 0.87 * Math.max(0, v) ** 0.86) * k, d.z * rad * k);
   };
   const tufts: Tuft[] = [];
@@ -33,7 +33,7 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
     const v = 1 - ((i + 0.4) / n) ** 1.28 * 1.02, a = i * GOLDEN + ph + gauss(r) * 0.045, at = skin(v, a, 0.985 + r() * 0.05), face = new V((at.x / rad) * 1.05, 0.30 + 0.9 * Math.max(0, v), (at.z / rad) * 1.05).add(dirOn(r).multiplyScalar(0.24)).normalize();
     const x = new V(1, 0, 0.02).cross(face).normalize().applyAxisAngle(face, r() * 6.283), z = face.clone().cross(x), l = size * (0.80 + r() * 0.42), age = r();
     // a few are past their best, a few not yet open; and those low down stand in the shade of the rest
-    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), lot = (i * 0.7549) % 1, rank = lot < 0.72 ? 0 : 0.05 + (lot - 0.72) * 1.1; // most are the body of it: they stay, and never grow into flowers as large as a hand: a dome with half its flowers gone is a cabbage
+    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), lot = (i * 0.7549) % 1, rank = lot < 0.56 ? 0 : 0.05 + (lot - 0.56) * 1.4; // most are the body of it: they stay, and never grow into flowers as large as a hand: a dome with half its flowers gone is a cabbage
     g.group(rank, at);
     disc(g, at, x, z, l, face, scale(own, 0.86), sky);
     const y = x.clone().applyAxisAngle(face, 0.5 + r());
