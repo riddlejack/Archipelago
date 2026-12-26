@@ -408,7 +408,7 @@ def plant(w) -> dict | None:
     used = np.unique(A[:, 0].astype(int))
     A[:, 0] = np.searchsorted(used, A[:, 0])
     from .plants import _calm  # (it draws on this file)
-    kinds = [{a: v for a, v in kinds[i].items() if a != "told"} | dict(leaf=_calm(kinds[i]["leaf"])) for i in used]
+    kinds = [{a: v for a, v in kinds[i].items() if a != "told"} | dict(leaf=kinds[i]["leaf"] if kinds[i]["form"] in ("trellis", "vine") else _calm(kinds[i]["leaf"])) for i in used]  # (a vine's own green is measured, and matt)
     if metres:
         w.note("hedges", "mapped", "Overture infrastructure", f"{metres:,.0f} m of hedge stand where the map draws them; " + (f"{told} of them with the height it tells, the rest " if told else "") + ("as tall as the laser met them" if over is not None else "as tall as is usual") + "; which shrub each is of is inferred from the climate")
     if n_beds or n_walled:

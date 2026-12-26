@@ -82,7 +82,7 @@ function look(leaf: readonly number[], bare: boolean): THREE.MeshStandardNodeMat
     // (leaves in clumps, as long as they are more than a dot or two)
     const away = length(positionWorld.sub(cameraPosition)), fine = texture(noiseTexture(), p.xz.div(13).add(p.y.mul(vec2(0.031, 0.093)))) as N, near = smoothstep(90, 330, away).oneMinus();
     // (deep under its leaves a row is dark; its top is this year's shoots)
-    const c = vec3(...(leaf as [number, number, number])).mul(own.y.mul(255 / 120)).mul(mix(float(0.27), float(1.04), own.z)).mul(n1.g.sub(0.5).mul(0.9).add(1)).mul((pic ? mix(float(1), (seen() as N).r.mul(255 / 112), smoothstep(260, 90, away)).mul(fine.b.sub(0.5).mul(near).mul(1.2).add(1)).mul(mix(float(0.72), float(1), smoothstep(60, 260, away))) : fine.b.sub(0.5).mul(near).mul(2.6).add(1).max(0.2))).mul(n2.g.sub(0.5).mul(0.35).add(1));
+    const c = vec3(leaf[0] + (bare ? 0 : 0.006), leaf[1], leaf[2] + (bare ? 0 : 0.008 /* (from afar there is sky in it) */)).mul(own.y.mul(255 / 120)).mul(mix(float(0.27), float(1.04), own.z)).mul(n1.g.sub(0.5).mul(0.9).add(1)).mul((pic ? mix(float(1), (seen() as N).r.mul(255 / 112), smoothstep(260, 90, away)).mul(fine.b.sub(0.5).mul(near).mul(1.2).add(1)).mul(mix(float(0.72), float(1), smoothstep(60, 260, away))) : fine.b.sub(0.5).mul(near).mul(2.6).add(1).max(0.2))).mul(n2.g.sub(0.5).mul(0.35).add(1));
     return mix(c, c.mul(vec3(1.35, 1.08, 0.9)), smoothstep(0.5, 0.75, n2.r).mul(0.6));
   })();
   // its top is no edge: shoots stand out of it by a hand's breadth here and there

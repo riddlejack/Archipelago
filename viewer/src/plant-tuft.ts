@@ -205,7 +205,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
     const ratio = vec3(...STRAW).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x)).toVar();
-    tone.assign(mix(tone, float(1), loose.mul(0.65)));
+    tone.assign(mix(tone, float(1), max(loose.mul(0.65), mown.mul(0.55)))); // (nor does one tuft of a lawn stand out from the next)
     // (seen from above green and withered blades lie side by side as fine as dust, and make the one colour that was measured from there: told apart, whole tufts of either were confetti)
     const calm = square.mul(full.min(1)).mul(0.88).toVar(), one = base.mul(tone.mul(0.95).add(0.12)).toVar(); // (in lightness they do differ: without that a meadow from a few meters up was paint)
     vGreen.assign(mix(leaf.mul(tone), one, calm));

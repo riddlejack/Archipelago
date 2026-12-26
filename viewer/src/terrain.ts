@@ -599,7 +599,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         }
         const tuft = texture(noiseTexture(), p.xz.div(2.3).add(0.61)).rg.toVar(), clump = tuft.g.sub(0.5).mul(0.26).add(texture(noiseTexture(), p.xz.div(3.7).add(0.61)).r.sub(0.5).mul(0.30)).add(1);
         // a hand's breadth or two of it is yellower than the next, and some blades are straw
-        col.mulAssign(mix(vec3(1), mix(vec3(0.95, 1.01, 0.97), vec3(1.10, 1.0, 0.87), smoothstep(0.25, 0.75, tuft.r)), fleece));
+        col.mulAssign(mix(vec3(1), mix(vec3(0.96, 1.01, 0.97), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.75, tuft.r)), fleece));
         col.mulAssign(mix(float(1), lit.add(left.mul(0.34)).div(0.95).mul(clump), fleece));
       });
     }

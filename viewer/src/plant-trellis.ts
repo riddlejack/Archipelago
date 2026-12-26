@@ -26,13 +26,13 @@ export function trellised(seed: number, leaf: C3, H: number, fruit: C3 | null = 
     };
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       const z = [i, i + 1].map((k) => s * (THICK * out + bulge[k] * (s > 0 ? 1 : -0.8)));
-      face([[X(i), y0, z[0] * 0.75], [X(i + 1), y0, z[1] * 0.75], [X(i + 1), top(i + 1), z[1] * 0.85], [X(i), top(i), z[0] * 0.85]], new V((bulge[i] - bulge[i + 1]) * s, 0.4, s).normalize(), 0.96, 0.02, 0.97, 0.42, 0.90);
+      face([[X(i), y0, z[0] * 0.75], [X(i + 1), y0, z[1] * 0.75], [X(i + 1), top(i + 1), z[1] * 0.85], [X(i), top(i), z[0] * 0.85]], new V((bulge[i] - bulge[i + 1]) * s, 0.4, s).normalize(), 0.96, 0.02, 0.97, 0.54, 0.94);
     }
-    for (const s of [-1, 1]) { const z = THICK * out * 0.8; face([[s * hx, y0, -z], [s * hx, y0, z], [s * hx, top(0), z], [s * hx, top(0), -z]], new V(s, 0.6, 0).normalize(), 0.27, 0.02, 0.97, 0.42, 0.88); }
+    for (const s of [-1, 1]) { const z = THICK * out * 0.8; face([[s * hx, y0, -z], [s * hx, y0, z], [s * hx, top(0), z], [s * hx, top(0), -z]], new V(s, 0.6, 0).normalize(), 0.27, 0.02, 0.97, 0.52, 0.92); }
     for (let i = 0; i < 4; i++) { const z = THICK * out * 0.85; face([[X(i), top(i), -z], [X(i + 1), top(i + 1), -z], [X(i + 1), top(i + 1), z], [X(i), top(i), z]], UP, 0.96, 0.55, 0.80, 0.98, 0.98); }
   };
-  box(-1, VINEWALL, 0.82, 0.96);
-  box(-1.2, VINENET, 1.06, 1.06);
+  box(-1, VINEWALL, 0.82, 1.06);
+  box(-1.2, VINENET, 1.06, 1.18);
   g.group(-2, new V());
   const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * hx, 0, z * 0.62, UP, ...onSheet(STRIP, x, 0.5 + z * 0.5), [1, 1, 1], -1));
   g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
