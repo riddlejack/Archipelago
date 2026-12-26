@@ -245,6 +245,8 @@ def _paving(w: World, W: Writer) -> dict | None:
         out["squares"] = dict(points=len(points), at=W.bin("p_squares", _near(points)), index=W.bin("p_squares_i", tri))
     if (over := things.treads(w)) is not None:
         out["floors"] = W.bin("p_floors", over)
+    if drains := w.data.get("drains"):
+        out["drains"] = drains
     if mats := w.data.get("mats"):
         out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
     if (studs := w.data.get("studs")) and studs[1]:

@@ -30,6 +30,29 @@ def unflown(scan, h: np.ndarray, native: np.ndarray, cell: float, broad: float =
     scan.ground, scan.surface = scan.ground + down, scan.surface + down
 
 
+def spanned(scan, h: np.ndarray, native: np.ndarray, deep: float = 1.0) -> int:
+    """Under the deck of a bridge no beam reaches the ground, and there too the scan's was drawn as a sheet from edge to edge: from the tops of the two banks, so that a hill of five metres
+    stood across Washington Street under the Brooklyn-Queens Expressway. The survey's own model, `h`, knows the street that goes through; where it lies well lower, once made to meet the
+    scan round about, it is believed. Not under houses, where neither has seen anything. Says of how many points."""
+    none = ~scan.measured & (native < 2)
+    if not none.any() or not scan.measured.any():
+        return 0
+    n = h.shape[0] // (k := 16)  # how far the two are apart, a square of ground at a time: at the brink of a wall it is metres, for a step
+    sure = ndimage.distance_transform_edt(scan.measured) > 4  # (its last steps before a hole lean up already)
+    apart = np.where(sure, scan.ground - h, np.nan)[:n * k, :n * k].reshape(n, k, n, k).swapaxes(1, 2).reshape(n, n, k * k)
+    known = np.isfinite(apart).mean(-1) > .1
+    if not known.any():
+        return 0
+    mid = np.full((n, n), np.nan, np.float32)
+    mid[known] = np.nanmedian(apart[known], axis=-1)
+    at = np.clip((np.arange(h.shape[0]) + .5) / k - .5, 0, n - 1)
+    apart = ndimage.map_coordinates(fill(mid), np.meshgrid(at, at, indexing="ij"), order=1).astype(np.float32)
+    over = scan.ground - (h + apart)
+    t = np.clip((over - .6 * deep) / (.8 * deep), 0, 1) * none * np.clip(1.6 - 4 * ndimage.gaussian_filter(scan.roof, 1.5), 0, 1)
+    scan.ground = (scan.ground - over * t).astype(np.float32)  # (its surface is the deck itself, which was seen)
+    return int((t > .5).sum())
+
+
 def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: float = 0) -> Grid:
     """Where the mountains in the picture are: sixteen kilometres square, most of it past the middle ring. `h` is a quick look at the ground of
     the far ring, `far` half its width: with it the sheet goes to where the peaks stand against the sky, or, for
