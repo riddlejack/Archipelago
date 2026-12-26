@@ -865,8 +865,8 @@ export class Reveal {
     // (a bridge lies a little higher or lower in the copy, and one stands on it, not in it)
     const y = c.y + this.off[1], deck = up > 0 && up < 4 ? deckAt(app?.doc.decks, x, z, y - up) : NaN;
     if (Math.abs(deck - (y - up)) < 5) return { ...c, x, y: deck + up, z };
-    // (nor under the copy's ground, where that lies higher than the paper's)
-    const floor = app?.terrain.height(x, z) ?? NaN;
+    // (nor under the copy's ground, where that lies higher than the paper's, nor under water: a beach between the tides is the sea's on most maps. Brittany)
+    const land = app?.terrain.height(x, z) ?? NaN, floor = land + (app?.water?.deep(x, z, land) ?? 0);
     return { ...c, x, y: up > 0 && y < floor + Math.min(up, 1.2) ? floor + up : y, z };
   }
   /** The copy is seen from where the photo is. */
