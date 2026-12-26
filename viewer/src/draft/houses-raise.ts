@@ -4,6 +4,7 @@ import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER,
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { beside, churchfront, westward } from './houses-church';
+import { porticoed, rotunda, type Capitol } from './capitols';
 import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { campanile, inlaid, leaned, type Marble } from './marble';
@@ -48,6 +49,8 @@ export interface House {
   towered?: boolean;
   /** an old palace with battlements, or its tower (palaces.ts) */
   fort?: Fort;
+  /** a piece of a capitol: its walls, or the dome over them (capitols.ts) */
+  capitol?: Capitol;
   /** its dome is of tiles */
   clay?: boolean;
   /** no walls: a roof on posts */
@@ -130,6 +133,7 @@ export function raise(M: Mesh, h: House): boolean {
   M.lie = [h.x, h.z, h.way[0], h.way[1]];
   if (h.span?.body) { pier(M, h.span.of, rings[0], edges, h.span.first); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.span.of.water - 1.5, top + 1); }
   if (h.leaning) { f[33] = campanile(M, h); f[37] = 1; f[28] = 0; leaned(M, h, from); return M.end(f, h.base, f[33]); }
+  if (h.capitol?.is === 'dome') { f[33] = rotunda(M, h, h.capitol); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
   if (h.belfry) { steeple(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
   if (h.open) {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
@@ -359,6 +363,7 @@ export function raise(M: Mesh, h: House): boolean {
       }
     }
   }
+  if (h.capitol) porticoed(M, h, h.capitol, top);
   if (h.fort) peak = embattled(M, h, h.fort, top);
   if (near) {
     if (!h.fort) above(M, h, shape, top, upstand, sk, roof);
