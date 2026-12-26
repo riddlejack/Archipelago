@@ -786,6 +786,8 @@ def grow(w) -> None:
         spare = ndimage.zoom(rng.random((len(q) // 4 + 1,) * 2), 4, order=0)[:len(q), :len(q)] < .12
         p["low"] = np.where((k[np.ix_(q, q)] == ROCK) & (p["low"] != 254) & ~spare, 0, p["low"]).astype(p["low"].dtype)
     p["garden"] = garden.plant(w)
+    if far := vines.far(w):
+        p["vines"] = far
     garden.clear(w, p["low"])
     if m := unlawn(w, p["low"]):
         w.note("plazas", "surveyed", "NAIP aerial imagery", f"{m:,} m² that the map has as lawn or park are pale stone or concrete in the picture from the air, and are paved")

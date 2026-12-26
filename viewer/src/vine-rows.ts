@@ -6,7 +6,9 @@ import { Fn, attribute, cameraPosition, float, length, mix, normalize, positionG
 import { solid } from './casters';
 import type { PlantsDoc } from './load';
 import { noiseTexture } from './noise';
-import { SOIL } from './plant-ground';
+import { GRASS, SCRUB, SOIL } from './plant-ground';
+
+const FIELD = 8;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -88,7 +90,8 @@ export async function vineRows(doc: Vines, leaf: readonly number[], tall: number
     tiles.set(key, tile);
     const stands = (u: number, v: number): boolean => {
       if (wild && mapped[Math.floor((v + side) / CELL) * n + Math.floor((u + side) / CELL)]) return false;
-      return land.classAt(u, v) === SOIL;
+      const c = land.classAt(u, v);
+      return c === SOIL || (!wild && (c === GRASS || c === SCRUB || c === FIELD)); // (the satellite takes a vineyard with grass between its rows for a meadow; the map knows)
     };
     for (let v = Math.ceil((d0 + doc.edge) / apart); v * apart < d1 - doc.edge; v++) for (const [from, to] of spans(p, a, b, v * apart)) {
       const long = to - from - 2 * doc.edge, k = Math.max(1, Math.round(long / step));

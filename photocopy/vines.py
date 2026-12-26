@@ -39,6 +39,14 @@ def kind(w) -> dict:
 
 TRAINED = {**KIND, "form": "trellis", "h": (1.66, 1.82)}  # a field's row in leaf: a wall of it on its own stems, posts and wires (viewer/src/plant-trellis.ts, one piece PIECE metres long)
 PIECE = 5.0
+FAR, PARCEL, LANE = 1700.0, (72.0, 124.0), 1.5  # metres out to which a vineyard's rows are seen one by one; one owner's parcel, across its rows and along them; half the cart track between two
+DOWN = {"DE", "LU", "AT", "CH", "CZ", "SK"}
+
+
+def falls(w) -> bool:
+    """Where the rows run down the hill. Alsace has the habit of the other bank of the Rhine."""
+    cc = (w.place.get("cc") or "").upper()
+    return cc in DOWN or cc == "FR" and w.frame.lat > 47.4 and w.frame.lon > 6.8
 
 
 def field(w) -> dict:
@@ -137,13 +145,8 @@ def fields(w, yards: list) -> list[np.ndarray]:
         for f in getattr(free, "geoms", [free]):
             if f.geom_type != "Polygon" or (f := f.buffer(-1.5)).area < 40 or not f.intersects(round_):
                 continue
-            q = shapely.get_coordinates(f.minimum_rotated_rectangle)
-            along = max(q[1] - q[0], q[2] - q[1], key=lambda v: np.hypot(*v))
             c = shapely.get_coordinates(shapely.intersection(f, round_).representative_point())[0]
-            fall = np.array([g.sample(w.ground[0], np.array([c[0] + 12 * x]), np.array([c[1] + 12 * z]))[0] - g.sample(w.ground[0], np.array([c[0] - 12 * x]), np.array([c[1] - 12 * z]))[0] for x, z in ((1, 0), (0, 1))]) / 24
-            if np.hypot(*fall) > STEEP:
-                along = np.array([-fall[1], fall[0]])
-            along = along / np.hypot(*along)
+            along = _way(w, 0, f, c, falls(w))
             r = np.arange(-SEEN, SEEN, BETWEEN)
             u, v = np.meshgrid(np.arange(-SEEN, SEEN, APART), r)
             u, v = u + rng.uniform(0, APART, len(r))[:, None] + rng.normal(0, .06, u.shape), v + rng.normal(0, .04, u.shape)
@@ -159,6 +162,50 @@ def fields(w, yards: list) -> list[np.ndarray]:
             if ok.any():
                 out.append(_as_plants(p[ok], np.arctan2(along[1], along[0]), rng))
     return out
+
+
+def _way(w, i: int, f, c, down: bool) -> np.ndarray:
+    """Which way a field's rows run: down the hill or along it where it is steep, by the custom of the country, else along the field's longer side."""
+    g, y = w.grids[i], w.ground[i]
+    fall = np.array([g.sample(y, np.array([c[0] + 12 * x]), np.array([c[1] + 12 * z]))[0] - g.sample(y, np.array([c[0] - 12 * x]), np.array([c[1] - 12 * z]))[0] for x, z in ((1, 0), (0, 1))]) / 24
+    if np.hypot(*fall) > STEEP:
+        along = fall if down else np.array([-fall[1], fall[0]])
+    else:
+        q = shapely.get_coordinates(f.minimum_rotated_rectangle)
+        along = max(q[1] - q[0], q[2] - q[1], key=lambda v: np.hypot(*v))
+    return along / np.hypot(*along)
+
+
+def far(w) -> dict | None:
+    """The mapped vineyards from where the last vine stands by itself out to a mile, as parcels: the viewer raises a low green wall for each of their rows (viewer/src/vine-rows.ts)."""
+    yards = [f for yard in grown(w)[1] for f in getattr(yard, "geoms", [yard]) if f.geom_type == "Polygon"]
+    seen, close, taken, out, rng = shapely.Point(0, 0).buffer(FAR), shapely.Point(0, 0).buffer(SEEN + 2), [], [], np.random.default_rng(59)
+    yards = sorted((f for f in yards if f.intersects(seen) and not close.contains(f)), key=lambda f: f.area)
+    down, (across, along_), wide = falls(w), PARCEL, min(1, len(w.grids) - 1)
+    for whole in yards:
+        rest = shapely.difference(shapely.difference(whole, close), shapely.union_all([t for t in taken if t.intersects(whole)]))
+        taken.append(whole)
+        for f in getattr(rest, "geoms", [rest]):
+            if f.geom_type != "Polygon" or f.area < 200:
+                continue
+            c = shapely.get_coordinates(f.representative_point())[0]
+            if np.hypot(*c) > FAR:
+                continue
+            a, b = _way(w, wide, f, c, down)
+            u, v = (shapely.get_coordinates(f) @ np.array([[a, -b], [b, a]])).T
+            m, n = max(1, round((u.max() - u.min()) / along_)), max(1, round((v.max() - v.min()) / across))
+            U, V = np.linspace(u.min(), u.max(), m + 1), np.linspace(v.min(), v.max(), n + 1)
+            cells = [shapely.Polygon([(p * a - q * b, p * b + q * a) for p, q in ((U[i], V[j]), (U[i + 1], V[j]), (U[i + 1], V[j + 1]), (U[i], V[j + 1]))]) for i in range(m) for j in range(n)]
+            for cell in cells if m * n > 1 else [f]:
+                part = shapely.intersection(f, cell).buffer(-LANE).simplify(.4)
+                for q in getattr(part, "geoms", [part]):
+                    if q.geom_type != "Polygon" or q.area < 150:
+                        continue
+                    c = shapely.get_coordinates(q.representative_point())[0]
+                    A, B = _way(w, wide, q, c, down) if m * n > 1 else (a, b)  # (each lies its own way on the hill)
+                    out.append(dict(p=[np.round(shapely.get_coordinates(r)[:-1], 1).ravel().tolist() for r in (q.exterior, *q.interiors)], way=[round(float(A), 4), round(float(B), 4)], tone=round(float(rng.uniform(.84, 1.12)), 2)))
+    kind_ = kind(w)
+    return dict(apart=BETWEEN, along=APART, edge=.8, parcels=out, far=dict(leaf=list(kind_["leaf"]), tall=kind_["h"][1] if kind_["form"] == "stock" else (2.1 if down else 1.8), bare=kind_["form"] == "stock")) if out else None
 
 
 def rows(w) -> np.ndarray:
