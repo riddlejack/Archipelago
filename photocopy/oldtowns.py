@@ -147,6 +147,9 @@ HOUSES = (
       cornice=(.5, .55), brackets=True, balcony=JULIET, balconies=.35, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
     F("brussels brick", "#9b5a44 #8a4a38 #b9845f #c2a27c #7d4336 #a86a50 #d8d0be", skin=BRICK, trim="#d9d2c2 #cfc6b4 #8d9294", sash="#f1eee6 #5a3b2a #2e3a35", accent="#2b2320 #1f3a30 #3a1c18", fh=3.4, gh=3.7, bay=2.0, ww=1.08, wh=2.05, sill=.5, panes=(2, 2), arch=1, surround=LINTEL, reveal=.18, band=.8, base=.9,
       cornice=(.45, .5), brackets=True, balcony=JULIET, balconies=.4, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
+    # (the houses of the guilds round the great squares of Brabant and Flanders, most of them put up again after 1695: narrow, of pale sandstone, an order of pilasters to each floor, hardly any wall between them but glass, a scrolled gable, gilding)
+    F("guild house", "#d9cfb8 #cfc4aa #e0d8c4 #c8bb9f #d4c7ab #ddd2bd", skin=ASHLAR, trim="#e6dfcf #ddd3bc #d8ccb2", sash="#3b2f28 #efe9dc #2b3a34", accent="#2b2320 #1f3a30 #5a1f1c", fh=3.6, gh=4.2, bay=1.75, ww=1.22, wh=2.45, sill=.55, panes=(2, 4), surround=NONE, reveal=.14, band=.2, base=.6,
+      cornice=(.2, .3), pitched=1, pitch=1.25, eaves=.05, gable=1, chimney=.6, shops=.8, sides=.15, stain=.15, roof="#8a4f3c #6f4238 #55575b", roof_skin=TILE),
     # (the streetcar streets of Portland and Seattle: one or two floors of boards or plaster behind a flat false front, painted again by every shop)
     F("west storefront", "#c9c4b4 #6f827e #3a464c #b8a07a #8a5a44 #dcd6c8 #5d6b58 #a04c3c #2f3436 #d0b070", skin=CLAPBOARD, trim="#efeadd #2f3436 #d9d2c2", sash="#f0ece1 #26292b #4a3a2c", accent="#26292b #7a2f24 #2f4a42", fh=3.3, gh=4.2, bay=2.7, ww=1.25, wh=1.55, sill=.8, panes=(1, 2), surround=FRAME, reveal=.1, band=.15,
       cornice=(.25, .45), shops=.95, sides=.3, ac=.05, stain=.12, roof="#8d8a84 #a8a59e #75736f"),
@@ -212,7 +215,7 @@ TOWNS = (
     # --- the north
     O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7), (59.4370, 24.7450, .6)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
     O("de-luebeck", ((53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.8910, 11.4650, .8), (53.2490, 10.4090, 1.0), (51.9620, 7.6270, .6), (53.0750, 8.8070, .5), (55.3290, 8.7640, .5)), "city", "the brick towns of the Hanse", "hanse brick house 6; hanse house 2", "hanse brick house 6; hanse house 1.6; modern infill .4", 7.0, 5),
-    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 7; brussels brick 3", "brussels house 7; brussels brick 3; modern infill .8; curtain wall .2", 6.0, 8, True),
+    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 7; brussels brick 3; guild house 1.4", "brussels house 7; brussels brick 3; guild house 1.4; modern infill .8; curtain wall .2", 6.0, 8, True),
     O("se-gamla-stan", ((59.3250, 18.0710, .6),), "city", "Gamla Stan", "gamla stan house 1", "gamla stan house 1", 8.0, 6),
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2), (63.4280, 10.4040, .3), (58.9720, 5.7280, .4)), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),
@@ -272,7 +275,7 @@ TOWNS = (
     O("fr-provence", ((43.9490, 4.8070, .8), (43.5290, 5.4490, .6), (43.6965, 7.2760, .5), (43.6770, 4.6290, .6), (43.6110, 3.8770, .6), (43.6010, 1.4430, 1.0), (43.9280, 2.1420, .5), (42.6990, 2.8950, .5)), "town"),
     O("fr-lyon", ((45.7625, 4.8275, .7), (45.8990, 6.1270, .5), (49.6110, 6.1310, .5)), "city"),
     O("fr-brittany", ((48.6490, -2.0260, .5),), "country"),
-    O("be-ghent", ((51.0540, 3.7230, .8), (51.2090, 3.2240, 1.4), (51.2205, 4.4010, .7), (50.8790, 4.7010, .6), (51.0280, 4.4800, .6), (50.8490, 5.6890, .7), (50.6390, 3.0640, .7), (50.2900, 2.7770, .5)), "town"),
+    O("be-antwerpen", ((51.0540, 3.7230, .8), (51.2090, 3.2240, 1.4), (51.2205, 4.4010, .7), (50.8790, 4.7010, .6), (51.0280, 4.4800, .6), (50.8490, 5.6890, .7), (50.6390, 3.0640, .7), (50.2900, 2.7770, .5), (51.1310, 4.5700, .4), (50.8280, 3.2650, .5)), "town", "the old towns of Flanders and Brabant", "flemish house 6; canal house 1.6; guild house 1.5", "flemish house 6; canal house 1.6; guild house 1.5; modern infill .3", 6.0, 5),
     O("al-berat", ((40.7050, 19.9470, .7), (40.0740, 20.1390, .7), (41.1130, 20.7960, .6), (43.8595, 18.4310, .5), (42.1480, 24.7520, .4), (41.2440, 32.6930, .8), (43.0840, 25.6440, .5), (42.6590, 27.7350, .4), (42.2090, 20.7410, .4), (42.0010, 21.4370, .4), (36.8850, 30.7050, .4)), "town"),
     O("cu-havana", ((23.1380, -82.3520, .9), (21.8020, -79.9840, .6)), "city"),
     O("gt-antigua", ((14.5570, -90.7340, 1.0), (11.9300, -85.9540, .8), (12.4350, -86.8790, .8), (18.5560, -99.6050, .7)), "town"),

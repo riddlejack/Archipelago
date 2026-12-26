@@ -2,7 +2,7 @@
 // is told in its row and a house in its record follows photocopy/buildings.py; what is flat on a wall is the shader's affair.
 import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
-import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
+import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { beside, churchfront, westward } from './houses-church';
 import { arcade, pier, type Span } from './houses-spans';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
@@ -282,6 +282,7 @@ export function raise(M: Mesh, h: House): boolean {
     // ---- what stands out from it
     if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
+    if (street && n && k.family === 'guild house' && !h.hung && g.floors > 0) orders(M, e, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' ? 0.6 : 0.42)] : null, h.seed);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
 // (on lawns yards.ts has said which houses have one, for the beds and the walk to the door begin where it ends: on the wall with the door)
@@ -339,7 +340,7 @@ interface Slopes extends Roofed { /** what the gables on its fronts end in */ en
 
 /** Carpenters' towns turn their gables to the street, also where the house is broader than it is deep: left to the outline alone, half of Rothenburg's Herrngasse showed
  *  the street an eave. How many do, by the kind of house. */
-const FRONTED: [RegExp, number][] = [[/^franconian/, 0.9], [/^half timbered/, 0.55], [/^alsatian/, 0.4]];
+const FRONTED: [RegExp, number][] = [[/^guild house/, 1], [/^franconian/, 0.9], [/^half timbered/, 0.55], [/^alsatian/, 0.4]];
 
 /** The skeleton of a house of four walls whose ridge runs from the street to the yard; null where it is none. */
 function fronted(h: House): Skeleton | null {
