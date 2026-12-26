@@ -29,7 +29,7 @@ dressed(N, nave, east, 30, () => 30, false);
 // Prague: a tower with a thin core that ends in a pyramid; and the same in France
 const helm = (cc, lat, lon) => { const shaft = box(0, 0, 4.8, -0.4, 58, 0, 'flat', false), core = box(0, 0, 3.3, 20, 58, 22, 'pyramidal', true); belfries([shaft, core], cc, lat, lon); const m = new Mesh(); return { form: core.belfry?.helm?.form ?? null, y: core.belfry?.helm?.y, wide: core.belfry?.helm?.on[4], tip: belfry(m, core, core.belfry), n: m.I.n / 3 }; };
 const spain = [box(0, 0, 8, -0.4, 88, 0, 'flat', false), box(0, 40, 9, -0.4, 40, 0, 'flat', false)]; belfries(spain, 'ES', 37.0, -3.0);
-console.log(JSON.stringify({ left: all.length, scrap: scrap.eave, foot: slab.foot, rise: slab.rise, open: slab.belfry?.open, top, bare: nave.gothic.bare[east], windows: reach(N), dressing: N.I.n / 3, prague: helm('CZ', 50.0877, 14.4229), france: helm('FR', 47, 3), spain: spain[0].belfry ?? null }));
+console.log(JSON.stringify({ left: all.length, scrap: scrap.eave, foot: slab.foot, rise: slab.rise, open: slab.belfry?.open, top, bare: Math.min(...nave.gothic.bare[east]), windows: reach(N), dressing: N.I.n / 3, prague: helm('CZ', 50.0877, 14.4229), france: helm('FR', 47, 3), spain: spain[0].belfry ?? null }));
 """
 
 
