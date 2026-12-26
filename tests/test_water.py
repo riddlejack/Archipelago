@@ -773,6 +773,8 @@ def test_a_notch_of_the_shore_below_the_sea_is_the_seas_and_a_polder_is_not():
     h[notch], h[polder], h[dug] = -1.2, -2, -1.2
     w = SimpleNamespace(grids=[g], ground=[h], data=dict(wet={0: sea.copy()}, water_sea=[sea.copy()], water_wet=[np.zeros_like(sea)], water_level=[np.where(sea, 0., np.nan)],
                                                          embanked=[(np.array([[0., 0, -25], [0, 0, -15]])[:, [0, 2]],)]))
+    foot = dug & (x < 1)  # the wall's own cells, whose ground was dug to the bed
     water.lapped(w)
+    assert w.data["wet"][0][foot].all()
     assert w.data["wet"][0][notch].all() and w.data["water_sea"][0][notch].all() and (w.data["water_level"][0][notch] == 0).all()
-    assert not w.data["wet"][0][polder | dug].any() and not w.data["wet"][0][(x > 3) & ~polder].any()
+    assert not w.data["wet"][0][polder | dug & ~foot].any() and not w.data["wet"][0][(x > 3) & ~polder].any()
