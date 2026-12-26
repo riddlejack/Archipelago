@@ -60,9 +60,20 @@ export function skeleton(rings: number[][], stop = Infinity): Skeleton | null {
   const put = (x: number, z: number, t: number): number => { nodes.push(x, z, t); return nodes.length / 3 - 1; };
   const arc = (a: number, b: number, l: number, r: number): void => { if (a !== b) { arcs[l].push(a, b); if (l !== r) arcs[r].push(a, b); } };
   const twain = (c: Corner): void => { // a ring of two is a line: the ridge
-    if (c.dead || c.next.next !== c) return;
-    arc(c.node, c.next.node, c.l, c.r);
-    c.dead = c.next.dead = true;
+    if (c.dead) return;
+    if (c.next.next === c) { arc(c.node, c.next.node, c.l, c.r); c.dead = c.next.dead = true; return; }
+    // one wall over against others that are all nearly in line: a ridge with slight bends, and it is reached now
+    const still = (q: Corner): boolean => !q.u && !q.w;
+    let s: Corner | null = null, n = 1;
+    for (let q = c.next; q !== c; q = q.next) n++;
+    for (let q = c, i = 0; i < n; q = q.next, i++) if (still(q) && still(q.next)) s = q;
+    if (!s) return;
+    const t = s.next, others: Corner[] = [];
+    for (let q = t.next; q !== s; q = q.next) { if (still(q) || Math.hypot(q.u, q.w) > 1.02) return; others.push(q); }
+    let from = t.node;
+    for (const q of others) { const k = put(q.x + q.u * now, q.z + q.w * now, now); arc(q.node, k, q.l, q.r); arc(from, k, s.r, q.l); from = k; }
+    arc(from, s.node, s.r, s.l);
+    for (const q of [s, t, ...others]) q.dead = true;
   };
   let now = 0;
   for (let go = 0; go < E * 5 + 8; go++) {

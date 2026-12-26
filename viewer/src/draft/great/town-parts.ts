@@ -154,6 +154,8 @@ export interface RoofSpec { pitch: number; eave: number; look: Look; under: Look
 export interface Gable { F: Face; len: number; h: number; mid: number }
 export interface Roofed { top: number; gables: Gable[]; /** its highest line's ends */ ridge: P3[]; /** how high it is over a spot so far in from its edge */ pitch: number }
 const run = (a: P2, b: P2): ((p: P3) => number) => { const l = lengthOf(a, b) || 1; return (p) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[2] - a[1]) * (b[1] - a[1])) / l + 1000; };
+/** An outline without points on top of each other or on a straight line: what is left of a roof cut off under its ridge has such, and no second roof stands on it. */
+const clean = (r: readonly P2[]): P2[] => { let q = [...r]; for (let go = true; go && q.length > 2; ) { go = false; for (let i = 0; i < q.length; i++) { const a = q[(i + q.length - 1) % q.length], b = q[i], c = q[(i + 1) % q.length], l = lengthOf(a, c); if (lengthOf(b, c) < 0.15 || (l > 0.15 && Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / l < 0.03)) { q = q.filter((_, j) => j !== i); go = true; break; } } } return q; };
 /** A face of any shape that tells its tiles which way is along. */
 function slope(w: Work, q: P3[], a: P2, b: P2, tile: boolean): void {
   if (q.length <= 3 || !tile) { if (q.length <= 3) w.flat(q, tile ? run(a, b) : undefined); else w.cap(q); return; }
@@ -182,7 +184,7 @@ export function roof(w: Work, rings: readonly (readonly P2[])[], y: number, o: R
   if (w.fine && o.ridge) { w.use(o.ridge); const drawn = new Set<string>(); sk.faces.forEach((f, e) => { const c = [edges[e][3], ...f, edges[e][2]]; for (let q = 0; q + 1 < c.length; q++) { const a = Math.min(c[q], c[q + 1]), b = Math.max(c[q], c[q + 1]), key = `${a} ${b}`; if (drawn.has(key) || a < edges.length && b < edges.length) continue; drawn.add(key); const s = P(a), t = P(b); if (Math.hypot(s[0] - t[0], s[2] - t[2]) > 0.6) w.tube([[s[0], s[1] + 0.02, s[2]], [t[0], t[1] + 0.02, t[2]]], 0.1, 5, false); } }); }
   for (const f of sk.faces) for (const k of f) if (nodes[k * 3 + 2] * o.pitch + y > done.top - 0.05) done.ridge.push(P(k));
   if (sk.left.length) {
-    const L = sk.left.map((r) => r.map((k): P2 => [nodes[k * 3], nodes[k * 3 + 1]])), outs = L.filter((r) => area(r) < 0), ins = L.filter((r) => area(r) >= 0), yy = y + stop * o.pitch; done.top = yy;
+    const L = sk.left.map((r) => clean(r.map((k): P2 => [nodes[k * 3], nodes[k * 3 + 1]]))).filter((r) => r.length > 2 && Math.abs(area(r)) > 0.4), outs = L.filter((r) => area(r) < 0), ins = L.filter((r) => area(r) >= 0), yy = y + stop * o.pitch; done.top = yy;
     for (const r of outs) { const mine = ins.filter((h) => inside(r, h[0][0], h[0][1])); if (o.second !== 0 && (o.second || o.look.of !== METAL)) { const s = roof(w, [r, ...mine], yy, { ...o, pitch: o.second ?? 0.16, eave: 0.12, cap: (o.second ?? 0.16) * 9, second: 0, gable: undefined }); done.top = Math.max(done.top, s.top); } else { w.use(look(METAL, '#83888a')).lid([r, ...mine], yy); w.use(o.ridge ?? o.under); for (const h of [r, ...mine]) w.course(h, yy, [[0.03, -0.12], [0.12, -0.05], [0.12, 0.1], [-0.15, 0.12], [-0.15, 0]]); } }
   }
   return done;
