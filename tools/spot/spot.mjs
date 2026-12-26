@@ -17,10 +17,11 @@
 // tries where the photo's lens was unknown, "maybe" is wrong about every other time, "no" means nothing stood out.
 // The photo stays on this computer: only open height tiles are fetched. Needs Chrome, and `npm ci` in viewer/.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chrome } from './chrome.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), argv = process.argv.slice(2), flags = { place: [] };
 let photo = null;
@@ -42,12 +43,6 @@ const home = join(homedir(), '.cache', 'photocopy'), net = join(home, 'lineup', 
 if (!flags['no-net'] && !line && !existsSync(net)) try { execFileSync(process.execPath, [join(root, 'site/tools/network.mjs'), home], { stdio: ['ignore', 'ignore', 'inherit'], timeout: 120000 }); } catch { console.error('(the network that tells sky from land could not be fetched: going on without it)'); }
 const asked = { places, line, land, across: flags.across ? +flags.across : null, about: flags.about ? +flags.about : null, card: !flags['no-card'], net: !flags['no-net'] && existsSync(net) };
 
-function chrome() {
-  const at = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-    ...['PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA'].flatMap((e) => (process.env[e] ? [join(process.env[e], 'Google/Chrome/Application/chrome.exe')] : []))];
-  for (const r of [process.env.PLAYWRIGHT_BROWSERS_PATH, '/opt/pw-browsers', join(homedir(), '.cache/ms-playwright')]) if (r && existsSync(r)) for (const d of readdirSync(r)) at.push(join(r, d, 'chrome-linux', 'chrome'), join(r, d, 'chrome-linux64', 'chrome'));
-  return at.find((p) => p && existsSync(p)) ?? stop('no Chrome was found; set CHROME to where it is');
-}
 let vite; try { vite = await import(new URL('../../viewer/node_modules/vite/dist/node/index.js', import.meta.url)); } catch { stop('first: cd viewer && npm ci'); }
 const out = resolve(flags.out ?? dirname(photo)), name = basename(photo, extname(photo)), tmp = mkdtempSync(join(tmpdir(), 'spot-')), t0 = Date.now();
 let done; const over = new Promise((ok) => { done = ok; }), drawn = [];
@@ -63,7 +58,7 @@ const spot = (q, r, next) => {
 };
 const server = await vite.createServer({ root, configFile: false, cacheDir: join(tmp, 'vite'), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null, fs: { strict: true, allow: [root] } }, resolve: { alias: { 'onnxruntime-web': join(root, 'viewer/node_modules/onnxruntime-web') } }, optimizeDeps: { noDiscovery: true, include: [] }, plugins: [{ name: 'spot', configureServer: (s) => { s.middlewares.use(spot); } }] });
 await server.listen();
-const cloud = process.platform === 'linux', run = spawn(chrome(), ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', `--user-data-dir=${join(tmp, 'browser')}`, ...(cloud ? ['--no-sandbox', '--disable-gpu'] : []), `${server.resolvedUrls.local[0]}tools/spot/page.html`], { stdio: 'ignore' });
+const cloud = process.platform === 'linux', run = spawn(chrome() ?? stop('no Chrome was found; set CHROME to where it is'), ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', `--user-data-dir=${join(tmp, 'browser')}`, ...(cloud ? ['--no-sandbox', '--disable-gpu'] : []), `${server.resolvedUrls.local[0]}tools/spot/page.html`], { stdio: 'ignore' });
 run.on('exit', () => done({ error: 'the browser stopped' }));
 const late = setTimeout(() => done({ error: 'it took longer than ten minutes' }), 600000), found = await over;
 clearTimeout(late); run.removeAllListeners('exit'); run.kill(); await server.close().catch(() => {});
