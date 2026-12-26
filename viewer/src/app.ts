@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { LESS, PHONE } from './less';
+import { LESS } from './less';
 import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
-import { onlySeen } from './houses-seen';
+import { houses, onlySeen } from './houses-seen';
 import { asKin, together } from './kin';
 import { jointly, waited } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
@@ -67,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Tardy, Whole, cardTime, due, strain, type Look } from './pacing';
+import { Pacer, Tardy, Tenth, Whole, cardTime, due, strain, type Look } from './pacing';
 import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
@@ -88,11 +88,16 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
 /** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
-const PIECES = new URLSearchParams(location.search).get('pieces') ?? (PHONE ? 'when' : 'auto');
-/** Whoever rides has the camera go at its own pace too, but for a card that is very slow. `?rides=whole`: the whole world in every frame for a rider, however long that takes. */
-const RIDES = new URLSearchParams(location.search).get('rides') !== 'whole';
-/** `?turns=own`, being tried: whoever turns has the camera at its own pace too, as each world has a margin, where `whole` draws the whole world in every frame of a turn. */
-const TURNS = new URLSearchParams(location.search).get('turns') === 'own';
+// (off until films of a walk, a ride and a flight on a MacBook are clean frame by frame: a ride through Times Square tore who stood beside it, 2026-12-25. Then `PHONE ? 'when' : 'auto'` again)
+const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
+/** Whoever walks, rides or flies low passes people, poles and panes at arm's length, and what these covered a moment ago is in no picture: made up, a pole stood there twice and somebody behind
+ *  it in slivers (Jack's MacBook, Times Square, 2026-12-25). So while one goes among things the world is drawn whole in every frame, however long that takes. `?rides=own`: the camera at its own
+ *  pace there too. */
+const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
+/** metres to what is near, under which one goes among things; and metres a second from which on one goes */
+const AMONG = 8, GOES = 0.12;
+/** Whoever turns has the camera at its own pace too: what is far off only slides, and each world has a margin for its sides. `?turns=whole`: the whole world in every frame of a turn. */
+const TURNS = new URLSearchParams(location.search).get('turns') !== 'whole';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -890,8 +895,8 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const p = this.pacer, own = this.pieces!, takes = Math.max(p?.cost || 80, p?.world ?? 0, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
-    const how = strain(g.v.length(), turning, takes, this.clear(c.position)), most = rider && !RIDES ? 0.17 : 1;
+    const p = this.pacer, own = this.pieces!, takes = Math.max(p?.apiece ?? 80, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
+    const free = this.clear(c.position), speed = g.v.length(), how = !RIDES && free < AMONG && speed > GOES ? 9 : strain(speed, TURNS ? turning * 0.5 : turning, takes, free), most = 1;
     // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
     if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
   }
@@ -982,9 +987,8 @@ export class App {
       this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      if (this.fast && g.listening) return; // (what is drawn meanwhile says nothing of the screen)
-      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
-      g.most = this.fast ? 1 : Infinity;
+      const other = g.among(this.fast);
+      if (g.frame(dt, this.work) || other) { this.ratio = g.ratio; this.resize(); }
       this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
@@ -1423,7 +1427,8 @@ export class App {
   /** Draw what polished steel mirrors, if it is due (shine.ts), and set the world back to the eye's own view. */
   private polish(way: unknown): void {
     const s = this.bridges.shine, n = s ? s.due(this.camera.position, this.sky.sunDir.value, this.frames++, this.posing || this.q.has('still') || !this.open) : 0;
-    if (!s || !n) return;
+    if (!s || !n || (n === 1 && !this.posing && this.open && !this.q.has('still') && !this.steel.ready)) return;
+    const from = performance.now();
     const also = this.camera.userData.also;
     this.water.group.visible = false; // (it would look for a mirror of its own)
     this.shaders.again(() => s.draw(this.renderer, this.scene, n, (c) => { this.terrain.update(c, 0.002); this.trees.update(c, true); this.plants.update(c, true); this.rocks?.update(c, true); this.bridges.behind(null); this.paving.behind(null); this.street.update(c, this.clock); }, way));
@@ -1433,8 +1438,10 @@ export class App {
     this.terrain.update(this.camera);
     this.trees.update(this.camera, true); this.plants.update(this.camera, true); this.rocks?.update(this.camera, true);
     this.seen.land = -1;
+    this.steel.spent(from);
   }
   private frames = 0;
+  private readonly steel = new Tenth();
 
   /** Draw what the glass and metal of a street mirror, if it is due (probe.ts), and leave the world to be set right for the eye. */
   private reflect(way: unknown, open: boolean): void {
@@ -1442,8 +1449,8 @@ export class App {
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
     if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock, this.rows); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
-    if (!n) return;
-    const also = this.camera.userData.also, whole = still || n > 1;
+    if (!n || (n === 1 && !still && p.taken && !this.panes.ready)) return;
+    const from = performance.now(), also = this.camera.userData.also, whole = still || n > 1;
     // (a square of it is 512 dots for a right angle, and is blurred: ground as fine as the eye's own was most of what it cost)
     const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v, 0.005); this.trees.update(v); this.plants.update(v); this.rocks?.update(v); } : null;
     if (whole) for (const q of [this.bridges, this.paving]) q.behind(null);
@@ -1454,12 +1461,16 @@ export class App {
     const small = whole || this.q.get('probe') === 'full' ? [] : [...[this.rooftops, this.trimmings].flatMap((q) => (q ? [q.group] : [])), ...this.paving.group.children.filter((m) => off(m, 90)), ...this.bridges.group.children.filter((m) => off(m, 250)), ...this.buildings.group.children.filter((m) => off(m, 1200))];
     this.screens?.mirrored(true, this.eye);
     this.trees.apart.value = 14;
+    if (small.length) houses.within = { all: new Set(this.paving.group.children), metres: 90 };
     this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, this.eye, this.sky.darkness.value, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers, ...small], look, way));
+    houses.within = null;
     this.screens?.mirrored(false);
     this.trees.apart.value = 0;
     this.camera.userData.also = also;
     if (whole) this.seen.land = -1;
+    this.panes.spent(from);
   }
+  private readonly panes = new Tenth();
 
   draw(): void { this.street.ridden = null; if (this.pieces) this.pieces.atOnce(() => atOnce(this.frame())); else atOnce(this.frame()); this.last = { clock: this.clock, dt: 0 }; this.beats.screen++; this.beats.world++; }
   /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
