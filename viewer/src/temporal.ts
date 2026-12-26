@@ -750,7 +750,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           for (const first of [true, false]) If(deep.greaterThan(1e8), () => {
             const go: N = (first ? across : across.not()).select(vec2(gone.x, 0), vec2(0, gone.y)).toVar(), long: N = length(go.mul(uDeep)).toVar();
             const inside: N = float(0).toVar(), beyond: N = float(0).toVar();
-            const clears = (k: N): N => now(u.add(go.mul(k)).clamp(0, 1)).greaterThan(before.mul(1.12));
+            // (and as far as what is looked for: between a post and a far wall stood a dome, which came out before the wall in a square)
+            const clears = (k: N): N => now(u.add(go.mul(k)).clamp(0, 1)).greaterThan(max(before.mul(1.12), z.mul(0.7)));
             If(long.greaterThan(0.5), () => {
               for (const k of [0.5, 1, 1.35, 2, 3]) If(beyond.equal(0), () => { If(clears(float(k)), () => { beyond.assign(k); }).Else(() => { inside.assign(k); }); });
             });
