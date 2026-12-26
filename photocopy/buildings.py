@@ -24,7 +24,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
+from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, guilds, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -892,12 +892,18 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     else:
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     if style.get("gevel"):
-        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0))
+        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0), grand=bool(j.tags.get("guild")))
     else:
         for a in range(len(ts) - 1):
             M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
     if j.near and b.kind == FLAT and n:
         oldtowers.front(M, p, d, L, g, n, j, street)
+    if street and n and j.near and j.tags.get("guild") and g.floors:
+        ends, eave = style.get("gevel"), min(ys[0], ys[-1])
+        tip = (ts[int(np.argmax(ys))] * L, max(y for _, y in gevels.outline(ends, L, ts, ys)) + (.6 if ends in ("neck", "tier") else .42)) if ends else None
+        guilds.orders(M, p, d, L, g, n, f.ww, eave, tip, j.seed, lambda s, wide, y, tall_, m: wall_row(M, s, d, wide, Grid(y, y, tall_, 1, y + tall_), m, SIDE), (WALL, TRIM, GILT), f.sill, f.wh)
+        if not ends and peak < .1 and L > 24:
+            guilds.fronton(M, p, d, L, eave, j.seed, (BLANK, TRIM, GILT))
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
@@ -2145,6 +2151,7 @@ def raise_all(w, log) -> None:
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
     shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
+    guild = guilds.square(w)
     high = mid[np.nan_to_num(told_high) > 60]
     high = cKDTree(high) if len(high) > 5 and where in fa.NEW_WORLD else None
     for (p, poly, near, xy), beside, count, by, thick, center, as_high in zip(raw, company, crowd, close, dense, quarter, like):
@@ -2278,6 +2285,10 @@ def raise_all(w, log) -> None:
             over = p.get("roof_seen")
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed, [v / m for v, m in zip(over, usual)] if over and usual and over[3] > .5 else None)
             fam = fam if steps is None else replace(fam, stoop=float(steps.value))
+            if near and guilds.looks_on(guild, p, poly) and not (said.get(key) or {}).get("told"):  # round the great squares of Brabant and Flanders
+                fam = guilds.family(lat, seed)
+                guess, seen, laser = guilds.height(fam, poly, seed, (guess or seen or 0) - (.25 * fam.pitch * min(roofs.principal(poly)[1:]) if guess or seen else 0), lat), None, None
+                p = {**p, "guild": 1, "roof_shape": None, "roof_height": None, "num_floors": None, "height": None}
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
@@ -2352,6 +2363,7 @@ def raise_all(w, log) -> None:
     pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
     if where in fa.OLD_WORLD:
         crowned(jobs)
+    guilds.turns(jobs, guild)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))
