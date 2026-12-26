@@ -199,12 +199,20 @@ export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet
     a.at = [key(p[0]), key(p[1])];
     p.forEach(([x, z], i) => { const w = a.line.way(i ? a.line.length : 0, 1), d = i ? 1 : -1, out = [2, 5, 9].map((e) => plot.ground(x + w[0] * e * d, z + w[1] * e * d)).sort((p, q) => p - q)[1], k = a.at[i], v = nodes.get(k) ?? { y: Math.max(clear(x, z), plot.ground(x, z), Math.min(out, plot.ground(x, z) + 6)), fast: true, of: [], x, z }; v.of.push({ b: a.at[1 - i], l: Math.max(a.line.length, 1) }); nodes.set(k, v); });
   }
+  // (a great bridge lies as high as it was built, wherever the edge of the copy cuts it: made.ts)
+  const built = new Map<string, number>();
+  if (plot.roadway) for (const [k, v] of nodes) { const y = plot.roadway(v.x, v.z); if (y !== null && plot.ground(v.x, v.z) < y - 6) { v.y = y; built.set(k, y); } }
   const lands = new Set<string>();
   for (const q of ground) for (const s of [0, q.line.length]) lands.add(key(q.line.at(s)));
-  for (const [k, v] of nodes) v.fast = v.of.length < 2 || lands.has(k) || (Math.max(Math.abs(v.x), Math.abs(v.z)) > 508 && !wet(v.x, v.z));
+  for (const [k, v] of nodes) v.fast = built.has(k) || v.of.length < 2 || lands.has(k) || (Math.max(Math.abs(v.x), Math.abs(v.z)) > 508 && !wet(v.x, v.z));
   for (let i = 0; i < 60; i++) for (const v of nodes.values()) if (!v.fast) { let a = 0, b = 0; for (const o of v.of) { a += nodes.get(o.b)!.y / o.l; b += 1 / o.l; } v.y = a / b; }
   const got: Span[] = all.map((a) => {
     const L = a.line.length, y0 = nodes.get(a.at[0])!.y, y1 = nodes.get(a.at[1])!.y;
+    const high = plot.roadway && (built.has(a.at[0]) || built.has(a.at[1])) ? (s: number): number | null => plot.roadway!(...a.line.at(s)) : null, m = high?.(L / 2);
+    if (high && m !== null && m !== undefined) { // (and comes down to its ends where those lie lower)
+      const h = (s: number): number => high(s) ?? m, d0 = y0 - h(0), d1 = y1 - h(L), k = Math.min(60, L / 2);
+      return { line: a.line, side: a.side, open: a.open, road: a.road, way: a.way, wet: true, deck: (s) => h(s) + d0 * Math.max(0, 1 - s / k) + d1 * Math.max(0, 1 - (L - s) / k) };
+    }
     let bump = 0;
     for (let s = 2; s < L - 2; s += 2) {
       const [x, z] = a.line.at(s), u = s / L, g = plot.ground(x, z), w = wet(x, z), under = ground.some((q) => BIG.has(q.cls) && q.line.near(x, z).d < q.half);

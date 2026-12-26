@@ -96,6 +96,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [-51.07200, -72.99700, 359, 4], // Salto Grande to Torres del Paine (chosen by eye)
   [48.52700, -113.99300, 46, 2], // Lake McDonald to Glacier National Park (chosen by eye)
   [-49.33140, -72.88630, 300, 5], // El Chaltén to Patagonia (chosen by eye)
+  [37.82760, -122.48170, 160, -2], // Battery Spencer to the Golden Gate Bridge (chosen by eye)
   [46.69023, 7.86192, 148, 6], // Over the Aare to the Jungfrau, Interlaken (chosen by eye)
   [46.60948, 7.92275, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
   [46.01926, 7.75182, 238, 8], // Over the roofs to the Matterhorn, Zermatt (chosen by eye)
