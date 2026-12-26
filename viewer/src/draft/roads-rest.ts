@@ -11,7 +11,7 @@ type Laid = [stone: number, r: number, g: number, b: number];
 
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
 /** `paved`: beside a pavement of stones, where whoever has the yard cements it up to them. */
-function plain(u: number, h: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint'> & { cast: boolean }, paved = false): Laid {
+function plain(u: number, h: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint' | 'setts'>, paved = false): Laid {
   if (h.rough && (paved || u < 0.86)) return u < 0.44 && !paved ? [TAR, 0.152, 0.144, 0.13] : [CONCRETE, 0.27, 0.247, 0.21];
   const other = h.foot.filter((q) => q[0] !== TAR), kind = h.one && other.length ? other[0][0] : u < 0.4 ? TAR : u < 0.72 || !other.length ? BLOCKS : u < 0.82 ? CONCRETE : pick(other, (u * 9.7) % 1);
   return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : dyed(kind, h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length]) as [number, number, number])];
