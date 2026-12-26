@@ -168,6 +168,8 @@ class Checks {
       // (a flag's cloth: sheets upon sheets that all face one way and the other. Its pole is drawn with the lamps, which are not read here)
       if (who < 0 && size < 8 && this.cloth(all.flatMap((q) => Array.from(list.subarray(first[q], first[q + 1]))))) continue;
       if (who < 0 && this.borne(b)) continue;
+      // (a chimney that ends below its own house's roof is out of sight)
+      if (who >= 0 && wide < 1.6 && [[x, z], [b[0], b[2]], [b[3], b[2]], [b[0], b[5]], [b[3], b[5]]].every(([u, v]) => { let lid = false; s.plumb(u, v, (y, t) => { if (y > b[4] - 0.02 && s.whose[t] === who && !mine.has(of[t])) lid = true; }); return lid; })) continue;
       if (size > 0.4) this.add('hanging', x, b[1], z, size, `${who < 0 ? 'a built part' : `a piece of house ${who}`}, ${r2(wide)} m wide and ${r2(b[4] - b[1])} m tall, hangs ${r2(b[1] - under)} m over what is below it`, new Set(all.flatMap((q) => [...list.subarray(first[q], first[q + 1])])));
     }
     // a turret or a pinnacle whose foot lies mostly over air
@@ -236,13 +238,39 @@ class Checks {
         if (d > 0.25) { drowned++; deep = Math.max(deep, d); }
         if (bed > 0.6) wet++;
         // (a bay window ends over the street and hangs from the wall a metre behind it)
-        if (y > this.ground(x, z) + 0.45 && this.soup.touching(x, y - 0.42, z, 0.29) < 0 && this.soup.touching(x, y - 1.5, z, 1.4) < 0) { air++; gap = Math.max(gap, y - this.ground(x, z)); }
+        if (y > this.ground(x, z) + 0.45 && this.soup.touching(x, y - 0.42, z, 0.29) < 0 && ![0.5, 0.95, 1.4].some((r) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => this.soup.touching(x + Math.cos(k * 0.785) * r, y - 0.7, z + Math.sin(k * 0.785) * r, 0.29) >= 0))) { air++; gap = Math.max(gap, y - this.ground(x, z)); }
       }
       const n = feet.size, is = `house ${i}, ${r2(wide)} m wide, ${r2(top - door)} m tall`;
       if (drowned > 0.35 * n) this.add('house under water', cx, door, cz, deep, `${is}: the water stands ${r2(deep)} m over its ground floor`);
       else if (wet > 0.6 * n) this.add('house in open water', cx, door, cz, wide, `${is}: ${Math.round((100 * wet) / n)}% of its walls stand in water, its floor ${r2(door - (this.top(cx, cz) ?? door))} m over it`);
       if (lowest > door + 1.0) this.add('house sunk', cx, door, cz, lowest - door, `${is}: the ground round it lies ${r2(lowest - door)} to ${r2(highest - door)} m over its ground floor`);
       if (air > 0.3 * n && gap > 0.4) this.add('house in the air', cx, base, cz, gap, `${is}: ${Math.round((100 * air) / n)}% of its walls end up to ${r2(gap)} m over the ground`);
+    }
+  }
+
+  /** Houses one looks down into: where the outline says there is a house, and nothing covers it. */
+  roofs(): void {
+    const plan = this.a.street.plan, step = 0.7, n = Math.ceil((2 * REACH) / step), open = new Uint8Array(n * n);
+    if (!plan) return;
+    const at = (i: number): number => (i + 0.5) * step - REACH;
+    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const x = at(i), z = at(j);
+      if (!plan.solid(x, z) || ![[0.75, 0], [-0.75, 0], [0, 0.75], [0, -0.75], [0.6, 0.6], [-0.6, 0.6], [0.6, -0.6], [-0.6, -0.6]].every(([u, v]) => plan.solid(x + u, z + v))) continue;
+      const tall = plan.top(x, z), g = this.ground(x, z);
+      if (!(tall > g + 2.5 && tall < 900)) continue;
+      let lid = false;
+      this.soup.plumb(x, z, (y) => { if (y > g + 1.6) lid = true; });
+      this.count('m2 of roof', step * step);
+      if (!lid) open[j * n + i] = 1;
+    }
+    for (let o = 0; o < n * n; o++) if (open[o] === 1) {
+      const all = [o]; open[o] = 2;
+      for (let q = 0; q < all.length; q++) for (const e of [all[q] - 1, all[q] + 1, all[q] - n, all[q] + n]) if (open[e] === 1) { open[e] = 2; all.push(e); }
+      // (the crack between two houses that stand a step apart is none: a hole is three of these steps broad somewhere)
+      const area = all.length * step * step, has = new Set(all), mid = all.find((e) => [e - 1, e + 1, e - n, e + n, e - n - 1, e - n + 1, e + n - 1, e + n + 1].every((f) => has.has(f)));
+      if (mid === undefined) continue;
+      const x = at(mid % n), z = at((mid / n) | 0);
+      this.add('hole in a roof', x, plan.top(x, z), z, area, `${r2(area)} m2 of a house have no roof over them`);
     }
   }
 
@@ -680,7 +708,7 @@ function gathered(all: Fault[], within = 6): Fault[] {
 export async function check(a: App, only: string[] = []): Promise<Report> {
   const took: Record<string, number> = {}, trouble: string[] = [], b = a.doc.buildings, w = a.doc.water as { index?: string } | undefined;
   const c = new Checks(a, { house: b?.rows ? new Uint32Array(await a.src.bin(b.index)) : null, water: w?.index ? new Uint32Array(await a.src.bin(w.index)) : null });
-  for (const k of ['gather', 'hanging', 'houses', 'brims', 'trees', 'roads', 'breaks', 'paving', 'scraps', 'teeth', 'land', 'views', 'goers'] as const) {
+  for (const k of ['gather', 'hanging', 'houses', 'roofs', 'brims', 'trees', 'roads', 'breaks', 'paving', 'scraps', 'teeth', 'land', 'views', 'goers'] as const) {
     if (only.length && k !== 'gather' && !only.includes(k)) continue;
     const t = performance.now();
     try { await c[k](); } catch (e) { trouble.push(`${k}: ${e instanceof Error ? e.stack?.slice(0, 400) : e}`); }

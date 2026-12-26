@@ -68,3 +68,20 @@ def test_the_page_is_told_where_the_stone_lies():
     basins.stand(w, K.Kit({}))
     (rim,) = w.data["rims"]
     assert max(rim[::2]) == pytest.approx(9.9, abs=.05) and rim[:2] == rim[-2:]
+
+
+def test_a_path_over_a_channel_lies_on_a_slab_and_not_on_its_floor():
+    way = lambda *p: Feature(shapely.LineString(p), {"id": "s", "class": "footway", "subtype": "road"})
+    w = garden(shapely.box(-2.5, -20, 2.5, 20))
+    w.data["near"]["segment"] = [way((-15, 5), (15, 5)), way((-15, 30), (15, 30)), way((0, -30), (0, 30))]  # across it, past its end, and all along it
+    basins.bridged(w)
+    (p, wide, top), = w.data["slabs"]
+    assert abs(p[:, 0]).max() == pytest.approx(2.75) and 1.7 <= top < 2 and wide >= 1.6
+    pool = shapely.box(-2.5, -20, 2.5, 20)
+    assert len(w.data["near"]["segment"]) == 5 and not any(s.geom.intersects(pool) for s in w.data["near"]["segment"])
+    out = K.Kit({})
+    basins.stand(w, out)
+    P = np.array(out.P)
+    over = P[(abs(P[:, 2] - 5) < 2.5) & (abs(P[:, 0]) < 2)]
+    assert len(over) and over[:, 1].min() > 1.3  # the water goes on beneath it
+    assert all(shapely.LineString(line).distance(shapely.Point(2.6, 5)) > .5 for line, *_ in basins.kerbs(w))

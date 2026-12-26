@@ -390,3 +390,8 @@ TOWNS = (
     O("gb-central-london", ((51.5110, -.1420, 1.9), (51.4985, -.1300, 1.1), (51.5140, -.0880, 1.4), (51.5150, -.1130, 1.3)), "city", "central London", "london stock 4; portland stone 2; red london brick 2; london stucco 1",
       "portland stone 5; red london brick 2; london stock 1.5; office grid .8; modern infill .8; london stucco .5; postwar brick .3", 7.0, 60, True),
 )
+
+
+def old(lat: float, lon: float) -> bool:
+    """Whether a place is the old middle of one of these towns: signs are small there, doors stand in stone and shops behind piers (`old` in the viewer)."""
+    return any(not q.core and math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km for q in TOWNS for la, lo, km in q.spots)
