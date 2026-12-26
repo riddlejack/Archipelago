@@ -157,6 +157,8 @@ export interface WorldDoc {
   fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
+  /** great buildings that are raised by rule when the world opens, from the record of each site alone (byrule.ts): where the middle of its outline stands, how much of the small things is made, how far its wall goes down below that ground */
+  great?: { site: import('./draft/great/site').Site; x: number; y: number; z: number; fine: 0 | 1 | 2; deep: number }[];
   /** `turned`: how far along autumn was, 0 to 1, in the woods a photo of this very season shows, and how many metres above the sea they stand */
   trees?: { file: string; count: number; /** what lies on the near ground, for trees that are put up before `rings` can tell */ on?: string; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
@@ -219,6 +221,8 @@ export interface WorldDoc {
   trams?: import('./trams').TramsDoc;
   /** true things to be told at a spot, written by people (photocopy/touches.py) */
   stories?: { title: string; text: string; x: number; y: number; z: number }[];
+  /** the great buildings a rough copy raised by rule: the middle of each front, the bearing one looks along when facing it, metres to its top and across */
+  greats?: { name: string; kind: string; x: number; y: number; z: number; front: number; top: number; reach: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
   photos: PhotoDoc[];
   /** files that lie elsewhere because other worlds have the same: name, and address from the world's folder or the site's root */
@@ -391,7 +395,7 @@ export function files(doc: WorldDoc, first = false): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k) && !(first && (NEARBY.includes(k) || (k === 'materials' && !doc.cliffs)))) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'greats', 'year', 'trams'].includes(k) && !(first && (NEARBY.includes(k) || (k === 'materials' && !doc.cliffs)))) look(v);
   if (first) for (const { tile } of doc.trees?.library ?? []) if (tile) out.delete(tile.file);
   return out;
 }

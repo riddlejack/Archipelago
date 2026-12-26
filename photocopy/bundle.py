@@ -542,6 +542,8 @@ def _told(w: World, W: Writer, title: str | None, ident: str | None, photos: lis
         doc["decks"] = bridges.pack(w)
     if held := _spans(w, W):  # bridges, and things told in parts
         doc["bridges"] = held
+    if held := w.data.get("great"):  # churches and the like that the page raises by rule (byrule.py)
+        doc["great"] = held
     if held := w.data.get("rims"):
         doc["rims"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)

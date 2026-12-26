@@ -53,6 +53,7 @@ class Bench {
       const layers = await detailLayers(new Source('')), lent = doc.facing && doc.buildings?.rows ? await Surfaces.load(src, doc.facing.list, doc.facing.steep) : null;
       if (lent) lent.footing = doc.facing!.foot;
       const [houses, spans] = await Promise.all([Buildings.load(src, doc, layers, this.sky, lent), Bridges.load(src, doc, layers, this.sky)]);
+      if (this.q.get('houses') === 'none') houses.group.visible = false; // (what was built by hand or by rule, with nothing before it)
       this.scene.add(houses.group, spans.group);
       this.town = () => spans.update(this.camera.position, (this.camera.fov * Math.PI) / 180 / 900);
     }

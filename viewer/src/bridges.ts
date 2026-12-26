@@ -6,6 +6,7 @@
 // its real width would fill (`dice`): temporal.ts takes the mean. Lacing, pickets and nets are let through the same way once
 // their holes are smaller than a pixel, so a truss far off is a band of its true darkness. Ropes and cables, which stand against
 // the sky, are blended by the exact share of each pixel they cover, and are smooth in a single frame.
+import { raising, type Raising } from './byrule';
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property,
@@ -82,6 +83,15 @@ const rope = Fn(([along, over]: N[]): N => {
 // SHADOWS. The groups above are half a kilometre wide, for few draws. The sun's two near maps (sun-maps.ts) see 26 and 75 metres and
 // are drawn in every frame: with those groups each of them drew all of the Brooklyn Bridge and Manhattan's behind it, 740,000
 // triangles from wherever one stood. So what throws shadows into them is cut into squares of `CUT` metres, and only those in reach are drawn.
+
+/** The corners of what is solid as they lie in the world's files, and behind them those of its great buildings, which are raised as it opens (byrule.ts). */
+async function corners(src: Source, m: BridgesDoc['mesh'], great: Promise<Raising> | null): Promise<[{ vertices: number; fronts?: number[][] }, ...ArrayBuffer[]]> {
+  const told = m ? [m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans, ...(m.arc ? [m.arc] : [])] : [], [had, g] = await Promise.all([Promise.all(told.map((f) => src.bin(f))), great]);
+  if (!g || !g.index.length) return [m ?? { vertices: 0 }, ...(m ? had : Array.from({ length: 8 }, () => new ArrayBuffer(0)))];
+  const n = m?.vertices ?? 0, from = (had[6]?.byteLength ?? 0) / 4, index = g.index.map((k) => k + n), spans = g.spans.map((v, k) => (k % 8 ? v : v + from)), arc = had[8] ?? new Float32Array(n).fill(-1e6).buffer;
+  const both = (a: ArrayBuffer | undefined, b: ArrayBufferView): ArrayBuffer => { const o = new Uint8Array((a?.byteLength ?? 0) + b.byteLength); if (a) o.set(new Uint8Array(a)); o.set(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), a?.byteLength ?? 0); return o.buffer; };
+  return [{ vertices: n + g.stuff.length, fronts: m?.fronts }, ...[g.position, g.normal, g.stuff, g.colour, g.size, g.water, index, spans].map((b, k) => both(had[k], b)), both(arc, g.arc)];
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -161,10 +171,10 @@ export class Bridges {
   }
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, plain: Plain | null = null): Promise<Bridges> {
-    const out = new Bridges(), B = doc.bridges;
+    const out = new Bridges(), great = doc.great?.length ? raising(doc.great) : null, B = doc.bridges ?? (great ? { tide: 0.4 } : undefined);
     floodlit(B?.lit ?? []);
     if (!B) return out;
-    if (B.mesh) await out.solid(src, B, layers, sky, plain);
+    if (B.mesh || great) await out.solid(src, B, layers, sky, plain, great);
     if (B.members) await out.frame(src, B.members, layers);
     // where a photo shows posts and rails they stand as it has them (sticks.ts), and the map's fence is not put up a second time
     const own = (doc.photos ?? []).flatMap((p) => p.unfold?.sticks?.each ?? []);
@@ -172,9 +182,9 @@ export class Bridges {
     return out;
   }
 
-  private async solid(src: Source, B: BridgesDoc, layers: Layers, sky: Sky, plain: Plain | null): Promise<void> {
-    const m = B.mesh!, [pos, nor, stuff, col, size, wet, idx, sp] = await Promise.all([m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans].map((f) => src.bin(f))), faces = B.stone ? await Surfaces.load(src, B.stone.list, B.stone.steep) : null;
-    const n = m.vertices, n8 = new Int8Array(nor), s8 = new Uint8Array(stuff), c8 = new Uint8Array(col), z8 = new Uint8Array(size), w = new Float32Array(wet), arc = m.arc ? new Float32Array(await src.bin(m.arc)) : new Float32Array(n).fill(-1e6), nk = new Int8Array(n * 4), cz = new Uint8Array(n * 4);
+  private async solid(src: Source, B: BridgesDoc, layers: Layers, sky: Sky, plain: Plain | null, great: Promise<Raising> | null = null): Promise<void> {
+    const [m, pos, nor, stuff, col, size, wet, idx, sp, round] = await corners(src, B.mesh, great), faces = B.stone ? await Surfaces.load(src, B.stone.list, B.stone.steep) : null;
+    const n = m.vertices, n8 = new Int8Array(nor), s8 = new Uint8Array(stuff), c8 = new Uint8Array(col), z8 = new Uint8Array(size), w = new Float32Array(wet), arc = round ? new Float32Array(round) : new Float32Array(n).fill(-1e6), nk = new Int8Array(n * 4), cz = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       nk.set([n8[i * 3], n8[i * 3 + 1], n8[i * 3 + 2], s8[i] - 127], i * 4); // (a byte with a sign holds them all that way)
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
