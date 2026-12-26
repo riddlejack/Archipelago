@@ -5,13 +5,14 @@
 // Two are asked, who don't hear each other: with a map in hand both look for the corner, and where they agree it is nearly always right. --second none asks only one.
 // Everything runs on this computer. The page comes from --site through a small server that only this computer can reach; the photo goes to Claude, by your own account, and to
 // nobody else. Claude Code has to be installed and signed in (`claude`). It is given no tools: it can look at the photo and answer, and nothing more.
-// For tests: --play FILE has answers read from a file instead, a line of three equals signs between them, --pace so many letters a second after --think seconds.
+// For tests: --play FILE has answers read from a file instead, a line of three equals signs between them, --pace so many letters a second after --think seconds; --keep DIR writes down every question with
+// its pictures, the answer, and when it came.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -59,6 +60,8 @@ function played(path) {
 
 // (they start at once: by the time the page asks, they are there)
 const first = opt('model', 'opus'), other = opt('second', first), voices = opt('play') ? opt('play').split(',').map(played) : [first, ...(other === 'none' ? [] : [other])].map(claude);
+const kept = opt('keep') ? resolve(opt('keep')) : null;
+if (kept) mkdirSync(kept, { recursive: true });
 const body = async (q) => { const all = []; let n = 0; for await (const c of q) { if ((n += c.length) > 4e7) throw new Error('too much'); all.push(c); } return JSON.parse(Buffer.concat(all).toString('utf8')); };
 const server = createServer(async (q, r) => {
   const { port } = server.address(), u = new URL(q.url, `http://127.0.0.1:${port}`);
@@ -73,9 +76,13 @@ const server = createServer(async (q, r) => {
       if (!ai) { r.writeHead(404); return r.end(); }
       r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       const send = (o) => r.write(`data: ${JSON.stringify(o)}\n\n`);
-      let first = null;
-      try { await ai.say(words, pictures, (text) => { first ??= since(); send({ text }); }); send({ done: true }); } catch (e) { console.error(e.message); send({ error: e.message }); }
+      let first = null, answer = '';
+      try { await ai.say(words, pictures, (text) => { first ??= since(); answer += text; send({ text }); }); send({ done: true }); } catch (e) { console.error(e.message); send({ error: e.message }); }
       console.log(`${voice}: asked after ${from} s with ${pictures.length} pictures, first word after ${first ?? '-'} s, answered after ${since()} s`);
+      if (kept) {
+        const names = pictures.map(({ kind, data }, i) => { const n = `${voice}-${from}-${i}.${kind.split('/')[1]}`; writeFileSync(join(kept, n), Buffer.from(data, 'base64')); return n; });
+        appendFileSync(join(kept, 'talk.jsonl'), `${JSON.stringify({ voice, from: +from, first: +first, end: +since(), pictures: names, words, answer })}\n`);
+      }
       return r.end();
     } catch { if (!r.headersSent) r.writeHead(400); return r.end(); }
   }
