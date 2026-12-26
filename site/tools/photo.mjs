@@ -7,18 +7,16 @@
 // The page has to be served already: npm run build && node tools/serve.mjs --data DATA. What the file says of its camera, its day and its place is taken out first (the
 // picture is drawn anew), so that only the pixels can tell; --keep leaves it in. --real opens a window on the computer's own graphics card (a Mac); without it all is
 // drawn in software, which takes minutes and says nothing of speed (--patient belongs to it).
-// DIR/KEY.json: what told the spot and how sure, the camera (lat, lon, eye in meters over the ground, yaw, pitch, roll, vfov), and the seconds from the photo to each step.
+// DIR/KEY.json: what the page says (found, may be, nothing fits well), what told the spot and how sure, the camera (lat, lon, eye in meters over the ground, yaw, pitch, roll, vfov), and the seconds from the photo to each step.
 // DIR/KEY-*.jpg: the map with the guess, the photo beside the paper, the copy alone from the photo's camera at the photo's own size, and the photo at that size.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), flag = (k) => args.includes(`--${k}`), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 if (args[0] === 'question') {
-  const text = readFileSync(fileURLToPath(new URL('../src/reveal/guesses.ts', import.meta.url)), 'utf8'), example = /const EXAMPLE = '(.*)';/.exec(text)[1];
-  console.log(/QUESTION = `([\s\S]*?)`;/.exec(text)[1].replace('${EXAMPLE}', example));
+  console.log((await import('../src/reveal/guesses.ts')).QUESTION); // (Node 22.18 or newer reads it as it is)
   process.exit(0);
 }
 const out = opt('out', 'photo-out'), base = opt('base', 'http://127.0.0.1:8080/'), long = flag('patient') ? 1200000 : 90000;
@@ -34,7 +32,7 @@ for (const t of list) {
   let t0 = 0;
   const since = () => +((Date.now() - t0) / 1000).toFixed(1), mark = (k) => { r.seconds[k] ??= since(); };
   page.on('pageerror', (e) => r.errors.push(String(e.message).slice(0, 300)));
-  page.on('console', (m) => { const s = m.text(), g = /^camera: (yes|maybe|no) (\S+) (\S+) (\{.*?\})(?: agree (\S+))?(?: loose (\S+))?/.exec(s); if (g) { (r.finder ??= []).push({ sure: g[1], match: +g[2], shape: +g[3], agree: +g[5], loose: +g[6] }); mark('camera'); } else if (/^(street|hills): /.test(s)) (r.hints ??= []).push(s.slice(0, 400)); });
+  page.on('console', (m) => { const s = m.text(), g = /^camera: (yes|maybe|no) (\S+) (\S+) (\{.*?\})(?: agree (\S+))?(?: loose (\S+))?/.exec(s); if (g) { (r.finder ??= []).push({ sure: g[1], match: +g[2], shape: +g[3], agree: +g[5], loose: +g[6] }); mark('camera'); } else if (/^(street|hills|tried): /.test(s)) (r.hints ??= []).push(s.slice(0, 400)); });
   const shot = (n) => page.screenshot({ path: `${out}/${t.key}-${n}.jpg`, type: 'jpeg', quality: 88, timeout: 120000 }).catch(() => 0), until = (f, ms) => page.waitForFunction(f, null, { timeout: ms, polling: 100 }).then(() => true, () => false);
   try {
     await page.goto(`${base}?photo${flag('patient') ? '&patient' : ''}`);
@@ -49,15 +47,15 @@ for (const t of list) {
       await page.fill('.lying textarea', t.answer);
       if (!(await until(() => document.querySelector('.reveal')?.dataset.do === 'spot', 30000))) { r.told = (await page.textContent('.lying').catch(() => '')) || 'nothing'; throw new Error('no place in the answer, or it would rather not guess'); }
       // (it goes on by itself where it is sure; else what it would show first is taken after it has looked)
-      await until(() => { const r = window.photocopyReveal?.now; return !r || r.doing !== 'spot' || !r.looking; }, long);
+      await until(() => { const r = window.photocopyReveal?.now; return !r || r.doing !== 'spot' || (!r.looking && !r.trial); }, long);
       mark('spot'); await shot('1-map');
       await until(() => document.querySelector('.reveal')?.dataset.do !== 'spot', 5000);
       if (await page.evaluate(() => document.querySelector('.reveal')?.dataset.do === 'spot')) { r.pressed = true; await page.evaluate(() => { const r = window.photocopyReveal.now; if (r.hint && r.guess < 0) r.show(0); }); await page.waitForTimeout(2000); await page.click('.reveal .main'); }
     }
     r.told = await page.evaluate(() => { const r = window.photocopyReveal.now, h = r.hint; return h && { by: h.by, sure: h.sure, spots: h.spots.map(({ lat, lon, error, name }) => ({ lat, lon, error, name })) }; });
     if (await until(() => document.querySelector('.reveal')?.dataset.do === 'line', 120000)) mark('paper'); else throw new Error('no paper');
-    await until(() => window.photocopyReveal.now.seeking === 'done' && !/^Finding/.test(document.querySelector('.reveal .foot h2')?.textContent ?? ''), long * 2);
-    mark('lined'); r.says = await page.textContent('.reveal .foot h2').catch(() => '');
+    await until(() => { const r = window.photocopyReveal.now; return r.seeking === 'done' && (r.doing === 'slide' || r.maybe > 0 || r.missed || r.touched || (r.unsure && r.doing === 'line')); }, long * 2);
+    mark('lined'); r.says = await page.evaluate(() => { const r = window.photocopyReveal.now; return r.lined ? 'found' : r.unsure ? 'nothing fits well' : 'may be'; });
     r.camera = await page.evaluate(() => window.photocopyReveal.told());
     await page.waitForTimeout(600); await shot('2-paper');
     if (!flag('no-copy')) {

@@ -2,12 +2,14 @@
 // WHERE WAS A PHOTO OF OPEN COUNTRY TAKEN? Holds the line its hills, islands and coast draw against the sky against the land of a few places it may be, and prints
 // the spot, which way it looked and how wide. For agents and tests; the website does the same with the same code (viewer/src/whereabouts/).
 //
-//   node tools/spot/spot.mjs PHOTO --place 47.1,12.7,25,60 --place 46.6,8.0,25,20 [more]      latitude, longitude, kilometres round it, chance in percent
+//   node tools/spot/spot.mjs PHOTO --place 47.1,12.7,25,60 --place 46.6,8.0,25,20 [more]      latitude, longitude, an honest radius in kilometres (four times in
+//                                                five it is within; twice as far is looked at), chance in percent
 //
-//   --line "0,.31 .1,.28 .2,.33; .6,.30 .8,.27"   the far land's edge traced by eye: across and down as shares of the photo, `;` between stretches. Leave out what
+//   --line "0,.31 .1,.28 .2,.33; .6,.30 .8,.27"   the far land's edge (hills, islands, coast, and the sea's own horizon) traced by eye: across and down as shares of the photo, `;` between stretches. Leave out what
 //                                                trees, roofs, wires, people or clouds hide. It need only be right to a hundredth or two. The best help there is.
 //   --land "0-.45, .6-1"                          or only: from where to where across the photo the sky ends at far land
-//   --across 65                                   degrees the photo sees across its long side, if known
+//   --across 65                                   degrees the photo sees across its long side, if its file says so
+//   --about 65                                    or what you think it is: a phone's main camera 65 to 70, its wide one 100 to 105, a long lens 10 to 30
 //   --out FOLDER                                  for the pictures of the land's line over the photo (else beside the photo)
 //   --no-card, --no-net                           without the graphics card; without the network that tells sky from land (19 MB, fetched once)
 //
@@ -28,9 +30,9 @@ for (let i = 0; i < argv.length; i++) {
   if (k === 'place') flags.place.push(argv[++i]); else if (k.startsWith('no-')) flags[k] = true; else flags[k] = argv[++i];
 }
 const stop = (why) => { console.error(why); process.exit(2); };
-if (!photo || !existsSync(photo) || !flags.place.length) stop(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+if (!photo || !existsSync(photo) || !flags.place.length) stop(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
 const numbers = (s, sep) => s.split(sep).filter((t) => t.trim()).map(Number);
-const places = flags.place.map((p) => { const [lat, lon, radius = 25, chance = 20] = numbers(p, ','); return { lat, lon, radius: Math.min(80, Math.max(2, radius)), chance: chance / 100 }; });
+const places = flags.place.map((p) => { const [lat, lon, radius = 25, chance = 20] = numbers(p, ','); return { lat, lon, near: radius, radius: Math.min(60, Math.max(4, 2 * radius)), chance: chance / 100 }; });
 if (places.some((p) => !(Math.abs(p.lat) < 85 && Math.abs(p.lon) <= 180))) stop('--place LAT,LON,KM,PERCENT');
 const line = flags.line?.split(';').map((s) => numbers(s.replace(/\s*,\s*/g, ','), /[\s]+/).length ? s.trim().replace(/\s*,\s*/g, ',').split(/\s+/).map((p) => numbers(p, ',')) : []).filter((s) => s.length > 1);
 if (line?.some((s) => s.some((p) => p.length !== 2 || p.some((v) => !(v >= -0.01 && v <= 1.01))))) stop('--line "x,y x,y ...; x,y ...", shares of the width and of the height, 0 to 1');
@@ -38,7 +40,7 @@ const land = flags.land?.split(',').map((s) => numbers(s, '-'));
 
 const home = join(homedir(), '.cache', 'photocopy'), net = join(home, 'lineup', 'near.onnx');
 if (!flags['no-net'] && !line && !existsSync(net)) try { execFileSync(process.execPath, [join(root, 'site/tools/network.mjs'), home], { stdio: ['ignore', 'ignore', 'inherit'], timeout: 120000 }); } catch { console.error('(the network that tells sky from land could not be fetched: going on without it)'); }
-const asked = { places, line, land, across: flags.across ? +flags.across : null, card: !flags['no-card'], net: !flags['no-net'] && existsSync(net) };
+const asked = { places, line, land, across: flags.across ? +flags.across : null, about: flags.about ? +flags.about : null, card: !flags['no-card'], net: !flags['no-net'] && existsSync(net) };
 
 function chrome() {
   const at = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',

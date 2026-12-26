@@ -131,6 +131,11 @@ def dress(w, doc: dict, out) -> int:
     for i, (_, fit) in bare.items():
         if fit:
             much[fit[0]] = much.get(fit[0], 0) + .4 * seen[i]
+    # and a tower's upper storeys may be of cut stone on a shaft of brick
+    upper = {i: suited("ashlar", faces[i], cc, OLD) for i, s in enumerate(m["spans"]) if s[0] in (m.get("stones") or {})}
+    for i, fit in upper.items():
+        if fit:
+            much[fit[0]] = much.get(fit[0], 0) + .4 * seen[i]
     total = sum(much.values()) or 1
     held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST * total][:MOST]
     all_ = kinds()
@@ -178,6 +183,9 @@ def dress(w, doc: dict, out) -> int:
     laid = {i: [at[k][0], *(at[k][1][q] for q in ("metres", "depth", "level")), *((grits[0], grits[1]["metres"]) if grits else (0, 1))]
             for i, (_, fit) in bare.items() if (k := next((k for k in fit if k in at), None))}
     F, T = flanks.split(m, F, T, {i: c for i, (c, _) in bare.items()}, laid)
+    grits = at.get(GRIT.get("ashlar", "grit-stone") or "")
+    F, T = flanks.storeys(m, F, T, {i: [at[k][0], *(at[k][1][q] for q in ("metres", "depth", "level")), *((grits[0], grits[1]["metres"]) if grits else (0, 1))]
+                                    for i, fit in upper.items() if (k := next((k for k in fit if k in at), None))})
     m["facts"] = np.hstack([F, T])
     doc["facing"] = lent | ({"foot": foot} if foot else {})
     w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(all_[k]["name"].split(",")[0].lower() for k in held))

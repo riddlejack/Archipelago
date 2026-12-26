@@ -1,5 +1,5 @@
 // THE SWEEP ON THE GRAPHICS CARD: the same sums as `sweep` in fit.ts, for thousands of spots at once. A browser without WebGPU takes fit.ts in its workers.
-import { ASIDE, DIPS, FEW, LONGER, SPREAD, USUAL, sweepPlan, type Ground, type Outline, type Rough } from './fit';
+import { ASIDE, DIPS, FEW, LONGER, SLIT, sweepPlan, type Ground, type Outline, type Rough } from './fit';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any; // (the graphics card's own names are not among the types this project has)
@@ -7,7 +7,8 @@ type N = any; // (the graphics card's own names are not among the types this pro
 const LOT = 512;
 
 const WGSL = /* wgsl */ `
-struct Relief { x0: f32, y0: f32, w: f32, h: f32, scale: f32, at: u32, p1: f32, p2: f32 }
+const SLIT = ${SLIT};
+struct Relief { x0: f32, y0: f32, w: f32, h: f32, scale: f32, at: u32, like: f32, spread: f32 } // (the last two: which lens is likely, told with the first relief)
 struct All { n: u32, m: u32, cols: u32, lenses: u32, e2: f32, grid: f32, lean: f32, all: f32, trees2: f32, haze2: f32, bend: f32, level2: f32, lean2: f32, eye: f32, spots: u32, step: f32, reliefs: array<Relief, 4> }
 @group(0) @binding(0) var<uniform> A: All;
 @group(0) @binding(1) var<storage, read> up: array<f32>;
@@ -35,11 +36,21 @@ fn stand(p: vec2f) -> f32 {
   let s = id.y; let a = id.x;
   if (s >= A.spots || a >= A.n) { return; }
   let p = spot[s]; let eye = stand(p) + A.eye;
-  var best = -1.0; var far = 0.0;
+  var best = -1.0; var far = 0.0; var top = 0u;
   for (var k = 0u; k < A.m; k++) {
     let d = dist[k];
     let e = (height(u32(d.y), p + ray[a * A.m + k]) - eye) / d.x - d.x * A.bend;
-    if (e > best) { best = e; far = d.x; }
+    if (e > best) { best = e; far = d.x; top = k; }
+  }
+  // once more between the steps on both sides of the best one (fit.ts, horizon)
+  let r = u32(dist[top].y);
+  for (var i = select(1, -SLIT, top > 0u); i < select(0, SLIT, top < A.m - 1u); i++) {
+    if (i == 0) { continue; }
+    let k = select(top, top - 1u, i < 0); let t = f32(select(i, i + SLIT, i < 0)) / f32(SLIT);
+    if (t == 0.0) { continue; }
+    let q = mix(dist[k].x, dist[k + 1u].x, t);
+    let e = (height(r, p + mix(ray[a * A.m + k], ray[a * A.m + k + 1u], t)) - eye) / q - q * A.bend;
+    if (e > best) { best = e; far = q; }
   }
   land[s * A.n + a] = vec2f(best, far);
 }
@@ -112,7 +123,7 @@ fn third(s: u32, a: f32, f: f32) -> f32 {
     let d = E[b].x - m - r * col[b].x; let q = d * d / (2.0 * A.e2 * E[b].y);
     c += col[b].z * (q / (0.8 + q * select(0.2, 0.33, d < 0.0)) + 0.5 * log(E[b].y));
   }
-  let h = m / f; let o = log(f / ${USUAL.toFixed(3)}) / ${SPREAD.toFixed(3)};
+  let h = m / f; let o = log(f / A.reliefs[0].like) / A.reliefs[0].spread;
   return -40.0 * c / A.all - 0.5 * h * h / A.level2 - 0.5 * r * r / A.lean2 - select(0.0, 0.5 * o * o, A.lenses > ${FEW}u);
 }
 @compute @workgroup_size(16) fn best(@builtin(global_invocation_id) id: vec3u) {
@@ -179,7 +190,7 @@ export async function card(): Promise<{ sweep: Sweep; close(): void } | null> {
     const head = new ArrayBuffer(64 + 4 * 32), u = new Uint32Array(head), f = new Float32Array(head);
     u.set([N, m, P.n, focals.length]); f.set([P.e2, grid, P.lean, P.all, P.trees * P.trees, P.haze * P.haze, P.bend, P.level * P.level, P.tilt * P.tilt, 3, 0, P.step], 4);
     // everything counted from the first relief's own corner, or 32 bits would not hold a metre
-    let at = 0; g.reliefs.forEach((r, i) => { const k = r.round / base.round, o0 = 16 + i * 8; f.set([r.x0 - base.x0 * k, r.y0 - base.y0 * k, r.w, r.h, k], o0); u[o0 + 5] = at; at += r.up.length; });
+    let at = 0; g.reliefs.forEach((r, i) => { const k = r.round / base.round, o0 = 16 + i * 8; f.set([r.x0 - base.x0 * k, r.y0 - base.y0 * k, r.w, r.h, k], o0); u[o0 + 5] = at; f.set(P.like, o0 + 6); at += r.up.length; });
     const ray = new Float32Array(N * m * 2); for (let i = 0; i < N * m; i++) { ray[2 * i] = R.dx[i] * base.round; ray[2 * i + 1] = R.dy[i] * base.round; }
     const dist = new Float32Array(m * 2); for (let i = 0; i < m; i++) { dist[2 * i] = R.d[i]; dist[2 * i + 1] = R.of[i]; }
     const col = new Float32Array(P.n * 4), lens = new Float32Array(P.n * focals.length * 4);

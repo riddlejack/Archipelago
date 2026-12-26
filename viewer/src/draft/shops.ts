@@ -15,7 +15,7 @@ const PLAIN = 'd8d4c8 b9b6ae 8d9194 55585a 2b2b2d 6a4a36 e6e3dc 7d8f99 2f4a55 7a
 
 /** the word for what is no shop at all among them: the door of the house, its gate, a window with bars (facade.ts, `homely`) */
 export const NO_SHOP = 'home';
-export interface Shop { n: string | null; k: number; c: string; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops */ up?: string[] }
+export interface Shop { n: string | null; k: number; c: string; /** the map knows who has it */ known?: boolean; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops */ up?: string[] }
 /** Shops: those the map names, on the house they are in or at the front nearest to where it puts them; and others where the map knows of few. */
 export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; up: string[]; seed: number; lot: Lot }
@@ -85,7 +85,7 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t ?? (!name && plot.old && e.L > 5 ? NO_SHOP : undefined), pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
       last = name ?? '';
       if (!s?.name && name && t) keep(t, x, z);
-      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
+      out.push({ ...(s?.name ? { known: true } : {}), n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }
   return out;
