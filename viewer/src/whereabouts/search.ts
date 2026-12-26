@@ -96,7 +96,10 @@ export function judge(fits: Settled[], o: Outline, places: Place[]): Found {
   const rival = spots.find((s) => apart(s, spots[0]) > Math.max(1500, 2.5 * spots[0].error)), all = o.w.reduce((n, w) => n + (w > 0 ? 1 : 0), 0) / o.w.length,
     // (a line across half the photo says half as much; and where only one small place was named, hills that fit there say no more than "maybe")
     ahead = (rival ? spots[0].score - rival.score : Math.max(...places.map((p) => p.radius)) > 5 ? 40 : places.some((p) => p.near) ? -0.06 * spots[0].fit.score : 0) * Math.min(1, 1.3 * all), { score } = spots[0].fit;
-  return { spots: spots.slice(0, 6), sure: ahead > Math.max(8, -0.16 * score) && score > -56 ? 'yes' : ahead > -0.05 * score && score > -75 ? 'maybe' : 'no', ahead };
+  // Whoever named the places and said how near the photo is to them is right more often than hills that nearly fit: a "maybe" only makes their first place more
+  // exact, and far from all of them a "yes" has to be twice as clear. (Of 52 photos, seven were moved by the hills before this rule, five of them away from the truth.)
+  const off = (p: Place): number => (p.near ? apart(spots[0], p) / 1000 / Math.max(1, p.near) : 0), first = places.reduce((a, p) => ((p.chance ?? 1) > (a.chance ?? 1) ? p : a)), far = Math.min(...places.map(off)) > 1.5 ? 2 : 1;
+  return { spots: spots.slice(0, 6), sure: ahead > far * Math.max(8, -0.16 * score) && score > -56 ? 'yes' : ahead > -0.05 * score && score > -75 && off(first) <= 1 ? 'maybe' : 'no', ahead };
 }
 /** Of several readings of the same photo, the one that stands out most. Where two are sure of different spots, neither is. */
 export function weigh(all: Found[]): Found {
