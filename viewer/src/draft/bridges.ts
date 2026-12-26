@@ -166,7 +166,7 @@ function piles(b: Span, draw: Quad, under: Under, w: number, span: number, thick
 /** Boards to the breast and posts above them for walkers, as in Switzerland; for a road closed walls like a barn's, as in New England. Over both a steep roof. */
 function covered(k: Kind, b: Span, plot: Plot, draw: Quad, under: Under, w: number): boolean {
   const { face, P, beam, stake } = tools(b, draw), L = b.line.length, S = stations(b.line, 6), road = !!b.way, lands = /^(US|CA)$/.test(plot.kit.cc), high = road ? 4.4 : 2.55, W = w + 0.12, thick = road ? 0.8 : 0.5;
-  const luck = Math.abs(Math.round(b.line.x[0] * 7 + b.line.z[0] * 13)) % 5, wall = !road ? GREY : lands ? [RED, GREY, GREY, WHITE, RED][luck] : GREY, roof = lands ? SHINGLE : TILES, over = W + (road ? 0.55 : 0.75), ridge = high + W * (road ? 0.75 : 0.95), eaves = high - (ridge - high) * ((over - W) / W);
+  const luck = Math.abs(Math.round(b.line.x[0] * 7 + b.line.z[0] * 13)) % 5, wall = !road ? GREY : lands ? [RED, RED, GREY, WHITE, RED][luck] : GREY, roof = lands ? SHINGLE : TILES, over = W + (road ? 0.55 : 0.75), ridge = high + W * (road ? 0.75 : 0.95), eaves = high - (ridge - high) * ((over - W) / W);
   const up = road ? high * (lands ? 0.86 : 0.6) : 1.12;
   planks(b, draw, S, w, w, thick);
   for (const e of [-1, 1]) {
