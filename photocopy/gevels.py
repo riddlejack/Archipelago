@@ -10,6 +10,8 @@ import math
 
 import numpy as np
 
+from . import guilds
+
 THICK = .32  # how deep the wall is that stands before the roof
 STONE = .11  # the coping on it
 
@@ -26,13 +28,15 @@ def wanted(j, ts, ys, L: float, front: bool, rng) -> str:
     """What the gable of this wall ends in; nothing where the wall has none, or the house none of these."""
     told = j.tags.get("told") or {}
     habit, asked = HABITS.get(j.family.name), told.get("gable")
-    if not (habit or asked) or asked == "plain" or not front or not j.near or j.plan or j.min_height or not 3.2 <= L <= 12 or not 3 <= len(ts) <= 5 or j.height > 27 or told.get("kept"):
+    if not (habit or asked or j.tags.get("guild")) or asked == "plain" or not front or not j.near or j.plan or j.min_height or not 3.2 <= L <= 12 or not 3 <= len(ts) <= 5 or j.height > 27 or told.get("kept"):
         return ""
     top = int(np.argmax(ys))
     if not .3 < ts[top] < .7 or ys[top] - max(ys[0], ys[-1]) < 1.3 or abs(ys[0] - ys[-1]) > 1.0:
         return ""
     if asked:
         return asked
+    if j.tags.get("guild"):
+        return guilds.gable(j.tags["guild"], L)
     if rng.random() > habit[0]:
         return ""
     names, w = zip(*habit[1].items())
@@ -58,6 +62,10 @@ def side(kind: str, H: float, e: float, r: float) -> list[tuple[float, float]]:
         foot = [(0.0, e), (0.0, e + .22), (.08, .10), (.16, .27), (.23, .46), (.31, .66), (.40, .83), (.50, .945), (.62, 1.005), (.70, 1.02)]
         curve = foot[:2] + [(x * H, max(e + .22, e + h * y + .12)) for x, y in foot[2:]]
         return [*curve, (.70 * H, r + .32), (H, r + .32)]
+    if kind == "tier":  # two storeys of scrolls with a shoulder between them
+        s1, s2 = .34 * H, H - max(.8, .34 * H)
+        y = e + max(.72 * h, (s2 + .1) / H * h)
+        return [(0.0, e), (0.0, e + .15), (s1, e + h * s1 / H + .12), (s1, y), (s2, y), (s2, r + .35), (H, r + .35)]
     s = H - .42  # the spout
     return [(0.0, e), (0.0, e + .50), (.50, e + .50), (s, e + h * s / H + .38), (s, r + .78), (H, r + .78)]
 
@@ -72,7 +80,7 @@ def outline(kind: str, L: float, ts, ys) -> list[tuple[float, float]]:
     return [(s, max(y, float(np.interp(s, at, ys)) + (.05 if y > e else 0))) for s, y in out]
 
 
-def build(M, kind: str, p, d, L: float, foot: float, ts, ys, row: int, kinds, hoist: bool, accent=None) -> None:
+def build(M, kind: str, p, d, L: float, foot: float, ts, ys, row: int, kinds, hoist: bool, accent=None, grand: bool = False) -> None:
     """The wall with its gable, from the ground up. kinds: (WALL, BLANK, TRIM, TIMBER, IRON)."""
     WALL, BLANK, TRIM, TIMBER, IRON = kinds
     M.__dict__["walled"] = True  # the ridge ends behind it
@@ -94,7 +102,25 @@ def build(M, kind: str, p, d, L: float, foot: float, ts, ys, row: int, kinds, ho
             a, b = (flat(s0, -THICK), flat(s0)) if up else (flat(s0), flat(s0, -THICK))
             M.upright(a, b, lo, hi, hi, BLANK)
     peak = max(y for _, y in line) + STONE
-    if kind == "neck":
+    obelisk = lambda s, y: guilds.turned(M, flat(s, -.12), y, guilds.OBELISK, 4, TRIM)
+    if grand and kind == "step":  # a guild's, with an obelisk on every step
+        for (s0, y0), (s1, y1) in list(zip(line, line[1:]))[1:]:
+            if s1 - s0 > .01 and abs(y1 - y0) < .01 and y0 < r + .5:
+                obelisk((s0 + s1) / 2, y0 + STONE)
+    if kind == "tier":
+        i = next(i for i in range(2, len(line)) if line[i][1] > line[i - 1][1] + .4 and abs(line[i][0] - line[i - 1][0]) < .01)
+        s1, y, w = line[i][0], line[i][1], m - line[i + 1][0]
+        for edge, way, half in ((0.0, 1, m), (L, -1, L - m)):
+            a, b = edge + way * s1 / m * half, m - way * w * half / m
+            _wing(M, at, edge, a, e, r, roof, (nx, nz), d, TRIM, way, e + .28, y - .20)
+            _wing(M, at, a + way * .5, b, e, r, roof, (nx, nz), d, TRIM, way, y + .20, r - .05)
+            obelisk(a + way * .24, y + STONE)
+            if half > 2:
+                obelisk(edge + way * .24, e + .62)
+        M.ledge(flat(s1), flat(m + (L - m) * (1 - s1 / m)), y - .16, y, .14)
+        _crest(M, at, m, w + .10, peak, .55, L % 1 < .6, (nx, nz), d, TRIM)
+        M.ledge(flat(m - w), flat(m + w), r + .05, r + .20, .12)
+    elif kind == "neck":
         w = next(m - s for s, y in line if y > r + .2)
         _wing(M, at, 0.0, m - w, e, r, roof, (nx, nz), d, TRIM, 1)
         _wing(M, at, L, m + w, e, r, roof, (nx, nz), d, TRIM, -1)
@@ -129,9 +155,9 @@ def _coping(M, at, s0, y0, s1, y1, d, n, TRIM) -> None:
         M.face([at(s1, y1 - .02, out), at(s1, y1 - .02, back), at(s1, b, back), at(s1, b, out)], (d[0], 0.0, d[1]), TRIM)
 
 
-def _wing(M, at, edge, neck, e, r, roof, n, d, TRIM, way) -> None:
+def _wing(M, at, edge, neck, e, r, roof, n, d, TRIM, way, lo=None, hi=None) -> None:
     """A slab of carved stone that fills the corner between the slope and the neck: a hollow curve that rolls up at its foot. `way`: 1 on the left."""
-    a, b, lo, hi = edge + way * .10, neck, e + .28, r - .12
+    a, b, lo, hi = edge + way * .10, neck, e + .28 if lo is None else lo, r - .12 if hi is None else hi
     pts = []
     for t in np.linspace(0, 1, 11):
         s = a + (b - a) * t

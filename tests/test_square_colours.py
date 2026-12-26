@@ -66,3 +66,53 @@ def test_a_rough_draft_sees_the_same():
     free, told = json.loads(subprocess.run(["node", "--input-type=module", "-e", RUN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout)
     assert np.allclose(free["town"], (.14, .12, .10), atol=1e-3) and np.allclose(free["first"], free["town"])
     assert free["last"] == [.27, .15, .11] and told["first"] == [.27, .15, .11]
+
+
+GAPS = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/gaps-');
+buildSync({ stdin: { contents: "export { rest } from './draft/roads-rest';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
+const { rest } = await import(dir + '/b.mjs');
+const n = 80, go = (cast) => {
+  const of = new Uint8Array(n * n).fill(4), y = { of, own: new Uint16Array(n * n).fill(1), solid: new Uint8Array(n * n), wet: null, tar: new Float32Array(n * n), half: 20, n };
+  let got; rest({ p: [], runs: [] }, [], { rough: 0, foot: [[5, 1]], one: true, tint: [[.2, .1, .1]], cast }, 0, y, () => 0, () => 0, [], (t) => { got = t; });
+  return got.of[40 * n + 40];
+};
+console.log(JSON.stringify([go(false), go(true)]));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_no_tar_shows_between_the_bricks_of_holland():
+    out = subprocess.run([shutil.which("node"), "--input-type=module", "-e", GAPS, "--", str(ROOT / "viewer")], capture_output=True, text=True, cwd=ROOT / "viewer")
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [12, 3]  # setts; old tar where blocks are cast
+
+
+def test_holland_walks_on_bricks_but_not_where_none_were_seen():
+    w = world(lambda s: None)
+    w.data.update(near={}, mid={}, aged=True)
+    w.frame = SimpleNamespace(lat=52.01, lon=4.36)
+    h = paving.habit(w)
+    assert h.setts == paving.BLOCKS and h.foot == ((paving.BLOCKS, 1),) and paving._hue(h, paving.BLOCKS) == h.brick
+    w.data["seen_stone"] = [(shapely.box(-40, -40, 40, 40), (.135, .114, .092))]
+    market, yard = shapely.box(-35, -35, 35, 35), shapely.box(60, 60, 80, 80)
+    found = paving._unbricked(w, [(market, paving.BLOCKS), (yard, paving.BLOCKS)])
+    assert [k for _, k in found] == [paving.SETTS, paving.BLOCKS]
+    # and the brick street that comes to it does not go on over it
+    w.data["manners"] = [(shapely.box(-60, -35, -35, 35), 0., 0., paving.BLOCKS, h.brick)]
+    _, tint, _ = paving._stone(w)
+    w.data.update(kerbs=np.zeros((0, 11), np.float32), kerb_runs=[])
+    w.ground = [np.zeros((200, 200), np.float32)]
+    paving.squares.lay(w, [], found, tint, .12, edge=(.2, .2, .2))
+    P = w.data["squares"][0]
+    at = lambda q: P[(P[:, 0] > q.bounds[0]) & (P[:, 0] < q.bounds[2]) & (P[:, 1] > q.bounds[1]) & (P[:, 1] < q.bounds[3])]
+    own = lambda q: np.median(at(q.buffer(-3))[:, 5:9], 0)  # (inside the row of long stones between the two)
+    assert np.allclose(own(market), (paving.SETTS, .135, .114, .092), atol=1e-3) and np.allclose(own(yard), (paving.BLOCKS, *h.brick), atol=1e-3)
+    # nor if it is of bricks itself, only of other ones
+    w.data["seen_stone"] = [(shapely.box(-40, -40, 40, 40), (.18, .11, .09))]
+    w.data.pop("squares")
+    paving.squares.lay(w, [], [(market, paving.BLOCKS)], paving._stone(w)[1], .12, edge=(.2, .2, .2))
+    P = w.data["squares"][0]
+    assert np.allclose(own(market), (paving.BLOCKS, .18, .11, .09), atol=1e-3)
