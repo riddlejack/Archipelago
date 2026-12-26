@@ -23,6 +23,7 @@ from . import facades as fa
 from . import masses as ms
 from . import ornament as o
 from . import roofs
+from . import storied
 from . import westfront
 from .masses import Mass, flat, gable, hip, shed
 from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
@@ -362,6 +363,10 @@ def _laid_on(j, parts: list) -> list:
 
 def raise_church(j, M, look, rng):
     parts = _aisles(j.tags.get("parts") or [], j.poly.area)
+    if look.spot and look.arch == 3 and (found := storied.pile(parts, look.spot[2])):  # a tower of storeys in stones of their own is built by itself (storied.py)
+        room = found[0][1].buffer(1.2)
+        parts = [({**q, "piled": True} if g.area < 1.05 * found[0][1].area and room.contains(g.centroid) and storied._high(q) > .3 * storied._high(found[-1][0]) else q, g) for q, g in parts]
+        j.tags["storeys"] = storied.storeys(found, j.ground, j.base, j.tags.get("name"), look.spot)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     great = bool(parts or look.known) and look.arch == 3 and look.buttress and j.poly.area > 1800
     if great and j.laser is not None:
@@ -720,6 +725,10 @@ def dress(j, M, A, look, rng):
                 A = [q for q in A if q is not m]
                 M.__dict__["porch"] = float(t.max() - reach(body).max())
                 break
+    if j.tags.get("storeys"):
+        if near:
+            storied.raise_(j, M, j.tags["storeys"], front, [m for m in A if not m.tags.get("piled")])
+        A = [m for m in A if not near or not m.tags.get("piled")]
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False
     towers = [m for m in A if m.role == "tower"]

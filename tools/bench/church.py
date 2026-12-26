@@ -21,7 +21,7 @@ import shapely
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from photocopy import buildings as B, gothic, landmarks, soot  # noqa: E402
+from photocopy import buildings as B, coats, gothic, landmarks, soot  # noqa: E402
 from photocopy.sources import overture  # noqa: E402
 
 RGB = {B.GLASS: (.05, .06, .09), B.PITCHED: (.32, .2, .15), B.LEVEL: (.45, .42, .38), B.TRIM: (.72, .66, .54), B.SHEET: (.25, .42, .37), B.IRON: (.08, .08, .08), B.GILT: (.7, .5, .1), B.TIMBER: (.2, .12, .07)}
@@ -99,6 +99,11 @@ def main(argv: list[str]) -> None:
         T, K = np.array(M.T), np.array(M.K)
         K = K if K.ndim == 1 else K[:, 0]
         P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), M.walls) for k in K], np.float32)[T].reshape(-1, 3)
+        for *box, how in getattr(M, "coats", []):  # storeys in stones of their own (photocopy/coats.py)
+            c, k3 = P.reshape(-1, 3, 3).mean(1), K[T[:, 0]]
+            on = coats.inside(c, box)
+            for kind, key in ((B.BLANK, "wall"), (B.WALL, "wall"), (B.TRIM, "trim"), (B.PITCHED, "roof"), (B.SHEET, "accent")):
+                C.reshape(-1, 3, 3)[on & (k3 == kind)] = how[key]
         n = np.array(getattr(M, "faces", (-1.0, 0.0)), float)
         out_, high = float((P[:, [0, 2]] @ n).max()), float(P[:, 1].max())
         at = P[(P[:, [0, 2]] @ n > out_ - 12) & (P[:, 1] > .2 * high)][:, [0, 2]].mean(0)

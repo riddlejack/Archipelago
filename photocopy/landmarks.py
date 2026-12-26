@@ -17,7 +17,7 @@ import shapely.ops
 
 from . import facades as fa
 from .counts import counted
-from . import arches, castles, rajput, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface, turbe
+from . import arches, castles, rajput, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, storied, surface, turbe
 from . import masses as ms
 
 
@@ -42,6 +42,7 @@ class Look:
     bells: int = 1  # arches side by side where the bells hang
     open: bool = False  # and nothing in them
     clock: bool = False
+    spot: tuple = ()  # latitude, longitude and country, for those whose towers are known one by one (storied.py)
     dome: str = ""  # over the crossing: cone, onion, dome, low
     lantern: bool = True
     ribs: bool = False
@@ -345,6 +346,9 @@ def know(w, raw) -> dict[int, dict]:
             continue
         if loggia.one(p, poly.area, cc):
             out[i] = dict(what="loggia", at=(w.frame.lat, w.frame.lon))
+            continue
+        if not p.get("part") and p.get("class") not in ("church", "cathedral", "chapel") and storied.one(p, poly, cc):
+            out[i] = dict(what="storied tower")
             continue
         if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
             out[i] = dict(what="civic tower")
@@ -889,6 +893,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             return Look(what, order=True, columns="doric", statues=True, portico=False, ribs=True, sheet=True, arch=2, tower=None, cross="none"), f
         palazzo = what == "palace" and where == "italy"  # a town palace there is a plain block with framed windows; temple fronts are for churches and for further north
         return Look(what, order=not palazzo, columns="doric" if palazzo else pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm and not palazzo, portico=area > 500 and not palazzo and (where not in fa.OLD_WORLD or bool(PORCHED.search(f"{p.get('class')} {p.get('name')}"))), ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
+    if what == "storied tower":
+        return Look(what, tower=None, arch=3, buttress=True, spot=(lat, lon, cc)), replace(look("church", p, "low", 900, seed, cc, lat, lon)[1], skin=fa.BRICK, walls=(storied.BRICK,))
     if what == "civic tower":  # as its town hall is: brick up north, ashlar further south
         base = look("palace", p, where, area, seed, cc, lat)[1]
         if where in ("north", "low", "britain"):
@@ -1040,8 +1046,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
     if where in ("germany", "east_europe", "low"):
         brick = where == "low" and not (cc in ("BE", "LU") and area > 500 and (lon or 4) > 3.5) or where != "low" and lat > 52.5 and u < .7  # (Brabant and the Meuse built their great churches of pale sandstone: Brussels, Antwerp, Ghent; Flanders by the sea and Holland of brick)
         cath = where == "east_europe" and (u < .55 or latin)
-        f = replace(F, walls=("#8d4a38", "#9b5743", "#7d4436") if brick else ("#e9dcb8", "#efe6d0", "#e6c9a0", "#ece8dd") if cath else ("#c2b69f", "#b5a78c", "#cbbfa6"), skin=fa.BRICK if brick else fa.STUCCO if cath else fa.ASHLAR, trim=("#e4dccb", "#d8cdb6"), roof=("#8e5238", "#7d4634") if u < .5 else ("#4b4e54", "#55585c"), roof_skin=fa.TILE if u < .5 else fa.SLATE, accent=("#6f9a86", "#5f8a76", "#4b4e54"))
-        return Look("church", cap="baroque" if cath else pick("broach", "needle", "spire") if not brick else pick("broach", "spire"), slim=2.3 if cath else 3.4, stem=1.3, tower="twin" if big and u < .5 else "front", pitch=1.35, arch=2 if cath else 3, buttress=not cath, strips=cath, clock=True, sheet=cath or u > .6, aisles=big, rose=big and not cath, tall=1.1, order=cath and big, high=.58), f
+        f = replace(F, walls=("#8d4a38", "#9b5743", "#7d4436") if brick else ("#e9dcb8", "#efe6d0", "#e6c9a0", "#ece8dd") if cath else ("#c2b69f", "#b5a78c", "#cbbfa6"), skin=fa.BRICK if brick else fa.STUCCO if cath else fa.ASHLAR, trim=("#e4dccb", "#d8cdb6"), roof=("#8e5238", "#7d4634") if u < .5 and where != "low" else ("#4b4e54", "#55585c"), roof_skin=fa.TILE if u < .5 and where != "low" else fa.SLATE,
+                    accent=("#6f9a86", "#5f8a76", "#4b4e54") if where != "low" else ("#565a62", "#4b4e54", "#5f6368"))  # (the old churches of the Low Countries lie under slate and lead; a spire of theirs is green only where somebody says that it is of copper)
+        return Look("church", cap="baroque" if cath else pick("broach", "needle", "spire") if not brick else pick("broach", "spire"), slim=2.3 if cath else 3.4, stem=1.3, tower="twin" if big and u < .5 else "front", pitch=1.35, arch=2 if cath else 3, buttress=not cath, strips=cath, clock=True, sheet=cath or u > .6, aisles=big, rose=big and not cath, tall=1.1, order=cath and big, high=.58, spot=(lat, lon, cc)), f
     if where == "france":
         f = replace(F, walls=("#d6c9ad", "#cbbd9f", "#c2b08c"), trim=("#ddd1b8", "#d2c4a6"), roof=("#5b5f66", "#4b4e54") if lat > 46 else ("#a4603f", "#b0704c"), roof_skin=fa.SLATE if lat > 46 else fa.TILE)
         return Look("church", cap="flat" if big and u < .5 else "broach" if lat > 46 else "pyramid", slim=2.6 if lat > 46 else .8, stem=1.2, tower="twin" if big else pick("front", "beside", "back"), pitch=1.25 if lat > 46 else .55, arch=3 if big or u > .5 else 2, buttress=True, pins=big, aisles=big, rose=big or u > .7, bells=2, crown=False, cock=True, tall=1.15 if big else 1.0, hood=True), f
@@ -1169,6 +1176,8 @@ def build(j, M, rng):
         return fences.raise_wall(j, M, l, rng)
     if l.what == "tomb":
         return turbe.raise_one(j, M, l, rng)
+    if l.what == "storied tower":
+        return storied.raise_one(j, M, l, rng)
     if l.what == "church":
         if l.grand and j.tags.get("parts"):  # (what somebody drew of it storey by storey says more than a laser's points)
             return classical.raise_palace(replace(j, laser=None), M, l, rng)

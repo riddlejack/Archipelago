@@ -416,7 +416,7 @@ def build_one(j: Job):
             house = Mesh()
             house.lie, house.hour, house.bricks = lie, j.hour, M
             stand(replace(j, family=only), house, blocks, rng)
-            return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None) if M.T else None
+            return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None, []) if M.T else None
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     elif j.near and M.T and j.family.skin in (fa.ASHLAR, fa.RUBBLE, fa.BRICK, fa.DRYSTONE) and "eastern" not in j.tags:  # the ledges of an old church or a castle have left their marks on it
@@ -424,7 +424,7 @@ def build_one(j: Job):
         soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items, j.tags.get("towers")
+    return *M.arrays(), *done, M.items, j.tags.get("towers"), M.__dict__.get("coats") or []
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -1435,14 +1435,16 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     nv = nt = nr = 0
     things: list[tuple] = []
     told: dict = {}
+    coats: list[tuple] = []
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat, items, towers = r
+        P, N, U, K, R, T, rows, top, seen, flat, items, towers, worn = r
         if towers and j.near and j.laser is None:
             told[key] = towers
         i = len(out["facts"])
         things += items
+        coats += [(i, c[:6], c[6]) for c in worn]
         rng = np.random.default_rng(j.seed + 1)
         rows[:, 0] = i
         pitched = bool((K == PITCHED).any())
@@ -1460,7 +1462,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, coats=coats)
 
 
 def _twice(parts: dict, whole: list) -> set:
