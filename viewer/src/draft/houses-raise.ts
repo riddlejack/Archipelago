@@ -16,7 +16,9 @@ import { dressed, zigzag, type Gothic } from './cathedral';
 import { raiseWest, type West } from './westfront';
 import { raiseTwin, type Twin } from './twins';
 import { raiseFront, type Front } from './harmonic';
-import { HOOD, belfry as steeple, type Belfry } from './belfries';
+import { HOOD, belfry as known, type Belfry } from './belfries';
+import { steeple, type Crown } from './steeples';
+import { rampart, wardtower, type Ward } from './wardtowers';
 import { extra, floorsOf, hallwall, overhang, openchapel } from './moots';
 import { pale } from './moots-heads';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
@@ -59,12 +61,16 @@ export interface House {
   front?: Front;
   /** the map draws its towers: it gets none that nobody recorded */
   towered?: boolean;
+  /** what its tower ends in, where the map knows of none (steeples.ts) */
+  crown?: Crown;
   /** an old palace with battlements, or its tower (palaces.ts) */
   fort?: Fort;
   /** a piece of a capitol: its walls, or the dome over them (capitols.ts) */
   capitol?: Capitol;
   /** a lighthouse: the tower over it, or all of it (lighthouse.ts) */
   light?: Light;
+  /** a tower of the town's old wall (wardtowers.ts) */
+  ward?: Ward;
   /** of Saint Mark's square (venice.ts) */
   venice?: Venice;
   /** a cathedral of Spain, or a wing of one (spain.ts) */
@@ -163,7 +169,8 @@ export function raise(M: Mesh, h: House): boolean {
   if (h.spain) { const tip = spain(M, h, h.spain); f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); }
   if (h.venice) { const tip = venice(M, h, h.venice); if (tip !== null) { f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); } }
   if (h.light?.alone) { f[33] = beacon(M, h, h.light, h.foot); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
-  if (h.belfry) { steeple(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
+  if (h.ward && !h.ward.wall) { const tip = wardtower(M, h, h.ward, (n) => roll(h.seed, n)); f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); }
+  if (h.belfry) { known(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
   if (h.open) {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
     M.level(rings, top + 0.35);
@@ -407,6 +414,7 @@ export function raise(M: Mesh, h: House): boolean {
   }
   if (h.capitol) porticoed(M, h, h.capitol, top);
   if (h.light) beacon(M, h, h.light, top);
+  if (h.ward) rampart(M, h);
   if (h.venice) walks(M, h, h.venice);
   if (h.fort) peak = embattled(M, h, h.fort, top);
   if (near) {
@@ -847,6 +855,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   if (h.dome && inside(h.rings[0], h.x, h.z)) cupola(M, h, h.dome, top, peak);
   if (front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
   const y = Math.max(peak + w * 2.2, h.ground + h.eave * 1.45), bell = y - w * 1.9;
+  if (!h.hooded) { steeple(M, h, x, z, front.dx, front.dz, w, peak, y, k0(h), (n) => roll(h.seed, n)); return; }
   M.box(x, z, front.dx, front.dz, w, w, h.foot, bell, BLANK, TRIM);
   M.box(x, z, front.dx, front.dz, w + 0.15, w + 0.15, bell, bell + 0.25, TRIM);
   M.box(x, z, front.dx, front.dz, w * 0.96, w * 0.96, bell + 0.25, y, BLANK, TRIM);
@@ -856,8 +865,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   }
   M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
   const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
-  if (h.hooded) { const q = (w + 0.15) * Math.SQRT2, up = w * (3.4 + 1.2 * roll(h.seed, 53)); M.turned(x, z, HOOD.map(([r, v]) => [r * q, y + 0.3 + v * up] as Pt), 4, PITCHED, t); M.box(x, z, front.dx, front.dz, 0.05, 0.05, y + up, y + up + 1.7, IRON); M.box(x, z, front.dx, front.dz, 0.4, 0.05, y + up + 1.05, y + up + 1.15, IRON); return; }
-  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4.6 + 1.4 * roll(h.seed, 53) : 1.1)]], 4, PITCHED, t);
+  const q = (w + 0.15) * Math.SQRT2, up = w * (3.4 + 1.2 * roll(h.seed, 53)); M.turned(x, z, HOOD.map(([r, v]) => [r * q, y + 0.3 + v * up] as Pt), 4, PITCHED, t); M.box(x, z, front.dx, front.dz, 0.05, 0.05, y + up, y + up + 1.7, IRON); M.box(x, z, front.dx, front.dz, 0.4, 0.05, y + up + 1.05, y + up + 1.15, IRON);
 }
 /** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
 function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number, peak: number): void {

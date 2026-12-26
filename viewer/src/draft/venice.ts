@@ -47,7 +47,7 @@ export function venetian(all: House[], owner: readonly Lot[], lat: number, lon: 
 }
 
 /** A wall from `a` to `b` with one arch in it, as thick as `deep`. */
-function arch(M: Mesh, p: P, a: number, b: number, m: number, r: number, y0: number, spring: number, top: number, o: number, deep: number, kind = BLANK, pointed = false, k = 7): void {
+export function arch(M: Mesh, p: P, a: number, b: number, m: number, r: number, y0: number, spring: number, top: number, o: number, deep: number, kind = BLANK, pointed = false, k = 7): void {
   const over = (s: number): number => spring + (pointed ? 0.88 * Math.sqrt(Math.max(0, 4 * r * r - (r + Math.abs(s)) ** 2)) : Math.sqrt(Math.max(0, r * r - s * s)));
   const wall = (u0: number, u1: number, y: number, t = top, y1 = y): void => { if (u1 - u0 < 0.02) return; const A = p(u0, o), B = p(u1, o); M.upright(A[0], A[1], B[0], B[1], y, t, t, kind, 0, u0, y1); };
   wall(a, m - r, y0); wall(m + r, b, y0);

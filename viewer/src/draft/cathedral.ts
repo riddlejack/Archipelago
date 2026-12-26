@@ -71,6 +71,11 @@ export function mended(all: House[], some: House[]): void {
   const high = Math.max(0, ...some.map(top));
   for (const h of some) if (!h.hung && h.eave > 40 && h.eave > 12 * Math.sqrt(h.area) && h.rise < 2 * Math.sqrt(h.area) && top(h) > high - 6) { h.eave = Math.min(9, 3 + Math.sqrt(h.area)); h.roof = 'flat'; h.rise = 0; }
   const gone = new Set<House>();
+  // a rod in the air over a tower is what its roof ends in: the roof goes up to it (Utrecht's Dom had a gray box over its lantern)
+  for (const h of some) if (h.hung && h.roof === 'flat' && h.area < 8 && top(h) - h.foot > 2.5) {
+    const b = some.filter((o) => o !== h && o.area > 5 * h.area && o.area < 700 && h.foot - top(o) > 1.5 && h.foot - top(o) < 1.2 * Math.sqrt(o.area) && Math.hypot(o.x - h.x, o.z - h.z) < 2).sort((p, q) => top(q) - top(p))[0];
+    if (b && !some.some((o) => o !== h && o !== b && o.foot < h.foot && top(o) > top(b) + 1 && within(o.rings[0], h.x, h.z))) { b.rise = Math.max(b.rise, top(h) - top(b)); b.roof = 'pyramidal'; gone.add(h); }
+  }
   for (const b of [...some].sort((p, q) => q.area - p.area)) if (b.area > 30 && b.area < 330 && !gone.has(b)) {
     let last = b, n = 0;
     const on: House[] = [];

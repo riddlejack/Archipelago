@@ -32,7 +32,7 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
   // (elsewhere only the few churches that are known to be Gothic, or for their towers)
   const wide = LANDS.test(cc) || (cc === 'RO' && lat > 45.3 && lat < 47.4 && lon > 23 && lon < 26.3), known = wide ? [] : [...famed(lat, lon), ...bodies(lat, lon)], ours = (h: House): boolean => wide || known.some(([x, z]) => Math.hypot(h.x - x, h.z - z) < 110);
   if (!wide && !known.length) return;
-  const some = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 34) && compact(h)), whole = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 2), k = 111195 * Math.cos((lat * Math.PI) / 180);
+  const some = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && !h.ward && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 34) && compact(h)), whole = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && !h.ward && h.far < 2 && h.area > 2), k = 111195 * Math.cos((lat * Math.PI) / 180);
   if (some.length > 3) { const was = all.length; mended(all, whole); if (all.length < was) some.splice(0, some.length, ...some.filter((h) => all.includes(h))); }
   // the same tower told twice: once as it is, and once more as a plain shaft up to its tip or as slices of its spire (Cologne). Only the first is raised
   const twice = new Set<House>();
@@ -68,6 +68,11 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
     towers.push(h);
     const tall = h.ground + h.eave - h.foot, tip = open && across > 7 ? TIPS.find(([a, b]) => Math.abs(a - la) < 0.0008 && Math.abs(b - lo) < 0.0012)?.[2] : undefined; if (tip) h.rise = Math.max(h.rise, tip - h.eave);
     h.belfry = { borne, open, ...(open === 'stone' && h.hung && h.edges.length > 6 && tall > 24 ? { airy: true } : {}), /* (Strasbourg's octagon is four stairs and eight arches, and the sky between them) */ bell: !steep && h.roof === 'pyramidal' && borne === 0 && across > 3.4 && HOODS(la, lo) };
+  }
+  // a pointed roof of which nobody told how high it is, is part of the height that is told; and between the Rhine and the Baltic a church tower ends in one whatever the map leaves out
+  // (Saint James's in Rothenburg stood there with the flat tops of Notre-Dame)
+  for (const h of towers) if (!h.hung && h.rise < 0.5 && h.belfry!.borne === 0 && !h.belfry!.open && h.area < 200 && (h.roof === 'pyramidal' || (h.roof !== 'flat' && /^(DE|AT|CH|LI|CZ|SK|PL|DK|SE|NO|FI|EE|LV|LT|LU|SI|HU|RO)$/.test(cc)))) {
+    const up = Math.min(0.4 * h.eave, 2.9 * Math.sqrt(h.area)); h.eave -= up; h.rise = up; h.roof = 'pyramidal'; if (HOODS(lat - h.z / 111195, lon + h.x / k)) h.belfry!.bell = true;
   }
   helmed(towers, some, cc, lat, lon);
   // limestone that has stood six hundred years in the rain is gray: cream is what a plastered parish church is painted, and white is no cathedral at all
