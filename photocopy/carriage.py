@@ -183,10 +183,13 @@ def _one_road(ways: list[Way], turn: float = .8) -> None:
 
 def over(w) -> list[Way]:
     """The carriageways of bridges, with the lanes each has."""
+    from . import paving
     out = []
     for i, b in enumerate(w.data.get("bridges") or []):
         if b.road is None or b.rail or b.length < 3:
             continue
+        if paving.on_deck(w, b) is not None:
+            continue  # stones all over
         x = []
         for a, z, up, use, (fwd, back) in lanes.strips_of(b, w):
             if use not in ("cars", "bus", "tram", "cycle", "edge", "turn") or abs(up) > .3 or a < b.road[0] - .6 or z > b.road[1] + .6:

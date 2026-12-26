@@ -3,14 +3,17 @@ import { type View } from './camera';
 import { AWAY, Draw } from './draw';
 import { Finder, type Found } from './find';
 import { type Picture, reading } from './reading';
+import { type Moved, Settler } from './settle';
 import type { Guess, Lined, Placed, Reading, Scene } from './types';
 
-export interface Steps { depth?: (p: Picture) => Promise<{ near: Float32Array; w: number; h: number } | null>; shows?: (p: Picture) => Promise<Reading['shows']>; onStep?: (name: string, done: number, now?: Placed) => void; stopped?: () => boolean; rest?: () => Promise<void>; plan?: typeof PLAN }
+export interface Steps { depth?: (p: Picture) => Promise<{ near: Float32Array; w: number; h: number } | null>; shows?: (p: Picture) => Promise<Reading['shows']>; onStep?: (name: string, done: number, now?: Placed) => void; stopped?: () => boolean; rest?: () => Promise<void>; /** false leaves the last step out */ settle?: boolean; plan?: typeof PLAN }
 /** How many views are climbed from, how far apart they are, and for both climbs how many cameras a round and how many rounds. */
 const PLAN = { starts: 24, metres: 9, first: [8, 7], second: [6, 12, 12] };
 /** By how much the best view has to beat every view from another spot or in another direction before the page may say that it fits: of 21 photos whose cameras are known the 10 that did were all right,
  *  and of the rest one in two was not (2026-12-26). */
 const CLEAR = 0.35;
+/** And from so many meters to the side it may not look the same (Tallinn, an open road: 'yes', 52 m off). */
+const VAGUE = 45;
 /** So many meters to each side the best camera is tried again; and by how much the fit drops there where the spot is just about told (measured on 29 finds in Chicago: 0.1 or less where the
  *  camera was 27 to 48 m off, 0.2 to 1 where it was right). */
 const SLIDE = 25, DROP = 0.17;
@@ -65,8 +68,18 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
     // on fifty photos of Chicago 18 of 19 with a sum over 2.6 whose rivals all looked the same way were right, and no sum alone could tell. Lines alone never
     // make a 'yes': no right one had a shape under 1.77, and among white blocks one at 1.61 stood 35 m off
     const enough = tells.skyline > 0.015 || tells.inside > 1.5;
-    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clear > CLEAR ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
+    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clear > CLEAR && loose < VAGUE ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
+    // The last step: the houses get the roofs that the photo shows, and the lines are laid on its own.
+    let pose = placed(views[a]), houses: Lined['houses'] = [], bend = 0, off: Lined['off'] = null;
+    if (sure !== 'no' && read.shows && by.settle !== false) {
+      const s = new Settler(draw, photo, read), moved = new Map<number, Moved>(), eight = (v: View, b = 0) => { const c = Float64Array.from([...v, b]); c[6] *= s.k; return c; }, from = views[a], first = s.roofs(eight(from), moved), plain = s.roofs(eight(from), new Map(moved), 1); await rest();
+      const o = s.settle(from, { spot: 0.8, roof: 1 }, moved), after = new Map(o.moved.map((m) => [m.part, m])); s.roofs(eight(o.view, o.bend), after, 2); const last = s.roofs(eight(o.view, o.bend), new Map(after), 1);
+      // it may not run away, and has to be better than what it began with
+      const good = o.lies[2] > o.lies[0] && !(last > plain + 3) && Math.hypot(o.view[0] - from[0], o.view[2] - from[2]) < Math.max(4, 0.4 * loose), keep = good ? after : moved;
+      if (good) { pose = placed(o.view); bend = o.bend; } houses = [...keep.values()].filter((m) => Math.abs(m.roof) > 0.3 || Math.hypot(m.x, m.z) > 0.1).map(({ part, x, z, roof }) => ({ part: part % 1e7, x, z, roof }));
+      off = Number.isNaN(first) ? null : [first, good ? last : plain]; draw.bend(new Map()); tick('settle');
+    }
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
-    return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], told: told[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
+    return { pose, bend, houses, off, sure, match: line[a], shape: shape[a], told: told[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
 }

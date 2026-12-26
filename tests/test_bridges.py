@@ -455,3 +455,29 @@ def test_a_bridge_ends_on_the_street_it_comes_to_and_not_up_the_rock_behind(kind
     w.ground[0] = np.where(np.broadcast_to(x, w.ground[0].shape) > 21, 15, w.ground[0]).astype(np.float32)
     b, = laid(w)
     assert abs(b.y[0]) < .4 and abs(b.y[-1]) < .4 and b.c[:, 0].max() < 18
+
+
+def test_a_street_of_setts_goes_on_as_setts_over_the_river():
+    from photocopy import carriage, paving
+    setts = [{"value": "paving_stones", "between": [0, .1]}, {"value": "sett", "between": [.1, 1]}]
+    at = [(-60, 0), (60, 0)]
+    w = valley([road(at, road_surface=setts, road_flags=BRIDGE), road([(-60, 80), (60, 80)], road_surface=[{"value": "asphalt", "between": None}], road_flags=BRIDGE)], cc="BE")
+    stone, tar = sorted(laid(w), key=lambda b: b.c[:, 1].mean())
+    kind, _ = paving.on_deck(w, stone)
+    assert kind == paving.SETTS and paving.on_deck(w, tar) is None
+    assert [q.bridge for q in carriage.over(w)] == [tar]  # no tar where stones lie
+    P, runs = paving.decked(w, 100)
+    assert runs[0][:3] == [100, len(P), kind] and runs[0][14:] == [0, 1] and len(runs) == 1
+    s = np.linspace(0, stone.length, len(P))
+    assert np.allclose(P[:, 5], stone.deck(s) + .016, atol=1e-3)  # on the deck, whatever the ground below does
+    a, z = P[:, :2], P[:, :2] + P[:, 2:4] * P[:, 4:5]
+    assert np.allclose(a, stone.at(s, stone.road[0]), atol=.01) and np.allclose(z, stone.at(s, stone.road[1]), atol=.01)
+
+
+def test_a_belgian_bridge_of_the_railways_time_is_of_stone_and_an_old_one_of_brick():
+    def walls(year, cc):
+        deck = Feature(shapely.box(-30, -6, 30, 6), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("bridge:structure", "arch"), ("start_date", year)]})
+        w = valley([road([(-60, 0), (60, 0)], road_flags=BRIDGE)], [deck], cc=cc)
+        w.frame = SimpleNamespace(lat=51.05, lon=3.72)
+        return laid(w)[0].more.get("stone")
+    assert walls("1905", "BE") and not walls("1720", "BE") and not walls("1905", "NL")

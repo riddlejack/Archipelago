@@ -4,7 +4,7 @@
 //   view=2                  one of the good spots the world found for itself, counted from 1
 //   at=x,y,z,yaw,pitch,vfov as in a link to a view
 //   beside=red_fox         a few steps from an animal that is there, by its name; back= says how many metres, round= from which side in degrees (face= the same counted from where it looks: 0 before it, 180 behind), over= how high the eye is above the ground
-//   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
+//   up= right= back=        metres, as seen from there;  over= metres above what one stands on there, a bridge too, instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
 //   later=                  seconds on, for whatever moves: people, cars, the train that is due in half a minute
 //   life=off                without animals
@@ -58,7 +58,7 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
     p = upright({ position: [v.x, Math.max(v.y, app.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 });
   }
   const [c, s] = [Math.cos(p.yaw * RAD), Math.sin(p.yaw * RAD)], [r, b] = [n('right'), n('back')], x = p.position[0] + c * r - s * b, z = p.position[2] + s * r + c * b;
-  const y = w.has('over') ? app.terrain.height(x, z) + n('over') : p.position[1] + n('up');
+  const y = w.has('over') ? app.street.upper(x, z) + n('over') : p.position[1] + n('up'); // (on the bridge, and not under it)
   app.pose({ ...p, position: [x, y, z], yaw: p.yaw + n('turn'), pitch: p.pitch - n('down'), vfov: n('vfov', p.vfov) });
   if (w.has('hour')) hour(app, n('hour'));
 }
