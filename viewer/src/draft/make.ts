@@ -3,6 +3,7 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { carless } from './carless';
+import { famous } from './greats';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -25,7 +26,7 @@ import { worded } from './laid';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
-import { tongued } from './trade-words';
+import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
 import { bare, doorsteps } from './bare';
@@ -113,7 +114,7 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
     outer: thrifty ? null : lend('outer', { lat, lon, to: AFIELD }).catch(() => undefined),
-    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v)),
+    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v, data, REACH)),
     base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
     // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
     trade: lend('trade', { lat, lon, far: trade(), thrifty: !!thrifty }).catch(() => undefined),
@@ -256,7 +257,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   const S = plot.shore, sunk = (v: { x: number; z: number; y: number }): boolean => { const o = Math.floor(v.z + 512) * 1024 + Math.floor(v.x + 512); return !!S?.wet[o] && v.y - 1.62 < S.level[o]; }, dry = views.filter((v) => !sunk(v));
   // (a street that has won before a judge is stood in at the very spot: a tree more or less in the day's satellite picture, and one stood twenty meters on or in another street)
   const pins = pinned(plot.frame).flatMap((p) => {
-    const off = (v: (typeof views)[0]) => { const d = Math.abs(((v.yaw - p.yaw + 540) % 360) - 180); return Math.hypot(v.x - p.x, v.z - p.z) + (d > 90 ? 12 : 0) + (Math.min(d, 180 - d) > 30 ? 60 : 0); }, near = views.filter((v) => off(v) < 120).sort((a, b) => off(a) - off(b))[0]; // (it lends its name: the street's)
+    const off = (v: (typeof views)[0]) => { const d = Math.abs(((v.yaw - p.yaw + 540) % 360) - 180); return Math.hypot(v.x - p.x, v.z - p.z) + (d > 90 ? 12 : 0) + (Math.min(d, 180 - d) > 30 ? 60 : 0); }, near = views.filter((v) => off(v) < 120).sort((a, b) => off(a) - off(b))[0] ?? (p.name ? views[0] : undefined); // (it lends its name: the street's)
     if (!near) return [];
     const v = { ...near, ...p, y: +(plot.ground(p.x, p.z) + 1.62).toFixed(2) }, q = stand(v, true);
     // (houses on the map move by a step or two from one release to the next: then one stands as near as there is room)
@@ -672,8 +673,10 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const { views: streets, lively } = choice([...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
+  const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])));
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
+  if (over && over.score! > 2) others.splice(over.score! > (over.name.startsWith('Along') ? 2.8 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
   const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !(main && great)) {

@@ -22,7 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import above, apron, armour, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ghats, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
-from . import marvels
+from . import hillside, marvels
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -769,7 +769,7 @@ def _classes(w: World):
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
-            k = ghats.pave(w, embank.dressed(w, k))
+            k = infill.pave(w, ghats.pave(w, embank.dressed(w, k)))
         c = geysers.paint(w, r, k, water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -1840,6 +1840,11 @@ def build(w: World, log=None) -> World:
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     if n := doubt.clear(w):
         log(f"outlines on the map that are no buildings: {n}")
+    from . import landmarks
+    landmarks.signed_halls(w)
+    if n := infill.clinging(w):
+        log(f"houses on steep ground that no map has, seen by satellite: {n}")
+        w.note("houses on steep ground that no map has", "invented", "", f"{n:,}: that something is built there is measured, each outline is worked out")
     if n := ruins.fell(w):
         log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)
@@ -1928,6 +1933,7 @@ def build(w: World, log=None) -> World:
     embank.afar(w)
     embank.shores(w)
     ghats.dig(w)
+    hillside.seat(w)
     bridges.lay(w)
     elevated.lay(w)
     cliffs.find(w)

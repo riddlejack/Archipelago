@@ -6,7 +6,7 @@ import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
 import type { FarHousesDoc } from './far-houses';
 import type { StreetsDoc } from './outskirt-sums';
-import { ask, Missing } from './ask';
+import { ask, blob, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -319,7 +319,7 @@ export class Source {
   }
   private async get(name: string): Promise<Blob> {
     await this.here(name);
-    const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
+    const whole = async (r: Response): Promise<Blob> => { const b = await blob(r); this.bytes += b.size; return b; };
     try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
       const at = packed[name];

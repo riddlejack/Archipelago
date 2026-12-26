@@ -384,7 +384,7 @@ def pictures(out: Path, soft: bool = False, at_once: int = 1, say=lambda _: None
     return d
 
 
-def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None, size: tuple[int, int] = SIZE, samples: int = SAMPLES, build_only: bool = False) -> dict:
+def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None, size: tuple[int, int] = SIZE, samples: int = SAMPLES, build_only: bool = False, most: int = VIEWS) -> dict:
     """Both worlds and their pictures: out/before-N.jpg, after-N.jpg, photos/ and drawn.json. `build_only`: all but the pictures, which `pictures` draws, on another machine if one likes."""
     from . import look
     from .__main__ import load
@@ -417,6 +417,7 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
         took[k] = one(k)
     w = load(out / "after")
     views, unseen, dim = stands(w, job["news"] + job["gone"], place.get("view"))
+    views = views[:most]
     if (last := out / "drawn.json").is_file():
         views = steady(w, views, json.loads(last.read_text())["views"])
     if busy:
