@@ -3,7 +3,7 @@
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
 import { bared, cuts, hold, offCut, middle, parting, shelves, terraces, type Hold } from './hold';
-import { flights, ramped, stairs } from './stairs';
+import { ended, flights, ramped, stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
@@ -179,6 +179,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const closed = (x: number, z: number): boolean => inside(x, z) || (plot.shore?.wet[Math.floor(z + HALF) * 2 * HALF + Math.floor(x + HALF)] ?? 0) === 1;
   ramped(low, plot, (x, z, q) => field.read(x, z, q, false) < 2.8 || closed(x, z));
   flights(all, plot, (x, z) => field.read(x, z) < 2.8 || closed(x, z));
+  ended(all, plot, inside);
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };

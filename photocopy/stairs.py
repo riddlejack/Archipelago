@@ -284,7 +284,7 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
         flights += [f if q is f.geom else replace(f, geom=q) for q in pieces]
     for f in flights:
         L = f.geom.length
-        wide, told = _wide(f)
+        wide, told = (min(max(surface.width_of(f), 1.6), 3.0), True) if f.props.get("climbs") else _wide(f)
         p = np.asarray(f.geom.coords)[:, :2]
         if not told and L > 8 and math.dist(p[0], p[-1]) > 0.985 * L:  # as broad as the place it leads to
             for g in broad:
@@ -313,7 +313,12 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
         if y[-1] < y[0]:
             y, at, n = y[::-1], at[::-1], -n[::-1]
         y = np.maximum.accumulate(ndimage.gaussian_filter1d(y, 1.5))
-        if (y[-1] - y[0]) / L > 1.05 or not f.props.get("pavement") and (y[-1] - y[0] < 0.3 or _walled(w, at, float(y[-1])) or _nowhere(w, at, y)):  # (steps that are a street's pavement go on where it is nearly level)
+        if climbs := f.props.get("climbs"):  # (built out before a wall, over ground that lies level: aside.py)
+            line, a, b = climbs
+            y = np.sort(a + (b - a) * np.array([line.project(shapely.Point(q)) for q in at]) / line.length)
+            if not np.allclose(line.project(shapely.Point(at[-1])) > line.project(shapely.Point(at[0])), b > a):
+                at, n = at[::-1], -n[::-1]
+        elif (y[-1] - y[0]) / L > 1.05 or not f.props.get("pavement") and (y[-1] - y[0] < 0.3 or _walled(w, at, float(y[-1])) or _nowhere(w, at, y)):  # (steps that are a street's pavement go on where it is nearly level)
             continue
         shape = f.geom.buffer(wide / 2, cap_style="flat")
         if shape.geom_type == "Polygon" and shape.area > 0.5:
