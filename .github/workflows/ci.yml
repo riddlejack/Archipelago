@@ -265,4 +265,5 @@ jobs:
         working-directory: site
       - run: node --experimental-strip-types --no-warnings tests/pieces.mjs
       - run: node tests/tops.mjs
+      - run: node tests/begun.mjs
       - run: node tests/vouched.mjs
