@@ -100,6 +100,13 @@ export function lot(bay: number, floor: number, row: number): number {
 export const SHUT = 300;
 /** `lot(ROUND, 0, row)` under ROUND_SHARE: in an old center this wall's door, framed in stone, ends in a round arch. */
 export const ROUND = 71, ROUND_SHARE = 0.45;
+/** `lot(HOME + unit, 61 | 62 | 63, row)`: over 0.66 the house's own door among the shops of an old street is a gate, up to 0.5 it stands past the window, over 0.66 that window has shut boards for its bars. */
+export const HOME = 420;
+/** Where that door and window are: `at` the middle of the door, half its width, its height, and the window's middle, if there is one. */
+export function atHome(unit: number, row: number, wide: number, zone: number): { at: number; half: number; high: number; gate: boolean; pane: number | null; boarded: boolean } {
+  const two = wide >= 3.2, gate = two && lot(HOME + unit, 61, row) >= 0.66, at = two ? wide * (lot(HOME + unit, 62, row) <= 0.5 ? 0.7 : 0.3) : wide / 2;
+  return { at, half: gate ? 1.02 : 0.52, high: Math.min(gate ? 2.85 : 2.2, zone - 0.3), gate, pane: two ? wide - at : null, boarded: lot(HOME + unit, 63, row) >= 0.66 };
+}
 export function lotNode(bay: N, floor: N, row: N): N {
   const u = (v: N, k: number): N => uint(int(v.add(k + 0.5)));
   let h = u(bay, 1).mul(uint(73856093)).bitXor(u(floor, 2).mul(uint(19349663))).bitXor(uint(row.add(int(1))).mul(uint(83492791))).toVar();
