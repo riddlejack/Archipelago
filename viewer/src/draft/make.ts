@@ -2,11 +2,12 @@
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
+import { unhoused } from './bridges';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
-import { known, recall } from './moots-known';
 import { cleared, handmade, instead, roadway, stood } from './made';
+import { known, recall } from './moots-known';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -544,6 +545,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
+  map.building = unhoused(map);
   map.ruin = doubtful(map);
   // (a line that is slow with it is waited for a little: without it the map's slabs hang where the tower stands)
   const hand = await Promise.race([fetched.handmade, new Promise<Awaited<typeof fetched.handmade>>((f) => setTimeout(f, 4000, []))]);
@@ -555,7 +557,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
-  for (const land of H.lands.slice(0, 2)) unspanned(land, segments);
+  if (kit.cc !== 'US') for (const land of H.lands.slice(0, 2)) unspanned(land, segments); // (the survey of the United States must take every bridge out: what stands there is a bank with walls)
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   // (somebody typed 120 floors for a house of twelve: a tower that nobody has a name for, thinner than any that stands, is a slip of the hand)

@@ -776,7 +776,7 @@ def plume(sp: dict, rng) -> Spray:
         n, stalk = k["leaflets"], k.get("stalk", .42)
         for i in range(n):
             a = (i / (n - 1) - .5) * k.get("span", 4.4) * (k.get("folds", .17) if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
-            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .055)])
+            d = np.array([math.sin(a), math.cos(a), -.05 + (k.get("keel", .16) if not dry else .16) * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .055)])
             put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93 if not dry else .80, 1.05))
             light[-1] = 1 + (light[-1] - 1) * k.get("pleats", .35)  # one leaf, so one colour, but for its pleats
         path = np.array([(0, stalk * t, 0) for t in np.linspace(0, 1, 5)])
