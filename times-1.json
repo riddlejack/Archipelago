@@ -1,0 +1,422 @@
+[
+ {
+  "name": "times-square",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film far-high",
+  "engine": "chrome",
+  "shots": [
+   "times-square-far-high-00.jpg",
+   "times-square-far-high-01.jpg",
+   "times-square-far-high-02.jpg",
+   "times-square-far-high-03.jpg",
+   "times-square-far-high-04.jpg",
+   "times-square-far-high-05.jpg",
+   "times-square-far-high-06.jpg",
+   "times-square-far-high-07.jpg",
+   "times-square-far-high-08.jpg",
+   "times-square-far-high-09.jpg",
+   "times-square-far-high-10.jpg",
+   "times-square-far-high-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-far-high-00.jpg",
+    [
+     1694.17,
+     257.86,
+     759.03
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-01.jpg",
+    [
+     1699.01,
+     257.86,
+     756.24
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-02.jpg",
+    [
+     1703.85,
+     257.86,
+     753.44
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-03.jpg",
+    [
+     1708.69,
+     257.86,
+     750.64
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-04.jpg",
+    [
+     1713.54,
+     257.86,
+     747.85
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-05.jpg",
+    [
+     1718.38,
+     257.86,
+     745.05
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-06.jpg",
+    [
+     1723.23,
+     257.86,
+     742.25
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-07.jpg",
+    [
+     1728.09,
+     257.86,
+     739.45
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-08.jpg",
+    [
+     1732.94,
+     257.86,
+     736.64
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-09.jpg",
+    [
+     1737.8,
+     257.86,
+     733.84
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-10.jpg",
+    [
+     1742.65,
+     257.86,
+     731.04
+    ],
+    1
+   ],
+   [
+    "times-square-far-high-11.jpg",
+    [
+     1747.51,
+     257.86,
+     728.23
+    ],
+    1
+   ]
+  ],
+  "card": {
+   "textures": 863,
+   "buffers": 440,
+   "most": 1363,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film far-mid",
+  "engine": "chrome",
+  "shots": [
+   "times-square-far-mid-00.jpg",
+   "times-square-far-mid-01.jpg",
+   "times-square-far-mid-02.jpg",
+   "times-square-far-mid-03.jpg",
+   "times-square-far-mid-04.jpg",
+   "times-square-far-mid-05.jpg",
+   "times-square-far-mid-06.jpg",
+   "times-square-far-mid-07.jpg",
+   "times-square-far-mid-08.jpg",
+   "times-square-far-mid-09.jpg",
+   "times-square-far-mid-10.jpg",
+   "times-square-far-mid-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-far-mid-00.jpg",
+    [
+     1519.3,
+     107.86,
+     859.99
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-01.jpg",
+    [
+     1520.72,
+     107.86,
+     859.17
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-02.jpg",
+    [
+     1522.14,
+     107.86,
+     858.35
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-03.jpg",
+    [
+     1523.56,
+     107.86,
+     857.53
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-04.jpg",
+    [
+     1524.98,
+     107.86,
+     856.71
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-05.jpg",
+    [
+     1526.41,
+     107.86,
+     855.89
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-06.jpg",
+    [
+     1527.83,
+     107.86,
+     855.07
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-07.jpg",
+    [
+     1529.25,
+     107.86,
+     854.24
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-08.jpg",
+    [
+     1530.68,
+     107.86,
+     853.42
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-09.jpg",
+    [
+     1532.1,
+     107.86,
+     852.6
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-10.jpg",
+    [
+     1533.53,
+     107.86,
+     851.77
+    ],
+    1
+   ],
+   [
+    "times-square-far-mid-11.jpg",
+    [
+     1534.96,
+     107.86,
+     850.95
+    ],
+    1
+   ]
+  ],
+  "card": {
+   "textures": 868,
+   "buffers": 447,
+   "most": 1369,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film far-low",
+  "engine": "chrome",
+  "shots": [
+   "times-square-far-low-00.jpg",
+   "times-square-far-low-01.jpg",
+   "times-square-far-low-02.jpg",
+   "times-square-far-low-03.jpg",
+   "times-square-far-low-04.jpg",
+   "times-square-far-low-05.jpg",
+   "times-square-far-low-06.jpg",
+   "times-square-far-low-07.jpg",
+   "times-square-far-low-08.jpg",
+   "times-square-far-low-09.jpg",
+   "times-square-far-low-10.jpg",
+   "times-square-far-low-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-far-low-00.jpg",
+    [
+     1487.91,
+     57.86,
+     878.11
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-01.jpg",
+    [
+     1488.68,
+     57.86,
+     877.67
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-02.jpg",
+    [
+     1489.45,
+     57.86,
+     877.22
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-03.jpg",
+    [
+     1490.23,
+     57.86,
+     876.78
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-04.jpg",
+    [
+     1491,
+     57.86,
+     876.33
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-05.jpg",
+    [
+     1491.77,
+     57.86,
+     875.88
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-06.jpg",
+    [
+     1492.55,
+     57.86,
+     875.43
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-07.jpg",
+    [
+     1493.32,
+     57.86,
+     874.99
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-08.jpg",
+    [
+     1494.1,
+     57.86,
+     874.54
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-09.jpg",
+    [
+     1494.88,
+     57.86,
+     874.09
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-10.jpg",
+    [
+     1495.65,
+     57.86,
+     873.64
+    ],
+    1
+   ],
+   [
+    "times-square-far-low-11.jpg",
+    [
+     1496.43,
+     57.86,
+     873.19
+    ],
+    1
+   ]
+  ],
+  "card": {
+   "textures": 870,
+   "buffers": 499,
+   "most": 1390,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
