@@ -311,7 +311,7 @@ function asks(s: Shot, /** the place it named before, to be held against a map o
     go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: [...all, ...(named ? (s.guesses ?? []).filter((g) => !all.some((n) => metres(n, g) < 1000 * g.radius)) : [])].slice(0, 5), eyed: { ...s.eyed, ...told_ } })); // (the same photo, not a copy: the page lets go of the picture of any other)
   };
   const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
-  if (named) lying.replaceChildren(el('h2', {}, 'Show it the map'), el('p', {}, 'Your AI only had the photo. With a map of the place it can often find the very corner. Give it the map and the question, in the same chat, and paste back what it says. ', word('Back', back)), map, copy, field, aside);
+  if (named) lying.replaceChildren(el('h2', {}, 'Show it the map'), el('p', {}, 'With a map your AI can often find the very corner. Paste both into the same chat, and its answer here. ', word('Back', back)), el('div', { class: 'both' }, map, copy), field, aside);
   else lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
   document.body.toggleAttribute('data-asks', true);
   dispatchEvent(new Event('resize'));
