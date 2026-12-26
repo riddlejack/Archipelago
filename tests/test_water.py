@@ -733,3 +733,16 @@ def test_a_pool_in_a_square_stays_where_the_map_has_it():
     assert water._keeps(pool, True) and not water._keeps(pool, False)  # out in the country the ground says how far a pond goes
     assert not water._keeps({**pool, "kind": "river"}, True) and not water._keeps({**pool, "poly": shapely.box(0, 0, 100, 100)}, True)
     assert water._keeps({**pool, "kind": "human_made"}, False)
+
+
+def test_a_pool_on_a_roof_does_not_become_the_whole_house():
+    """No laser meets the ground under a house, and that hole was taken for the pool's own: 78 m2 by Lombard Street became 5,400, and the streets sank to its floor."""
+    r, c = np.mgrid[:200, :200]
+    lab = np.where((abs(r - 90) < 4) & (abs(c - 90) < 7), 1, 0)
+    lab[150:180, 20:180] = 2  # and a river, which does lie where the laser met nothing, a little beside the map's
+    scan = SimpleNamespace(measured=~((abs(r - 100) < 25) & (abs(c - 100) < 30) | (r >= 146) & (r < 176) & (c >= 20) & (c < 180)))
+    ground = np.zeros(lab.shape, np.float32)
+    loose, _ = water._dark(scan, lab, ground, 1.0)
+    held, _ = water._dark(scan, lab, ground, 1.0, None, [1])
+    assert (loose == 1).sum() > 2000 and np.array_equal(held == 1, lab == 1)
+    assert (held[147:150, 30:170] == 2).all() and not (held[177:180] == 2).any()
