@@ -21,7 +21,7 @@ def hall(high=21.6, tags=GOTHIC, near=True):
 
 
 def test_it_has_an_arcade_tracery_saints_and_dormers():
-    m = hall()
+    m = hall(tags=GOTHIC | {"belfried": True})
     P, T, K = np.asarray(m["position"], float), m["index"].reshape(-1, 3), np.asarray(m["kind"])
     used = np.unique(T)
     assert 20_000 < len(T) < 130_000 and np.isfinite(P[used]).all()

@@ -6,7 +6,7 @@
 import Maker from './maker?worker';
 import type { Coming, Warm } from '../load';
 import type { Made, Step } from './make';
-import type { Ask, Ready, Word } from './maker';
+import type { Ask, Ready, Shown, Top, Word } from './maker';
 import type { WorldDoc } from '../load';
 import type { Paper } from './paper';
 import { lent } from './shelf';
@@ -15,7 +15,7 @@ export type { Step };
 /** Files of drafts that lie in this page's memory, by address (load.ts reads them). */
 const warm: Warm = (globalThis as { photocopyWarm?: Warm }).photocopyWarm ??= new Map();
 let kept = 0;
-export interface Options { /** where kits/ and lib/ lie */ data: string; /** the library's pictures in half their size, a quarter of the bytes: for phones and slow lines */ half?: boolean; name?: string; stories?: Ask['stories']; tops?: Ask['tops']; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** its ground, its water and its sky as soon as they are there: files that make a world with `lies` in its papers (load.ts). They are among those of the draft later on. */ onLies?: (files: Record<string, string>) => void; /** and then what that lacks, piece by piece: more files, and what its papers say of them */ onPiece?: (files: Record<string, string>, doc: Partial<WorldDoc>) => void; /** a paper model of it, piece by piece, some seconds after the start (paper.ts) */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
+export interface Options { /** where kits/ and lib/ lie */ data: string; /** the library's pictures in half their size, a quarter of the bytes: for phones and slow lines */ half?: boolean; name?: string; stories?: Ask['stories']; tops?: Ask['tops']; /** the same, where the draft is begun before the photo has been read: its houses wait for that */ later?: Promise<Top[]>; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** its ground, its water and its sky as soon as they are there: files that make a world with `lies` in its papers (load.ts). They are among those of the draft later on. */ onLies?: (files: Record<string, string>) => void; /** and then what that lacks, piece by piece: more files, and what its papers say of them */ onPiece?: (files: Record<string, string>, doc: Partial<WorldDoc>) => void; /** a paper model of it, piece by piece, some seconds after the start (paper.ts) */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
 
 /** A maker that has started and asked what every draft asks first, before anybody has chosen a place; or one that is at a draft already, and what it has said so far. */
 let spare: { w: Worker; since: number; at?: string; as?: string; said?: Word[]; end?: number } | null = null;
@@ -41,7 +41,7 @@ export function ready(data: string, at: { lat: number; lon: number } | null = nu
 }
 
 export async function draft(lat: number, lon: number, o: Options): Promise<Record<string, string>> {
-  if (spare?.at && (spare.at !== spot(lat, lon) || spare.as !== called(o) || spare.said!.some((e) => 'error' in e))) drop();
+  if (spare?.at && (spare.at !== spot(lat, lon) || spare.as !== called(o) || o.later || spare.said!.some((e) => 'error' in e))) drop();
   const data = new URL(o.data.replace(/\/?$/, '/'), location.href).href, w = spare?.w ?? new Maker(), said = spare?.said;
   clearTimeout(spare?.end);
   spare = null;
@@ -70,8 +70,9 @@ export async function draft(lat: number, lon: number, o: Options): Promise<Recor
       w.onerror = (e) => no(new Error(e.message || 'the maker of drafts did not start'));
       const hear = (e: { data: Word }): void => { if ('step' in e.data) o.onStep?.(e.data.step); else if ('kit' in e.data) { const { lib, whole, ...kit } = e.data.kit; o.onKit?.({ ...kit, files: shared(JSON.stringify(kit), lib, whole) }); } else if ('paper' in e.data) o.onPaper?.(e.data.paper); else if ('lies' in e.data) { take(e.data.lies); o.onLies?.({ ...out }); } else if ('piece' in e.data) { const { files, doc, lib, whole } = e.data.piece, more = shared(JSON.stringify(doc), lib, whole); lay(files); for (const [n, at] of Object.entries(more)) out[n] ??= at; o.onPiece?.(Object.fromEntries([...Object.keys(files), ...Object.keys(more)].map((n) => [n, out[n]])), doc); } else if ('made' in e.data) done(e.data.made); else no(new Error(e.data.error)); };
       w.onmessage = hear;
+      void o.later?.then((t) => { if (!o.signal?.aborted) w.postMessage({ shown: t } satisfies Shown); });
       if (said) for (const data of said) hear({ data });
-      else w.postMessage({ lat, lon, data, half: o.half, name: o.name, stories: o.stories, tops: o.tops, lies: !!o.onLies, paper: !!o.onPaper } satisfies Ask);
+      else w.postMessage({ lat, lon, data, half: o.half, name: o.name, stories: o.stories, tops: o.tops, later: !!o.later, lies: !!o.onLies, paper: !!o.onPaper } satisfies Ask);
     });
     console.info('draft made, ms from the start:', JSON.stringify(made.took));
     take(made);

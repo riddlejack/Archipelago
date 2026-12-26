@@ -41,7 +41,7 @@ Run `make PHOTO`. If the photo carries a location, that is settled. If it stops 
 
        node tools/spot/stand.mjs PHOTO --near 48.040,-4.735,0.6 --about 67 --pin "cape:.35=48.0391,-4.7401" --pin "rock:.62,.41=48.0402,-4.7455,0" --pin "peak:.27,.34=48.1021,-4.6012,164"
 
-   Open the picture it draws. A point far from its place was taken for something else: find out what it is, or drop it, and run it again closer in with nearer points. Two to four runs take a first guess from half a kilometre to about thirty metres. `--try LAT,LON`, given more than once, weighs spots you have in mind against each other.
+   Open the picture it draws. A point far from its place was taken for something else: find out what it is, or drop it, and run it again closer in with nearer points. Two to four runs take a first guess from half a kilometre to about thirty metres. `--try LAT,LON`, given more than once, weighs spots you have in mind against each other. If `fits_far_better_without` names a point, that one was taken for the wrong thing. A photo with a hilly skyline and nothing to name goes in with `--line` alone (step 3 says how to trace it), once your radius is a few kilometres.
 3. If you know only the area and there are hills, islands or a coast against the sky, let the land say where: name up to five places it may be, each with an honest radius in kilometres and a chance, and trace the far land's edge by eye (shares of the photo's width and height).
 
        node tools/spot/spot.mjs PHOTO --place 47.1,12.7,15,60 --place 46.6,8.0,30,20 --about 67 --line "0,.31 .06,.29 .1,.33; .6,.30 .7,.27"

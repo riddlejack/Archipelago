@@ -623,9 +623,10 @@ class Counted:
                 off = np.log(C / np.exp(s @ np.log(C))) - np.log(np.clip(seen, .2, 5))
                 p = s * np.exp(-(off ** 2).sum(1) / .08)
                 roof = dict(zip(roof, p / p.sum())) if p.sum() > 1e-9 else {list(roof)[int(np.argmin((off ** 2).sum(1)))]: 1.0}
-            one = _swatch(fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random())))
+            word = fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))
+            one = _swatch(word)
             red = lambda c: (v := fa.linear(c))[0] > 2.1 * v[2] and v[0] > 1.5 * v[1]
-            if f.roof_skin == TILE and red(one) and (own := [c for c in f.roof if red(c)]):  # "red" on a chart is any tile; the region knows which red: Delft's are orange, and came out as brown as a barn
+            if not word.startswith("#") and f.roof_skin == TILE and red(one) and (own := [c for c in f.roof if red(c)]):  # "red" on a chart is any tile; the region knows which red: Delft's are orange, and came out as brown as a barn
                 one = own[seed % len(own)]
             f = replace(f, roof=(one,))
         mix = self.colours.get(kind) or self.colours.get("house")
@@ -848,6 +849,24 @@ def settle(f: fa.Family, r) -> fa.Family:
     return f
 
 
+def _ranked(jobs: list, least: int = 24) -> dict[int, str]:
+    """Which roof has which of its family's colours, by job. A satellite's pixel holds shade, street and roof, so that the orange tiles of Delft came down as brown, and the browns
+    nearest to that were what was laid. But which of two roofs is the redder one it does know: the family says how many are red, and the picture from above says which."""
+    kin: dict[tuple, list[tuple[float, int]]] = {}
+    for i, j in enumerate(jobs):
+        seen, f = j.tags.get("roof_seen"), j.family
+        if seen and seen[3] > .5 and len(f.roof) > 1 and not f.roofed and f.roof_skin == TILE:
+            kin.setdefault(f.roof, []).append((float(seen[0]) / max(float(seen[2]), 1e-3), i))
+    red = lambda c: (v := fa.linear(c))[0] / max(v[2], 1e-3)
+    out = {}
+    for roof, some in kin.items():
+        if len(some) >= least:
+            order = sorted(roof, key=red)
+            for n, (_, i) in enumerate(sorted(some)):
+                out[i] = order[n * len(order) // len(some)]
+    return out
+
+
 def repaint(jobs: list, pairs, hood) -> None:
     """Give every house one of its family's colours, and never that of the house beside it. Where a family names no trim,
     its mouldings are painted with the wall."""
@@ -856,6 +875,7 @@ def repaint(jobs: list, pairs, hood) -> None:
         if a != b:
             near[a].append(int(b))
     done: dict[int, np.ndarray] = {}
+    redder = _ranked(jobs)
     for i, j in enumerate(jobs):
         f = j.family
         if j.tags.get("look") or j.tags.get("thing") or f.name not in OWN and f.trim:
@@ -869,7 +889,9 @@ def repaint(jobs: list, pairs, hood) -> None:
         best = next((c for c in order if all(np.abs(_rgb(c) - t).sum() > 34 for t in taken)), order[0])
         done[i] = _rgb(best)
         roof, seen = f.roof, j.tags.get("roof_seen")
-        if seen and seen[3] > .5 and len(roof) > 1 and not f.roofed:  # of the colours this kind of roof has, the one nearest to what a satellite saw
+        if i in redder:
+            roof = (redder[i],)
+        elif seen and seen[3] > .5 and len(roof) > 1 and not f.roofed:  # of the colours this kind of roof has, the one nearest to what a satellite saw
             roof = (min(roof, key=lambda c: float(np.abs(np.array(fa.linear(c)) - seen[:3]).sum())),)
         pale = f.skin == BRICK and done[i] @ (.3, .59, .11) > 172  # brick that has been painted: no brick keeps its own shade
         j.family = replace(f, walls=(best,), trim=f.trim or (best,), roof=roof, skin=STUCCO if pale else f.skin)
