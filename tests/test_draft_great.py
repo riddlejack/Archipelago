@@ -13,7 +13,7 @@ import { buildSync } from 'esbuild';
 import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
 globalThis.location = { search: '', href: 'http://x/', origin: 'http://x' };
-buildSync({ stdin: { contents: "export * from './draft/great/find'; export { raise } from './draft/great/index'; export { stood } from './draft/made'; export { overland } from './draft/plot'; export { Frame } from './draft/frame';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+buildSync({ stdin: { contents: "export * from './draft/great/find'; export { raise } from './draft/great/index'; export { stood } from './draft/made'; export { overland } from './draft/plot'; export { Frame } from './draft/frame';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
 const { greats, raised, seated, follow, raise, stood, overland, Frame } = await import(dir + '/m.mjs');
 const frame = new Frame(47.9, 2.1), n = 1024, h = new Float32Array(n * n).fill(12), lands = [{ half: 512, cell: 1, n, h }], ground = overland(lands);
 for (let j = 505; j < 520; j++) for (let i = 540; i < 560; i++) h[j * n + i] = 21; // a heap where the survey saw a roof

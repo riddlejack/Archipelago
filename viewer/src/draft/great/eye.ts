@@ -2,7 +2,6 @@
 // TinyCLIP 39M (Wu et al. 2023, MIT license), its numbers packed to eight bits, 40 MB; what it sees is told by one small table (church.bin) that was fitted on the words "a church with two towers"
 // and the like and on 78 open photographs sorted by hand. Tried on photographs it was not fitted on, it is right in four of five where it is sure, and it is sure of two in three.
 // It runs here, in the visitor's browser: nothing leaves the page.
-import machine from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url';
 import type { Known } from './site';
 
 const SIDE = 224, MEAN = [0.48145466, 0.4578275, 0.40821073], SPREAD = [0.26862954, 0.26130258, 0.27577711], WIDE = 512, /** by so much the first answer must beat the second */ SURE = 0.2;
@@ -13,7 +12,7 @@ function wake(from: string): Promise<{ eye: Eye; table: Float32Array }> {
   let it = open.get(from); if (it) return it;
   it = (async () => {
     const get = async (f: string): Promise<ArrayBuffer> => { const r = await fetch(`${from}${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); };
-    const [ort, net, table] = await Promise.all([import('onnxruntime-web'), get('eye.onnx'), get('church.bin')]);
+    const [ort, { default: machine }, net, table] = await Promise.all([import('onnxruntime-web'), import('../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url'), get('eye.onnx'), get('church.bin')]);
     ort.env.wasm.wasmPaths = { wasm: new URL(machine, location.href).href }; ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1; ort.env.logLevel = 'error';
     const s = await ort.InferenceSession.create(new Uint8Array(net), { executionProviders: ['wasm'], graphOptimizationLevel: 'basic' });
     return { table: new Float32Array(table), eye: async (px) => { const t = new ort.Tensor('float32', px, [1, 3, SIDE, SIDE]), o = await s.run({ [s.inputNames[0]]: t }), e = Float32Array.from((await o[s.outputNames[0]].getData()) as Float32Array); t.dispose(); return e; } };
