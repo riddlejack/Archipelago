@@ -10,6 +10,8 @@ import { spans } from './bridges';
 import type { Guessed } from './hills';
 import { told, tops, under } from './tops';
 
+/** Where less than this share of the photo's lines lies on the houses' and it isn't sure, a spot read off a map is trusted more (Belgrade: 4 m off, and 20 where the lines led). */
+const THIN = 0.3;
 /** So many places are tried, one after the other: for each the maps of a square mile are fetched. */
 const MOST = 5;
 /** Whoever is farther off than this, meters, can't be helped by looking round the spot. */
@@ -58,7 +60,8 @@ async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, be
   const [first, ...also] = g.spots, start = { x: first.x, y: height(first.x, first.z) + (high ?? 0), z: first.z };
   if (high) known.high = start;
   const r = await look(picture, known, { ...first, also, bearing: bearing ?? g.bearing, bearingError: bearing === null && g.bearing !== null ? Math.max(15, g.within) : undefined, vfov: lens, across: lens ? null : across, eye: high ?? undefined }, signal, () => undefined), { position: [x, y, z], yaw, pitch, roll, vfov } = r.pose, deck = (span as ((x: number, z: number) => number) | null)?.(x, z) ?? NaN;
-  // (nothing fits round about, but the spot was read off a map: which way the camera looked from there, and through which lens, the lines tell better than somebody's eye)
+  // (nothing fits round about, or only a few of the photo's lines do, but the spot was read off a map: it is nearer than what they would make of it. Which way the camera looked from there, and through which lens, the lines tell better than somebody's eye)
+  if (r.sure === 'maybe' && r.match < THIN && first.error <= 60) r.sure = 'no';
   const turn = r.sure === 'no' && first.error <= 60 ? await look(picture, known, { x: first.x, z: first.z, error: 3, bearing: bearing ?? g.bearing, bearingError: g.bearing === null ? undefined : Math.max(15, g.within), vfov: lens, across: lens ? null : across, eye: high ?? undefined }, signal, () => undefined) : null;
   if (turn) console.debug('turned there:', turn.sure, turn.match.toFixed(2), turn.shape.toFixed(2), JSON.stringify(turn.pose));
   const frame = new Frame(g.lat, g.lon), place = (x: number, z: number): { lat: number; lon: number } => { const [lat, lon] = frame.spot(x, z); return { lat, lon }; }, { lat, lon } = place(x, z), own = high && houses ? told(under(houses, [start, { x, y, z }]), houses, place) : [], bent = r.sure === 'no' ? [] : shown(known, r.houses, place), line = r.sure === 'yes' && houses ? await reads(picture, signal) : null;
