@@ -45,6 +45,9 @@ type Laid = { q: Way; step: number; p: [number, number][]; r: [number, number][]
 /** How steeply a street may lean where another climbs across it, and where one only comes into it from the side; and how fast a lane is brought to the
  *  height of the street it meets. */
 const LEAN = 0.16, SIDE = 0.07, RAMP = 0.06;
+/** Metres of height between two that meet, from which on one runs over the other; and between two that run on side by side, from which on one lies above the other along a wall.
+ *  (A lane on a quay by the Eiffel Tower sank to the road into the tunnel beside it, by up to five metres.) */
+const OVER = 3, APART = 1.5;
 
 /** Where streets meet, the ground is one plane: each leans as the other climbs. (Each lying level across itself, the corner between two that climb had
  *  half the height of both, and the street that ran on fell off the broad one's edge in a step.) What is narrower is then brought up or down to the
@@ -61,7 +64,7 @@ export function crossings(laid: Laid[]): void {
         const l = at.get(key(x + dx, z + dz));
         if (l) for (let e = 0; e < l.length; e += 2) if (l[e] !== w) {
           const [ax, az] = laid[l[e]].p[l[e + 1]], d = Math.hypot(ax - x, az - z), was = last.get(l[e]);
-          if (d > 1.7) continue;
+          if (d > 1.7 || Math.abs(laid[l[e]].up[l[e + 1]] - b.up[i]) > OVER) continue;
           if (was && i - was.i < 7) { if (d < was.d) { was.i = i; was.k = l[e + 1]; was.d = d; } } else { const m = { i, a: l[e], k: l[e + 1], d }; last.set(l[e], m); out.push(m); }
         }
       }
@@ -109,8 +112,19 @@ export function crossings(laid: Laid[]): void {
       for (const e of [-1, 1]) {
         let i = m.i, more = 0, any = false;
         c = m.k;
-        for (; i >= 0 && i < n; i += e) { const y = high(i); if (y === null) break; more = y - b.up[i]; any = true; if (i !== m.i || e > 0) { sum[i] += more * 50; all[i] += 50; } }
+        const mouth = (a.q.half + MOUTH) / b.step, told: number[] = [];
+        let apart = false;
+        for (; i >= 0 && i < n; i += e) {
+          const y = high(i);
+          if (y === null) break;
+          if ((apart = Math.abs(y - b.up[i]) > APART && told.length > mouth)) break;
+          told.push(y - b.up[i]); any = true;
+        }
         if (!any) continue;
+        // (they run on side by side, but on two levels: it is let go where they begin to part)
+        if (apart) while (told.length - 1 > mouth && Math.abs(told[told.length - 1]) > APART / 3) { told.pop(); i -= e; }
+        told.forEach((v, c) => { if (c || e > 0) { sum[m.i + c * e] += v * 50; all[m.i + c * e] += 50; } });
+        more = told[told.length - 1];
         const far = Math.min(40, Math.max(8, Math.abs(more) / RAMP));
         for (let c = 1; i >= 0 && i < n && c * b.step < far; i += e, c++) { const f = ease((c * b.step) / far); sum[i] += more * f; all[i] += f; }
       }
@@ -120,7 +134,7 @@ export function crossings(laid: Laid[]): void {
   // Two that are as broad as each other give way to neither, and one of them may have been brought to a third since: where they meet, they meet half-way. (Two that forked lay a metre apart, with a heap between them. With more than that between two, one runs above the other along a wall.)
   for (let round = 0; round < 2; round++) for (const [w, b] of laid.entries()) if (drives(b)) for (const m of meets[w]) {
     const a = laid[m.a], more = a.up[m.k] - b.up[m.i];
-    if (m.a < w || Math.abs(more) < 0.05 || Math.abs(more) > 1.5 || might(b.q) < a.q.half - 0.8 || might(a.q) < b.q.half - 0.8) continue;
+    if (m.a < w || Math.abs(more) < 0.05 || Math.abs(more) > APART || might(b.q) < a.q.half - 0.8 || might(a.q) < b.q.half - 0.8) continue;
     const far = Math.min(40, Math.max(8, Math.abs(more) / 2 / RAMP));
     for (const [q, at, by] of [[a, m.k, -more / 2], [b, m.i, more / 2]] as const) for (let i = Math.max(0, Math.ceil(at - far / q.step)); i < q.up.length && (i - at) * q.step < far; i++) q.up[i] += by * ease((Math.abs(i - at) * q.step) / far);
   }

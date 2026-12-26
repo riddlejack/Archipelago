@@ -1352,6 +1352,8 @@ def _beyond(w, x: np.ndarray, z: np.ndarray, to: np.ndarray, far: np.ndarray, ow
     return out
 
 
+OVER = 3.0  # metres between the heights of two streets at one spot of the map, from which on one runs over the other: they do not meet
+APART = 1.5  # and between two that run side by side: one lies above the other along a wall (a lane on a quay by the Eiffel Tower sank to the road into the tunnel beside it, by up to five metres)
 MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that comes into it still leans as that climbs, and what of that is its pavement
 
 
@@ -1406,7 +1408,7 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
         for i, found in enumerate(tree.query_ball_point(p, 1.3)):
             for e in found:
                 a, k = which[e]
-                if a == b:
+                if a == b or abs(up[a][k] - up[b][i]) > OVER:
                     continue
                 d, was = math.dist(p[i], laid[a][0][k]), last.get(a)
                 if was and i - was[0] < 9:
@@ -1462,15 +1464,19 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
             on = np.where(tip, np.abs(off), d) <= half + (WALKED + MOUTH) / 2
             on &= ~tip | (np.abs(past) <= 1)
             for e in (-1, 1):
-                j, more = i, None
-                while 0 <= j < n and on[j]:
-                    more = high[j] - up[b][j]
-                    if j != i or e > 0:
-                        total[j] += more * 50
-                        share[j] += 50
+                j, mouth = i, (half + MOUTH) / step[b]
+                while 0 <= j < n and on[j] and (abs(high[j] - up[b][j]) <= APART or abs(j - i) <= mouth):
                     j += e
-                if more is None:
+                if 0 <= j < n and on[j]:  # they run on side by side, but on two levels: it is let go where they begin to part
+                    while abs(j - i) > mouth and abs(high[j - e] - up[b][j - e]) > APART / 3:
+                        j -= e
+                if j == i:
                     continue
+                along = np.arange(i, j, e)
+                more = high[j - e] - up[b][j - e]
+                along = along if e > 0 else along[1:]
+                total[along] += (high[along] - up[b][along]) * 50
+                share[along] += 50
                 far = min(40, max(8, abs(more) / RAMP))
                 rest = np.arange(j, n if e > 0 else -1, e)[:int(far / step[b]) + 1]
                 f = _ease((np.arange(len(rest)) + 1) * step[b] / far)
@@ -1483,7 +1489,7 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
         for b, those in enumerate(meets):
             for i, a, k, _ in those if drives[b] else ():
                 more = up[a][k] - up[b][i]
-                if a < b or not .05 <= abs(more) <= 1.5 or _might(*laid[b][3:]) < laid[a][3] - .8 or _might(*laid[a][3:]) < laid[b][3] - .8:
+                if a < b or not .05 <= abs(more) <= APART or _might(*laid[b][3:]) < laid[a][3] - .8 or _might(*laid[a][3:]) < laid[b][3] - .8:
                     continue
                 far = min(40, max(8, abs(more) / 2 / RAMP))
                 for q, at, by in ((a, k, -more / 2), (b, i, more / 2)):
