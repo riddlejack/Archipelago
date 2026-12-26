@@ -255,6 +255,8 @@ export function raise(M: Mesh, h: House): boolean {
         M.box(cx, cz, e.dx, e.dz, e.L / 2 - 0.03, out / 2, g.first - 0.04, g.first + 0.1, TRIM, TRIM, true);
       } else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
     } else if (street && !garaged) dress = 0;
+    // (a house between two streets has a door on either: seen from the lane behind, a row of twenty windows had no way in. Delft)
+    else if (e.face === BACK && n > 1 && near && punched && !h.hung && !h.fort && !e.wet && e.gap > 4.5 && EUROPE.test(h.kit.family) && roll(h.seed, 99) < 0.85) way = roll(h.seed, 100) < 0.5 ? 0 : n - 1;
     const lift = peak ? peak[1] - wallTop : 0;
     if (garaged) {
       // the garage is a wall of its own, with a door as wide as it and no other; the rest of the front goes on beside it
@@ -392,6 +394,8 @@ function fronted(h: House): Skeleton | null {
   return { nodes, faces, left: [] };
 }
 
+/** whose back walls stand on lanes as often as on yards */
+const EUROPE = /^(dutch town|flemish|canal|french town|burgundian town|old french|half timbered|brussels|franconian|alsatian|sienese|luccan|florentine)/;
 /** Whose gables are one narrow house wide: what is broader ends in a straight cornice there. */
 const GABLED = /^(canal|dutch town) house$/;
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */

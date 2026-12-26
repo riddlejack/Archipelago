@@ -12,6 +12,8 @@ import { told, turn, within, type Shape } from './plot';
 
 /** what a place is to the street: a shop by kind (facades.py's numbers), an office that may have a window (9), a public house with its name on it (10), or nothing one sees (-1) */
 export const OFFICE = 9, PUBLIC = 10;
+/** a cupboard for parcels, inside a shop of another name */
+const LOCKER = /\b(lockers?|vinted go|packstation|paczkomat|inpost|amazon hub|pickup point|afhaalpunt|pakketautomaat)\b/i;
 
 /** by the word for its kind, the finest there is first. The first line that fits wins. */
 const KINDS: [number, RegExp][] = [
@@ -177,7 +179,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const { props: q } = s, [x, z] = s.p[0], name = untranslated(cc, String(q['@name'] ?? '').replace(/\s+/g, ' ').trim()), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
     if (Math.max(Math.abs(x), Math.abs(z)) > reach || !name || name.length > 60 || conf < 0.3) continue;
     if (/closed/.test(status)) { shut.push({ heard: heard(name), x, z }); continue; }
-    if (GONE.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
+    if (GONE.test(name) || LOCKER.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
     const taxon = told<{ primary?: string; hierarchy?: string[] }>(q, 'taxonomy'), word = (taxon?.primary ?? String(q.basic_category ?? q.category ?? '')).toLowerCase(), kind = kindOf(word, [...(taxon?.hierarchy ?? []), String(q.basic_category ?? '')].reverse().join('>').toLowerCase());
     const from = (told<{ dataset?: string }[]>(q, 'sources') ?? []).map((v) => String(v.dataset)), register = from.some((v) => v === 'BrightQuery') && !from.some((v) => /meta|Foursquare|Microsoft|AllThePlaces|Uberall/.test(v));
     // (what only a register of firms knows is a firm's name, at times its owner's, at the address it was registered at)
