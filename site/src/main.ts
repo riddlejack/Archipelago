@@ -18,8 +18,10 @@ import { Frame } from './frame';
 import { closer, NEAR } from './reveal/closer';
 import { again as onMap, eyed, type Guess, guesses as places_, question } from './reveal/guesses';
 import { laid as brought, live, look as looks, type Heard } from './reveal/look';
+import { study } from './reveal/auto';
 import { sight } from './reveal/sights';
 import { begin } from './reveal';
+import { cardless } from './reveal/sheet';
 import { Rise } from './rise';
 import { landing, unnamed, type Landing } from './arrive';
 import { WET } from './shore';
@@ -294,6 +296,9 @@ function waits(s: Shot | null, asked = live): void {
   const ask = el('button', { type: 'button', class: 'main', onclick: () => asks(s) }, 'Ask my AI');
   s.sight ??= sight(s.url).catch(() => null);
   void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
+  // (what the photo shows is looked at right away: it takes the networks a second or two, and has to be known before any place can be held against it)
+  s.study ??= cardless() && !q.has('patient') ? Promise.resolve(null) : study(s.url, AbortSignal.timeout(60000)).catch(() => null);
+  void s.study.then((r) => { if (r && waiting === s && !now) frame.trace(r.edge); });
   if (asked && !s.guesses) return watches(s);
   lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Your photo stays in this browser, so your own AI has to look.'), ask,
     el('p', {}, 'Or type a place, or find it on the globe. ', word('Take it off again', () => waits(null))),
@@ -322,6 +327,8 @@ function watches(s: Shot): void {
   document.body.removeAttribute('data-asks');
   dispatchEvent(new Event('resize'));
   const { first: one, second } = looks(s.url, { said }, stop.signal);
+  // (what the page sees by itself, until the AI says more)
+  void s.study?.then((r) => { if (r?.shows.length && !gone() && !first) says.textContent = `The page sees ${r.shows.length > 1 ? `${r.shows.slice(0, -1).join(', ')} and ${r.shows[r.shows.length - 1]}` : r.shows[0]}. Your AI is reading every sign.`; });
   void one.then((h) => {
     if (gone()) return;
     if (h === 'ask') { waits(s, false); lying.querySelector('p')!.textContent = 'Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this?'; return; }
