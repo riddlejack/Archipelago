@@ -3,7 +3,7 @@
 // held against its guesses afterwards, so that it gives several and is honest about how far off each may be. What it says only chooses where to look.
 
 /** A place a photo may be from: `radius` in kilometers, `chance` 0 to 1; `bearing`: which way the camera looked there, degrees from north, `within` so many. */
-export interface Guess { lat: number; lon: number; radius: number; chance: number; name: string; bearing?: number; within?: number }
+export interface Guess { lat: number; lon: number; radius: number; chance: number; name: string; bearing?: number; within?: number; /** two looks were asked and don't both say so */ once?: boolean }
 
 const EXAMPLE = 'PLACE 12.34567, -98.76543 | 0.3 km | 60 % | facing 135 +- 20 | name of the spot, town, country';
 const WIDE = 'ACROSS 67', HIGH = 'HIGH 1.6', LAND = 'LINE 0,31 4,33.5 8,34; 60,30 64,29';
@@ -64,9 +64,9 @@ const NUMBER = '[-+]?\\d{1,3}[.]\\d+', PAIR = new RegExp(`(${NUMBER})\\s*°?\\s*
 export function guesses(answer: string): Guess[] | 'ask' | null {
   const out: Guess[] = [];
   if (answer.includes(NAMED)) return null; // (the second question, pasted by mistake)
-  for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\b(?:PLACE|LINE|ACROSS|HIGH)\s)/)) {
+  for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\b(?:PLACE|LINE|ACROSS|HIGH|PIN|SIGNS|SURE)\s)/)) {
     const line = raw.replace(/[*`_]/g, ''), p = PAIR.exec(line);
-    if (!p || line.includes('12.34567, -98.76543') || /^\s*(LINE|ACROSS|HIGH)\b/i.test(line)) continue; // (points of the far land's edge look like places)
+    if (!p || line.includes('12.34567, -98.76543') || /^\s*(LINE|ACROSS|HIGH|PIN|SIGNS|SURE)\b/i.test(line)) continue; // (points of the far land's edge look like places)
     const lat = +p[1] * (p[2]?.toUpperCase() === 'S' && +p[1] > 0 ? -1 : 1), lon = +p[3] * (p[4]?.toUpperCase() === 'W' && +p[3] > 0 ? -1 : 1);
     if (Math.abs(lat) > 85 || Math.abs(lon) > 180) continue;
     let rest = line.slice(p.index + p[0].length);

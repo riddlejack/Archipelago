@@ -1,6 +1,7 @@
 // The search for a photo's camera: from a rough spot to the pixel, by drawing the world small a few hundred times and comparing shapes.
 //   1. look round from every spot on a grid: the photo's near and far, laid level, is slid along the whole horizon at once (`around`)
 //   2. from the likeliest few, all numbers of the camera climb together (`climb`), first on shapes, then on the lines themselves
+import { at, likely } from './lens';
 import { type View, lens, matrix, rotation, vfov } from './camera';
 import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from './draw';
 import { FFT } from './fft';
@@ -25,6 +26,8 @@ export const SHOWN = 3;
 const STRAY = 0.12;
 /** The same where the direction is known as well: whoever knows that has seen the spot on a map. */
 const HELD = 0.25;
+/** What a lens loses that the photo itself speaks against. */
+const LENS = 0.8;
 export interface Found { view: View; score: number }
 interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number; /** rows it reaches into */ rows: number[]; /** for sky, a house and far ground, how much better each point goes with it than with ground close by; and that itself, summed */ goes: Float64Array[][]; plain: number }
 /** The photo at the size of the climb. */
@@ -39,7 +42,7 @@ export class Finder {
     const long = Math.max(photo.w, photo.h), about = guess.vfov == null && guess.across ? long / 2 / Math.tan((guess.across * RAD) / 2) : null; this.about = about;
     const given = guess.vfov != null ? [guess.vfov].flat() : null, wide = (v: number) => (2 * Math.atan(long / 2 / lens(photo.h, v))) / RAD;
     const fovs = given ? given.flatMap((v) => [wide(v) * 0.92, wide(v), wide(v) * 1.08]) : [...new Set([28, 36, 46, 58, 72, ...(guess.across ? [guess.across * 0.88, guess.across * 1.13] : [])])];
-    this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.up.level = read.level; this.fs = given ? given.map((v) => lens(photo.h, v)) : this.up.f;
+    this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.up.level = read.level; this.fs = given ? given.map((v) => lens(photo.h, v)) : read.lens ? likely(read.lens, 5) : this.up.f;
     // which pixel of the four faces every point of the all-round picture lies in, and how much longer its ray is than its distance along the view
     this.lookup = new Int32Array(NX * NY); this.stretch = new Float32Array(NX * NY);
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
@@ -105,7 +108,7 @@ export class Finder {
   }
   /** The photo's near and far laid level, as it would lie in an all-round picture. */
   private pattern(f: number): Pattern | null {
-    const { photo, read, up } = this, [pitch, roll] = tilt(up, f, photo.h), r = rotation(0, pitch, roll), half = Math.min(75, Math.atan(Math.hypot(photo.w, photo.h) / 2 / f) / RAD + 10), wide = 2 * Math.round(half / DEG), n = NX * NY;
+    const { photo, read } = this, [pitch, roll] = this.tilt(f), r = rotation(0, pitch, roll), half = Math.min(75, Math.atan(Math.hypot(photo.w, photo.h) / 2 / f) / RAD + 10), wide = 2 * Math.round(half / DEG), n = NX * NY;
     const near = SCALES.map(() => new Float64Array(n)), mask = new Float64Array(n), sky = new Float64Array(n), like = read.shows ? goes(read.shows, read.w, read.h) : null, fits = like ? [0, 1, 3].map(() => new Float64Array(n)) : [], kx = read.w / photo.w, ky = read.h / photo.h;
     let count = 0, skies = 0, plain = 0;
     for (let j = 0; j < NY; j++) for (let i = 0; i < wide; i++) {
@@ -143,7 +146,7 @@ export class Finder {
   *around(spots: [number, number, number][]): Generator<number, Found[]> {
     const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [];
     if (!pats.length) { // too long a lens for so coarse a picture: every direction is taken as it is, and looked at through the lens itself
-      const l = this.fs[this.fs.length >> 1], [pitch, roll] = tilt(this.up, l, this.photo.h), step = Math.max(2, (0.8 * this.photo.w) / l / RAD);
+      const l = this.fs[this.fs.length >> 1], [pitch, roll] = this.tilt(l), step = Math.max(2, (0.8 * this.photo.w) / l / RAD);
       for (const s of spots) for (let k = 0; k < 360 / step; k++) { const yaw = k * step; out.push({ score: -this.strays(s) - this.turned(yaw), view: [...s, yaw, pitch, roll, l] }); }
       return out.sort((a, b) => b.score - a.score);
     }
@@ -166,7 +169,7 @@ export class Finder {
         }
         for (let j = 0; j < NY; j++) { this.fft.run(re, im, j * NX); this.fft.run(re2, im2, j * NX); if (this.read.shows) this.fft.run(re3, im3, j * NX); }
         for (const p of pats) for (const f of this.slide(p, re, im, re2, im2, re3, im3)) {
-          const yaw = ((f.at + p.from) * DEG) % 360, away = this.turned(yaw) + (this.about ? this.lens([0, 0, 0, 0, 0, 0, p.f]) : 0);
+          const yaw = ((f.at + p.from) * DEG) % 360, away = this.turned(yaw) + (this.about || this.read.lens ? this.lens([0, 0, 0, 0, 0, 0, p.f]) : 0);
           out.push({ score: f.score - far - away, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
         }
       }
@@ -301,8 +304,8 @@ export class Finder {
   }
   /** How far a camera strays from what is known beforehand. */
   private odd(v: View, from: View): number {
-    const [p, r, s] = tilt(this.up, v[6], this.photo.h);
-    let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2 + 0.1 * (Math.max(0, Math.abs(v[4]) - 28) / 10) ** 2; // few look up higher than that
+    const [p, r, s] = this.tilt(v[6]), own = this.read.lens ? [0.6, 1.5] : [1.2, 2.5];
+    let t = s * (0.03 * ((v[5] - r) / own[0]) ** 2 + 0.03 * ((v[4] - p) / own[1]) ** 2) + 0.004 * (v[5] / 3) ** 2 + 0.1 * (Math.max(0, Math.abs(v[4]) - 28) / 10) ** 2; // few look up higher than that
     if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.02) ** 2; } else t += this.lens(v);
     t += this.turned(v[3]);
     t += this.strays(v) + 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
@@ -312,11 +315,29 @@ export class Finder {
   private turned(yaw: number): number { const { bearing, bearingError = 25 } = this.guess; return bearing == null ? 0 : Math.min(1.2, 0.08 * ((Math.abs((((yaw - bearing) % 360) + 540) % 360 - 180)) / bearingError) ** 2); }
   /** What a view loses by all that it was told: the lens, the direction, the spot. */
   known(v: View): number { return this.lens(v) + this.turned(v[3]) + this.strays(v); }
-  private strays(v: ArrayLike<number>): number { const o = this.outside(v[0], v[2]); return (this.guess.bearing == null ? STRAY : HELD) * Math.min(1.5, o) ** 2; }
+  private strays(v: ArrayLike<number>): number {
+    const { x, z, bearing } = this.guess, o = this.outside(v[0], v[2]); if (this.tied) return 0.3 * (Math.hypot(v[0] - x, v[2] - z) / this.tied) ** 2;
+    return bearing == null ? STRAY * Math.min(1.5, o) ** 2 : HELD * (1 - Math.exp(-((o / 0.5) ** 2)) + 0.4 * Math.max(0, o - 1)); // most lie well within the error told
+  }
+  /** While this is set, a camera has to stay about so many meters from the spot that was given. */
+  tied: number | null = null;
+  /** The given spot itself, looked at with some turns and lenses. */
+  given(): View[] {
+    const { x, z, bearing } = this.guess, y = this.nearest(x, z, -1e6), out: View[] = []; if (Number.isNaN(y)) return out;
+    const l = this.read.lens ? this.fs[0] : this.about ?? 0.75 * Math.max(this.photo.w, this.photo.h);
+    for (const turn of [0, -9, 9, -18, 18]) for (const k of [0.85, 1.18]) { const f = l * k, [p, r] = this.tilt(f); out.push([x, y, z, bearing! + turn, p, r, f]); }
+    return out;
+  }
   /** whether the lens sees less than the coarse all-round pictures can tell apart */
   get narrow(): boolean { return this.fs.every((l) => Math.max(this.photo.w, this.photo.h) / l < 0.3); }
   /** Long lenses are rare, and through one a single wall is like many photos. */
-  lens(v: View): number { return this.guess.vfov != null ? 0 : this.about ? Math.min(0.4, 0.03 * (Math.log(v[6] / this.about) / 0.25) ** 2) : 0.025 * (Math.log(v[6] / (0.85 * Math.max(this.photo.w, this.photo.h))) / 0.45) ** 2; }
+  lens(v: View): number {
+    if (this.guess.vfov != null) return 0;
+    const said = this.about ? Math.min(0.4, 0.03 * (Math.log(v[6] / this.about) / 0.25) ** 2) : 0; if (this.read.lens) return LENS * at(this.read.lens, v[6])[2] + said / 2;
+    return this.about ? said : 0.025 * (Math.log(v[6] / (0.85 * Math.max(this.photo.w, this.photo.h))) / 0.45) ** 2;
+  }
+  /** Pitch and roll that go with a lens, and how far to trust them. */
+  private tilt(f: number): [pitch: number, roll: number, trust: number] { if (this.read.lens) { const [p, r] = at(this.read.lens, f); return [p, r, 1]; } return tilt(this.up, f, this.photo.h); }
   /** How far off that is, in the middle, what each of these cameras looks at, ground and sky aside. */
   private reaches(views: View[]): number[] {
     const w = 32, h = Math.max(8, Math.round((w * this.photo.h) / this.photo.w)), { px, W, at } = this.sheet(views, 4, w / this.photo.w, w, h);

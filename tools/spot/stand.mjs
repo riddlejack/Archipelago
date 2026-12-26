@@ -9,6 +9,7 @@
 //   --pin     NAME:ACROSS,DOWN=LATITUDE,LONGITUDE,HEIGHT   where the thing is in the photo, as shares of its width and height from the top left corner, and on the map.
 //             DOWN and HEIGHT may be left out. HEIGHT: how many metres above the sea that very point is (a peak's top). With DOWN but no HEIGHT: the point where the thing meets the ground or
 //             the water. With ACROSS alone only its direction counts: best for the ends of capes and islands, trees and roofs
+//   --numbers FILE.json[,FILE.json] of map.mjs --numbers: then a pin may say =#37 in place of latitude and longitude
 //   --line    the far land's edge or the sea's horizon against the sky, as for spot.mjs. With 8 to 16 points of a hilly skyline no pin is needed: every direction is tried
 //   --across  degrees the photo sees across its width, if its file says so; --about: what you think (a phone upright 52, lying 67, its wide lens 82 and 104)
 //   --try     a spot you have in mind, LATITUDE,LONGITUDE, as often as you like: then only these are weighed against each other, each drawn as a picture of its own
@@ -28,7 +29,7 @@ import { chrome } from './chrome.mjs';
 import { fine } from './fine.mjs';
 import { heights, mx, my, RAD, tile } from './sheet.mjs';
 
-const me = fileURLToPath(import.meta.url), argv = process.argv.slice(2), pins = [], spotsAt = [], flags = {}; let photo = null;
+const me = fileURLToPath(import.meta.url), argv = process.argv.slice(2), pins = [], spotsAt = [], later = [], flags = {}; let photo = null;
 const stop = (why) => { console.error(why); process.exit(2); };
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) { photo = argv[i]; continue; }
@@ -36,7 +37,12 @@ for (let i = 0; i < argv.length; i++) {
   const v = argv[++i] ?? '';
   if (k === 'try') { spotsAt.push(v.split(',').map(Number)); continue; }
   if (k !== 'pin') { flags[k] = v; continue; }
-  const m = v.match(/^(?:([^=]*):)?\s*([^=]+)=(.+)$/), [x, y] = (m?.[2] ?? '').split(',').map((s) => (s.trim() ? +s : NaN)), [a, o, h] = (m?.[3] ?? '').split(',').map((s) => (s.trim() ? +s : NaN));
+  later.push(v);
+}
+// (a numbered place of map.mjs is as good as a latitude and longitude)
+const numbered = new Map((flags.numbers ?? '').split(',').filter(Boolean).flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))).map((p) => [p.n, p]));
+for (const v of later) {
+  const m = v.replace(/=#(\d+)/, (_, n) => { const p = numbered.get(+n) ?? stop(`no number ${n}`); return `=${p.lat},${p.lon}${p.h ? `,${p.h}` : ''}`; }).match(/^(?:([^=]*):)?\s*([^=]+)=(.+)$/), [x, y] = (m?.[2] ?? '').split(',').map((s) => (s.trim() ? +s : NaN)), [a, o, h] = (m?.[3] ?? '').split(',').map((s) => (s.trim() ? +s : NaN));
   if (!(x >= -0.05 && x <= 1.05 && Math.abs(a) < 85 && Math.abs(o) <= 180)) stop(`not understood: --pin "${v}"`);
   pins.push({ name: m[1]?.trim() || `point ${pins.length + 1}`, x, y: Number.isFinite(y) ? y : null, lat: a, lon: o, h: Number.isFinite(h) ? h : null });
 }

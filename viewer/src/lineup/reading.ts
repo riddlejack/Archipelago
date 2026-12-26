@@ -1,4 +1,5 @@
 // What a photo says by itself: where its edges run, which way is up, where the sky is and what is nearer than what.
+import { type Fields, lensed } from './lens';
 import { lens, rotation } from './camera';
 import type { Reading } from './types';
 
@@ -159,14 +160,18 @@ export const LIKELY = [[0.86, 0.06, 0.07, 0.005, 0.005], [0.06, 0.72, 0.17, 0.04
 /** For each of those four, how well every pixel of the photo goes with it (a logarithm, 0 at best); on a grid of w by h. */
 export function goes(shows: NonNullable<Reading['shows']>, w: number, h: number): Float32Array[] {
   const n = shows.w * shows.h, maps = Array.from({ length: KINDS }, (_, k) => resize(shows.map.slice(k * n, (k + 1) * n), shows.w, shows.h, w, h));
-  return LIKELY.map((p) => { const out = new Float32Array(w * h); for (let i = 0; i < out.length; i++) { let s = 0, all = 0; for (let k = 0; k < KINDS; k++) { s += p[k] * maps[k][i]; all += maps[k][i]; } out[i] = Math.log(0.97 * s + 0.03 + 0.35 * Math.max(0, 1 - all)); } return out; });
+  return LIKELY.map((p) => { const out = new Float32Array(w * h); for (let i = 0; i < out.length; i++) { let s = 0, all = 0; for (let k = 0; k < KINDS; k++) { s += p[k] * maps[k][i]; all += maps[k][i]; } out[i] = (shows.trust ?? 1) * Math.log(0.97 * s + 0.03 + 0.35 * Math.max(0, 1 - all)); } return out; });
 }
+/** By night the second network takes dark water for houses. So the darker the photo in the middle, the less it counts: from 60 of 255 up fully, at 20 and under hardly at all. */
+function trusted(p: Picture): number { const g = gray(p, 64, 48).sort(); return Math.max(0.05, Math.min(1, (g[g.length >> 1] - 20) / 40)); }
 /** Everything above in one, from the network's depth if there is any. */
-export function reading(p: Picture, depth: { near: Float32Array; w: number; h: number } | null, shows: Reading['shows'] = null): Reading {
+export function reading(p: Picture, depth: { near: Float32Array; w: number; h: number } | null, shows: Reading['shows'] = null, fields: Fields | null = null): Reading {
+  if (shows) shows = { ...shows, trust: trusted(p) };
+  const lens = fields && lensed(fields, p.w, p.h);
   const open = shows && resize(shows.map.subarray(0, shows.w * shows.h), shows.w, shows.h, depth?.w ?? shows.w, depth?.h ?? shows.h);
-  if (!depth) { const s = open ? { sky: Uint8Array.from(open, (v) => (v > 0.5 ? 1 : 0)), w: shows!.w, h: shows!.h } : plainSky(p); return { ...s, near: null, shows, skyline: skyline(s.sky, s.w, s.h, p.w, p.h) }; }
+  if (!depth) { const s = open ? { sky: Uint8Array.from(open, (v) => (v > 0.5 ? 1 : 0)), w: shows!.w, h: shows!.h } : plainSky(p); return { ...s, near: null, shows, lens, skyline: skyline(s.sky, s.w, s.h, p.w, p.h) }; }
   const { w, h } = depth, sorted = Float32Array.from(depth.near).sort(), top = sorted[Math.floor(sorted.length * 0.99)] || 1, near = depth.near.map((v) => v / top), sky = new Uint8Array(w * h);
   for (let i = 0; i < sky.length; i++) sky[i] = open ? (open[i] > 0.5 ? 1 : 0) : near[i] < 0.012 ? 1 : 0; // (far mountains are sky to the depth network)
-  return { w, h, near, sky, skyline: skyline(sky, w, h, p.w, p.h), level: horizon(near, w, h), shows };
+  return { w, h, near, sky, skyline: skyline(sky, w, h, p.w, p.h), level: horizon(near, w, h), shows, lens };
 }
 export { lens };

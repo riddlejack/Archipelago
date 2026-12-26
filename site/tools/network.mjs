@@ -1,7 +1,8 @@
 // Fetches the depth network that lining up a photo uses: Depth Anything V2, small (Apache 2.0), 19 MB, checked against its known sum.
 // The second one, which tells house, tree, water, road and sky apart, lies in this repository (nets/kinds.onnx, 10 MB: EfficientViT-B1 on ADE20K, Apache 2.0,
-// its 150 answers added up to five) and is laid beside it.
-//   node tools/network.mjs DATA      puts them in DATA/lineup/near.onnx and DATA/lineup/kinds.onnx
+// its 150 answers added up to five) and is laid beside it, as does the third, which tells the lens and the tilt (nets/lens.onnx in two pieces, 33 MB: GeoCalib, Apache 2.0, as
+// exported to ONNX by mprib/geocalib-fields-onnx, its weights packed to eight bits).
+//   node tools/network.mjs DATA      puts them in DATA/lineup/
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -20,4 +21,4 @@ else {
   await writeFile(to, bytes);
   console.log(`${to}, ${(bytes.length / 1e6).toFixed(1)} MB`);
 }
-await copyFile(fileURLToPath(new URL('../nets/kinds.onnx', import.meta.url)), join(to, '..', 'kinds.onnx'));
+for (const name of ['kinds.onnx', 'lens.onnx.0', 'lens.onnx.1']) await copyFile(fileURLToPath(new URL(`../nets/${name}`, import.meta.url)), join(to, '..', name));

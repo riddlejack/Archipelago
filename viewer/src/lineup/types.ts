@@ -1,3 +1,4 @@
+import type { Lensed } from './lens';
 // What goes into the finding of a photo's exact camera, and what comes out.
 
 /** Heights on a square grid: point (i, j) lies at x0 + i * step east and z0 + j * step south. NaN where there is nothing. */
@@ -30,7 +31,8 @@ export interface Guess {
   eye?: number;
 }
 export interface Placed { position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number }
-export interface Lined {
+/** A camera, and what the photo says of the houses in front of it. */
+export interface Settled {
   pose: Placed;
   /** the lens's bend: a point r half-diagonals from the middle lies r * (1 + bend * r * r) from it in the photo; 0 where it was not looked for */
   bend: number;
@@ -38,6 +40,10 @@ export interface Lined {
   houses: { part: number; x: number; z: number; roof: number }[];
   /** how far the houses' skyline is from the photo's in the middle, in thousandths of its longer side: as the map has them, and at the end. null where no roof stands against the sky */
   off: [before: number, after: number] | null;
+  /** what share of the world's outlines has a line of the photo within 1.5 pixels, the photo taken as 1024 long: before the last step, and at the end. null where that step was left out */
+  lies: [before: number, after: number] | null;
+}
+export interface Lined extends Settled {
   /** 'yes': the page may say that it fits. 'maybe': show it and let the person decide. 'no': it is only the best of nothing. */
   sure: 'yes' | 'maybe' | 'no';
   /** how well the edges of photo and world lie on each other, 0 to 1 */
@@ -52,6 +58,10 @@ export interface Lined {
   agree: number;
   /** so many meters the spot may be off though the picture fits, 60 at most: large where all that is seen stands far away. The direction is right all the same */
   loose: number;
+  /** where the spot was known to 40 m and the direction roughly, and the answer is not sure: the best turn, tilt and lens from that spot, a few meters at most away from it. `sum` over 2 is good, `told` as above */
+  held: (Settled & { sum: number; told: number }) | null;
+  /** the numbers behind `sure` */
+  signs: Record<string, number>;
   /** other cameras worth offering, best first */
   others: Placed[];
   /** whether the depth network took part */
@@ -66,7 +76,9 @@ export interface Reading {
   /** 1 where there is sky */
   sky: Uint8Array;
   /** what every pixel shows, on its own grid: how likely it is KINDS in turn (they need not add up to 1: people, cars and the like are none of them); null without that network */
-  shows?: { w: number; h: number; map: Float32Array } | null;
+  shows?: { w: number; h: number; map: Float32Array; /** how much of that to believe, 1 if not said */ trust?: number } | null;
+  /** what the lens can be and the tilt that goes with each, with the third network */
+  lens?: Lensed | null;
   /** the horizon as the near ground tells it, with the network */
   level?: { share: number; row: number; slope: number } | null;
   /** the lowest row of the open sky in each column of the photo's own pixels, NaN where there is none */
