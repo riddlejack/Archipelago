@@ -13,8 +13,8 @@ function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, sec
   let t = 0, owed = 0, busy = 1, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each, others }), k = g.every, near = () => 1 - noise + rand() * noise * 2;
-    if (goes && t > 8 && !g.listening && g.among(goes(t))) steps++;
-    const only = g.listening || (left <= 1 && g.hush());
+    if (goes && t > 8 && g.among(goes(t))) steps++;
+    const only = (g.listening && g.most !== 1) || (left <= 1 && g.hush());
     let card = last + (only ? 0 : 1) * ((n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) / k) * near();
     if (n.others) card = card / (1 - n.others) + (rand() < 0.5 ? turn * rand() : 0);
     // (a card that is not kept busy goes slower, down to `1 - sleepy` of its pace)

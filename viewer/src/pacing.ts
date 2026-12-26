@@ -96,7 +96,7 @@ export class Pacer {
       this.all.again();
       this.ratio = this.all.ratio;
       this.every = 1;
-    } else if (this.apart) ({ ratio: this.ratio, every: this.every, cost: this.cost } = this.apart);
+    } else if (this.apart?.cost) ({ ratio: this.ratio, every: this.every, cost: this.cost } = this.apart);
     return this.ratio !== ratio;
   }
   /** who finds the pixels where every frame has the whole world, whether that has been so before, and how it was apart */
@@ -140,11 +140,6 @@ export class Pacer {
   /** One of the screen's frames took so many seconds, and the page itself had `work` ms to do in it. True when the world is to be drawn from another number of pixels. */
   frame(dt: number, work = 0): boolean {
     this.now += dt;
-    if (this.listening) {
-      if (this.heard++ > 1) this.idle(dt);
-      if (!this.listening) this.shown();
-      return false;
-    }
     if (this.most === 1) {
       const { all, ratio } = this;
       all.look = this.look === 'balanced' ? 'auto' : this.look;
@@ -152,6 +147,11 @@ export class Pacer {
       this.every = 1; this.ratio = all.ratio;
       this.short = all.ratio <= Math.max(this.lo, SOFT) * 1.03 && all.cost ? Math.max(1, all.cost / (2 * LOOKS.balanced)) : 1;
       return this.ratio !== ratio;
+    }
+    if (this.listening) {
+      if (this.heard++ > 1) this.idle(dt);
+      if (!this.listening) this.shown();
+      return false;
     }
     if (dt <= 0.3) this.away = 0; else if (++this.away < 3) return false;
     this.each.push(dt * 1000);

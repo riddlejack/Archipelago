@@ -987,7 +987,6 @@ export class App {
       this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      if (this.fast && g.listening) return; // (what is drawn meanwhile says nothing of the screen)
       const other = g.among(this.fast);
       if (g.frame(dt, this.work) || other) { this.ratio = g.ratio; this.resize(); }
       this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
