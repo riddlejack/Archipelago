@@ -79,9 +79,9 @@
     "to": 1940
    },
    "colour": [
-    0.4291,
-    0.232,
-    0.149
+    0.4491,
+    0.2504,
+    0.1404
    ],
    "rough": 0.92,
    "turns": false,
@@ -94,7 +94,7 @@
       "colour": "brick-tuscan.webp",
       "relief": "brick-tuscan-relief.webp"
      },
-     "bytes": 685698
+     "bytes": 665366
     }
    ]
   },

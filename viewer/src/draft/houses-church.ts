@@ -92,8 +92,9 @@ export function churchfront(M: Mesh, h: House, i: number, top: (u: number) => nu
   }
 
   // ---- a moulding over the door's storey, and a pier at either corner where the wall is broad enough
-  const a = at(0, 0, 0), b = at(L, 0, 0), band = over - 0.35;
-  if (H > 9 && band < H - 2) M.ledge([a[0], a[2]], [b[0], b[2]], y0 + band, y0 + band + 0.24, 0.16);
+  const band = over - 0.35;
+  // (not across the tall windows beside the door. Dijon)
+  if (H > 9 && band < H - 2) for (const [u, v] of beside(e) ? [[0, L / 4 - 1.1], [L / 4 + 1.1, (3 * L) / 4 - 1.1], [(3 * L) / 4 + 1.1, L]] : [[0, L]]) if (v - u > 0.6) { const p = at(u, 0, 0), q = at(v, 0, 0); M.ledge([p[0], p[2]], [q[0], q[2]], y0 + band, y0 + band + 0.24, 0.16); }
   if (L > 7.5 && proud > 0.6 && H > 6) for (const s of [0, 1]) {
     const w = Math.min(0.75, L * 0.05), u = s ? L - w : w, d = 0.3 + 0.35 * proud, y = Math.max(H * 0.55, Math.min(band, H * 0.8)), low = Math.min(e.ga, e.gb) - 0.4;
     const post = (o: number, to: number, from: number): void => { const c = at(u, 0, o / 2); M.box(c[0], c[2], e.dx, e.dz, w, o / 2, from, y0 + to, TRIM); };
