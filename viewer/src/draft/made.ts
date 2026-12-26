@@ -31,7 +31,8 @@ const ORDER = [['arc', Float32Array, 'corners', 1], ['water', Float32Array, 'cor
 const NEAR = 1200, MOST = 1.2e6, FAR = 16, FRONTS = 32, MOST_FRONTS = 220, INLAY = 19, FAIENCE = 25;
 let index: Promise<Row[]> | null = null;
 
-function read(b: ArrayBuffer, frame: Frame): Made[] {
+/** What a file holds. */
+export function read(b: ArrayBuffer, frame: Frame): Made[] {
   const u = new Uint8Array(b), end = u.indexOf(10), all = JSON.parse(new TextDecoder().decode(u.subarray(0, end))) as Told[], parts: Record<string, never>[] = all.map(() => ({}));
   let o = Math.ceil((end + 1) / 4) * 4;
   for (const [name, Kind, of, each] of ORDER) {
