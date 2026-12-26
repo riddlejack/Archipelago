@@ -206,8 +206,8 @@ def spired(p: dict) -> bool:
 
 
 def _of_hall(q: dict, g, parts: list) -> dict:
-    """What a part of such a hall is: high ones its towers, the great one of which nobody wrote down a height the hall itself, and a shaft that carries another part has no roof of its own."""
-    if not (q.get("height") or q.get("num_floors") or q.get("roof_shape")) and g.area > 200:
+    """What a part of such a hall is: high ones its towers, the great one the hall itself, and a shaft that carries another part has no roof of its own."""
+    if not (q.get("roof_shape") or q.get("min_height")) and g.area > 200 and (q.get("height") or 0) < 45:
         return dict(castle=True, range=True, roof_shape="hipped")
     borne = any(k is not g and abs((o.get("min_height") or 0) - (q.get("height") or 0)) < 1.5 and k.representative_point().within(g.buffer(1)) for o, k in parts)
     return (dict(castle=True) if (q.get("height") or 0) > 20 else {}) | (dict(borne=True, roof_shape="flat") if borne and q.get("height") else {})
@@ -221,7 +221,7 @@ def town_halls(w, raw) -> int:
     for i, (p, g, near, *rest) in enumerate(raw):
         if near and cc not in NEW and p.get("class") == "townhall" and spired(p):
             stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c3b698" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
-            raw[i] = ({**p, **stone, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **q}, h) for q, h in p["parts"]]}, g, near, *rest)
+            raw[i] = ({**p, **stone, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **{k: v for k, v in q.items() if v is not None}}, h) for q, h in p["parts"]]}, g, near, *rest)
             n += 1
         if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue
