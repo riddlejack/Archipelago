@@ -696,6 +696,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
             const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
             bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.085), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
+            // two or three lights side by side under one round arch, thin shafts between them and stone over their heads: a palace of the Middle Ages in Tuscany
+            const lancets = step(rowsN, 1.5).mul(step(1.5, cols)).mul(step(1.5, arch)).mul(oneMinus(curtain)).toVar(), light6 = ww.div(cols).mul(0.5).toVar(), at6 = fract(gx).mul(2).sub(1).toVar();
+            bar.assign(max(bar, lancets.mul(max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), 0.075, du), smoothstep(dv.negate(), dv, qy.sub(v1.sub(ww.mul(0.5))).sub(light6.mul(1.15).mul(sqrt(max(oneMinus(at6.mul(at6)), 0))).sub(0.1)))))));
             const rim = oneMinus(cover(qx, x0.add(0.06), x1.sub(0.06), du).mul(cover(qy, v0.add(0.07), v1.sub(0.06).sub(crown(qx)), dv)));
             frame.assign(max(bar, rim).mul(mix(float(1), float(0.0), curtain)).mul(oneMinus(blank1)));
             glass.assign(pane.mul(oneMinus(frame)).mul(oneMinus(blank1)));
