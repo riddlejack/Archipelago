@@ -60,6 +60,31 @@ export function flights(all: Road[], plot: Plot, shut: (x: number, z: number) =>
   }
 }
 
+/** Where a path still goes straight over a wall or a crag after that, there was no room for steps: it ends at the brink, and another begins at the foot (aside.py does so in finished places).
+ *  What is left between two such edges and is no longer than a few steps goes. `house`: floors in there are nobody's business. */
+export function ended(all: Road[], plot: Plot, house: (x: number, z: number) => boolean): void {
+  const half = plot.lands[0].half - 3, WALL = 1.05, LEAST = 3;
+  for (let k = all.length - 1; k >= 0; k--) {
+    const r = all[k];
+    if (r.up || r.deep || r.rail || !['footway', 'path', 'cycleway', 'bridleway'].includes(r.cls)) continue;
+    const l = new Line(r.p), m = Math.max(3, Math.round(l.length * 2)), step = l.length / m, one = Math.max(1, Math.round(1 / step)), at = Array.from({ length: m + 1 }, (_, i) => l.at(i * step)), y = at.map(([x, z]) => plot.ground(x, z)), cuts: [number, number][] = [];
+    for (let i = one; i <= m; i++) {
+      const [x, z] = at[i], [u, v] = at[i - one];
+      if (Math.abs(y[i] - y[i - one]) <= WALL || Math.max(Math.abs(x), Math.abs(z)) > half || (house(x, z) && house(u, v))) continue;
+      const last = cuts[cuts.length - 1];
+      if (last && i - one <= last[1] + 1) last[1] = i; else cuts.push([i - one, i]);
+    }
+    if (!cuts.length) continue;
+    const parts: Road[] = [];
+    let from = 0;
+    for (const [a, b] of [...cuts, [m, m]]) {
+      if ((a - from) * step > (from > 0 && a < m ? LEAST : 1)) parts.push(piece(r, l, from * step, a * step));
+      from = b;
+    }
+    all.splice(k, 1, ...parts);
+  }
+}
+
 /** A drive that leaves the shelf of a greater street, or comes to its pavement from below, does so on a ramp: it went over the edge there. `shut`: where nothing is dug for the way with this number. */
 export function ramped(ways: readonly Way[], plot: Plot, shut: (x: number, z: number, way: number) => boolean): void {
   ways.forEach((q, i) => {
