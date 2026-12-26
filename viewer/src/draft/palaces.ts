@@ -5,7 +5,7 @@ import { roll, type Edge, type House } from './houses-raise';
 import type { Lot } from './houses';
 import { Side, head, machicoulis, overhang, walk, wayOf, within, type Way } from './moots';
 import { headed, looks, turned } from './moots-heads';
-import { EXTRAS, GRAY, known, type Bells, type Crown, type Extra, type Hall, type Head } from './moots-known';
+import { BRICKED, EXTRAS, GRAY, known, type Bells, type Crown, type Extra, type Hall, type Head } from './moots-known';
 import type { KitHouse, Plot } from './plot';
 
 /** `body`: a town hall of the Middle Ages, with battlements; `tower`: slender, with a gallery on brackets and a smaller stage on top, up to `tip` metres over its ground;
@@ -101,6 +101,7 @@ export function towered(all: Lot[], plot: Plot, most: number): void {
 function remembered(all: Lot[], plot: Plot): void {
   for (const l of all) { const k = l.s.props['@known']; if (typeof k === 'number') { const extra = EXTRAS[k]; l.told = l.s.props.height as number; l.from = 0; l.floors = 0; l.roof = 'flat'; l.rise = 0; l.part = true; l.use = 'civic'; l.fort = { is: extra.is, tip: extra.high, toothed: true, extra }; } }
   const f = plot.frame, way = wayOf(f.lat, f.lon), on = (x: number, z: number, l: Lot): boolean => within(l.rings[0], x, z);
+  for (const [la, lo, to] of BRICKED) { const [x, z] = f.plan(la, lo); for (const l of all) if (l.fort?.plain && l.area < 150 && on(x, z, l)) l.fort = { ...l.fort, hall: { at: [la, lo], high: l.told, wall: [0.37, 0.245, 0.165], brick: true, trim: GRAY, foot: { to, wall: GRAY } } }; }
   for (const { hall, spots } of known(f)) {
     const body = spots.map(([x, z]) => all.filter((l) => l.from < 6 && l.area > 60 && on(x, z, l) && l.fort?.is !== 'tower' && !l.fort?.extra).sort((a, b) => b.told - a.told || a.area - b.area)[0]).filter((l) => !!l);
     if (!body.length) continue;

@@ -223,11 +223,11 @@ export class Furniture {
   private small = 0;
   /** A pole there would stand before the great house at the end of the street one looks down first (a lamp's arm lay right across the belfry of Bruges). */
   private hides(x: number, z: number): boolean {
-    return !!this.doc.views?.some(({ x: X, z: Z, great }) => {
+    return !!this.doc.views?.some(({ x: X, z: Z, great: first, shows }) => [first, ...(shows ?? [])].some((great) => {
       if (!great) return false;
       const a = great[0] - X, b = great[1] - Z, d = Math.hypot(a, b), f = ((x - X) * a + (z - Z) * b) / d;
       return f > 1 && f < Math.min(d, 90) && Math.abs((x - X) * b - (z - Z) * a) / d < 1.9 + (great[2] * f) / d;
-    });
+    }));
   }
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   before(x: number, z: number): boolean {

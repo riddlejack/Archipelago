@@ -13,9 +13,9 @@ export interface Row { y: number; high: number; wide: number; lights: number; at
  *  many metres' height with a statue over the door; `up`: how high its sill lies */
 export interface Gate { at: number; wide: number; high: number; rise: number; deep?: number; splay?: number; steps?: number; up?: number; frame?: number }
 /** One side of a hall, by the way it looks (degrees from north). `arches`: men walk or trade under them. `arms`: the coats of arms of those who ruled there. */
-export interface Front { faces: number; within?: number; rows: readonly Row[]; strings?: readonly number[]; gates?: readonly Gate[]; arches?: { wide: number; high: number; step: number; rise: number; from?: number; to?: number; /** half columns between them */ columns?: boolean }; arms?: { y: number; many: number } }
+export interface Front { faces: number; within?: number; rows: readonly Row[]; strings?: readonly number[]; gates?: readonly Gate[]; arches?: { wide: number; high: number; step: number; rise: number; from?: number; to?: number; /** half columns between them */ columns?: boolean }; arms?: { y: number; many: number }; /** a balcony all along it, from which the town was spoken to: how high its floor lies */ balcony?: number }
 export type Crown = 'eaves' | 'arches' | 'frieze' | 'flat' | 'walk' | 'rail';
-export type Head = 'siena' | 'columns' | 'stages' | 'lantern' | 'frame';
+export type Head = 'cage' | 'siena' | 'columns' | 'stages' | 'lantern' | 'frame';
 /** `from`: where its shaft ends and its head begins; `dial`: how high, how big, which way */
 export interface Bells { at: P2; /** half its breadth, where the map draws none */ half?: number; from: number; tip: number; head: Head; dial?: readonly [number, number, number]; /** its stone, if not the hall's */ wall?: RGB }
 export interface Hall {
@@ -75,14 +75,14 @@ export const HALLS: readonly Hall[] = [
     bells: [{ at: [44.493644, 11.342202], half: 4.3, from: 31, tip: 46, head: 'lantern', dial: [26.4, 2.3, 100] }],
   },
   { // Palazzo del Podestà, Bologna, which got a new front in 1484
-    at: [44.494117, 11.343239], high: 19, crown: 'rail', wall: [0.5, 0.42, 0.325], trim: [0.54, 0.465, 0.37], smooth: true,
-    fronts: [{ faces: 190, strings: [9, 9.9, 17.4], arches: { wide: 4.4, high: 7.2, step: 6.6, rise: 0.5, columns: true }, rows: [{ y: 10.4, high: 5, wide: 2.3, lights: 2, rise: 0.5, step: 6.6 }] }],
+    at: [44.494117, 11.343239], high: 19, crown: 'eaves', wall: [0.39, 0.3, 0.215], trim: [0.5, 0.42, 0.32], smooth: true, foot: { to: 9, wall: [0.47, 0.39, 0.295] },
+    fronts: [{ faces: 190, strings: [9, 9.9, 17.4], balcony: 9.9, arches: { wide: 4.4, high: 7.2, step: 6.6, rise: 0.5, columns: true }, rows: [{ y: 10.1, high: 5.4, wide: 2.6, lights: 1, rise: 0.5, step: 6.6 }] }],
   },
   { // Palazzo Vecchio del Podestà, San Gimignano, with the vault where it was cool on the hottest day
     at: [43.467781, 11.043548], high: 13.6, crown: 'flat', wall: [0.4, 0.26, 0.175], brick: true, trim: [0.41, 0.35, 0.26], foot: { to: 7.7, wall: [0.4, 0.34, 0.25] },
     fronts: [{ faces: 255, gates: [{ at: 10.2, wide: 7.6, high: 6.6, rise: 0.5, deep: 7, splay: 0.6 }, { at: 3, wide: 1.9, high: 3, rise: 0.4, splay: 0.4 }], rows: [{ y: 8.4, high: 2.2, wide: 1.5, lights: 1, rise: 0.3, at: [2.6, 6.5, 11] }] },
       { faces: 170, rows: [{ y: 8.4, high: 2.2, wide: 1.5, lights: 1, rise: 0.3, step: 5.4 }, { y: 4, high: 1.4, wide: 0.9, lights: 1, rise: 0.4, step: 5.4 }] }],
-    bells: [{ at: [43.467855, 11.043534], half: 2.9, from: 45, tip: 52, head: 'frame', wall: GRAY }], // the Rognosa, over which no family might build
+    bells: [{ at: [43.467855, 11.043534], half: 2.9, from: 45, tip: 52, head: 'cage', wall: GRAY }], // the Rognosa, over which no family might build
   },
 ];
 /** What stands beside them and has no height on the map. */
@@ -90,11 +90,15 @@ const TOWERS: readonly (readonly [number, number, number])[] = [
   [43.468186, 11.04309, 41], [43.468096, 11.043151, 42], // the twins of the Salvucci, San Gimignano, seen against the Chigi's of 30 m
   [43.401872, 10.859344, 13.5], // the back of the cathedral, Volterra, beside its hall
 ];
+/** Families' towers of brick over a foot of stone, and how high that goes. */
+export const BRICKED: readonly (readonly [number, number, number])[] = [[43.467956, 11.043408, 10.5]]; // the Chigi's, San Gimignano, of 1280
 export const EXTRAS: readonly Extra[] = [
   { at: [43.111918, 12.388624], is: 'fan', r: 7.6, high: 4.7, faces: 14, left: 9.4, right: 21.6 }, // to the door of Palazzo dei Priori, Perugia
   { at: [43.112142, 12.388806], is: 'basin', r: 6.9, high: 6.4, faces: 0 }, // the Fontana Maggiore before it, of 1278
   { at: [43.7696, 11.2559], is: 'giant', r: 5.8, high: 8, faces: 300 }, // Neptune at the corner of Palazzo Vecchio, Florence
 ];
+/** What else one looks at there, and half its breadth: no lamp stands before it. */
+export const SHOWN: readonly (readonly [number, number, number])[] = [[43.7696, 11.2559, 3], [43.76921, 11.25555, 13], [43.46770, 11.04348, 6], [43.112142, 12.388806, 6]];
 /** Huts and other boxes that the map has where none stands. */
 const NONE: readonly P2[] = [
   [44.493793, 11.342736], // on Bologna's great square
