@@ -601,10 +601,10 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
           // (and where the trim is of dark stone, not of paint, it is a wall older than the house: big blocks without mortar, each cushioned, no two beds alike. Cusco)
           const lumT = trimC.dot(vec3(0.21, 0.72, 0.07)), hewn = oneMinus(cased).mul(step(0.85, dado)).mul(step(lumT, 0.26)).mul(step(trimC.b.mul(1.15), trimC.r)).mul(step(trimC.r, trimC.b.mul(2.6))).toVar();
           const rowH = yg.div(0.43).toVar(), rowN = floor(rowH), longH = h2(rowN, seed.mul(31)).mul(0.3).add(0.5).toVar(), colH = u.div(longH).add(h2(rowN.add(9), seed.mul(17))).toVar();
-          const inB = vec2(fract(colH).sub(0.5), fract(rowH).sub(0.5)).toVar(), edgeB = max(abs(inB.x).sub(0.5).mul(longH), abs(inB.y).sub(0.5).mul(0.43)).negate().toVar(), seam = smoothstep(0.05, 0.004, edgeB).mul(near);
-          const block = trimC.mul(h2(rowN.add(floor(colH).mul(13)), seed.mul(19)).mul(0.42).add(0.78)).mul(mix(float(0.86), float(1.06), grime)).mul(oneMinus(seam.mul(0.6)));
+          const inB = vec2(fract(colH).sub(0.5), fract(rowH).sub(0.5)).toVar(), edgeB = max(abs(inB.x).sub(0.5).mul(longH), abs(inB.y).sub(0.5).mul(0.43)).negate().toVar(), seam = smoothstep(0.022, 0.003, edgeB).mul(near), bent = smoothstep(0.075, 0.0, edgeB).mul(0.55).toVar(), sides_ = step(abs(inB.y).sub(0.5).mul(0.43), abs(inB.x).sub(0.5).mul(longH));
+          const block = trimC.mul(h2(rowN.add(floor(colH).mul(13)), seed.mul(19)).mul(0.5).add(0.74)).mul(s.tint).mul(mix(float(0.86), float(1.06), grime)).mul(oneMinus(seam.mul(0.55)));
           col.assign(mix(col, mix(stone, block, hewn), clad));
-          N0.assign(normalize(mix(N0, n, clad.mul(max(cased, hewn.mul(0.4))).mul(0.85)).add(T.mul(inB.x.mul(abs(inB.x)).mul(2.2)).add(vec3(0, inB.y.mul(abs(inB.y)).mul(2.2), 0)).mul(clad.mul(hewn).mul(near)))));
+          N0.assign(normalize(mix(N0, n, clad.mul(max(cased, hewn.mul(0.1))).mul(0.85)).add(T.mul(sign(inB.x).mul(sides_)).add(vec3(0, sign(inB.y).mul(oneMinus(sides_)), 0)).mul(bent).mul(clad.mul(hewn).mul(near)))));
         });
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
@@ -998,6 +998,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const dadoS = floor(f7.z.div(10)).mul(0.1), footed = step(yg, dadoS.add(sin(u.mul(1.7).add(seed)).mul(0.03))).mul(step(0.05, dadoS)).mul(oneMinus(step(6, dadoS))).toVar();
             const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(bricked /* (the very wall that goes on over the shop: laid anew here, the bricks of Siena were twice as big round every window) */, trimC.mul(s.tint), footed), max(walledF, openF.mul(0.8))).toVar();
             skinC.assign(mix(skinC, mix(trimC.mul(s.tint).mul(0.92), hue.mul(1.1).add(0.006), paintedF), framed));
+            // (an old opening has jambs and a lintel of cut stone, two of three do: bare plaster round modern glass was a wall somebody had sawn open. Trastevere)
+            const jambF = walledF.mul(old).mul(step(nameless, 0.5)).mul(step(h1(sr.add(123)), 0.66)).mul(cover(sxP, pierF.sub(0.17), pw.sub(pierF).add(0.17), du).mul(cover(yg, float(-1), headY.add(0.2), dv)).sub(span).max(0)).toVar();
+            skinC.assign(mix(skinC, mix(trimC, vec3(0.50, 0.46, 0.38), 0.55).mul(s.tint).mul(h2(floor(yg.div(0.62)), sr.mul(57)).mul(0.14).add(0.9)), jambF));
             // the room behind the glass, seen by carrying the ray on: things in the window, tables or racks in the middle of
             // the floor, then shelves along the walls and at the back, under a ceiling with its lamps
             const day = float(sky.day), go = vec2(V.x, V.y).div(max(V.z, 0.06)).toVar(), kindIs = (k: number): N => step(abs(sort.sub(k)), 0.5).mul(oneMinus(lobby)), eat = step(sort, 2.5).mul(oneMinus(lobby)).toVar(), cloth4 = kindIs(4).toVar(), grocer = kindIs(3).toVar();

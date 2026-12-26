@@ -96,10 +96,11 @@ export class Known {
   get scene(): Scene {
     const town = this.near > 40, then = this.sift?.(this.houses);
     if (then) console.debug('houses:', then.younger, 'of', this.houses.length, 'younger than the photo:', then.credit);
-    return { houses: this.high ? lowered(then?.houses ?? this.houses, this.high) : then?.houses ?? this.houses, floors: this.floors, ground: [...this.ground].sort((a, b) => a.step - b.step).slice(0, town ? 2 : 4).map((g, i) => thin(g, [4, 4, 2, 4][i])) };
+    return { houses: this.high ? outside(then?.houses ?? this.houses, this.high) : then?.houses ?? this.houses, floors: this.floors, ground: [...this.ground].sort((a, b) => a.step - b.step).slice(0, town ? 2 : 4).map((g, i) => thin(g, [4, 4, 2, 4][i])) };
   }
 }
-const lowered = (all: House[], at: { x: number; y: number; z: number }): House[] => all.map((h) => { const y = under({ ring: h.ring as Float32Array, start: Uint32Array.of(0, h.ring.length / 2), foot: Float32Array.of(h.foot), roof: Float32Array.of(h.roof) }, [at]).get(0); return y === undefined ? h : { ...h, roof: y }; });
+/** Without what somebody high up stands in. */
+const outside = (all: House[], at: { x: number; y: number; z: number }): House[] => all.filter((h) => !under({ ring: h.ring as Float32Array, start: Uint32Array.of(0, h.ring.length / 2), foot: Float32Array.of(h.foot), roof: Float32Array.of(h.roof) }, [at]).size);
 const apart = ({ ring, start, foot, roof }: Blocks): House[] => Array.from(foot, (y, i) => ({ ring: ring.slice(2 * start[i], 2 * start[i + 1]), foot: y, roof: roof[i] }));
 
 function thin(g: Grid, by: number): Grid {

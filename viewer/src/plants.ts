@@ -756,7 +756,7 @@ export class Plants {
     // grey felt has its shine in its colour already
     const deep = mix(float(1), smoothstep(0.05, 0.45, s.g), step(1e-4, own.z)); // (a leaf that lies deep between others in its picture mirrors them, and not the sky)
     const kept = mix(float(1), smoothstep(0, 0.35, l.z).mul(0.85).add(0.15), step(1e-4, l.z)); // (nor does a matt one: a library picture knows how glossy its kind is)
-    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(kept).mul(WAXED);
+    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(kept).mul(oneMinus(smoothstep(0.74, 0.80, full).mul(0.8))).mul(WAXED); // (a leaf of so full a green, a vine's, is matt)
     m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(vOcc.z.mul(-0.42).add(0.6)), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;
