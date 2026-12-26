@@ -4,10 +4,12 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cameraPosition, float, length, max, mix, normalize, positionGeometry, positionWorld, sign, smoothstep, texture, transformNormalToView, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
+import { LeafLight, through } from './leaf-light';
 import type { PlantsDoc } from './load';
 import { noiseTexture } from './noise';
 import { GRASS, SCRUB, SOIL } from './plant-ground';
 import { VINEWALL, strip } from './plant-sheet';
+import type { Sky } from './sky';
 
 const FIELD = 8;
 
@@ -66,7 +68,7 @@ function leaves(): THREE.Texture {
   return t;
 }
 
-function look(leaf: readonly number[], bare: boolean): THREE.MeshStandardNodeMaterial {
+function look(leaf: readonly number[], bare: boolean, sky: Sky): THREE.MeshStandardNodeMaterial {
   const pic = bare ? null : leaves(), m = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide })), own = varying(attribute('own', 'vec4')) as N, way = varying(attribute('way', 'vec4')) as N;
   m.positionNode = Fn(() => {
     const at = (positionGeometry as N).toVar(), there = smoothstep(FROM, WHOLE, length(at.sub(cameraPosition))), foot = (attribute('own', 'vec4') as N).x.mul(255 / 80);
@@ -82,7 +84,7 @@ function look(leaf: readonly number[], bare: boolean): THREE.MeshStandardNodeMat
     // (leaves in clumps, as long as they are more than a dot or two)
     const away = length(positionWorld.sub(cameraPosition)), fine = texture(noiseTexture(), p.xz.div(13).add(p.y.mul(vec2(0.031, 0.093)))) as N, near = smoothstep(90, 330, away).oneMinus();
     // (deep under its leaves a row is dark; its top is this year's shoots)
-    const c = vec3(leaf[0] + (bare ? 0 : 0.006), leaf[1], leaf[2] + (bare ? 0 : 0.008 /* (from afar there is sky in it) */)).mul(own.y.mul(255 / 120)).mul(mix(float(0.27), float(1.04), own.z)).mul(n1.g.sub(0.5).mul(0.9).add(1)).mul((pic ? mix(float(1), (seen() as N).r.mul(255 / 112), smoothstep(260, 90, away)).mul(fine.b.sub(0.5).mul(near).mul(1.2).add(1)).mul(mix(float(0.72), float(1), smoothstep(60, 260, away))) : fine.b.sub(0.5).mul(near).mul(2.6).add(1).max(0.2))).mul(n2.g.sub(0.5).mul(0.35).add(1));
+    const c = vec3(leaf[0], leaf[1], leaf[2]).mul(own.y.mul(255 / 120)).mul(mix(float(0.27), float(0.98), own.z)).mul(n1.g.sub(0.5).mul(0.9).add(1)).mul((pic ? mix(float(1), (seen() as N).r.mul(255 / 112), smoothstep(260, 90, away)).mul(fine.b.sub(0.5).mul(near).mul(1.2).add(1)).mul(mix(float(0.72), float(1), smoothstep(60, 260, away))) : fine.b.sub(0.5).mul(near).mul(2.6).add(1).max(0.2))).mul(n2.g.sub(0.5).mul(0.35).add(1));
     return mix(c, c.mul(vec3(1.35, 1.08, 0.9)), smoothstep(0.5, 0.75, n2.r).mul(0.6));
   })();
   // its top is no edge: shoots stand out of it by a hand's breadth here and there
@@ -91,11 +93,13 @@ function look(leaf: readonly number[], bare: boolean): THREE.MeshStandardNodeMat
     return own.z.lessThan((texture(noiseTexture(), p.xz.div(9.1)) as N).b.mul(0.8).add(0.55).add(smoothstep(200, 400, by))); })();
   m.normalNode = transformNormalToView(normalize(way.xyz)) as N;
   m.roughnessNode = float(0.82);
+  // (its leaves hang every way: a wall that shone as a whole was a paler, bluer green than the vines before it)
+  if (!bare) m.setupLightingModel = () => new LeafLight(sky, through(vec3(leaf[0], leaf[1], leaf[2])).mul(own.z.mul(0.34)), 0.2) as never;
   return m;
 }
 
 /** The rows of all parcels about the middle, by tiles. `land`: what the ground is and how high; `near`: half the square in which plants.ts sets vines. */
-export async function vineRows(doc: Vines, leaf: readonly number[], tall: number, bare: boolean, land: Land, near: number, breath: () => Promise<unknown>): Promise<THREE.Group> {
+export async function vineRows(doc: Vines, leaf: readonly number[], tall: number, bare: boolean, land: Land, near: number, sky: Sky, breath: () => Promise<unknown>): Promise<THREE.Group> {
   const group = new THREE.Group(), tiles = new Map<string, Tile>(), all = doc.parcels, side = LAST + 100, n = Math.ceil((2 * side) / CELL), mapped = covered(all, side), foot = bare ? 0.35 : tall * 0.33;
   let steps = 0, last = performance.now();
   group.name = 'vine rows';
@@ -128,7 +132,7 @@ export async function vineRows(doc: Vines, leaf: readonly number[], tall: number
     }
     if (performance.now() - last > 8) { await breath(); last = performance.now(); }
   }
-  const mat = look(leaf, bare);
+  const mat = look(leaf, bare, sky);
   for (const t of tiles.values()) {
     if (!t.steps) continue;
     const g = new THREE.BufferGeometry();

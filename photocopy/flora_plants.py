@@ -582,7 +582,7 @@ young dragon's blood tree | Dracaena cinnabari | yucca | #5f7350 | 1-3 | 1 | R.0
 Arabian aloe | Aloe vera | rosette | #6f8268 | .3-.7 | 1 | R.04 S.03 T.02 | escarpment! | bloom=#d8a83a@12-4 slope=66
 Ethiopian aloe | Aloe trichosantha | rosette | #6e7f62 | .3-.7 | 1 | R.03 S.025 T.015 | horn escarpment:.3 | bloom=#c87a5a@1-12
 frankincense bush | Boswellia sacra | shrub | #647748 | 1-3 | .9 | R.02 S.012 | escarpment! arabia:.15 | bare e=0-1300 slope=66
-hop bush, sand olive | Dodonaea viscosa | sclero | #5d6f3c | .8-2.4 | .9 | S.12 R.05 F.02 | escarpment! mexico:.3 aueast:.2 mallee:.4 hawaiidry! hawaiiwet:.3 hawaiialp:.6 indiadry:.4 afmont:.3 pacific:.3 matorral:.1 himwest:.2 nznorth:.2 | 
+hop bush, sand olive | Dodonaea viscosa | sclero | #5d6f3c | .8-2.4 | .9 | S.12 R.05 F.02 | escarpment! mexico:.3 aueast:.2 mallee:.4 hawaiidry! hawaiiwet:.3 hawaiialp:.6 indiadry:.4 afmont:.3 pacific:.3 matorral:.1 quechua:.6 himwest:.2 nznorth:.2 | 
 African wild sage | Lantana viburnoides | shrub | #546a38 | .5-1.4 | 1 | S.07 F.03 G.004 | escarpment horn:.4 eastafrica:.5 | bloom=#d8d0dc@1-12
 
 # ---- Africa south of the Sahara
@@ -933,13 +933,19 @@ páramo gentian | Gentianella cerastioides | tulip | #a070bc | .04-.14 | 1 | G.1
 Andean lupine | Lupinus alopecuroides | lupine | #7f7cb0/#8a9684 | .5-1.4 | 1 | G.03 V.02 S.03 T.03 | paramo! | m=1-12 size=.018 e=3600-4700
 Andean lupine | Lupinus andicola | lupine | #7f7cb0/#8a9684 | .5-1.4 | 1 | G.03 V.02 S.03 T.03 | puna:.2 | m=1-12 size=.018 e=3600-4700
 werneria | Rockhausenia pygmaea | disc | #dedede | .03-.08 | 1 | G.2 | paramo puna:.6 | m=1-12 size=.025 eye=#cfae24
-ichu grass | Jarava ichu | tussock | #a89f68 | .4-1 | .8 | G.40 S.30 R.06 T.12 | puna! | dry=#b3a66e e=2800-4900
+ichu grass | Jarava ichu | tussock | #a89f68 | .4-1 | .8 | G.40 S.30 R.06 T.12 | puna! quechua:.8 | dry=#b3a66e e=2500-4900
 tola | Parastrephia lepidophylla | broom | #6a7549 | .3-1.2 | 1 | S.28 G.06 T.08 V.03 A.02 | puna! | bloom=#d0b64a@11-3 lat=-28..-14 e=3300-4900
 yareta | Azorella compacta | cushion | #74963f | .15-.6 | 1.8 | R.03 S.012 T.006 G.004 | puna! | e=3500-5000 slope=62 lat=-28..-12
 pasacana cardón | Leucostele atacamensis | saguaro | #7a8364 | 1.4-7 | 1.2 | R.008 S.008 T.002 | puna! monte:.7 atacama:.2 | lat=-29..-18 e=1800-4000 slope=62 bloom=#dedede@5-7
-qantu | Cantua buxifolia | shrub | #557040 | .9-2.6 | .8 | S.03 R.02 G.002 | puna:.5 neocloud:.15 | bloom=#c4305c@1-12 lat=-19..-6 e=1200-3900
+qantu | Cantua buxifolia | shrub | #557040 | .9-2.6 | .8 | S.03 R.02 G.002 | puna:.5 quechua:.5 neocloud:.15 | bloom=#c4305c@1-12 lat=-19..-6 e=1200-3900
 queen of the Andes | Puya raimondii | yucca | #75866c | 1.2-5 | 1 | S.004 G.0015 R.004 | puna:.35 | lat=-18..-8 e=3200-4600
-tarwi | Lupinus mutabilis | lupine | #6f6cc0 | .5-1.4 | 1 | C.10 G.03 S.03 | puna! | m=6-10 size=.018 lat=-20..3 e=2500-3900
+tarwi | Lupinus mutabilis | lupine | #6f6cc0 | .5-1.4 | 1 | C.10 G.03 S.03 | puna! quechua:.5 | m=6-10 size=.018 lat=-20..3 e=2500-3900
+tuna | Opuntia ficus-indica | pricklypear | #64794f | .8-2.4 | .9 | R.012 S.014 T.006 G.002 | quechua! | bloom=#dcaa24@9-2 e=1200-3300 slope=66 nat
+retama | Spartium junceum | broom | #50682f | .9-2.6 | .9 | S.05 R.012 G.003 | quechua! | bloom=#e0b416@1-12 e=1800-3600 nat
+blue cabuya | Agave americana | rosette | #6d8a84 | .8-1.7 | 1 | R.014 S.016 T.004 G.002 | quechua! | e=1500-3400 slope=66 nat
+white chilca | Baccharis latifolia | shrub | #567540 | 1-2.4 | .8 | S.11 G.006 V.02 | quechua! neocloud:.1 | bloom=#d8d2c0@3-9 e=1600-3700
+muña | Minthostachys mollis | shrub | #66794a | .4-1.2 | .9 | S.06 R.03 G.004 | quechua! puna:.2 | e=2300-3700
+Andean beggartick | Bidens andicola | aster | #dca51c | .15-.5 | 1 | G.05 S.04 T.03 | quechua! puna:.4 | m=1-7 size=.03 e=2200-4200
 chachacoma | Senecio nutans | aster | #d9b330 | .2-.7 | 1 | R.05 S.07 T.04 V.03 G.03 | puna! | m=5-9 size=.02
 Andean cat's ear | Hypochaeris meyeniana | disc | #dfc62e | .02-.06 | 1 | G.12 T.05 V.05 | puna | m=5-9 size=.03
 silverleaf princess flower | Pleroma heteromallum | broadshrub | #6d8466 | .9-2.6 | .9 | S.09 R.04 F.02 | atlantica! campos:.3 | bloom=#7a3ca0@6-10
