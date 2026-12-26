@@ -40,6 +40,33 @@ def test_a_town_s_church_is_raised_by_rule():
     assert got["heap"] < 12 and got["beside"] == 12
 
 
+READ = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
+buildSync({ stdin: { contents: "export * from './draft/great/reading'; export { raise } from './draft/great/index'; export { colours } from './draft/great/facts';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+const { readings, sighted, raise, LENGTH } = await import(dir + '/m.mjs');
+const site = (kind, known) => ({ id: 'x', name: 'X', lat: 50, lon: 5, cc: 'BE', kind, rings: [Float64Array.from([0, -9, 44, -9, 44, 9, 0, 9])], pieces: [], height: 0, floors: 0, roof: '', rise: 0, known, round: [], ways: [] });
+// a table that knows one thing only: the first number of a picture's 512 means two towers, the second a ruin, the third something seen from inside
+const table = new Float32Array(LENGTH), W = 512, eye = (...on) => { const e = new Float32Array(W); for (const i of on) e[i] = 1; return { e, table }; };
+table[2] = 1; for (let c = 1; c < 5; c++) table[c * W + 3] = 1; // outside, inside
+const ruin = 5 * W + 5, towers = ruin + 2 * W + 2; table[ruin + 1] = 1; table[towers] = 9;
+const church = site('church', { kind: 'church', styles: ['Gothic'] }), told = site('church', { kind: 'church', styles: ['Gothic'], towers: 1 });
+const top = (m) => { let y = 0; for (let i = 1; i < m.position.length; i += 3) y = Math.max(y, m.position[i]); return y; }, up = (m) => { let n = 0; for (let i = 0; i < m.stuff.length; i++) if (m.stuff[i] === 4 || m.stuff[i] === 12) n++; return n; };
+const whole = raise(church), open = raise({ ...church, known: sighted(church, eye(1, 2)) });
+console.log(JSON.stringify({ two: readings(church, eye(0, 2)), one: sighted(told, eye(0, 2)).towers, inside: readings(church, eye(0, 3)), ruin: readings(church, eye(1, 2)).says, whole: [top(whole), up(whole)], open: [top(open), up(open)], nan: open.position.some((v) => !(Math.abs(v) < 1e4)), light: readings(site('lighthouse', undefined), eye(0, 2)) }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_what_a_photograph_tells():
+    got = json.loads(subprocess.run(["node", "--input-type=module", "-e", READ, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout.splitlines()[-1])
+    assert got["two"]["towers"] == 2 and "twin towers" in got["two"]["says"]
+    assert got["one"] == 1  # (what its article tells goes over what is seen)
+    assert got["inside"] == {} and got["light"] == {}
+    assert "roofless" in got["ruin"] and got["whole"][1] > 0 and got["open"][1] == 0 and got["open"][0] > 5 and not got["nan"]
+
+
 def test_the_catalogue_s_squares(tmp_path):
     rows = {"Q1": dict(id="Q1", kind="church", name="A", lat=47.995, lon=2.5, cc="FR", styles=["Gothic architecture"], year="1240", height=None), "Q2": dict(id="Q2", kind="lighthouse", name="B", lat=-0.5, lon=-0.5, cc="", styles=[], year=None, height="31.04")}
     (tmp_path / "wd.json").write_text(json.dumps(rows), encoding="utf-8")

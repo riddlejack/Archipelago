@@ -1,5 +1,6 @@
 // GREAT BUILDINGS BY RULE: churches, mosques, lighthouses, palaces, town halls, castles, anywhere, from the record of a site alone (site.ts). No building has a rule of its
 // own here: what one learns from one place goes into the rules for all of them. The rough copy, the finished place and the bench (../../../tools/great) call the same `raise`.
+import { fallen, roofless } from './church-ruin';
 import { Work } from './work';
 import { brief } from './brief';
 import type { Site } from './site';
@@ -20,7 +21,7 @@ export function raise(site: Site, fine: 0 | 1 | 2 = 2): Raised | null {
   const b = brief(site), w = new Work(fine); let d: Done | null = null;
   if (oriental(site, b.kind)) b.kind = 'temple'; // the map calls many a temple of the East a shrine, and its catalogue a museum
   switch (b.kind) {
-    case 'church': d = (/orthodox|byzantine/.test(b.manner) ? eastern(w, site, b) : /renaissance|baroque|classical/.test(b.manner) ? baroque(w, site, b) : null) ?? church(w, site, b); break;
+    case 'church': d = (roofless(site) ? fallen(w, site, b) : /orthodox|byzantine/.test(b.manner) ? eastern(w, site, b) : /renaissance|baroque|classical/.test(b.manner) ? baroque(w, site, b) : null) ?? church(w, site, b); break;
     case 'mosque': case 'synagogue': d = mosque(w, site, b); break;
     case 'temple': d = temple(w, site, b); break;
     case 'lighthouse': case 'tower': d = light(w, site, b); break;
