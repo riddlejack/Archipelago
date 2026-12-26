@@ -60,6 +60,8 @@ export function capitols(all: Lot[], plot: Plot): Lot[] {
     const low = mine.filter((l) => l.from < 1 && l.told > 9 && l.told < 0.52 * tip && l.area > 0.05 * whole.area).sort((a, b) => a.told - b.told);
     let half = low.reduce((q, l) => q + l.area, 0) / 2, body = Math.min(34, Math.max(0.4 * Math.min(tip, 50), 0.29 * tip));
     for (const l of low) if ((half -= l.area) <= 0) { body = l.told; break; }
+    // (Sacramento's is told at two thirds of what it is: nearly all of them stand to 0.3 of their tip)
+    const more = body < 0.27 * tip ? (0.3 * tip) / body : 1; if (more > 1) { body *= more; for (const l of low) l.told = Math.min(0.36 * tip, l.told * more); }
     const lit = round.filter((l) => l.told > 0.6 * tip).map((l) => Math.sqrt(l.area / Math.PI)).filter((r) => r > 0.085 * tip && r < 0.15 * tip), r = Math.min(0.3 * deep, lit.length ? Math.max(...lit) : 0.12 * tip), spec = { tip, r, wall: WALLS[wall], stuff: wall === 'brick' ? BRICK : STONE, dome, top, way, x: mid.x, z: mid.z, long, deep };
     // what stays of it: the pieces of its walls, or the one outline
     const walls = low.filter((l) => l.part && l !== whole), kept = walls.reduce((q, l) => q + l.area, 0) > 0.55 * whole.area && walls.length < 30 ? walls : [whole];
