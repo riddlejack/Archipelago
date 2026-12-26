@@ -331,6 +331,17 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         });
        });
       }
+      // a cathedral black with soot is no one gray: masons of six centuries put pale blocks among the black ones, whole stretches were cleaned, and rain washes what it reaches
+      // (and a pale one is no plaster either: one still counts its courses from across the square, a stretch renewed is lighter, and gray stays where rain never comes)
+      If(step(abs(f0.w.sub(19)), 0.5).mul(step(abs(f3.w.sub(3)), 0.5)).mul(step(18, f8.y.sub(f8.x))).greaterThan(0.5), () => {
+        const black3 = step(dot(wall, vec3(0.21, 0.72, 0.07)), 0.1);
+        const bed3 = floor(p.y.div(0.62)).toVar(), one3 = h2(floor(u.div(1.1).add(h1(bed3.add(seed.mul(7))))), bed3.add(seed.mul(41))), told3 = smoothstep(0.7, 0.2, max(du, dv)).mul(smoothstep(0.003, 0.014, max(du, dv))); // (up close the stone brings its own joints)
+        const wash3 = texture(noiseTexture(), vec2(u.div(mix(float(11), float(4.7), black3)).add(seed), p.y.div(31))).b.mul(0.55).add(texture(noiseTexture(), vec2(u.div(13).add(seed.mul(5)), p.y.div(17))).r.mul(0.45)).toVar();
+        const pale3 = mix(float(0.35), step(float(0.94).sub(smoothstep(0.45, 0.62, wash3).mul(0.3)), one3), told3);
+        const seam3 = smoothstep(0.42, 0.5, abs(fract(p.y.div(0.62)).sub(0.5))).mul(told3), clean3 = smoothstep(0.36, 0.64, wash3).toVar();
+        col.mulAssign(mix(mix(vec3(0.86, 0.85, 0.84), vec3(1.05, 1.04, 1.02), clean3), mix(vec3(0.62, 0.61, 0.62), vec3(1.5, 1.46, 1.36), clean3), black3)
+          .mul(mix(float(1), one3.mul(mix(float(0.2), float(0.34), black3)).add(mix(float(0.9), float(0.83), black3)), told3)).mul(pale3.mul(black3).mul(0.75).add(1)).mul(oneMinus(seam3.mul(0.14))));
+      });
       const flatN = normalize(n.add(T.mul(rel.x)).sub(vec3(0, 1, 0).mul(rel.y))).toVar();
       N0.assign(flatN);
       ao.assign(smoothstep(-0.6, 3.5, y).mul(0.32).add(0.68));
@@ -1247,7 +1258,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
               const bars = max(line(abs(fract(wx.div(0.125)).sub(0.5)).sub(0.5).mul(0.125), 0.0085, du), line(abs(fract(yg.sub(1.05).div(0.42)).sub(0.5)).sub(0.5).mul(0.42), 0.012, dv)).toVar();
               const lit3 = mix(mix(sash, vec3(0.022, 0.026, 0.03), back), mix(wood, sash, 0.5).mul(mix(float(0.62), float(1.06), slat)), boarded), glass3 = pane.mul(back).mul(oneMinus(boarded)).toVar(), barred = pane.mul(bars).mul(oneMinus(boarded)).toVar();
               const stone3 = mix(trimC, wall, 0.25).mul(mix(float(0.86), float(1.04), grime));
-              const plain3 = step(abs(f0.w.sub(18)), 0.5).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
+              const plain3 = step(abs(f0.w.sub(18)), 0.5).max(step(abs(f0.w.sub(19)), 0.5).mul(smoothstep(0.30, 0.52, dot(wall, vec3(0.21, 0.72, 0.07)))).mul(0.8)).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
               col.assign(mix(skinC.mul(mix(float(0.88), float(1.04), grime)), wall.mul(mix(float(0.95), float(1.02), grime)), plain3));
               col.assign(mix(col, stone3, max(casing, sillS)));
               col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), mix(stone3.mul(0.5), vec3(0.012), leaf), slit), hole)); // (past the leaf one sees the side of the opening, in the shade)

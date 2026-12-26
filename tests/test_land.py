@@ -1025,6 +1025,22 @@ def test_a_finer_sheet_meets_the_near_square_too():
     assert now[land < -5].max() <= -8.5  # under water it stays there
 
 
+def test_a_street_goes_through_under_a_bridge_that_no_beam_went_through():
+    """The Brooklyn-Queens Expressway over Washington Street: the ground under its deck was drawn from bank to bank, and a hill stood in the street."""
+    n = 80
+    _, c = np.mgrid[:n, :n]
+    true = np.where(abs(c - 40) < 10, 6, 16.0).astype(np.float32)
+    seen = ~((abs(c - 40) < 14) & (abs(np.mgrid[:n, :n][0] - 40) < 12))
+    ground = np.where(seen, true, 12).astype(np.float32) + 2
+    make = lambda roof=0.: SimpleNamespace(measured=seen, ground=ground.copy(), surface=np.full((n, n), 20.), roof=np.full((n, n), roof, np.float32))
+    s = make()
+    assert relief.spanned(s, true, np.ones((n, n))) > 300
+    assert abs(s.ground - true - 2)[32:48, 33:47].max() < .5 and (s.ground == ground)[seen].all() and (s.surface == 20).all()
+    for s, native in ((make(1.), 1.), (make(), 10.)):  # under a house neither survey has seen anything, and a coarse one says less than the sheet
+        relief.spanned(s, true, np.full((n, n), native))
+        assert (s.ground == ground).all()
+
+
 def test_past_the_last_flight_the_ground_is_the_next_surveys():
     """The corner that no flight covered was a level field a hundred metres over the canyon's floor."""
     n = 200

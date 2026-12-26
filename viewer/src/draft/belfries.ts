@@ -16,12 +16,12 @@ export interface Belfry { /** the share of its top that the next stage takes up 
 /** Where churches were built Gothic, or built on in that manner. */
 const LANDS = /^(FR|BE|LU|NL|GB|IE|DE|CH|CZ|NO|DK|SE|FI|EE|LV|US|CA|AU|NZ)$/;
 /** Spires of open work: latitude, longitude, stone or iron. */
-const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone']];
+const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone'], [42.3407, -3.7044, 'stone']];
 /** The slate country from the Eifel and the Mosel to the Sauerland and Hesse, whose church towers wear curved hoods. */
 const HOODS = (lat: number, lon: number): boolean => lat > 49.4 && lat < 51.7 && lon > 5.9 && lon < 9.6;
 
 /** Stone that a railway and a century of coal have blackened, how much of its light is left. */
-const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.16], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
+const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.085], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
 const soot = (la: number, lo: number): number => SOOTY.find(([a, b]) => Math.abs(a - la) < 0.0009 && Math.abs(b - lo) < 0.0014)?.[2] ?? 1;
 /** The outline of such a hood: how broad, how high. */
 export const HOOD: readonly Pt[] = [[1.06, 0], [0.86, 0.1], [0.74, 0.24], [0.66, 0.4], [0.5, 0.55], [0.26, 0.68], [0.15, 0.78], [0.05, 0.95], [0, 1]];
@@ -223,7 +223,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
 }
 
 /** What it ends in: a steep cap, a curved hood of slate, or a cage of ribs that the sky shows through. */
-function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
+export function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
   const m = ring.length / 2, tip = top + h.rise, at = (i: number, t: number, k = 1 - t): [number, number, number] => [h.x + (ring[(i % m) * 2] - h.x) * k, top + h.rise * t, h.z + (ring[(i % m) * 2 + 1] - h.z) * k];
   const face = (a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], kind: number): void => {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0] || c[0] - a[0], d[1] - a[1], d[2] - a[2] || c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
