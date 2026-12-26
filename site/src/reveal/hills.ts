@@ -11,8 +11,8 @@ const AROUND = 25;
 const circles = (all: Guess[], least: number, most: number): Place[] => all.map((g) => ({ lat: g.lat, lon: g.lon, radius: Math.min(most, Math.max(least, 1.3 * g.radius)), chance: g.chance }));
 /** A spot it may have been: `error` in meters, and which way and how wide it looked, where that is told as well; `credit`: the open photos it was told by. */
 export interface Guessed { lat: number; lon: number; error: number; bearing?: number; vfov?: number; credit?: Credit[]; name?: string }
-/** Where a photo may have been taken, and what told it: the line of its hills, other photos of the same street, or only what the visitor's AI made of it. */
-export interface Hint { by: 'hills' | 'street' | 'ai'; spots: Guessed[]; sure: 'yes' | 'maybe' }
+/** Where a photo may have been taken, and what told it: the line of its hills, other photos of the same street, the lines of its houses (tries.ts), or only what the visitor's AI made of it. */
+export interface Hint { by: 'hills' | 'street' | 'ai' | 'lines'; spots: Guessed[]; sure: 'yes' | 'maybe' }
 /** Null where the hills tell nothing: a street, a forest, flat country. */
 export async function hills(picture: HTMLImageElement, at: { lat: number; lon: number }, /** degrees over the photo's long side, where its file says so */ across: number | null, signal: AbortSignal, all?: Guess[]): Promise<Hint | null> {
   const [{ findSpot }, { readPhoto }] = await Promise.all([import('../../../viewer/src/whereabouts'), import('../../../viewer/src/lineup')]);
@@ -41,15 +41,15 @@ export async function street(picture: HTMLImageElement, at: { lat: number; lon: 
 const SURE = 1;
 /** What all three say together: a street or a line of hills that fits for certain, else the most exact of what may be. */
 export async function hint(picture: HTMLImageElement, at: { lat: number; lon: number }, across: number | null, signal: AbortSignal, all?: Guess[]): Promise<Hint | null> {
-  // (side by side: the streets answer sooner, and end the look at the hills where they know)
+  // (side by side: the streets answer sooner, and where they know anything it is a town, whose houses tell more than its hills)
   const enough = new AbortController(), none = (e: unknown): null => { if (signal.aborted) throw e; return null; };
+  const told = (all ?? []).map((g): Guessed => ({ lat: g.lat, lon: g.lon, error: g.radius * 1000, name: g.name }));
   const land_ = hills(picture, at, across, AbortSignal.any([signal, enough.signal]), all).catch(none);
   land_.catch(() => undefined);
   const streets = await street(picture, at, signal, all).catch(none);
-  if (streets?.sure === 'yes' || (streets && !all)) { enough.abort(); return streets; }
+  if (streets) { enough.abort(); return { ...streets, spots: [...streets.spots, ...told] }; }
   const land = await land_;
   if (land?.sure === 'yes' || !all) return land;
-  const told = all.map((g): Guessed => ({ lat: g.lat, lon: g.lon, error: g.radius * 1000, name: g.name })), first = streets ?? land;
-  if (!first || (!streets && all[0].radius <= SURE)) return { by: 'ai', spots: told, sure: 'maybe' };
-  return { ...first, spots: [...first.spots, ...told].slice(0, 6) };
+  if (!land || all[0].radius <= SURE) return { by: 'ai', spots: told, sure: 'maybe' };
+  return { ...land, spots: [...land.spots, ...told].slice(0, 6) };
 }

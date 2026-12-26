@@ -34,7 +34,7 @@ for (const t of list) {
   let t0 = 0;
   const since = () => +((Date.now() - t0) / 1000).toFixed(1), mark = (k) => { r.seconds[k] ??= since(); };
   page.on('pageerror', (e) => r.errors.push(String(e.message).slice(0, 300)));
-  page.on('console', (m) => { const s = m.text(), g = /^camera: (yes|maybe|no) (\S+) (\S+) (\{.*?\})(?: agree (\S+))?(?: loose (\S+))?/.exec(s); if (g) { (r.finder ??= []).push({ sure: g[1], match: +g[2], shape: +g[3], agree: +g[5], loose: +g[6] }); mark('camera'); } else if (/^(street|hills): /.test(s)) (r.hints ??= []).push(s.slice(0, 400)); });
+  page.on('console', (m) => { const s = m.text(), g = /^camera: (yes|maybe|no) (\S+) (\S+) (\{.*?\})(?: agree (\S+))?(?: loose (\S+))?/.exec(s); if (g) { (r.finder ??= []).push({ sure: g[1], match: +g[2], shape: +g[3], agree: +g[5], loose: +g[6] }); mark('camera'); } else if (/^(street|hills|tried): /.test(s)) (r.hints ??= []).push(s.slice(0, 400)); });
   const shot = (n) => page.screenshot({ path: `${out}/${t.key}-${n}.jpg`, type: 'jpeg', quality: 88, timeout: 120000 }).catch(() => 0), until = (f, ms) => page.waitForFunction(f, null, { timeout: ms, polling: 100 }).then(() => true, () => false);
   try {
     await page.goto(`${base}?photo${flag('patient') ? '&patient' : ''}`);
@@ -49,7 +49,7 @@ for (const t of list) {
       await page.fill('.lying textarea', t.answer);
       if (!(await until(() => document.querySelector('.reveal')?.dataset.do === 'spot', 30000))) { r.told = (await page.textContent('.lying').catch(() => '')) || 'nothing'; throw new Error('no place in the answer, or it would rather not guess'); }
       // (it goes on by itself where it is sure; else what it would show first is taken after it has looked)
-      await until(() => { const r = window.photocopyReveal?.now; return !r || r.doing !== 'spot' || !r.looking; }, long);
+      await until(() => { const r = window.photocopyReveal?.now; return !r || r.doing !== 'spot' || (!r.looking && !r.trial); }, long);
       mark('spot'); await shot('1-map');
       await until(() => document.querySelector('.reveal')?.dataset.do !== 'spot', 5000);
       if (await page.evaluate(() => document.querySelector('.reveal')?.dataset.do === 'spot')) { r.pressed = true; await page.evaluate(() => { const r = window.photocopyReveal.now; if (r.hint && r.guess < 0) r.show(0); }); await page.waitForTimeout(2000); await page.click('.reveal .main'); }
