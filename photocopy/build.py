@@ -367,6 +367,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             off = np.median((s.ground - G[r])[s.measured]) if s.measured.any() else 0
             if r == 0:
                 relief.unflown(s, G[0], dems[0].native, g.cell)
+                if n := relief.spanned(s, G[0], dems[0].native):
+                    log(f"ground under bridges, from the survey's own model: {n} points")
             m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4) if r else np.ones_like(G[r])
             G[r] = (G[r] + off if r == 0 else G[r]) * (1 - m) + s.ground * m
         log(f"LiDAR {survey.name}: {len(P):,} points near, {len(Q):,} middle")
@@ -1983,6 +1985,7 @@ def build(w: World, log=None) -> World:
     kerbline.true(w)
     embank.eased(w, was, True)
     kerbline.parted(w)
+    paving.gutters(w)
     drywall.settled(w)
     embank.returned(w)
     aside.stepped(w)  # (and where the ground was dug before a wall since)

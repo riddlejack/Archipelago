@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+import shapely.affinity
 from . import nd as ndimage
 
 from . import buildings as B
@@ -1200,14 +1201,16 @@ def stage(j, M, m, others, front, part="middle", pair=False):
                 for y in (a, bells) if tall else (a,):
                     W.ledge(y, .5, .45)
             if bells < y1 - 3:
-                many = 2 if W.L < 9 else 3
-                w = min(W.L * .74 / many, (y1 - bells) * .3)
+                airy = bool(m.tags.get("airy"))  # one tall arch to a side, and the sky behind it
+                many = 1 if airy else 2 if W.L < 9 else 3
+                w = min(W.L * (.62 if airy else .74) / many, (y1 - bells) * .3)
                 for k in range(many):
                     x = W.L / 2 + (k - (many - 1) / 2) * w * 1.24
                     q = (x - w * .56, x + w * .56, bells + (y1 - bells) * .10, y1 - 1.5 - .06 * (y1 - bells))
                     wall = wall.difference(gothic.lancet(x, w, q[2], q[3]))
-                    gothic.window(W, x, w, q[2], q[3], 2, 1.0)
-                    gothic.louvres(W, x, w, q[2], q[3], 1.0)
+                    if not airy:
+                        gothic.window(W, x, w, q[2], q[3], 2, 1.0)
+                        gothic.louvres(W, x, w, q[2], q[3], 1.0)
                     taken.append(q)
             rows = 0
         for k in range(rows):
@@ -1224,6 +1227,8 @@ def stage(j, M, m, others, front, part="middle", pair=False):
             westfront._door(D, x, w, top - j.ground, 1.1)
             gothic.gablet(D, x, w * .74, top - j.ground - w * .34, w * 1.35, 0, .4)
         W.plate(wall, 0, -.9, BLANK)
+        if m.tags.get("airy"):  # one looks through it onto the inner side of the wall across
+            gothic.Wall(M, S, b, a).plate(shapely.affinity.scale(wall, -1, 1, origin=(W.L / 2, 0)), .9, 0, BLANK)
         if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3 and (m.tags.get("carries") or "stone" in str(j.tags.get("facade_material")) or not _bricks(j.family)):  # (a buttress at the foot is a plain block, and bricklayers left the wall between two windows bare)
             gothic.clad(W, .1, W.L - .1, lo + .3, y1 - .7, taken, step=max(.9, W.L / 7), proud=.16)
     if m.foot < j.ground + 2 and not (pair and part == "foot"):
