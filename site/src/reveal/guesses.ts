@@ -18,8 +18,8 @@ ${HIGH}
 ${LAND}
 
 ACROSS is how many degrees you think the photo sees across its long side (a phone's main camera about 67, its wide one about 100 to 105, a long lens 10 to 30). HIGH is how many meters the camera was above the ground or street right below it: 1.6 for somebody standing, also on a bridge or a hill, and more from a window, a balcony, a roof, a tower, a ship or a drone. LINE is the edge where the sky meets far land (hills, mountains, islands, a far coast) or the open sea, traced by eye: points as percent of the photo's width from the left and of its height from the top, from left to right, one about every 3 to 5 percent and at every peak, dip and bend. Put a semicolon where something near hides that edge (trees, roofs, poles, people) or a cloud covers it, and go on after it. Pale snow against a pale sky counts. Write LINE none if there is no far land or sea.`;
-/** The question for the visitor's AI. `tools`: where the page keeps the map tool (tools/spot/), for an AI that can run commands. */
-export const question = (tools?: string): string => `Where was the photo taken that I am giving you with this?
+/** The question for the visitor's AI. `tools`: where the page keeps the map tool (tools/spot/), for an AI that can run commands. `town`: what the visitor remembers. */
+export const question = (tools?: string, town?: { name: string; lat: number; lon: number }): string => `Where was the photo taken that I am giving you with this?${town ? ` I remember that it was in or near ${town.name} (${town.lat.toFixed(3)}, ${town.lon.toFixed(3)}), so look for the spot there.` : ''}
 
 First read every word in the photo, however small: shops, street names, buses, posters, number plates. Look the names up; one sign often leads to the very corner.
 
@@ -66,7 +66,7 @@ export function guesses(answer: string): Guess[] | 'ask' | null {
   if (answer.includes(NAMED)) return null; // (the second question, pasted by mistake)
   for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\b(?:PLACE|LINE|ACROSS|HIGH|PIN|SIGNS|SURE)\s)/)) {
     const line = raw.replace(/[*`_]/g, ''), p = PAIR.exec(line);
-    if (!p || line.includes('12.34567, -98.76543') || /^\s*(LINE|ACROSS|HIGH|PIN|SIGNS|SURE)\b/i.test(line)) continue; // (points of the far land's edge look like places)
+    if (!p || line.includes('12.34567, -98.76543') || line.includes('I remember that it was in or near') || /^\s*(LINE|ACROSS|HIGH|PIN|SIGNS|SURE)\b/i.test(line)) continue; // (points of the far land's edge look like places)
     const lat = +p[1] * (p[2]?.toUpperCase() === 'S' && +p[1] > 0 ? -1 : 1), lon = +p[3] * (p[4]?.toUpperCase() === 'W' && +p[3] > 0 ? -1 : 1);
     if (Math.abs(lat) > 85 || Math.abs(lon) > 180) continue;
     let rest = line.slice(p.index + p[0].length);
@@ -80,3 +80,19 @@ export function guesses(answer: string): Guess[] | 'ask' | null {
   if (out.length) return out.slice(0, 5).map((g, i, all) => ({ ...g, chance: g.chance || 0.5 / all.length / (i + 1) }));
   return !answer.includes(EXAMPLE) && /\bask me\b/i.test(answer) ? 'ask' : null; // (the question itself, pasted by mistake, is no answer)
 }
+
+/** An AI that says 5 km or less is right about the town (never more than 1.3 km off in 52 photos); one that says more has often the wrong country. Then a town that somebody remembers is worth more
+ *  than all of its guesses. */
+export const unsure = (all: Guess[]): boolean => all[0].radius > 5;
+const apart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111.2;
+/** The towns among its guesses, to choose from: "Sentier des Douaniers, Ploumanac'h, France" is "Ploumanac'h, France". */
+export function towns(all: Guess[], most = 3): { name: string; guess: Guess }[] {
+  const out: { name: string; guess: Guess }[] = [];
+  for (const guess of all) {
+    const parts = guess.name.split(',').map((w) => w.trim()).filter(Boolean), name = parts.slice(-2).join(', ');
+    if (name && out.length < most && !out.some((o) => o.name === name || apart(o.guess, guess) < 25)) out.push({ name, guess });
+  }
+  return out;
+}
+/** Those of its guesses that lie in or near the town somebody remembers, or on the island, kilometers. */
+export const near = (all: Guess[], town: { lat: number; lon: number }, within = 40): Guess[] => all.filter((g) => apart(town, g) <= within);
