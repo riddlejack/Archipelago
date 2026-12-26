@@ -3,6 +3,7 @@
 // with washing and machines for cool air. As photocopy/communes.py tells them by region; the sizes are those of Siena's (photocopy/marvels/siena.py), and grow and
 // shrink with the wall. And the open chapel that stands at such a hall's foot.
 import { ACCENT, BLANK, IRON, LEVEL, TIMBER, TRIM, cut, type Mesh } from './houses-mesh';
+import { figure } from './figures';
 import { giant, looks, piece, turned } from './moots-heads';
 import { roll, type Edge, type Grid, type House } from './houses-raise';
 
@@ -207,22 +208,31 @@ function elevated(S: Side, h: House, f: Front, holes: P2[][], y0: number, y1: nu
       for (const [f0, f1] of [[at - 0.3, mid], [mid + 0.9, Y - 2.6]]) for (const q of [-1, 1]) { S.box(x + q * (b - 1) - 1, x + q * (b - 1) + 1, f0, f0 + 1.2, 0, 0.7, TRIM); for (const d of [0.45, 1.55]) { const [cx, cz] = S.at(x + q * (b - d), 0.38); S.M.turned(cx, cz, [[0.32, f0 + 1.2], [0.27, f1 - 0.4], [0.4, f1]], close ? 12 : 6, TRIM); } }
       for (const y2 of [mid, Y - 2.6]) { S.box(x - b, x + b, y2, y2 + 0.6, 0, 0.75, TRIM); S.box(x - b - 0.2, x + b + 0.2, y2 + 0.6, y2 + 0.9, 0, 0.95, TRIM); }
       const niche = head(x, 2.4, mid + 1.2, Y - 4.6, 0.5, 8); S.plate(niche, 0.05, ACCENT); S.band(arch(x, 2.4, Y - 4.6, 0.5, 8), arch(x, 3, Y - 4.6, 0.5, 8), 0.3, TRIM);
-      const [cx, cz] = S.at(x, 0.35), f0 = mid + 1.3; S.M.turned(cx, cz, [[0.75, f0], [0.7, f0 + 0.6], [1, f0 + 1.3], [0.85, f0 + 2.1], [0.7, f0 + 2.8], [0.25, f0 + 3.1], [0.3, f0 + 3.5], [0.12, f0 + 3.95], [0, f0 + 4.1]], 10, IRON);
+      const [cx, cz] = S.at(x, 0.42), f0 = mid + 1.25; S.box(x - 0.95, x + 0.95, f0 - 0.1, f0 + 0.15, 0.05, 1.3, TRIM); S.box(x - 0.75, x + 0.75, f0 + 0.15, f0 + 2.6, 0.06, 0.24, IRON); figure(S.M, 'pope', cx, cz, f0 + 0.15, S.e.dx, S.e.dz, Math.min(4.2, (Y - 4.6 - f0) * 1.05), IRON, 1, close);
       const bow = arch(x, 2 * b, Y - 1.7, 0.17, 8); S.plate(bow, 0.6, TRIM); S.rim(bow, 0.6, 0, TRIM, true);
     }
     holes.push(a);
   }
-  const r = f.arches;
-  if (r && foot !== 'over') for (const x of spots(undefined, r.step, r.from ?? 0, r.to ?? L)) {
+  const r = f.arches, has = (f.gates ?? []).some((g) => L >= g.at + g.wide / 2 + 0.3); // (what ends beside the great door goes on to the corner where there is none)
+  if (r && foot !== 'over') for (const x of spots(undefined, r.step, r.from ?? 0, has ? r.to ?? L : L)) {
     const at = lie(x) + 0.04, y = at + r.high - r.wide * r.rise;
     if (!free(x, r.wide, at, at + r.high) || at + r.high > y1 - 0.5 || S.e.gap < 1.6) continue;
     const a = head(x, r.wide, at, y, r.rise, n);
     S.rim(a, 0, -0.7, BLANK); S.dark(a, -0.6); line(arch(x, r.wide, y, r.rise, n), 0.3); holes.push(a);
   }
+  if (r?.columns && foot !== 'foot') {
+    // half columns between the arches, and flat ones over them
+    const all = spots(undefined, r.step, 0, L), gap = all.length > 1 ? all[1] - all[0] : r.step, [s0 = 9, s1 = s0 + 0.9, s2 = 99] = f.strings ?? [], end = Math.min(y1, G + s2);
+    for (let i = 0; i <= all.length; i++) {
+      const u = Math.min(L - 0.4, Math.max(0.4, (all[0] ?? 0) - gap / 2 + gap * i)), foot0 = lie(u), [cx, cz] = S.at(u, 0.12);
+      if (S.e.gap >= 1.6) { S.box(u - 0.62, u + 0.62, foot0 - 0.2, foot0 + 1.1, 0, 0.8, TRIM); S.M.turned(cx, cz, [[0.54, foot0 + 1.1], [0.46, foot0 + 1.35], [0.4, G + s0 - 1.1], [0.46, G + s0 - 1], [0.62, G + s0 - 0.25], [0.62, G + s0]], close ? 14 : 8, BLANK); }
+      S.box(u - 0.42, u + 0.42, G + s1, end - 0.7, 0, 0.16, TRIM, false); S.box(u - 0.55, u + 0.55, end - 0.7, end, 0, 0.26, TRIM);
+    }
+  }
   for (const w of f.rows) {
     const y = G + w.y, rise = w.rise ?? 0.5;
     if (!here(y) || y + w.high > y1 - 0.3) continue;
-    for (const x of spots(w.at, w.step ?? 5.4, w.from ?? 0, w.to ?? L)) {
+    for (const x of spots(w.at, w.step ?? 5.4, w.from ?? 0, has ? w.to ?? L : L)) {
       if (!free(x, w.wide + 0.4, y - 0.2, y + w.high + 0.2)) continue;
       if (w.lights > 1 && !w.bare) { holes.push(lights(S, x, w.wide, y, w.high, w.lights, rise, close, !stone, w.gable)); continue; }
       const m = w.lights, one = w.wide / m, wide = m > 1 ? one * 0.8 : w.wide;
@@ -278,6 +288,17 @@ export function machicoulis(M: Mesh, ring: ArrayLike<number>, wide: ArrayLike<nu
   }
 }
 
+/** A wall of a family's tower: nothing on it but the holes its builders' beams left, by twos, and here and there a slit. */
+export function towerwall(M: Mesh, h: House, e: Edge, top: number): void {
+  const L = e.L, low = h.foot, S = new Side(M, e, low, top - low);
+  if (L < 0.05) return;
+  S.plate([[0, low], [0, top], [L, top], [L, low]], 0, BLANK);
+  if (h.far > 0 || L < 2) return;
+  const hole = (x: number, y: number, w: number, t: number): void => S.dark([[x - w / 2, y], [x - w / 2, y + t], [x + w / 2, y + t], [x + w / 2, y]], 0.012);
+  for (let y = h.ground + 5.2, i = 0; y < top - 1.2; y += 2.15, i++) for (const q of [0.22, 0.78]) hole(L * q + 0.12 * Math.sin(i * 7.3 + q * 9 + e.x), y + 0.1 * Math.sin(i * 3.1 + e.z), 0.2, 0.22);
+  for (let y = h.ground + 11, i = 0; y < top - 5; y += 9.5, i++) hole(L * (i & 1 ? 0.42 : 0.56), y, 0.32, 1.3);
+}
+
 /** The open chapel at such a hall's foot: an arch of marble in every side that no house stands against, a cornice, a low roof of lead. Gives its height. */
 export function openchapel(M: Mesh, h: House, top: number): number {
   if (h.fort?.bays) return loggia(M, h, top);
@@ -319,7 +340,7 @@ export function openchapel(M: Mesh, h: House, top: number): number {
 
 /** A loggia: round arches on piers bundled of shafts, shields between them, a cornice on small arches and a parapet of stone. */
 function loggia(M: Mesh, h: House, top: number): number {
-  const p = h.rings[0], low = h.foot, floor = h.ground + 0.5, tall = top - floor, eaves = floor + tall * 0.82, shut = (e: Edge): boolean => e.beside > h.ground + 3 || e.gap < 1.5 || e.L < 3.5;
+  const p = h.rings[0], low = h.foot, floor = h.ground + 0.5, tall = top - floor, eaves = floor + tall * 0.82, shut = (e: Edge): boolean => e.beside > h.ground + 3 || e.gap < 5 || e.L < 3.5;
   for (const e of h.edges) {
     const S = new Side(M, e, low, top - low), L = e.L, box: P2[] = [[0, low], [0, eaves], [L, eaves], [L, low]];
     if (L < 0.05) continue;
@@ -336,7 +357,7 @@ function loggia(M: Mesh, h: House, top: number): number {
   }
   M.level([Array.from(p)], floor, TRIM); M.level([Array.from(p)], floor + tall * 0.8, BLANK, false);
   const w = Array.from(p); // the cornice, and the parapet over it
-  for (const e of h.edges) { const S = new Side(M, e, low, top - low), out = shut(e) ? 0 : 0.6; if (e.L < 0.05) continue; if (out) { for (let u = 0.4; u < e.L; u += 0.95) S.box(u - 0.14, u + 0.14, eaves - 0.55, eaves, 0, 0.45, TRIM); S.box(-0.5, e.L + 0.5, eaves, eaves + 0.35, -0.3, out, TRIM); S.box(-0.3, e.L + 0.3, eaves + 0.35, top - 0.2, -0.3, 0.3, BLANK); S.box(-0.4, e.L + 0.4, top - 0.2, top, -0.4, 0.42, TRIM); } else S.plate([[0, eaves], [0, top], [e.L, top], [e.L, eaves]], 0, BLANK); }
+  for (const e of h.edges) { const S = new Side(M, e, low, top - low), out = shut(e) ? 0 : 0.6; if (e.L < 0.05) continue; if (out) { for (let u = 0.4; u < e.L; u += 0.95) S.box(u - 0.14, u + 0.14, eaves - 0.55, eaves, 0, 0.45, TRIM); S.box(-0.5, e.L + 0.5, eaves, eaves + 0.35, -0.3, out, TRIM); S.box(-0.3, e.L + 0.3, eaves + 0.35, eaves + 0.75, -0.3, 0.3, BLANK); if (out) for (let u = -0.1, k = 0; u < e.L + 0.2; u += 0.55, k++) S.box(u - (k % 6 ? 0.1 : 0.27), u + (k % 6 ? 0.1 : 0.27), eaves + 0.7, top - 0.15, -0.1, 0.18, BLANK); else S.box(-0.3, e.L + 0.3, eaves + 0.7, top - 0.2, -0.3, 0.3, BLANK); S.box(-0.4, e.L + 0.4, top - 0.2, top, -0.4, 0.42, TRIM); } else S.plate([[0, eaves], [0, top], [e.L, top], [e.L, eaves]], 0, BLANK); }
   M.level([w], eaves + 0.5, LEVEL);
   return top;
 }
