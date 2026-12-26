@@ -13,7 +13,8 @@ import { draft, forget, from, ready, Rest, type Step, type Told } from './draft'
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
-import { eyed, guesses as places_, QUESTION } from './reveal/guesses';
+import { closer, NEAR } from './reveal/closer';
+import { again as onMap, eyed, type Guess, guesses as places_, question } from './reveal/guesses';
 import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
@@ -287,21 +288,35 @@ function waits(s: Shot | null): void {
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
 }
 /** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
-function asks(s: Shot): void {
-  const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' });
-  const copy = el('button', { type: 'button', class: 'main', onclick: () => { void navigator.clipboard.writeText(QUESTION).then(() => { copy.textContent = 'Copied. Copy it again'; }, () => { field.value = QUESTION; field.select(); aside.textContent = 'Copy it from the field above, then empty the field.'; }); } }, 'Copy the question');
+function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess): void {
+  const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' }), map = el('button', { type: 'button', class: 'main', disabled: true }, 'Drawing the map');
+  let asked = question(new URL('spot/', location.href).href);
+  if (named) void closer(named, s.eyed, AbortSignal.timeout(30000)).then(({ picture, words }) => {
+    asked = onMap(words);
+    // (a drawn map can also be dragged into the chat, or saved)
+    const name = 'map.png', url = URL.createObjectURL(picture), save = () => { el('a', { href: url, download: name }).click(); map.textContent = 'Saved as map.png'; };
+    map.replaceWith(el('img', { class: 'map', src: url, alt: 'The map for your AI' }), map);
+    map.disabled = copy.disabled = false;
+    map.textContent = 'Copy the map';
+    map.onclick = () => { void navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]).then(() => { map.textContent = 'Copied. Copy it again'; }, save); };
+  }).catch(() => { map.textContent = 'The map didn\u2019t come'; });
+  const copy = el('button', { type: 'button', class: 'main', onclick: () => { void navigator.clipboard.writeText(asked).then(() => { copy.textContent = 'Copied. Copy it again'; }, () => { field.value = asked; field.select(); aside.textContent = 'Copy it from the field above, then empty the field.'; }); } }, 'Copy the question');
   const read = (): void => {
     const all = places_(field.value);
     if (all === 'ask') { back(); lying.querySelector('p')!.prepend('Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this? '); return; }
     if (!all) { aside.textContent = field.value.trim() ? 'There is no place in that. It needs the lines that begin with PLACE.' : ''; return; }
     if (now) home();
-    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all, eyed: eyed(field.value) })); // (the same photo, not a copy: the page lets go of the picture of any other)
+    const told_ = eyed(field.value);
+    if (named && !told_.line.length && s.eyed) told_.line = s.eyed.line;
+    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: [...all, ...(named ? (s.guesses ?? []).filter((g) => !all.some((n) => metres(n, g) < 1000 * g.radius)) : [])].slice(0, 5), eyed: { ...s.eyed, ...told_ } })); // (the same photo, not a copy: the page lets go of the picture of any other)
   };
   const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
-  lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
+  if (named) lying.replaceChildren(el('h2', {}, 'Show it the map'), el('p', {}, 'With a map your AI can often find the very corner. Paste both into the same chat, and its answer here. ', word('Back', back)), el('div', { class: 'both' }, map, copy), field, aside);
+  else lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
   document.body.toggleAttribute('data-asks', true);
   dispatchEvent(new Event('resize'));
-  copy.focus({ preventScroll: true });
+  copy.disabled = !!named;
+  (named ? field : copy).focus({ preventScroll: true });
 }
 for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEventListener(k, (e) => {
   if (!e.dataTransfer?.types.includes('Files')) return;
@@ -404,6 +419,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = undefined; waits(photo); },
+    closer: photo.guesses && photo.guesses[0].radius > NEAR && photo.guesses[0].radius <= 10 ? () => { const [g] = photo.guesses!; home(); waits(photo); asks(photo, g); } : undefined,
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,
   }) : null;

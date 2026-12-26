@@ -9,7 +9,7 @@
 //
 // It is written within the very pass that will draw with it, for what comes out depends on that: its outputs, its lights. The card gets nothing until it is drawn.
 //
-// Switch: ?written=ahead does so. Without it every shader waits until its thing is first in view, and is written in one go. (Off until a real card has shown it.)
+// Switch: ?written=wanted. Every shader waits then until its thing is first in view, and is written in one go. (GitHub's Mac, a ride at Dumbo, 2026-12-25: 31 frames a second and 8 stops with it, 20 and 12 without.)
 import type * as THREE from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,7 +38,7 @@ export class Written {
   constructor(private readonly r: N, private readonly scene: THREE.Scene) {
     const n = r._nodes;
     this.can = !!(n?._createNodeBuilder && n._createNodeBuilderState && n.nodeBuilderCache && n.getForRenderCacheKey && r._objects?.createRenderObject);
-    this.on = this.can && new URLSearchParams(location.search).get('written') === 'ahead';
+    this.on = this.can && new URLSearchParams(location.search).get('written') !== 'wanted';
   }
 
   /** Is there still something to be written? */

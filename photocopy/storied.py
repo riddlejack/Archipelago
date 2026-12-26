@@ -98,8 +98,8 @@ def _told(q: dict, skin: int):
     return v * min(1, .62 / float(v.max())), fa.ASHLAR
 
 
-def storeys(found: list, ground: float, base: float, name=None, spot=()) -> list[SimpleNamespace]:
-    """What is built of a pile: storeys with their sides, heights, stones, and what the last one ends in."""
+def storeys(found: list, ground: float, base: float, name=None, spot=(), own=None) -> list[SimpleNamespace]:
+    """What is built of a pile: storeys with their sides, heights, stones, and what the last one ends in. `own`: the cut stone of the church it belongs to."""
     from . import buildings as B
     known, top = _known(name, spot), _high(found[-1][0])
     turn = roofs.principal(max((g.minimum_rotated_rectangle for _, g in found[:2]), key=lambda g: g.area))[0]
@@ -116,10 +116,11 @@ def storeys(found: list, ground: float, base: float, name=None, spot=()) -> list
             rise = min(q.get("roof_height") or (1.5 * side if q.get("roof_shape") in ("dome", "onion") else .8 * side), .8 * (y1 - (q.get("min_height") or 0)))
         y1 = y1 - rise if not known or i >= len(known["at"]) else known["at"][i] * top
         metal = q.get("facade_material") in ("metal", "copper") or bool(COPPER.search(str(q.get("roof_material")))) or side < .3 * w0
-        skin = fa.BRICK if not eight or known and i == 0 else fa.ASHLAR
+        cut = q.get("facade_material") in ("stone", "sandstone", "limestone")  # (Brabant built of pale stone from the ground up: Antwerp)
+        skin = fa.BRICK if not cut and (not eight or known and i == 0) else fa.ASHLAR
         told = None if known else _told(q, skin)
         if told is None:
-            stone = known["stone"][i] if known and i < len(known["stone"]) else BRICK if skin == fa.BRICK else PALE
+            stone = known["stone"][i] if known and i < len(known["stone"]) else BRICK if skin == fa.BRICK else cut and own or PALE
             told = np.array(fa.linear(stone)), skin
         roof = B.tag_colour(q.get("roof_color"))
         if roof is not None and max(roof) - min(roof) < .06 or roof is None:
