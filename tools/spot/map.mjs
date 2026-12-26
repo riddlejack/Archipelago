@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// WHERE EXACTLY DID THE PHOTOGRAPHER STAND? A plain map of one place to hold a photo against: houses with their heights, streets, water, woods, height lines,
+// WHERE EXACTLY DID THE PHOTOGRAPHER STAND? A plain map of one place to hold a photo against: houses with their heights, streets, water, woods, cliffs, walls, height lines,
 // shops and churches by name, and a grid to read latitude and longitude off. For agents: whoever knows the town from a look at the photo finds the corner on this.
 //
 //   node tools/spot/map.mjs --at 47.5626,13.6493 --km 0.5 [--mark 47.5631,13.6488,210,65]... [--out map.png]
 //
 //   --km      from the middle to the edge of the map, 0.1 to 20. Begin with the radius you are sure of, then once more with 0.15 to 0.3 round the spot
+//   --plain   without the cliffs, walls and single trees, two to five seconds sooner
 //   --mark    a spot you have in mind; with the bearing it looks (degrees clockwise from north) and how wide it sees (degrees) it is drawn as a cone.
 //             What stands inside the cone must be what the photo shows, in the same order from left to right
 //
-// Prints what is named there with its place, nearest first. The map is OpenStreetMap's (openstreetmap.org/copyright), its tiles OpenFreeMap's, the heights Mapzen's open ones; nothing of the photo
+// Prints what is named there with its place, nearest first. The map is OpenStreetMap's (openstreetmap.org/copyright), its tiles OpenFreeMap's, the heights Mapzen's open ones, the cliffs and
+// walls come through Overpass; nothing of the photo
 // is sent anywhere. Needs Chrome.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,10 +21,10 @@ import { inflateSync } from 'node:zlib';
 import { chrome } from './chrome.mjs';
 
 const me = fileURLToPath(import.meta.url), argv = process.argv.slice(2), marks = [], flags = {};
-for (let i = 0; i < argv.length; i += 2) { const k = argv[i].replace(/^--/, ''); if (k === 'mark') marks.push(argv[i + 1].split(',').map(Number)); else flags[k] = argv[i + 1]; }
+for (let i = 0; i < argv.length; i += 2) { const k = argv[i].replace(/^--/, ''); if (k === 'plain') { i--; continue; } if (k === 'mark') marks.push(argv[i + 1].split(',').map(Number)); else flags[k] = argv[i + 1]; }
 const stop = (why) => { console.error(why); process.exit(2); };
 const [lat, lon] = (flags.at ?? '').split(',').map(Number), km = Math.min(20, Math.max(0.1, +(flags.km ?? 0.5)));
-if (!(Math.abs(lat) < 85 && Math.abs(lon) <= 180) || marks.some((m) => m.length < 2 || m.some((v) => !Number.isFinite(v)))) stop(readFileSync(me, 'utf8').split('\n').slice(1, 14).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+if (!(Math.abs(lat) < 85 && Math.abs(lon) <= 180) || marks.some((m) => m.length < 2 || m.some((v) => !Number.isFinite(v)))) stop(readFileSync(me, 'utf8').split('\nimport ')[0].split('\n').slice(1).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
 // (Node only asks a proxy when told to before it starts)
 if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) process.exit(spawnSync(process.execPath, [me, ...argv], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } }).status ?? 1);
 
@@ -83,6 +85,22 @@ const upAt = (x, y) => {
   const u = (x0 + x / scale) * hn * 256 - 0.5, v = (y0 + y / scale) * hn * 256 - 0.5, i = Math.floor(u), j = Math.floor(v), one = (a, b) => land.get(`${a >> 8},${b >> 8}`)?.[(b & 255) * 256 + (a & 255)] ?? NaN, s = u - i, t = v - j;
   return (one(i, j) * (1 - s) + one(i + 1, j) * s) * (1 - t) + (one(i, j + 1) * (1 - s) + one(i + 1, j + 1) * s) * t;
 };
+/** What the tiles leave out and a photo shows: cliffs, walls, hedges, single trees, pylons, the exact line of the shore. Whoever answers first; none in time: a map without them. */
+const more = (async () => {
+  if (km > 2.5 || argv.includes('--plain')) return [];
+  const box = [latAt(y0 + 2 * half), lonAt(x0), latAt(y0), lonAt(x0 + 2 * half)].map((v) => v.toFixed(5)).join(',');
+  const q = `[out:json][timeout:8][bbox:${box}];(nw[natural];nw[barrier];nw[man_made];nw[power];nw[historic];way[highway=steps];);out geom qt 3000;`, until = Date.now() + 5000, busy = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // (free servers, often too busy for a moment: each is asked up to three times)
+  const over = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'].map(async (u) => {
+    for (let k = 0; k < 3; k++) {
+      const r = await fetch(u, { method: 'POST', headers: { 'user-agent': 'photocopy-map', 'content-type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(q)}`, signal: AbortSignal.timeout(Math.max(1, until - Date.now())) });
+      if (r.ok) { const got = await r.json(); if (!got.remark) return got.elements.filter(({ type, tags: t = {} }) => (type === 'way' || !/^(tree|shrub)$/.test(t.natural ?? '') || km <= 0.4) && !/^(water|wood|scrub|grassland|heath|wetland)$/.test(t.natural ?? '') && (type === 'way' || !t.barrier)); }
+      await busy(500 + 500 * k);
+    }
+    throw new Error('busy');
+  });
+  return Promise.any(over).catch(() => null);
+})();
 const all = {}, seen = new Set();
 for (const t of (await Promise.all(jobs)).filter(Boolean)) for (const [name, fs] of Object.entries(t.layers)) for (const f of fs) {
   const parts = f.parts.map((p) => p.map(([u, v]) => [((t.tx + u) / n - x0) * scale, ((t.ty + v) / n - y0) * scale]));
@@ -125,6 +143,26 @@ if (km <= 3) for (const f of all.building ?? []) if (f.type === 3) {
 }
 // (names that are not in latin letters come with the english one, where there is one)
 const called = (t) => (t.name && t.name_en && t.name_en !== t.name && /[^\u0000-\u024f]/.test(t.name) ? `${t.name} (${t.name_en})` : t.name ?? t.name_en), named = [];
+// what the tiles leave out
+const extra = await more;
+if (!extra) console.error('(cliffs, walls and single trees did not come in time: the map is without them)');
+for (const e of extra ?? []) {
+  const t = e.tags ?? {}, to = (g) => [(mx(g.lon) - x0) * scale, (my(g.lat) - y0) * scale], g = e.type === 'node' ? [to(e)] : (e.geometry ?? []).filter(Boolean).map(to), shut = g.length > 3 && g[0][0] === g[g.length - 1][0] && g[0][1] === g[g.length - 1][1], path = `M${g.map(([x, y]) => `${f1(x)} ${f1(y)}`).join('L')}`;
+  if (!g.length) continue;
+  const draw = (colour, w, dash = '') => svg.push(`<path d="${path}" fill="none" stroke="${colour}" stroke-width="${f1(w)}"${dash && ` stroke-dasharray="${dash}"`}/>`), n = t.natural, m = t.man_made, spotted = (c, r = 4) => svg.push(`<circle cx="${f1(g[0][0])}" cy="${f1(g[0][1])}" r="${f1(r)}" fill="${c}" stroke="#fff" stroke-width=".8"/>`);
+  if (g.length > 1) {
+    if (n === 'cliff') { // (it falls away on its right)
+      draw('#5b3a1e', 2.5); let ticks = '';
+      for (let i = 0, left = 0; i + 1 < g.length; i++) { const [ax, ay] = g[i], [bx, by] = g[i + 1], l = Math.hypot(bx - ax, by - ay); if (!l) continue; for (; left < l; left += 11) { const x = ax + ((bx - ax) * left) / l, y = ay + ((by - ay) * left) / l; ticks += `M${f1(x)} ${f1(y)}l${f1((-(by - ay) / l) * 8)} ${f1(((bx - ax) / l) * 8)}`; } left -= l; }
+      svg.push(`<path d="${ticks}" stroke="#5b3a1e" stroke-width="1.6"/>`);
+    } else if (n === 'coastline') draw('#2b6ca3', 2.2);
+    else if (n === 'tree_row') draw('#5f9a4a', Math.max(4, 4 * px), '1 7'); else if (/beach|sand|shingle/.test(n ?? '')) { if (shut) svg.push(`<path d="${path}" fill="#f0dc9a" opacity=".7"/>`); } else if (/rock/.test(n ?? '')) { if (shut) svg.push(`<path d="${path}" fill="#b9aea1" opacity=".7"/>`); }
+    else if (t.barrier === 'hedge') draw('#4f8a3c', 3); else if (/wall/.test(t.barrier ?? '')) draw('#4b4540', t.barrier === 'city_wall' ? 5 : 2.2); else if (t.barrier && km <= 0.4) draw('#8a7f74', 1, '3 3');
+    else if (t.power) draw('#b3405f', 1.3, '14 5'); else if (t.highway === 'steps') draw('#b0452c', Math.max(3, 2.5 * px), '2 3'); else if (/pier|breakwater|groyne/.test(m ?? '')) draw('#7d7467', Math.max(3, 3 * px));
+  } else if (n === 'tree') spotted('#5f9a4a', Math.max(3.5, 2.2 * px)); else if (t.power) spotted('#b3405f', 3); else if (/rock|stone/.test(n ?? '')) spotted('#7d7467', 4);
+  const kind = t.historic ?? (/lighthouse|tower|mast|chimney|windmill|cross/.test(m ?? '') ? m : /arch|cave_entrance|spring|cliff|beach|rock|stone/.test(n ?? '') ? n : null), name = called(t), p = g[g.length >> 1];
+  if (kind && inside(p) && (name || !/cliff|beach|rock|stone/.test(kind))) { const key = `${kind} ${name ?? p}`; if (!seen.has(key)) { seen.add(key); words.push({ at: p, text: `${name ?? kind}${t.height ? ` ${t.height} m` : ''}`, size: 15, colour: '#5b3a1e', rank: name ? 12 : 30, dot: true }); named.push({ dist: metres(at(p), [lat, lon]), line: `${at(p).map((v) => v.toFixed(5)).join(', ')}  ${kind}: ${name ?? '(no name)'}${t.height ? `, ${t.height} m high` : ''}` }); } }
+}
 const middle = (f) => { const p = f.parts.reduce((a, b) => (b.length > a.length ? b : a), []); return f.type === 1 ? p[0] : p[p.length >> 1]; };
 for (const [layer, size, colour, rank] of [['place', 24, '#222', 0], ['mountain_peak', 17, '#6b3f14', 5], ['water_name', 19, '#1c5b8f', 4], ['waterway', 16, '#1c5b8f', 8], ['transportation_name', 16, '#333', 10], ['park', 16, '#2d6a2d', 9], ['poi', 15, '#7a1f5c', 20]]) for (const f of all[layer] ?? []) {
   const name = called(f.tags) ?? (layer === 'transportation_name' ? f.tags.ref : null), p = middle(f), kind = layer === 'poi' ? (f.tags.subclass ?? f.tags.class) : f.tags.class ?? layer;
