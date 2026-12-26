@@ -150,6 +150,19 @@ export function offset(p: number[], out: (i: number) => number): number[] {
 }
 
 type V3 = readonly [number, number, number];
+/** What a hall, its tower or its chapel has on it of marble, copper and plaster: records of their own, for one house has one stone. */
+function adorned(M: Mesh, h: House, f: Float32Array, top: number, fort: NonNullable<House['fort']>): void {
+  for (const clock of [false, true]) {
+    M.begin();
+    const c = pale(M, h, top, fort.hall, fort.bells, fort.is === 'tower' && fort.toothed && !fort.plain ? headOf(fort) : undefined, h.ground + fort.tip, clock);
+    if (!c) continue;
+    const q = Float32Array.from(f);
+    for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; if (c.accent) q[12 + i] = c.accent[i]; }
+    if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; }
+    q[33] = Math.max(top, h.ground + fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]);
+  }
+}
+
 /** What a roof does to the walls under it: which edges are gables, and how far along and how high their peak is. */
 interface Roofed { peak: Map<number, [number, number]>; over: (i: number) => number }
 
@@ -189,7 +202,7 @@ export function raise(M: Mesh, h: House): boolean {
     return M.end(f, h.base, top);
   }
   if (h.fort?.extra) { const tip = near ? extra(M, h, h.fort.extra) : top; f[33] = tip; f[37] = 1; return M.end(f, h.base, tip); }
-  if (h.fort?.is === 'chapel' && near) { const tip = openchapel(M, h, top); f[33] = top; f[37] = 1; return M.end(f, h.base, tip); }
+  if (h.fort?.is === 'chapel' && near) { const tip = openchapel(M, h, top); f[33] = top; f[37] = 1; const stands = M.end(f, h.base, tip); adorned(M, h, f, top, h.fort); return stands; }
   if (f[15] > 2.5 && f[15] < 3.5) { // a church's windows are as tall as its walls let them be, and high up
     const t = tiers(h.ground, top).storey;
     f[21] = Math.min(8, Math.max(1.2, t * 0.5)); f[22] = Math.min(9, t * 0.32); f[20] = Math.min(1.9, Math.max(0.7, f[21] * 0.32));
@@ -438,12 +451,7 @@ export function raise(M: Mesh, h: House): boolean {
   f[37] = shape === 'flat' ? 1 : 0;
   if (h.lean) leaned(M, h, from);
   const stands = M.end(f, h.base, f[33]);
-  // (marble, copper and plaster on it: a record of their own, for one house has one stone)
-  if (h.fort && near) for (const clock of [false, true]) {
-    M.begin();
-    const c = pale(M, h, top, h.fort.hall, h.fort.bells, h.fort.is === 'tower' && h.fort.toothed && !h.fort.plain ? headOf(h.fort) : undefined, h.ground + h.fort.tip, clock);
-    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; if (c.accent) q[12 + i] = c.accent[i]; } if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
-  }
+  if (h.fort && near) adorned(M, h, f, top, h.fort);
   if (!footed) return stands;
   // (its foot is of another stone, and a house here is of one: so it is a house of its own)
   const q = Float32Array.from(f), told = h.fort?.hall?.foot, low = told ? h.ground + told.to : floorsOf(h.ground, top - overhang(h)).first;

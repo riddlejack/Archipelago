@@ -265,8 +265,8 @@ function elevated(S: Side, h: House, f: Front, holes: P2[][], y0: number, y1: nu
 
 /** A band that follows an arch on a wall which lies back at D. */
 const hoop = (S: Side, D: number, a: readonly P2[], b: readonly P2[], o: number, kind: number): void => { S.plate([...b, ...[...a].reverse()], o, kind); S.rim(b, o, D, kind, true); S.rim(a, o, D, kind); };
-/** What one sees through the open arches of a known hall, of pale plaster: the walk behind them with its doors and windows, or a vault with steps up to a door and an old
- *  painting over it. False where it has none. */
+/** What one sees through the open arches of a known hall, of pale plaster: the walk behind them with its doors and windows, or a vault with steps up
+ *  to a door. False where it has none. */
 export function inner(M: Mesh, h: House, top: number): boolean {
   let any = false;
   for (const e of h.edges) {
@@ -281,7 +281,6 @@ export function inner(M: Mesh, h: House, top: number): boolean {
       for (let i = 0; i < many; i++) S.box(x - w, x + w, at, at + up * (i + 1), D + 0.02, D + 0.38 * (many - i), TRIM);
       const f0 = at + up * many, m = Math.min(2.1, 0.3 * g.wide);
       S.plate(head(x, m, f0, f0 + 1.7, 0.5, 8), D + 0.05, TIMBER); hoop(S, D, arch(x, m, f0 + 1.7, 0.5, 8), arch(x, m + 0.5, f0 + 1.7, 0.5, 8), D + 0.1, ACCENT); for (const q of [-1, 1]) S.plate([[x + q * (m / 2 + 0.125) - 0.125, f0], [x + q * (m / 2 + 0.125) - 0.125, f0 + 1.7], [x + q * (m / 2 + 0.125) + 0.125, f0 + 1.7], [x + q * (m / 2 + 0.125) + 0.125, f0]], D + 0.1, ACCENT);
-      S.plate([[x - 0.42 * w, y + 0.12 * w], [x - 0.42 * w, y + 0.6 * w], [x + 0.42 * w, y + 0.6 * w], [x + 0.42 * w, y + 0.12 * w]], D + 0.03, ACCENT); S.plate([[x - 0.36 * w, y + 0.16 * w], [x - 0.36 * w, y + 0.56 * w], [x + 0.36 * w, y + 0.56 * w], [x + 0.36 * w, y + 0.16 * w]], D + 0.05, TRIM);
       for (const q of [-1, 1]) { const u = x + q * (w - 0.25); S.box(u - 0.25, u + 0.25, at, at + 0.5, D + 0.38 * many, -0.8, TRIM); }
     }
     const r = f.arches;
