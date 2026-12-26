@@ -70,6 +70,7 @@ export function inlaid(M: Mesh, h: House, e: Edge, y0: number, y1: number, top: 
       if (front && s === 0) continue;
       if (open) for (let i = 1; i < m; i += 3) strip(W * i - 0.3, W * i + 0.3, sill, sill + 2.1, IRON, 0.015); // (small doors onto the walk behind them)
       for (let i = 0; i <= m; i++) { const c = at(W * i, out - 0.09); M.box(c[0], c[1], e.dx, e.dz, 0.11, 0.09, sill, spring, TRIM); M.box(c[0], c[1], e.dx, e.dz, 0.17, 0.12, spring - 0.05, spring + 0.16, TRIM); }
+      if (!free && !front && spring - sill > 1.6) for (let i = 1; i < m; i += s ? 3 : 4) lancet(M, (u, q) => at(u, q), W * (i + 0.5), Math.min(0.42, half * 0.45), sill + (spring - sill) * 0.3, spring + half * 0.35, false, false); // (a narrow window under every third arch)
       const a = at(0, out), b = at(L, out);
       M.upright(a[0], a[1], b[0], b[1], lid - 0.22, v1 - 0.4, v1 - 0.4, TRIM);
       for (let i = 0; i < m; i++) for (let j = 0; j < parts; j++) {
