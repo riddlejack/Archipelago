@@ -3,6 +3,7 @@
 
   photocopy/sources/laid.xz       for finished places: the numbers of the ways that say "sett", "cobblestone" or "unhewn_cobblestone" (sources/laid.py reads it)
   viewer/src/draft/laid-table.ts  for drafts, whose tiles don't say which ways they were made from: where stones as they were found are at home (draft/laid.ts)
+  SCRATCH/laid                    for drafts, as tall/laid in the site data: where the middle of each such street lies, 3 MB for the world, of which a draft reads one square of 2.5 degrees
 
   python viewer/tools/laid.py SCRATCH          # an hour with 10 jobs; what is done stays in SCRATCH, so it can be stopped and begun again
 
@@ -11,6 +12,7 @@ their surface, and the nodes for where the middle of each such way lies. "cobble
 counted among the round ones where, of those round it that do say which (within some 25 km, or 100 or 300 where that is under twenty), more are round.
 """
 import base64
+import json
 import lzma
 import os
 import sys
@@ -26,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORDS = {"sett": 0, "cobblestone": 1, "cobblestone:flattened": 1, "unhewn_cobblestone": 2}
 CELL, WIDE, ENOUGH = .02, (.25, 1, 3), 20  # degrees; and how many streets hereabouts must say which before they are asked
 AHEAD, JOBS = 12_000_000, 10
+SQUARE = 2.5  # degrees
 
 
 class Far:
@@ -173,16 +176,17 @@ def main(scratch: Path) -> None:
         np.save(scratch / "want.npy", np.unique(W[:, 2]))
         first = min(int(p.stem) for p in (scratch / "ways").glob("[0-9]*[0-9].npy") if p.stat().st_size > 200)
         _each(pool, spots, [(i, scratch / "nodes" / f"{i}.npy", scratch / "want.npy") for i in range(first + 1)], "nodes")
-    bake(W, np.concatenate([np.load(p) for p in sorted((scratch / "nodes").glob("[0-9]*[0-9].npy"))]))
+    bake(W, np.concatenate([np.load(p) for p in sorted((scratch / "nodes").glob("[0-9]*[0-9].npy"))]), scratch)
 
 
-def bake(W, N) -> None:
+def bake(W, N, scratch: Path) -> None:
     """W: (way, word, its middle node); N: (node, latitude, longitude)."""
     N = N[np.argsort(N[:, 0])]
     at = np.searchsorted(N[:, 0], W[:, 2]).clip(0, len(N) - 1)
     on = N[at, 0] == W[:, 2]
     word, lat, lon = W[on, 1], N[at[on], 1], N[at[on], 2]
     own = round_ones(word, lat, lon)
+    squares(word, lat, lon, own, scratch / "laid")
     meant = W[:, 1].copy()
     meant[np.flatnonzero(on)[own]] = 2
     lists = [np.unique(W[meant == k, 0]) for k in range(3)]
@@ -197,6 +201,21 @@ def bake(W, N) -> None:
     (ROOT / "viewer/src/draft/laid-table.ts").write_text("// Baked by viewer/tools/laid.py: (c) OpenStreetMap contributors, ODbL.\n"
                                                          f"export default '{base64.b64encode(table).decode()}';\n")
     print(f"{len(W):,} ways, {on.mean():.1%} of them found on the ground; {own.sum():,} of round stones in {len(cells):,} cells")
+
+
+def squares(word, lat, lon, own, out: Path) -> None:
+    """For the drafts' data: each such street's middle, in squares of `SQUARE` degrees (draft/laid.ts reads them)."""
+    out.mkdir(parents=True, exist_ok=True)
+    n = round(360 / SQUARE)
+    u, v = (lat + 90) / SQUARE, ((lon + 180) / SQUARE) % n
+    key = np.floor(u).astype(np.int64) * n + np.floor(v).astype(np.int64)
+    at = (np.floor(u % 1 * 65536).astype("<u4") << 16) | np.floor(v % 1 * 65536).astype("<u4")
+    order = np.lexsort((at, own, key))
+    key, at, own = key[order], at[order], own[order]
+    cut = np.flatnonzero(np.r_[True, np.diff(key) != 0, True])
+    for a, b in zip(cut[:-1], cut[1:]):
+        (out / f"{key[a] // n}_{key[a] % n}.bin").write_bytes(np.r_[np.uint32((~own[a:b]).sum()), at[a:b]].astype("<u4").tobytes())
+    (out / "index.json").write_text(json.dumps([f"{k // n}_{k % n}" for k in key[cut[:-1]].tolist()]))
 
 
 if __name__ == "__main__":

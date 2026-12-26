@@ -1,11 +1,16 @@
 // People on foot, stepped with the traffic: along the walks, waiting at the kerb, crossing when they may, stepping round each other.
 import { rest } from './doings-cast';
 import { DT, byHour, type Traffic } from './traffic';
-import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Roads } from './roads';
+import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Road, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
 import type { FolkDoc } from './folk';
 import type { Doable } from './person-gait';
 import type { Clear } from './doings-site';
+
+/** Metres from the middle of a world to where its edge begins. */
+const EDGE = 280;
+/** Metres from tar to tar: a strip no wider than this between two streets is no pavement. */
+const ISLAND = 9;
 
 export interface Walker {
   id: number; /** how many go together */ size: number; walk: Walk; dir: 1 | -1; s: number; lat: number; keep: number; pace: number; v: number; came: number;
@@ -48,10 +53,22 @@ interface Band { x: number; z: number; r: number }
 const STAIRS = 40;
 interface Round { /** those who go about in company, where they are at a time */ bands?(time: number): Band[]; room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean; /** somebody could step there for a moment, be it off the pavement */ step?(x: number, z: number): boolean }
 
+/** Beyond the middle of a great city most of those who are out do not fit into a world. Where somebody comes, so many of them are there after all; how far off, in metres,
+ *  they are called, and after how many more it is seen to again; and how many parties at most in one frame. */
+const CALLED = 0.6, CALL = 170, AGAIN = 25, AT_ONCE = 50;
+
 export class Walkers {
   readonly list: Walker[] = [];
   readonly standing: Stander[] = [];
   private readonly halts = new Cells<Band>(8);
+  /** of each walk, how many more parties would be standing there, and who they are, once somebody has come near */
+  private readonly more: Float32Array; private readonly called = new Map<number, Stander[]>();
+  private readonly about: Stander[] = []; private readonly seenFrom = { x: 1e9, z: 0 };
+  private readonly calling: [kept: (x: number, z: number, r?: number) => boolean, by: Clear];
+  /** somebody near is still to be called (`around`) */
+  waiting = false;
+  /** how many stand along 100 metres of a pavement toward the edge of the world, at this hour */
+  readonly rim: number;
   private readonly on: Walker[][];
   /** stretches of each walk nobody goes along: a photo was taken across them, or a house stands on them */
   private readonly shut: Cut[];
@@ -61,8 +78,8 @@ export class Walkers {
   /** how many each walk would have at the busiest hour, to 100 m: where most go is where most turn to */
   private readonly much: Float32Array; private readonly full: number;
 
-  /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. */
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, first: Clear = () => false, most = 4200, private readonly pass: Clear = first, life: Life = 'busy') {
+  /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. `grown`: flower beds and hedges. */
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, first: Clear = () => false, most = 4200, private readonly pass: Clear = first, life: Life = 'busy', private readonly grown: Clear = () => false) {
     const all = walks.walks, sum: number[] = [], full = folk?.street ?? 1, h = byHour(folk?.hours.street ?? HOURS, hour) * full;
     this.on = all.map(() => []);
     this.full = full || 1;
@@ -105,7 +122,39 @@ export class Walkers {
       this.list.push(k);
       this.on[w.id].push(k);
     }
+    const less = (CALLED * h) / Math.max(full, 1e-6), edge = all.filter((w, i) => w.c === 'pavement' && far[i] > EDGE), long = edge.reduce((q, w) => q + w.len, 0);
+    this.calling = [(x, z, r) => kept(x, z, r) || first(x, z, r), (x, z, r) => kept(x, z, r) || pass(x, z, r)];
+    this.more = Float32Array.from(all, (_, i) => (life === 'still' ? ((ask[i] - thin(i)) * less) / 1.45 : 0));
+    this.rim = life === 'still' && long > 400 ? (edge.reduce((q, w) => q + w.len * much[w.id], 0) / long) * less : 0;
     this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)), (x, z, r) => kept(x, z, r) || first(x, z, r));
+  }
+
+  /** Those who are standing within sight of a place but were too many for the world: each walk's are worked out once, when somebody first comes near, a few walks in a frame. */
+  around(x: number, z: number): Stander[] {
+    if (!this.waiting && Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) < AGAIN) return this.about;
+    this.seenFrom.x = x; this.seenFrom.z = z;
+    this.waiting = false;
+    this.about.length = 0;
+    let left = AT_ONCE;
+    for (const w of this.walks.walks) {
+      const m = w.n >> 1;
+      if (this.more[w.id] <= 0 || Math.hypot(w.x[m] - x, w.z[m] - z) > CALL + w.len / 2) continue;
+      let l = this.called.get(w.id);
+      if (!l) {
+        if (left <= 0) { this.waiting = true; continue; }
+        const from = this.standing.length, n = Math.floor(this.more[w.id] + hash(w.id, 81));
+        for (let k = 0; k < n; k++) {
+          const i = 20000 + w.id * 41 + k, s = hash(i, 33) * w.len, g = hash(i, 34);
+          if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5) || this.shut[w.id].some(([a, b]) => s > a - 1.5 && s < b + 1.5)) continue;
+          this.halt(i, w, s, g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4, ...this.calling);
+        }
+        l = this.standing.splice(from).filter((p) => !this.round || this.round.room(p.x, p.z, 0.2));
+        left -= n + 1;
+        this.called.set(w.id, l);
+      }
+      this.about.push(...l);
+    }
+    return this.about;
   }
 
   /** One party that has stopped: a few against a wall or in a ring at the edge of the pavement, most on their way along it, wherever they would be walking. `by`: what is kept clear of those. */
@@ -143,7 +192,14 @@ export class Walkers {
   /** Room to stand, off the road and on ground no steeper than the pavements of San Francisco, or on the stairs. */
   private level(w: Walk, x: number, z: number, r: number): boolean {
     const B = this.walks.built, T = this.ground;
-    return w.deck || (T.classAt(x, z) !== ASPHALT && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45));
+    // (on a bridge no further than its pavement goes: the street that comes to it is often broader, and people hung in the air beside Colmar's)
+    if (w.deck) return this.borne(x, z, r);
+    return T.classAt(x, z) !== ASPHALT && !this.grown(x, z, r) && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45);
+  }
+  /** Wholly on the pavement of a bridge's deck. */
+  private borne(x: number, z: number, r: number): boolean {
+    const D = this.roads.decks;
+    return D.paved(x, z) && [0, 1.57, 3.14, 4.71].every((a) => D.paved(x + Math.sin(a) * r, z + Math.cos(a) * r));
   }
   /** Parties leave each other room, and few share a wall: a row of people along it looks like a police line. */
   private alone(x: number, z: number, r: number, gap: number): boolean {
@@ -231,12 +287,27 @@ export class Walkers {
     for (let s = 0; ; s = Math.min(w.len, s + 1)) {
       along(w, s, this.p);
       // what is left between two of them is too short to walk in
-      if (kept(this.p.x, this.p.z, w.half + 0.4) || w.walled.has(Math.round(s))) { const e = l[l.length - 1]; if (e && e[1] >= s - 16) e[1] = s; else l.push([s < 9 ? 0 : s, s]); }
+      if (kept(this.p.x, this.p.z, w.half + 0.4) || w.walled.has(Math.round(s)) || (Math.round(s) % 4 === 2 && this.amid(w))) { const e = l[l.length - 1]; if (e && e[1] >= s - 16) e[1] = s; else l.push([s < 9 ? 0 : s, s]); }
       if (s >= w.len) break;
     }
     const e = l[l.length - 1];
     if (e && w.len - e[1] < 9) e[1] = w.len;
     return l;
+  }
+  /** Whether a pavement at `p` is the strip between the two halves of a broad street. Nobody comes there but to cross. */
+  private amid(w: Walk): boolean {
+    if (w.c !== 'pavement' || w.deck) return false;
+    const { x, z, dx, dz } = this.p, tar: Road[] = [];
+    let wide = 0;
+    for (const e of [1, -1]) {
+      let o = 0;
+      while (o < ISLAND && this.ground.classAt(x - dz * e * o, z + dx * e * o) !== ASPHALT) o += 0.5;
+      if ((wide += o) >= ISLAND) return false;
+      const r = this.roads.beside(x - dz * e * (o + 1.5), z + dx * e * (o + 1.5), 14)?.road;
+      if (!r || r.rank < 2) return false; // (a yard or a drive behind it)
+      tar.push(r);
+    }
+    return tar[0] !== tar[1];
   }
   /** The side they keep to; a crowd has all the width there is. */
   private own(k: Walker): number {
@@ -280,6 +351,7 @@ export class Walkers {
         const s = 2 + hash(w.id * 31 + i, 46) * (w.len - 4), side = hash(w.id * 31 + i, 47) < 0.5 ? 1 : -1, a = hash(w.id * 31 + i, 48) * 6.28, two = hash(w.id * 31 + i, 49) < 0.6;
         along(w, s, this.p);
         const x = this.p.x - this.p.dz * side * (w.half + 0.55), z = this.p.z + this.p.dx * side * (w.half + 0.55), q = 0.45;
+        if (w.deck && !this.borne(x, z, 0.5)) continue;
         put(x, z, a, 9000 + w.id * 31 + i, w.deck);
         if (two) put(x + Math.sin(a) * 2 * q, z + Math.cos(a) * 2 * q, a + Math.PI + 0.2, 9500 + w.id * 31 + i, w.deck);
       }

@@ -383,12 +383,16 @@ def ridge(M, b, kind, wide=.16, high=.05):
         return
     d = (t - s) / L
     n = np.array([-d[1], d[0]])
-    y = float(b.top(*((s + t) / 2)))
-    for side in (1, -1):
-        u, v = (s, t) if side > 0 else (t, s)
+    ys, yt = (float(b.top(*(q + d * by))) for q, by in ((s, .05), (t, -.05)))  # (two slopes that are not alike meet on a line that climbs: a level cap stood out of Annecy's roofs like a beam)
+    if abs(float(b.top(*((s + t) / 2))) - (ys + yt) / 2) > .12:
+        return
+    downs = [(ys + yt) / 2 - float(b.top(*((s + t) / 2 + n * side * wide))) for side in (1, -1)]
+    if min(downs) < -.02:  # a valley
+        return
+    for side, down in zip((1, -1), downs):
+        (u, yu), (v, yv) = ((s, ys), (t, yt)) if side > 0 else ((t, yt), (s, ys))
         o = n * side * wide
-        down = y - float(b.top(*((s + t) / 2 + o)))
-        A, B, C, D = (u[0], y + high, u[1]), (v[0], y + high, v[1]), (v[0] + o[0], y - down + high, v[1] + o[1]), (u[0] + o[0], y - down + high, u[1] + o[1])
+        A, B, C, D = (u[0], yu + high, u[1]), (v[0], yv + high, v[1]), (v[0] + o[0], yv - down + high, v[1] + o[1]), (u[0] + o[0], yu - down + high, u[1] + o[1])
         l = math.hypot(down, wide)
         M.face([D, C, B, A], (n[0] * side * down / l, wide / l, n[1] * side * down / l), kind, [(80, 80), (80 + L, 80), (80 + L, 80 - l), (80, 80 - l)])
-        M.upright((D[0], D[2]), (C[0], C[2]), D[1] - high, D[1], D[1], kind)
+        M.upright((D[0], D[2]), (C[0], C[2]), D[1] - high, D[1], C[1], kind, y0b=C[1] - high)

@@ -25,14 +25,14 @@ MULCH = np.array([.088, .066, .048], np.float32)
 # kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
 BEDS = {
     "cool": """
-        hydrangea | Hydrangea macrophylla | hydrangea | #6b7c33 | .6-1.15 | .85 | 4.5 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #c4b0dc @6-9 | twigs
+        hydrangea | Hydrangea macrophylla | hydrangea | #586f2c | .6-1.15 | .85 | 4.5 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #c4b0dc @6-9 | twigs
         rose | Rosa × hybrida | rosebush | #52652f | .55-1.0 | .6 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
         lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .48 | 1 | #7a68b8 @6-8 | green
         shasta daisy | Leucanthemum × superbum | aster | #586a2f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
         Michaelmas daisy | Symphyotrichum novi-belgii | aster | #586a2f | .5-.9 | .45 | .7 | #8f78c4 #c878a8 @8-10 | gone
         garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.6 | #c41e2c #e8b81e #d8628c #ece8dc @4-5 | gone
-        euonymus | Euonymus fortunei | sclero | #6a7a36 | .4-.8 | .8 | .8 | | green
-        Japanese pittosporum | Pittosporum tobira | sclero | #54662f | .7-1.2 | 1.1 | .6 | | green
+        euonymus | Euonymus fortunei | sclero | #64792c | .4-.8 | .8 | .5 | | green
+        Japanese pittosporum | Pittosporum tobira | sclero | #4a6626 | .6-1.0 | 1.1 | .3 | | green
     """,
     "cold": """
         rugosa rose | Rosa rugosa | briar | #41682f | .6-1.1 | .8 | 2 | #c83c86 #ece6e2 @6-9 | twigs
@@ -248,6 +248,11 @@ def _beds(w) -> list:
     return beds + banked + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
 
 
+def planted(w) -> list:
+    """Where nobody can stand for what grows there: the beds that are full, and the hedges with an arm's length to either side."""
+    return [b for b, _, full in _beds(w) if full] + [a.buffer(.6) for a, _ in _on_the_wall(_mapped(w)[0], w.data.get("walled") or [])]
+
+
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
     """Turn the ground of the beds: dug soil under bark, as on a field, not lawn. Call it for the kinds of ground first, and with their colours after."""
     beds = [(b, 1) for b, _, full in _beds(w) if full]
@@ -290,8 +295,8 @@ def plant(w) -> dict | None:
     how wide against how it was grown, how light, and the height of the soil it stands in where that was told (else -1e9). None where the map knows of nothing."""
     from . import things  # (which draws on much that draws on this)
     hedges, beds, told_beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w), things.potted(w)
-    vine = vines.rows(w)
-    if not hedges and not beds and not told_beds and not len(vine):
+    vine, trained = vines.trained(w)
+    if not hedges and not beds and not told_beds and not len(vine) and not len(trained):
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
         full = union_all([a.buffer(.36) for a, _ in hedges])
@@ -323,6 +328,8 @@ def plant(w) -> dict | None:
                     h = h and max(h, .6) if urban else h  # (what is narrower than its dots a laser sees too low)
             if h and h < .5 and bedded is not None and urban and bedded.intersection(geom).length > .5 * geom.length:
                 h = .5  # round shrubs that come to the hip
+            if _metres(high) is None and any(b.distance(geom) < 1 and b.area < 400 for b, _, _ in beds):
+                h = min(h or .6, .6)  # who lays an edge round flowers wants them seen over it: what a laser finds higher there is the flowers
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
             north = abs(w.frame.lat) > 61
@@ -381,9 +388,10 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
-    if len(vine):
-        rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
-        kinds.append(dict(vines.KIND))
+    for A, sort in ((vine, vines.kind(w)), (trained, vines.field(w))):
+        if len(A):
+            rows.append(np.column_stack([A[:, 0] + len(kinds), A[:, 1:]]))
+            kinds.append(sort)
     rows = [np.column_stack([r, np.full(len(r), -1e9)]) for r in rows]
     for q in told_beds:
         how, h, p = things.POTTED[q["kind"]], q["tall"], np.array(q["stand"])

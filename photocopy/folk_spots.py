@@ -19,7 +19,7 @@ import shapely.ops
 from . import nd as ndimage
 
 from . import folk_tables as T
-from . import crush, gatherings, geysers, surface, things
+from . import crush, garden, gatherings, geysers, marvels, surface, things
 from .surface import ASPHALT, BED, FIELD, PITCH, ROCK, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -59,6 +59,8 @@ class Ground:
         self.wet = (wet if wet is not None else np.zeros((n, n), bool)) | (k == BED)
         pools = [(f.geom, 1) for f in self.map.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("class") not in ("dock",) and not (wet is not None and f.props.get("subtype") == "ocean")]  # (the sea ends where the ground says it does: the map's coast may run behind the beach)
         fine = surface.rasterize(pools, g) > 0
+        for q in marvels.basins(w):  # (the Trevi's)
+            fine |= surface.rasterize([(q.buffer(1.2), 1)], g) > 0
         self.wet |= fine
         ice = (w.data.get("ice") or [None])[0]
         self.ice = np.zeros((n, n), bool) if ice is None else ice
@@ -83,6 +85,7 @@ class Ground:
             if b["ashore"]:
                 (x_, _, z_), way_, half = b["at"], np.array(b["way"]), b.get("long", 5.0) / 2
                 walls.append((shapely.LineString([(x_ - way_[0] * half, z_ - way_[1] * half), (x_ + way_[0] * half, z_ + way_[1] * half)]).buffer(1.15), 1))
+        walls += [(q, 1) for q in garden.planted(w)]  # nor in a flower bed or a hedge
         self.bar = surface.rasterize(walls, g) > 0 if walls else np.zeros((n, n), bool)
         # what can be walked to from a street or a path; where there is neither, whatever joins on to the middle
         free = ~self.built & (~self.wet | self.ice) & (self.slope < .85)
@@ -1254,12 +1257,14 @@ def audience(L, S, p, a, P):
     x, z = L.x - v["x"], L.z - v["z"]
     far, ahead, side = np.hypot(x, z), x * dx + z * dz, x * dz - z * dx
     inside = ahead > .8 * far  # in the picture
-    free = L.open & (L.off * L.g.cell >= .9) & (far > 9) & (far < 95) & ~(inside & (far < v.get("clear", 25) + 1.5))
+    room = v.get("clear", 25)
+    small = room < 9  # a platform: there they stand close, and beside whoever looks
+    free = L.open & (L.off * L.g.cell >= .9) & (far > min(9, room + 1)) & (far < (32 if small else 95)) & ~(inside & (far < room + 1.5))
     if p.town > .3:  # among houses they keep to the pavement and to paths, not to people's gardens
         free &= np.isin(L.k, (surface.PAVING, surface.COBBLE)) | (ndimage.distance_transform_edt(~L.way) * L.g.cell < 2.5)
     # as far on as the ground is not seen from above, by the brink where there is one, and rather in the picture than beside it
     brink = ndimage.distance_transform_edt(~((L.slope > .9) & ~L.built)) * L.g.cell
-    wish = np.exp(-((far - 42) / 24) ** 2) * np.where(inside, 1, .16) * (1 + (0 if p.town > .3 else 2.5) * np.exp(-brink / 5))
+    wish = np.exp(-((far - (9 if small else 42)) / (12 if small else 24)) ** 2) * np.where(inside | small, 1, .16) * (1 + (0 if p.town > .3 else 2.5) * np.exp(-brink / 5))
     # what falls or stands right ahead is looked at itself; else they look out as the view does
     aim = min((f.geom.representative_point() for f in P.get("waterfall", [])), key=lambda g: math.hypot(g.x - v["x"] - dx * 90, g.y - v["z"] - dz * 90), default=None)
     if aim is None or math.hypot(aim.x - v["x"], aim.y - v["z"]) > FALLS:
@@ -1270,7 +1275,7 @@ def audience(L, S, p, a, P):
         w = wish[r, c]
         for i in rng.choice(len(r), min(len(r), 900), replace=False, p=w / w.sum()):
             q = (float(L.x[r[i], c[i]]), float(L.z[r[i], c[i]]))
-            if all(math.hypot(q[0] - s[0], q[1] - s[1]) > 3.2 for s in at):
+            if all(math.hypot(q[0] - s[0], q[1] - s[1]) > (1.9 if small else 3.2) for s in at):
                 at.append((*q, _yaw(aim.x - q[0], aim.y - q[1]) + rng.normal(0, .22)))
             if len(at) == 34:
                 break

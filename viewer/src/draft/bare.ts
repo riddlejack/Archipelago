@@ -2,7 +2,7 @@
 // swells as high as its houses, and its streets run up and down them. What the lowest points round about say is the ground is taken there
 // (photocopy/sources/dem.py `bare` does the same for a surveyed world).
 import type { Land, Shape } from './plot';
-import { blur, distance } from './raster';
+import { blur } from './raster';
 import { fill } from './roads-field';
 
 const N = 512, HALF = 4096, CELL = 16; // on the middle square, two cells of it to one
@@ -68,13 +68,15 @@ export function bare(lands: Land[], houses: Shape[], reach: number): number {
  *  step or two before the wall. With a park lower down behind the houses their pavement tips over toward the doors. So the last steps up to a wall, and the
  *  first under it, lie as the ground does a few steps out. Gives back how many square metres were set right. */
 export function doorsteps(land: Land, houses: Shape[]): number {
-  const { h, n, half } = land, roof = new Uint8Array(n * n);
-  for (const s of houses) if (s.kind === 3) fill(s.p, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
-  const out = distance((o) => roof[o] === 1, n, land.cell, 4), sure = Float32Array.from(out, (d) => (d > 2.6 ? 1 : 0)), sum = Float32Array.from(sure, (v, o) => v * h[o]);
+  const { h, n, half, cell } = land, NEAR = 2.6, by = new Uint8Array(n * n); // (whether a house stands that near, or over it)
+  const rows = Array.from({ length: Math.floor(NEAR / cell) + 1 }, (_, k) => Math.floor(Math.sqrt(NEAR * NEAR - (k * cell) ** 2) / cell));
+  for (const s of houses) if (s.kind === 3) fill(s.p, half, n, (j, a, b) => { for (let k = 1 - rows.length; k < rows.length; k++) if (j + k >= 0 && j + k < n) { const w = rows[Math.abs(k)], r = (j + k) * n; by.fill(1, r + Math.max(0, a - w), r + Math.min(n - 1, b + w) + 1); } });
+  const sure = new Float32Array(n * n), sum = new Float32Array(n * n);
+  for (let o = 0; o < n * n; o++) if (!by[o]) { sure[o] = 1; sum[o] = h[o]; }
   blur(sure, n, 2); blur(sum, n, 2);
   let set = 0;
   for (let o = 0; o < n * n; o++) {
-    if (out[o] > 2.6 || sure[o] < 0.02) continue;
+    if (!by[o] || sure[o] < 0.02) continue;
     const y = sum[o] / sure[o], d = y - h[o];
     // (a wall that holds back a slope is no guess)
     if (Math.abs(d) < 0.12 || Math.abs(d) > 2.5) continue;

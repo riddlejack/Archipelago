@@ -34,9 +34,12 @@ export function door(url: string, at: number): (go: number, beside?: number) => 
  *  A PIECE CAN COME SHORT, and nothing says so: the street plan and the draft ask for the same tiles at the same time, Chrome's own store then fetches only what
  *  it lacks, up to the next 4096 bytes, and now and then hands over that much and no more (seen in 11 of 24 openings of Soho with the far files served from the same computer, in none of 24 over a real line; the draft ended there, with "Failed to
  *  fetch", for that is what a cut gzip is called). So its length is looked at, and a short one is fetched once more past that store. A file that is itself shorter
- *  than what was asked for comes short twice, and is taken as it is. */
+ *  than what was asked for comes short twice, and is taken as it is.
+ *  EACH PIECE GOES BY A NAME OF ITS OWN (`?from-size`, which a store of files takes no notice of). Under one name Chrome fetches the pieces of a file strictly one after
+ *  another, however many lines are free, for its own store lets only one of them write at a time: nine tiles of the map took 1.5 seconds that way and take 0.4 side by side (2026-12-25). */
 export async function piece(url: string, at: number, size: number, signal?: AbortSignal, later = false): Promise<ArrayBuffer> {
-  const get = (cache?: RequestCache) => ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(cache ? { cache } : {}), ...(later ? { priority: 'low' as const } : {}) }, door(url, at));
+  const own = (u: string): string => `${u}${u.includes('?') ? '&' : '?'}${at}-${size}`, by = door(url, at);
+  const get = (cache?: RequestCache) => ask(own(url), (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(cache ? { cache } : {}), ...(later ? { priority: 'low' as const } : {}) }, (go, beside) => own(by(go, beside)));
   const b = await get();
   return b.byteLength < size ? get('no-store') : b;
 }

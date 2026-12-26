@@ -4,17 +4,19 @@ import { moved } from './sources';
 export class Missing extends Error {}
 
 /** A STORE THAT TAKES THE CALL AND SAYS NOTHING would keep a visitor waiting for good. While something is asked of it, a count goes up every five seconds and begins again with
- *  each of its answers; at `MUTE` of them all that waits for it is given up, and from then on it gets a third of the time until it answers once. (Counted, not timed: a worker that was
- *  busy for a minute has not listened, which is no silence.) The site's own files are left to take their time. */
-const MUTE = 9;
-interface Store { waiting: Set<AbortController>; mute: number; silent: boolean; /** milliseconds its last answers took, whole */ took: number[] }
+ *  each of its answers. At `HUSH` of them all that waits for it is asked for once more: a line that was gone for a moment, as when a laptop changes its network, loses every question
+ *  that was under way, and nobody ever answers those. At `MUTE` it is given up, and from then on the store gets a third of the time until it answers once. (Counted, not timed: a worker
+ *  that was busy for a minute has not listened, which is no silence.) The site's own files are left to take their time. */
+const HUSH = 2, MUTE = 9;
+class Again extends Error {}
+interface Store { waiting: Set<AbortController>; mute: number; silent: boolean; /** all was asked for a second time, and nothing has come whole since */ second: boolean; /** milliseconds its last answers took, whole */ took: number[] }
 const stores = new Map<string, Store>();
 let clock: ReturnType<typeof setInterval> | null = null;
 /** The store an address belongs to, each of its doors (draft/pmtiles.ts) for itself; null for the site. */
 function store(url: string): Store | null {
   if (!/^https?:/.test(url) || typeof location === 'undefined' || url.startsWith(location.origin)) return null;
   const { host } = new URL(url);
-  return stores.get(host) ?? (stores.set(host, { waiting: new Set(), mute: 0, silent: false, took: [] }), stores.get(host)!);
+  return stores.get(host) ?? (stores.set(host, { waiting: new Set(), mute: 0, silent: false, second: false, took: [] }), stores.get(host)!);
 }
 function listen(s: Store): AbortController {
   const c = new AbortController();
@@ -24,9 +26,11 @@ function listen(s: Store): AbortController {
     let any = 0;
     for (const t of stores.values()) {
       any += t.waiting.size;
-      if (!t.waiting.size || ++t.mute < (t.silent ? MUTE / 3 : MUTE)) continue;
-      t.mute = 0; t.silent = true;
-      for (const w of t.waiting) w.abort(new Error('no answer, 504'));
+      if (!t.waiting.size || ++t.mute < (t.silent ? MUTE / 3 : t.second ? MUTE : HUSH)) continue;
+      const again = !t.silent && !t.second;
+      t.mute = 0;
+      if (again) t.second = true; else t.silent = true;
+      for (const w of t.waiting) w.abort(again ? new Again('no answer yet') : new Error('no answer, 504'));
     }
     if (!any && clock) { clearInterval(clock); clock = null; }
   }, 5000);
@@ -77,15 +81,18 @@ export async function ask<T>(url: string, read: (r: Response) => Promise<T>, ini
     init.signal?.addEventListener('abort', stop, { once: true });
     if (init.signal?.aborted) stop();
     try {
-      return await sooner(async (signal, beside) => {
+      const got = await sooner(async (signal, beside) => {
         const to = at === url ? by(go, beside) : at, r = await fetch(to, { ...init, ...(signal ? { signal } : {}), ...(beside && to === (at === url ? by(go) : at) ? { cache: 'no-store' as const } : {}) });
         if (from) { from.mute = 0; from.silent = false; }
         if (r.status === 404 || r.status === 403) throw new Missing(`${url}: ${r.status}`);
         if (!r.ok) throw new Error(`${r.status}`);
         return read(r);
       }, from, c?.signal);
+      if (from) from.second = false;
+      return got;
     } catch (e) {
-      if (e instanceof Missing || init.signal?.aborted || c?.signal.aborted) throw e;
+      if (e instanceof Missing || init.signal?.aborted) throw e;
+      if (c?.signal.aborted) { if (c.signal.reason instanceof Again) continue; throw e; }
       if (go > 2) throw new Error(`${url}: ${(e as Error).message}`);
       await new Promise((f) => setTimeout(f, 300 * 3 ** go));
     } finally {
@@ -95,4 +102,10 @@ export async function ask<T>(url: string, read: (r: Response) => Promise<T>, ini
   }
 }
 export const json = <T>(url: string): Promise<T> => ask(url, (r) => r.json() as Promise<T>);
+/** An answer whole, as a blob. A big one by way of the page's own memory: with little room left on a disk Chrome gives up an answer of over ten megabytes that it is asked to make a blob of, each time anew, and
+ *  its owner could not open a great city at all (12 MB of Delft's houses, on a disk with 2.5 GB free). */
+export async function blob(r: Response): Promise<Blob> {
+  const size = +(r.headers.get('content-length') ?? 0), packed = r.headers.get('content-encoding');
+  return size && !packed && size < 2e6 ? r.blob() : new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? '' });
+}
 export const bytes = (url: string): Promise<ArrayBuffer> => ask(url, (r) => r.arrayBuffer());

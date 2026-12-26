@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 from . import nd as ndimage
 from scipy.spatial import cKDTree
 
@@ -25,14 +26,16 @@ def _coarse(w) -> bool:
 
 def _lines(w):
     """Mapped flights near by, in the open."""
-    g = w.grids[0]
+    from . import marvels
+    g, own = w.grids[0], [q.buffer(7) for q in marvels.grounds(w)]  # (which bring their own)
     for f in w.data["near"].get("segment", []):
         if f.props.get("class") != "steps" or f.geom.geom_type != "LineString" or not 0.9 < f.geom.length < 140:
             continue
         if any(v in ("is_tunnel", "is_covered", "is_indoor", "is_under_construction") for r in f.props.get("road_flags") or [] for v in r.get("values") or []):
             continue
         if all(bool(g.contains(x, z, 6)) for x, z in np.asarray(f.geom.coords)[[0, -1], :2]):
-            yield f
+            if not any(q.contains(f.geom.centroid) for q in own):
+                yield f
 
 
 def _wide(f) -> tuple[float, bool]:
@@ -277,7 +280,7 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
         if walks is not None and len(over := walks.query(f.geom, predicate="intersects")):  # and at the pavement they come down to; those that climb beside it stay
             rest = [r for q in pieces for r in whole(q.difference(shapely.union_all(walks.geometries[over]))) if r.length >= .9]
             if sum(q.length for q in rest) > .6 * f.geom.length:
-                pieces = rest
+                pieces = _unbroken(f.geom, rest)
         flights += [f if q is f.geom else replace(f, geom=q) for q in pieces]
     for f in flights:
         L = f.geom.length
@@ -317,6 +320,20 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             low = [_was(w, *(at + n * (wide / 2 + .1) * o).T) for o in (-1, 1)]
             out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, low=low, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
     return out
+
+
+def _unbroken(line, pieces: list, most: float = 2.0) -> list:
+    """The same without the short gaps between them: a pavement that a bend brings up to the side of a flight took three steps out of its middle."""
+    if len(pieces) < 2:
+        return pieces
+    spans = sorted(sorted(line.project(shapely.Point(q.coords[i])) for i in (0, -1)) for q in pieces)
+    out = [spans[0]]
+    for a, b in spans[1:]:
+        if a - out[-1][1] < most:
+            out[-1][1] = max(b, out[-1][1])
+        else:
+            out.append([a, b])
+    return [substring(line, a, b) for a, b in out]
 
 
 def _walled(w, at: np.ndarray, top: float) -> bool:
@@ -522,7 +539,7 @@ def fronts(w) -> int:
     r, c = np.nonzero(on)
     d, i = cKDTree(at).query(np.column_stack([X[r, c], Z[r, c]]), distance_upper_bound=7.5)
     r, c, d, i = (v[np.isfinite(d)] for v in (r, c, d, i))
-    was, most = h[r, c], w.height(*at[i].T) + .15 + LEAN * d
+    was, most = h[r, c], w.height(*at[i].T) + .03 + LEAN * d  # (under the nose of every tread, or it lies over their ends in slivers)
     h = w.ground[0] = h.copy()
     before = w.ground[0].copy()
     h[r, c] = np.minimum(was, most)

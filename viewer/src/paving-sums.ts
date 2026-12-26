@@ -22,7 +22,7 @@ export const STONE = 0.15, CHANNEL = 0.32, EDGING = 0.06;
 /** a kerb and its gutter cast in one, two feet over all, before a strip of grass; and what a kerb's points say of what ends them there (photocopy/suburb.py) */
 const BROAD = 0.45, LAWN = 3;
 /** a kerb with no more pavement than this has none; how far the turf behind it takes to come down to the lawn, its colour, and its number among what is laid (paving.ts) */
-const BARE = 0.21, VERGE = 0.42, TURF = [0.121, 0.167, 0.079], SOD = 10;
+const BARE = 0.21, VERGE = 0.28, TURF = [0.121, 0.167, 0.079], SOD = 10;
 
 /** how deep the slope behind a kerb let down is */
 const RAMP = 1.4;
@@ -332,11 +332,16 @@ export class Laid {
       // a street is a hand's breadth higher in its middle, and comes down to what it opens into: a pavement alone falls to one side
       const from = P[first * POINT + 6], till = P[(first + count - 1) * POINT + 6];
       const bow = (s: number, off: number, wide: number): number => Math.min(0.05, 0.012 * Math.max(0, Math.min(off, wide - off))) * Math.min(1, Math.max(0, Math.min(s - from, till - s)) / 3);
+      // (as many courses in every row of a street, and a ramp's line in all of them once there is one: rows cut differently part between their points wherever the ground bends, and grass stood in the slit)
+      let widest = 0, let_ = 0;
+      for (let o = first * POINT; o < (first + count) * POINT; o += POINT) { widest = Math.max(widest, P[o + 4]); if (P[o + 10] - P[o + 5] > 0.01) let_ = 1; }
+      const more = Math.max(1, Math.ceil(widest / (flat ? 0.9 : 1.8))) + let_;
+      const walk = flat && surface === 0 && widest <= 2.3; // (a walk through lawns is one slab broad, and has joints across it only, however it winds: laid by the compass, one ran slantwise down the whole of it)
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT;
         if (flat && Math.abs(ground.height(P[o] + P[o + 2] * P[o + 4] / 2, P[o + 1] + P[o + 3] * P[o + 4] / 2) - ground.height(P[q] + P[q + 2] * P[q + 4] / 2, P[q + 1] + P[q + 3] * P[q + 4] / 2)) > 1.2 * Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]) + 0.1) continue; // (nor does one hang down a cliff)
-        const t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
-        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, grass = !flat && P[o + 7] === LAWN && P[q + 7] === LAWN, edged = !flat && (P[o + 7] < 0.5 || P[q + 7] < 0.5), turfed = edged && Math.max(P[o + 4], P[q + 4]) <= BARE && P[o + 7] < 0.5 && P[q + 7] < 0.5, row = 8 + more + (edged ? 5 : 1) + (turfed ? 2 : 0);
+        const t = tiles.at(P[o], P[o + 1]), base = t.n;
+        const grass = !flat && P[o + 7] === LAWN && P[q + 7] === LAWN, edged = !flat && (P[o + 7] < 0.5 || P[q + 7] < 0.5), turfed = edged && Math.max(P[o + 4], P[q + 4]) <= BARE && P[o + 7] < 0.5 && P[q + 7] < 0.5, row = 8 + more + (edged ? 5 : 1) + (turfed ? 2 : 0);
         // the slabs lie one way from this row to the next
         const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
         // where the slabs turn to follow the kerb the mason cuts them along one line, and every joint ends there
@@ -364,8 +369,9 @@ export class Laid {
             // (paint is for drivers to see: the stone along the back of a pavement has none)
             if (back) t.v.kerbA.push(kr, kg, kb, 0); else t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint && !back) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
-            if (turf) { const k = 0.86 + 0.28 * (Math.abs(Math.sin(px * 12.9 + pz * 78.2) * 43758.5) % 1); t.v.tint.push(TURF[0] * k, TURF[1] * k, TURF[2] * k, 9); } else t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
-            if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
+            if (turf) { const k = 0.86 + 0.28 * (Math.abs(Math.sin(px * 12.9 + pz * 78.2) * 43758.5) % 1); t.v.tint.push(TURF[0] * k, TURF[1] * k, TURF[2] * k, off > end + 0.1 ? 9.9 : 9); } // (how far across it lies stands behind the comma: its outer edge is frayed by it)
+            else t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
+            if (walk) t.v.grid.push((off / wide) * 1.5 + 0.01, s, 9); else if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
           };
           const top = (off: number): number => (flat ? high + bow(s, off, end) : rise(high, full, off, end));

@@ -26,13 +26,81 @@ BETWEEN, STEEP, SEEN = 2.1, .14, 230.0  # metres from row to row in a vineyard; 
 KEPT, MOST = .68, 20_000  # of all terraces, those still worked; plants at most
 
 
+BARE = {**KIND, "form": "stock", "leaf": (.115, .092, .072), "h": (1.28, 1.36)}  # from November to March: an old stem and its canes, all pruned to one height
+WIRE, WIRES, POST = .62, (.62, .95, 1.28), 5.5  # metres: over the ground the wire that canes are tied to (viewer/src/plant-stock.ts has the same number), all of a row's wires, and from post to post
+STRUNG = 120.0  # metres round the middle in which a row's posts and wires are put up: farther off none is as wide as a dot
+
+
+def kind(w) -> dict:
+    """The plant as it stands in this month: in leaf, or pruned."""
+    month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
+    return dict(KIND if 4 <= month <= 10 else BARE)
+
+
+TRAINED = {**KIND, "form": "trellis", "h": (1.66, 1.82)}  # a field's row in leaf: a wall of it on its own stems, posts and wires (viewer/src/plant-trellis.ts, one piece PIECE metres long)
+PIECE = 5.0
+
+
+def field(w) -> dict:
+    """A field's row as it stands in this month: from August to the harvest with its grapes, white ones in the north and blue ones elsewhere."""
+    month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
+    return {**TRAINED, "bloom": ((.235, .260, .070) if abs(w.frame.lat) > 47.2 else (.034, .028, .062)) if 8 <= month <= 10 else None}
+
+
+def trained(w) -> tuple[np.ndarray, np.ndarray]:
+    """The vines that stand by themselves, and the rows of mapped fields in leaf, which are drawn by the piece: (n, 7) both. A tractor keeps those as narrow as a hedge; pruned, and on terraces, each is a plant."""
+    A = rows(w)
+    if kind(w)["form"] != "vine" or not len(A):
+        return A, np.zeros((0, 7), np.float32)
+    rng, out, loose = np.random.default_rng(53), [], A[~w._mapped]
+    for line in lines(A[w._mapped]):
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))] + APART / 2
+        n = int((s[-1] + APART / 2) // PIECE)
+        if not n:
+            continue
+        t = (s[-1] + APART / 2 - n * PIECE) / 2 + PIECE * np.arange(n + 1)
+        ends = np.column_stack([np.interp(t, s, line[:, i]) for i in (0, 1)])
+        way = line[-1] - line[0]
+        way = way / np.hypot(*way)
+        ends[[0, -1]] += np.outer(t[[0, -1]] - np.clip(t[[0, -1]], s[0], s[-1]), way)  # (it reaches half a step past its last stems)
+        to = np.diff(ends, axis=0)
+        out.append(np.column_stack([np.zeros(n), (ends[1:] + ends[:-1]) / 2, rng.uniform(*TRAINED["h"], n), np.arctan2(to[:, 1], to[:, 0]), np.ones(n), rng.uniform(.93, 1.07, n) * rng.uniform(.92, 1.08)]))
+    return loose, np.vstack(out).astype(np.float32) if out else np.zeros((0, 7), np.float32)
+
+
+def lines(A: np.ndarray, reach: float = 2.9) -> list[np.ndarray]:
+    """The rows these plants stand in, end to end: each goes on with the next one along its own direction, unless that is farther than two are missing."""
+    if len(A) < 2:
+        return []
+    p, a = A[:, 1:3].astype(float), A[:, 4].astype(float)
+    way = np.column_stack([np.cos(a), np.sin(a)])
+    way[(way[:, 0] < -1e-6) | ((np.abs(way[:, 0]) <= 1e-6) & (way[:, 1] < 0))] *= -1  # (half of them were turned about)
+    d, j = cKDTree(p).query(p, k=min(9, len(p)), distance_upper_bound=reach)
+    ok = np.isfinite(d) & (d > .2)
+    to = p[np.minimum(j, len(p) - 1)] - p[:, None]
+    on, off = (to * way[:, None]).sum(2), np.abs(to[..., 0] * way[:, None, 1] - to[..., 1] * way[:, None, 0])
+    on = np.where(ok & (on > .2) & (off < .22 * on + .12), on, np.inf)
+    best = on.argmin(1)
+    ahead = np.where(np.isfinite(on.min(1)), j[np.arange(len(p)), best], -1)
+    first = np.ones(len(p), bool)
+    seen = np.zeros(len(p), bool)
+    first[ahead[ahead >= 0]] = False
+    out = []
+    for i in np.flatnonzero(first):
+        row = []
+        while i >= 0 and not seen[i]:
+            seen[i] = True
+            row.append(i)
+            i = ahead[i]
+        if len(row) > 2:
+            out.append(p[row])
+    return out
+
+
 def grown(w) -> tuple[bool, list]:
-    """Whether people here grow wine on terraces: a country that does, and warm enough there. And the vineyards the map tells of. In months without leaves, neither."""
+    """Whether people here grow wine on terraces: a country that does, and warm enough there. And the vineyards the map tells of."""
     near = (w.data.get("near") or {}).get("land_use", []) + (w.data.get("mid") or {}).get("land_use", [])
     lat = w.frame.lat
-    month = w.when.month if lat > 0 else (w.when.month + 5) % 12 + 1
-    if not 4 <= month <= 10:
-        return False, []
     here = bool(w.data.get("drywalls")) and (w.place.get("cc") or "").upper() in LAND and 36 < lat < 51 and float(months(lat, w.frame.lon, w.origin_elevation)["warm"][3:10].mean()) >= RIPENS
     return here, [f.geom for f in near if f.props.get("class") == "vineyard"]
 
@@ -61,9 +129,13 @@ def fields(w, yards: list) -> list[np.ndarray]:
     g, k, out = w.grids[0], w.data["classes"][0], []
     n, rng, round_ = k.shape[0], np.random.default_rng(47), shapely.Point(0, 0).buffer(SEEN)
     leaf = (w.data.get("canopy") or [None])[0]
-    for yard in yards:
-        for f in getattr(yard, "geoms", [yard]):
-            if f.geom_type != "Polygon" or not (f := f.buffer(-1.5)).intersects(round_) or f.is_empty:
+    # a map may have a vineyard and each of its fields, one over the other: the fields come first, and the vineyard has what they leave
+    near = sorted((f for yard in yards for f in getattr(yard, "geoms", [yard]) if f.geom_type == "Polygon" and f.intersects(round_)), key=lambda f: f.area)
+    taken = shapely.Polygon()
+    for whole in near:
+        free, taken = shapely.difference(whole, taken), shapely.union(taken, whole)
+        for f in getattr(free, "geoms", [free]):
+            if f.geom_type != "Polygon" or (f := f.buffer(-1.5)).area < 40 or not f.intersects(round_):
                 continue
             q = shapely.get_coordinates(f.minimum_rotated_rectangle)
             along = max(q[1] - q[0], q[2] - q[1], key=lambda v: np.hypot(*v))
@@ -85,14 +157,21 @@ def fields(w, yards: list) -> list[np.ndarray]:
             if leaf is not None:
                 ok &= ~((leaf.top[r, c] > 2.5) & (leaf.cover[r, c] > .15))
             if ok.any():
-                out.append(_as_plants(p[ok], np.arctan2(-along[1], along[0]), rng))
+                out.append(_as_plants(p[ok], np.arctan2(along[1], along[0]), rng))
     return out
 
 
 def rows(w) -> np.ndarray:
-    """(n, 7): all vines, those of mapped vineyards and those on the terraces nobody has mapped."""
+    """(n, 7): all vines, those of mapped vineyards and those on the terraces nobody has mapped. Asked for twice: their wires go up with the fences, and they themselves are planted later."""
+    if getattr(w, "_vines", None) is None:
+        w._vines = _rows(w)
+    return w._vines
+
+
+def _rows(w) -> np.ndarray:
     walls, out = w.data.get("drywalls") or [], []
     here, yards = grown(w)
+    w._mapped = np.zeros(0, bool)
     if not here and not yards:
         return np.zeros((0, 7), np.float32)
     here = flight(walls) & here if walls else np.zeros(0, bool)
@@ -147,5 +226,6 @@ def rows(w) -> np.ndarray:
     if not told + walled:
         return np.zeros((0, 7), np.float32)
     A = np.vstack([*out, *yards_])
-    A = A[np.argsort(np.hypot(A[:, 1], A[:, 2]), kind="stable")[:MOST]].astype(np.float32)
-    return A
+    near = np.argsort(np.hypot(A[:, 1], A[:, 2]), kind="stable")[:MOST]
+    w._mapped = near >= walled  # which of them the map's fields bear
+    return A[near].astype(np.float32)

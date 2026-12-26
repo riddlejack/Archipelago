@@ -186,3 +186,12 @@ def test_a_planted_bank_becomes_a_bed_clear_of_the_house():
     w.data["banked"] = [b]
     (bed, _, full), = garden._beds(w)
     assert full and bed.equals(b)
+
+
+def test_a_pavement_that_grazes_a_flight_takes_no_steps_out_of_its_middle():
+    line = shapely.LineString([(0, 0), (10, 0), (10, 10)])
+    cut = lambda *holes: [q for q in line.difference(shapely.union_all([shapely.Point(p).buffer(r) for p, r in holes])).geoms]
+    (one,) = stairs._unbroken(line, cut(((8, .2), .5)))
+    assert one.equals(line)
+    ends = stairs._unbroken(line, cut(((8, .2), .5), ((10, 6), 2)))  # but where a street goes through they end
+    assert len(ends) == 2 and ends[0].length == pytest.approx(14) and ends[1].length == pytest.approx(2)

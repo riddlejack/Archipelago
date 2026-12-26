@@ -15,7 +15,7 @@ from . import embank, surface
 
 SLAB = 1.52  # metres from joint to joint of poured walks, as paving.ts draws them
 CELL = 2.0  # how far apart the points are: the ground is not flat
-MOST = 160_000  # square metres of it at most, the nearest first
+MOST = 320_000  # square metres of it at most, the nearest first (a third of the near ground: with half of that the yards of Chicago ended a block from the river)
 PINHOLE = 6.0  # square metres
 GREEN = ("grass", "garden", "park", "flowerbed", "fountain", "water", "pond", "swimming_pool", "playground", "pitch", "wood", "forest", "scrub", "shrub", "basin", "reflecting_pool")
 OPEN = ("plaza", "pedestrian", "marketplace", "square", "courtyard", "forecourt")
@@ -439,6 +439,52 @@ def _unstepped(g, most: float = 4.5):
     return shapely.make_valid(shapely.Polygon(ring(g.exterior), [ring(q) for q in g.interiors]))
 
 
+def scraps(k: np.ndarray, grid, laid: list) -> np.ndarray:
+    """What the ground says is paved, beside a street or a yard and with green round the rest of it, but too little for anybody to have laid slabs there, is more of that green:
+    a few cells wide of the mark, drawn as bare ground with a picture of stones over all its lumps."""
+    stone = np.isin(k, (surface.PAVING, surface.COBBLE))
+    loose = stone & ~(surface.rasterize([(g, 1) for g in laid], grid) > 0) if laid else stone
+    whole, count = ndimage.label(ndimage.binary_opening(loose, iterations=max(1, round(.8 / grid.cell))))
+    if count:
+        big = np.bincount(whole.ravel()) * grid.cell ** 2 > 40
+        big[0] = False
+        loose &= ~ndimage.binary_dilation(big[whole], iterations=max(1, round(1.2 / grid.cell)))
+    at, count = ndimage.label(loose)
+    if not count:
+        return k
+    green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.BED, surface.GRAVEL))
+    rim = ndimage.grey_dilation(at, size=(3, 3)) * ~loose  # what each borders on, but for the paving it lies by
+    if laid:
+        rim *= ~(surface.rasterize([(g, 1) for g in laid], grid, all_touched=True) > 0)
+    all_, soft = np.bincount(rim.ravel(), minlength=count + 1), np.bincount((rim * green).ravel(), minlength=count + 1)
+    gone = (soft > .7 * np.maximum(all_, 1)) & (soft > 2)
+    gone[0] = False
+    if not gone.any() or not green.any():
+        return k
+    gone = gone[at]
+    near = ndimage.distance_transform_edt(~green, return_distances=False, return_indices=True)
+    return np.where(gone, k[tuple(near)], k).astype(k.dtype)
+
+
+def _seams(w, stone: np.ndarray, covered: np.ndarray, grid, wide: float = 2.4) -> np.ndarray:
+    """What is paved in the gaps, up to so `wide`, between one thing that is laid and another, or a house. Left to the ground, that is told metre by metre, such a strip is a row of lumps between two
+    clean edges: along the road over the Colosseum."""
+    solid = surface.rasterize([(p, 1) for p, *_ in w.data.get("footprints") or []], grid) > 0
+    told = w.data.get("floored")
+    if told is not None and told.any():
+        solid |= surface.rasterize([(q["geom"], 1) for q in w.data.get("grounds") or []], grid) > 0
+        n = round(grid.n / told.shape[0])
+        if told.shape[0] * n == grid.n:
+            solid |= np.kron(told, np.ones((n, n), bool))
+    free, reach = stone & ~covered & ~solid, round(wide / 2 / grid.cell)
+    return free & ndimage.binary_closing(np.pad(covered | solid, reach + 1), iterations=reach)[reach + 1:-reach - 1, reach + 1:-reach - 1] if free.any() else free
+
+
+def grid_at(grid, p) -> tuple[int, int]:
+    """The row and column of a point."""
+    return tuple(min(max(int((v - c + grid.half) / grid.cell), 0), grid.n - 1) for v, c in ((p.y, grid.cz), (p.x, grid.cx)))
+
+
 def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     """Yards, forecourts and terraces the map has no name for, but where the ground was found to be paved: their outlines, traced from the
     classes `k` of the ground. And `k` again, without the specks of green in them that nobody planted."""
@@ -450,6 +496,8 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     beds = [q for q in w.data.get("beds") or [] if q.area > 0]
     if beds:
         planted |= surface.rasterize([(q, 1) for q in beds], grid) > 0
+    if banked := [q for q in w.data.get("banked") or [] if q.area > 0]:  # (a bank beside a flight of steps is small, and all paved round about)
+        planted |= surface.rasterize([(q.buffer(.4), 1) for q in banked], grid) > 0
     green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.GRAVEL)) & ~planted
     at, count = ndimage.label(green)
     if count:
@@ -463,11 +511,15 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         stone = np.isin(k, (surface.PAVING, surface.COBBLE))
     covered = surface.rasterize([(g, 1) for g in w.data.get("paved") or []], grid, all_touched=True) > 0
     left = ndimage.binary_opening(stone & ~covered, iterations=max(1, round(.8 / grid.cell)))
+    seam = _seams(w, stone, covered, grid)
+    left |= seam
     if not left.any():
         return k, []
+    at, count = ndimage.label(left)
+    slim = np.bincount(at[seam], minlength=count + 1) > 0  # (what lies in a gap is laid however little it is)
     t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
-    out = [shapely.geometry.shape(g) for g, v in shapes(left.astype(np.uint8), mask=left, transform=t) if v]
-    out = [shapely.make_valid(_unstepped(g).simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
+    out = [(shapely.geometry.shape(g), slim[int(v)]) for g, v in shapes(at.astype(np.int32), mask=left, transform=t) if v]
+    out = [shapely.make_valid(_unstepped(g).simplify(.3 if thin and g.area < 40 else .75).buffer(.5, join_style="mitre")) for g, thin in out if g.area > (3 if thin else 40)]
     if known := [g for g in w.data.get("paved") or [] if not g.is_empty]:  # up to what is laid already, and along its own edge: traced from cells, two pavings met in teeth
         tree = shapely.STRtree(known)
         for i, g in enumerate(out):
@@ -484,7 +536,7 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         if area > MOST:
             break
         for q in getattr(g, "geoms", [g]):
-            if q.geom_type == "Polygon" and q.area > 30:
+            if q.geom_type == "Polygon" and (q.area > 30 or q.area > 3 and seam[grid_at(grid, q.representative_point())]):
                 keep.append(q)
                 area += q.area
     return k, keep

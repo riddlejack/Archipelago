@@ -142,6 +142,27 @@ export class Cliffs {
       s.g.setDrawRange(step < 0 ? 0 : s.from[step], step < 0 ? s.from[0] : s.from[step + 1] - s.from[step]);
     }
   }
+  /** from what height to what height the rock stands, by square metres, of the tiles somebody has walked near */
+  private readonly stands = new Map<number, [number, number]>();
+  private readonly known = new Set<THREE.Mesh>();
+  /** Whether rock is drawn here before one's chest or eyes, with one's feet at `y`: a face stands out from the map of heights by metres. */
+  rock(x: number, z: number, y: number): boolean {
+    for (const m of this.tiles) {
+      const b = m.geometry.boundingBox;
+      if (this.known.has(m) || !b || x < b.min.x - 6 || z < b.min.z - 6 || x > b.max.x + 6 || z > b.max.z + 6) continue;
+      this.known.add(m);
+      const P = (m.geometry.getAttribute('position') as THREE.BufferAttribute).array, F = fine(m.geometry);
+      for (let i = 0; i < F.length; i += 3) {
+        const p = F[i] * 3, q = F[i + 1] * 3, r = F[i + 2] * 3, n = Math.ceil(Math.max(Math.hypot(P[q] - P[p], P[q + 1] - P[p + 1], P[q + 2] - P[p + 2]), Math.hypot(P[r] - P[p], P[r + 1] - P[p + 1], P[r + 2] - P[p + 2])) / 0.7) || 1;
+        for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+          const s = u / n, t = v / n, o = 1 - s - t, k = Math.floor(P[p] * o + P[q] * s + P[r] * t) * 65536 + Math.floor(P[p + 2] * o + P[q + 2] * s + P[r + 2] * t), h = P[p + 1] * o + P[q + 1] * s + P[r + 1] * t, l = this.stands.get(k);
+          if (!l) this.stands.set(k, [h, h]); else { if (h < l[0]) l[0] = h; if (h > l[1]) l[1] = h; }
+        }
+      }
+    }
+    const l = this.stands.get(Math.floor(x) * 65536 + Math.floor(z));
+    return !!l && l[0] < y + 2.2 && l[1] > y + 0.9;
+  }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
   /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
@@ -354,7 +375,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
       const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(fell.tint.mul(b.tint));
-      col.assign(mix(col, vec3(...afar.brush.colour).mul(b.lit), b.on));
+      col.assign(mix(col, afar.brush.now.colour.mul(b.lit), b.on));
       looks.assign(normalize(mix(mix(looks, fell.n, fell.on), b.n, b.on)));
     }
     pR.assign(laid.rough);
@@ -362,7 +383,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     if (d.coat && moss) {
       const matted = smoothstep(0.62, 0.36, seenBy.b.div(max(seenBy.r, 0.01))).toVar(); // (`SCRUB` in photocopy/cliffs.py)
       const close = G && skin.s2 ? G.near(now).toVar() : null;
-      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, whole === looks ? looks : vec3(looks.x, max(looks.y, whole.y), looks.z), G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close, d.coat.painted ? matted : null), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
+      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, whole === looks ? looks : vec3(looks.x, max(looks.y, whole.y), looks.z), G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close, d.coat.painted ? matted : null, d.coat.painted ? null : { on: turf, colour: seenBy.mul(vec3(1.36, 1.28, 1.05)) }), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
       // (where moss does so well the stone between it is no clean break: a film of algae and washed-out soil has browned it. At Skógafoss its blue is 0.7 to 0.8 of its red in photographs, and was 0.88 here)
       const film = d.coat.painted ? 0 : Math.min(1, d.coat.much / 0.7) * (1 - 0.7 * (d.coat.sheer ?? 0)); // (granite is washed gray in its streaks)
       // (and in its clefts, where water runs last and the sun never dries it, it is black with it, more here and less there)

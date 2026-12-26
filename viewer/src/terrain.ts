@@ -4,7 +4,7 @@ import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
-import type { Ring, Source, WorldDoc } from './load';
+import { Source, type Ring, type WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
@@ -14,17 +14,18 @@ import { downhill, glades, patches, scree, scrub, slabs, turf, type Afar, type C
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
-import { lampLight, thrownLight } from './lamplight';
+import { hollowed, lampLight, thrownLight } from './lamplight';
 import { fill as buried, walked } from './snow';
 import { ABOVE, WALKED, patches as lawns, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { reuse } from './reuse';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { aside } from './aside';
-import { ASKED, EDGE, FINE, TIMES } from './outskirt-sums';
+import { ASKED, EDGE, FINE, SIDEWALK, TIMES } from './outskirt-sums';
 import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
+import { Raised } from './raised';
 import type { Sheet } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,8 +34,7 @@ type N = any;
 /** ?less=yonder,scrub: the ground without these, to see what each costs the graphics card (tools/mac/draw.py "queries") */
 const LESS = new Set((new URLSearchParams(location.search).get('less') ?? '').split(',')), has = (part: string): boolean => !LESS.has(part);
 
-/** how wide a sidewalk is where only the streets' lines are known, metres */
-export const SIDEWALK = 2.8;
+export { SIDEWALK };
 const MAX_PATCHES = 1500, MAX_CAST = 500;
 export const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
 const SHADE_REACH = 900;
@@ -69,7 +69,7 @@ export class Streets {
   static lay(src: Source, ring: Ring, classes: Uint8Array, tar: readonly number[]): Streets | null {
     const s = ring.streets;
     if (!s || ring.classes.n % TIMES) return null;
-    return new Streets(ring, classes, tar, Promise.all([src.bin(s.runs), src.bin(s.corners)]).then(([a, b]) => aside('streetSheet', { runs: new Uint16Array(a), corners: new Int16Array(b), step: s.step, n: ring.classes.n * TIMES, half: ring.half })));
+    return new Streets(ring, classes, tar, Promise.all([src.bin(s.runs), src.bin(s.corners), s.uses ? src.bin(s.uses) : null]).then(([a, b, c]) => aside('streetSheet', { runs: new Uint16Array(a), corners: new Int16Array(b), uses: c && new Uint8Array(c), step: s.step, n: ring.classes.n * TIMES, half: ring.half })));
   }
   /** where in the texture the class of a square lies */
   square(q: N): N { const v = q.toVar(); return ivec2(v.x.add(v.y.mod(TIMES).mul(this.n / TIMES)), v.y.div(TIMES)); }
@@ -112,18 +112,23 @@ class Patches {
   }
 }
 
+const NONE = new Float32Array(0);
+
 class RingMesh {
   readonly mesh: THREE.Mesh;
   /** the same ground, coarser, for the sun's shadow maps */
   readonly cast: THREE.Mesh[] = [];
-  readonly h: Float32Array;
+  h: Float32Array;
   readonly heightTex: THREE.DataTexture;
   readonly classTex: THREE.DataTexture;
+  private readonly normal: THREE.DataTexture;
+  /** which kind of ground the bed of its water is */
+  readonly bed: N;
   /** how wrong each patch would be, by level: straight up, and square to the ground, which is what shows on a slope */
-  private readonly off: Float32Array[];
-  private readonly shows: Float32Array[];
+  private off: Float32Array[];
+  private shows: Float32Array[];
   /** the lowest and highest of each patch, by level */
-  private readonly spans: Float32Array[];
+  private spans: Float32Array[];
   /** how high the middle of each patch lies, by level, as far as anybody has asked */
   private readonly middles: Float64Array[] = [];
   private readonly seen = new Patches(MAX_PATCHES);
@@ -142,15 +147,17 @@ class RingMesh {
     return floor(textureLoad(this.classTex, this.streets ? this.streets.square(q) : q, int(0)).r.mul(255).add(0.5));
   }
 
-  /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
-  constructor(readonly ring: Ring, lie: Ground, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, readonly streets: Streets | null = null) {
+  /** `skin` is the ring whose colours and materials this one wears, when it has none of its own; `lie`: null while nobody knows how it lies (`fit`) */
+  constructor(public ring: Ring, lie: Ground | null, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, layers: Layers,
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, public skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, readonly streets: Streets | null = null, /** false: its classes are still on their way, and come into the same list */ filled = true) {
     const n = ring.height.n;
-    this.h = lie.h; this.off = lie.off; this.shows = lie.shows; this.spans = lie.spans;
-    this.heightTex = new THREE.DataTexture(lie.top ?? lie.h, n, n, THREE.RedFormat, THREE.FloatType);
-    this.heightTex.needsUpdate = true;
+    this.h = NONE; this.off = this.shows = this.spans = [];
+    this.heightTex = new THREE.DataTexture(null, n, n, THREE.RedFormat, THREE.FloatType);
+    this.normal = normals(n);
+    this.bed = uniform(bed);
+    if (lie) this.known(lie);
     this.classTex = streets?.both ?? new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
-    this.classTex.needsUpdate = true;
+    if (streets || filled) this.classTex.needsUpdate = true;
 
     const mat = new THREE.MeshStandardNodeMaterial();
     mat.userData.snow = 'open';
@@ -170,7 +177,7 @@ class RingMesh {
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
     // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone, or a finer sheet with colours of its own: that would be more than sixteen textures. Beside any other finer sheet it must stay, or the soil there is a blur)
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar);
+    groundMaterial(mat, this, colour, this.normal, layers, marks, this.bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar, index < 2 ? floor_ : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -194,6 +201,21 @@ class RingMesh {
     }
   }
 
+  private known({ h, top, off, shows, spans, normal }: Ground): void {
+    this.h = h; this.off = off; this.shows = shows; this.spans = spans; this.middles.length = 0;
+    this.heightTex.image.data = top ?? h; this.heightTex.needsUpdate = true;
+    this.normal.image.data = normal; this.normal.needsUpdate = true;
+  }
+  /** Made before anybody knew how its ground lies: now it is known. `filled`: whether its classes are in the list already. */
+  fit(ring: Ring, lie: Ground, classes: Uint8Array, bed: number, filled: boolean): void {
+    this.ring = this.skin = ring;
+    this.known(lie);
+    this.classTex.image.data = classes as Uint8Array<ArrayBuffer>;
+    if (filled) this.classTex.needsUpdate = true;
+    this.bed.value = bed;
+    for (const p of [this.seen, this.shade, this.shadeNear, this.below]) p.count = p.geo.instanceCount = 0;
+  }
+
   /** Ground height at xz, as the mesh draws it. */
   heightNode(xz: N): N {
     const { cx, cz, half, cell } = this.ring, n = this.ring.height.n;
@@ -209,6 +231,9 @@ class RingMesh {
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
+
+  /** One square of nothing, for whoever wants its shaders before there is any ground. */
+  blind(): void { for (const p of [this.seen, this.shade, this.shadeNear, this.below]) p.geo.instanceCount = 1; }
 
   /** Show the ground at other heights, let down where something else lies over it: `height` still says where it was. */
   sink(h: Float32Array): void {
@@ -281,13 +306,12 @@ class RingMesh {
 
 const box = new THREE.Box3();
 
-function normals(out: Uint8Array<ArrayBuffer>, n: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(out, n, n);
+function normals(n: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(null, n, n);
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 4;
-  t.needsUpdate = true;
   return t;
 }
 
@@ -319,7 +343,10 @@ function crags(map: THREE.Texture, p: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null): void {
+/** metres: how deep the look goes into short grass */
+const FLEECE = 0.055;
+
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: N, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null, sward = lying): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -396,9 +423,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // where only one of the two is seen the other is not looked up
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
     if (g.index === 0) { const trod = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(7)), 0.5)); walked.assign(mix(trod(main), trod(other), k)); } // tar, paving and gravel, where there is a path at all
+    if (g.index === 0) { // What the houses hide of the sky the finish takes from all that lies between them. Said here too, bare paving in an alley was ten times as dark as the slabs and the tar beside it.
+      const hard = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(12)), 0.5));
+      open.assign(mix(open, float(1), mix(hard(main), hard(other), k).mul(hollowed)));
+    }
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
-    const over_ = smoothstep(0.06, 0.28, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
+    const over_ = smoothstep(0.05, 0.18, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
     // (one side of the two by its weight, pick.ts, or both)
     const steep = chance.on ? step(dice(0), wall).toVar() : wall;
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
@@ -422,7 +453,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
-        const q = select(abs(cls.sub(11)).lessThan(0.5), uniform(bed), cls).toVar(); // a bed is the sand or the stones of its shore
+        const q = select(abs(cls.sub(11)).lessThan(0.5), bed, cls).toVar(); // a bed is the sand or the stones of its shore
         const s = tiles.element(int(q)).toVar();
         const old = (i: number, share: N) => {
           if (g.index > 1 ? grain : g.index > 0 && lying && grain) { // (rock, snow and what lies on the ground have taken the two places these would need: no more than a speckle is left for roads and squares out there)
@@ -532,15 +563,39 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     // over a wood the picture from above shows crowns; what lies beneath them has a colour of its own
     const base = (finer ? finer.colour(p.xz, seen) : seen).toVar();
-    if (px && edge) { // worn tar: its lanes paler than the gutter, and here and there a patch that is newer
+    if (px && edge) {
+      // Between a town's houses the picture from above has mixed ten metres of slabs, roofs and lawns to one olive, and the ground was mud from wall to wall. Where it leans to green (bare soil: nearly everywhere) there is a lawn,
+      // with an edge; the rest is laid, and grey; and what one walks on is paler than either.
+      const bare = step(abs(here), 0.5).toVar(), court = step(abs(here.sub(4)), 0.5).add(bare).mul(clamp(edge.sub(SIDEWALK).div(max(px, 0.3)).add(0.5), 0, 1)).toVar(), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
+      const ragged = texture(noiseTexture(), p.xz.div(31)).b.sub(0.5).mul(0.07), lawn = smoothstep(1.075, 1.1, seen.g.div(seen.r.add(seen.b).mul(0.5).max(0.004)).add(ragged).add(bare.mul(0.05)));
+      base.assign(mix(base, mix(vec3(1.2, 1.17, 1.1), vec3(0.42, 0.52, 0.27), lawn).mul(light), court.mul(0.85)));
+      base.assign(mix(base, vec3(0.235, 0.226, 0.208).mul(light.mul(2).add(0.7)), clamp(float(SIDEWALK).sub(edge).div(max(px, 0.08)).add(0.5), 0, 1).mul(0.8)));
+      // worn tar: its lanes paler than the gutter, and here and there a patch that is newer
       const old = texture(noiseTexture(), p.xz.div(41)).b.sub(0.5).mul(0.2).add(smoothstep(-0.2, -1.8, edge).mul(0.16)).add(0.88).sub(smoothstep(0.71, 0.74, texture(noiseTexture(), p.xz.div(67).add(0.31)).r).mul(0.14)).mul(mid).add(oneMinus(mid));
       base.assign(mix(base, vec3(...(g.streets!.tar as [number, number, number])).mul(old), clamp(float(0.5).sub(edge.div(max(px, 0.08))), 0, 1)));
     }
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
     // too far off for tufts it has their colour all the same
-    if (lying) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).max(lying.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
-      If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
+    // (and where nothing lies on the ground for want of textures too, or the near square stands in the land like a lawn with ruled edges)
+    if (sward) {
+      const off = smoothstep(95, 215, dist).max(over_.max(smoothstep(0.004, 0.05, dot(ray, n).negate()).mul(smoothstep(6, 14, dist)).mul(ABOVE) /* (a mown lawn has no tufts beyond a few steps, however flat one looks along it) */).mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(sward.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
+    }
+    // Short grass is a fleece: the look goes down through its tips a few steps at a time and stops at the first blade that stands in its way, so tips are light, the gaps between them dark, and all of it stands up.
+    // (as tufts beyond a few paces it was dashes on a sheet, and as a picture lying flat it was the sheet)
+    if (lying && g.index === 0) {
+      const fleece = same(float(1)).mul(smoothstep(75, 30, dist)).mul(smoothstep(0.03, 0.10, dot(ray, n).negate())).mul(smoothstep(0.35, 0.62, n.y)).mul(ABOVE).toVar();
+      If(fleece.greaterThan(0.01), () => {
+        const slant = ray.xz.div(max(abs(ray.y), 0.05)).mul(FLEECE).toVar(), left = float(1).toVar(), lit = float(0).toVar(), steps = 6;
+        for (let i = 0; i < steps; i++) {
+          const h = 1 - (i + 0.5) / steps, q = p.xz.sub(slant.mul(h)).toVar();
+          const tip = texture(noiseTexture(), q.div(5.1)).grad(dx.xz.div(5.1), dy.xz.div(5.1)).a.mul(0.72).add(texture(noiseTexture(), q.div(2.9).add(0.37)).grad(dx.xz.div(2.9), dy.xz.div(2.9)).g.mul(0.42)).sub(0.07);
+          const hit = smoothstep(h - 0.10, h + 0.10, tip).mul(left).toVar();
+          lit.addAssign(hit.mul(0.40 + 1.15 * h)); left.subAssign(hit);
+        }
+        const clump = texture(noiseTexture(), p.xz.div(3.7).add(0.61)).r.sub(0.5).mul(0.36).add(texture(noiseTexture(), p.xz.div(1.3)).b.sub(0.5).mul(0.45)).add(1);
+        col.mulAssign(mix(float(1), lit.add(left.mul(0.34)).div(0.98).mul(clump), fleece));
+      });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
     if (lying) {
@@ -663,7 +718,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.brush, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, (uniform(new THREE.Vector3(...wild.brush.colour)) as N).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, wild.brush.now.colour.mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's
@@ -729,6 +784,8 @@ export class Terrain {
   private slip = 0;
   /** what the land hides from the eye (?horizon=off: nothing) */
   readonly horizon = new Horizon();
+  /** when the near ground has its picture, and it is known what lies there: before that nobody may see it, or ask what lies where */
+  there: Promise<void> = Promise.resolve();
   /** how many times it has been looked at */
   looks = 0;
   readonly hiding = new URLSearchParams(location.search).get('horizon') !== 'off';
@@ -756,14 +813,21 @@ export class Terrain {
     return out;
   }
 
-  static async load(src: Source, doc: WorldDoc, lands: Lands, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null): Promise<Terrain> {
-    const t = new Terrain();
+  static async load(src: Source, doc: WorldDoc, lands: Lands, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, early: Terrain | null = null): Promise<Terrain> {
+    const t = early ?? new Terrain();
     t.lying = floor_;
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const parts = await Promise.all(doc.rings.map(async (r, i) => {
-      const [land, colour, cls] = await Promise.all([lands.rings[i], src.texture(r.colour, true), src.bin(r.classes.file)]);
-      return { r, land, colour, cls: new Uint8Array(cls) };
+      // (THE PICTURE OF THE NEAR GROUND IS PAINTED LAST in a rough copy, once its yards are laid, and all that stands on the ground waited for it: 0.6 s on Jack's MacBook, 2026-12-25. So the near ring is
+      // made without, and `there` says when it has it. Its height is known, and all the rest hangs on that)
+      if (i === 0 && src.missing(r.colour) && src.missing(r.classes.file)) {
+        const { is: colour, there } = src.blank(r.colour, true, early?.wears[i]), cls = new Uint8Array(r.classes.n ** 2);
+        return { r, land: await lands.rings[i], colour, cls, late: Promise.all([there, src.bin(r.classes.file).then((b) => cls.set(new Uint8Array(b)))]) };
+      }
+      const [land, colour, cls] = await Promise.all([lands.rings[i], src.texture(r.colour, true, early?.wears[i]), src.bin(r.classes.file)]);
+      return { r, land, colour, cls: new Uint8Array(cls), late: null };
     }));
+    Raised.note('rings');
     const sheets = await Promise.all(reliefs.filter((q) => q.doc.height).map(async (q) => ({ q, land: (await lands.sheets[doc.reliefs!.indexOf(q.doc)])! })));
     const S = doc.cliffs?.stone, stone = S ? { doc: S, seen: await loadStone(src, S) } : null;
     t.seen.push(...parts.map((p) => ({ was: p.colour.image as ImageBitmap, shows: p.colour, classes: p.cls.slice(), n: p.r.classes.n })));
@@ -772,29 +836,66 @@ export class Terrain {
     const px = g.getImageData(0, 0, 32, 32).data, lin = [0, 0, 0];
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
-    const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
-      t.group.add(m.mesh, m.glass);
-      for (const c of m.cast) t.group.add(c);
-      t.all.push(m);
-      return m;
-    };
+    Raised.note('mean');
+    const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => t.add(m);
+    if (early) {
+      early.rings.forEach((m, i) => m.fit(parts[i].r, parts[i].land, parts[i].cls, bed, !parts[i].late));
+      t.hears(parts[0]);
+      return t;
+    }
     const fine: Ring | null = doc.close ? { ...parts[0].r, ...doc.close } : null;
     if (fine) {
       const q = (await lands.near)!, p = parts[0];
-      t.close = add(new RingMesh(fine, q, [], p.colour, p.cls, layers, mk, 0, bed, null, !!doc.paving, p.r, null, null, floor_));
+      t.close = add(new RingMesh(fine, q, [], p.colour, p.cls, layers, mk, 0, bed, null, !!doc.paving, p.r, null, null, floor_, null, null, !p.late));
     }
     const inside: Square[] = fine ? [fine] : [], outer = parts[1] ? Streets.lay(src, parts[1].r, parts[1].cls, doc.roads?.tar ?? [0.125, 0.122, 0.118]) : null;
     if (outer) parts[0].r = Object.assign({}, parts[0].r, { ends: LAID });
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {
-        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.land, [...inside], p.colour, p.cls, layers, null, i, bed, f, false, p.r, stone, afar, floor_, grain, i === 1 ? outer : null));
+        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.land, [...inside], p.colour, p.cls, layers, null, i, bed, f, false, p.r, stone, afar, floor_, grain, i === 1 ? outer : null, !p.late));
         inside.push(own.q.doc);
       }
-      t.rings.push(add(new RingMesh(p.r, p.land, [...inside], p.colour, p.cls, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain, i === 1 ? outer : null)));
+      t.rings.push(add(new RingMesh(p.r, p.land, [...inside], p.colour, p.cls, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain, i === 1 ? outer : null, !p.late)));
       inside.push(p.r);
     });
+    t.hears(parts[0]);
     return t;
+  }
+  private add(m: RingMesh): RingMesh {
+    this.group.add(m.mesh, m.glass, ...m.cast);
+    this.all.push(m);
+    return m;
+  }
+  /** The near ring's picture and classes may be the last to come. */
+  private hears({ late, colour, cls }: { late: Promise<unknown> | null; colour: THREE.Texture; cls: Uint8Array }): void {
+    if (!late) return;
+    this.there = late.then(() => {
+      for (const m of this.all) if (m.classTex.image.data === cls) m.classTex.needsUpdate = true;
+      Object.assign(this.seen[0], { was: colour.image, classes: cls.slice() });
+    });
+    this.there.catch(() => undefined); // (whoever waits for it hears of it)
+  }
+
+  /** The pictures its rings will wear, where it was made before they were. */
+  private readonly wears: THREE.Texture[] = [];
+  /** THE GROUND OF A ROUGH COPY BEFORE ANYBODY KNOWS HOW IT LIES (App.dawn): its rings are the same everywhere, and what covers them the region tells. So its shaders, four of the longest there
+   *  are, can be written while the maps are on their way, and `load` fills in the rest. */
+  static ahead(rings: Ring[], layers: Layers, afar: Afar | null, lying: Floor | null, grain: Grain | null): Terrain {
+    const t = new Terrain(), inside: Square[] = [];
+    rings.forEach((r, i) => {
+      const picture = Source.empty(true);
+      t.wears.push(picture);
+      t.rings.push(t.add(new RingMesh(r, null, [...inside], picture, new Uint8Array(0), layers, null, i, 7, null, true, r, null, afar, lying, grain, null, false)));
+      inside.push(r);
+    });
+    for (const m of t.all) m.blind();
+    return t;
+  }
+  /** Whether it is the ground of this place, all but for what `load` fills in. */
+  fits(doc: WorldDoc): boolean {
+    const same = (a: Ring, b: Ring): boolean => (['cx', 'cz', 'half', 'cell'] as const).every((k) => a[k] === b[k]) && a.height.n === b.height.n && a.classes.n === b.classes.n && !b.streets;
+    return !doc.marks && !doc.close && !doc.reliefs?.length && !doc.cliffs?.stone && !!doc.paving && doc.rings.length === this.rings.length && doc.rings.every((r, i) => same(this.rings[i].ring, r));
   }
 
   /** Show the land as it is so much later or earlier in the year (season-sums.ts); all zeros: as it was taken. `yard`: what more is known of the near ring. Returns the near ring's picture. */
@@ -872,12 +973,20 @@ export class Terrain {
   private maps: SunMaps | null = null;
   private shape = -1;
 
+  /** when that was last gone over, ms */
+  private since = 0;
   /** `slip` is how far off, in radians, ground may be drawn: a pixel's worth behind a photo, a little more on the move. */
   update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
     const eye = camera.position, wide = this.wide;
     const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
     const step = this.last.distanceTo(eye), H = this.horizon;
-    if (step < MOVE && !turned && H.move === MOVE && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
+    // Whoever rides comes past that every third frame, and each look over the land and the houses is a tenth of all the page does in one (GitHub's Mac, Dumbo, 2026-12-25).
+    // So a look is made to last them for half a second of the way, and the last one, when they have stopped, is as close as ever
+    const now = performance.now(), going = step < 120 ? Math.min(5, (step / Math.max(1, now - this.since)) * 500) : 0, on = H.move > MOVE && H.move <= 5 && now - this.since < 400;
+    // (how coarse the ground may be goes by the speed, so it is another number in every frame of a ride: that is no reason to look again, and a tenth of it none to choose anew)
+    const other = this.shape !== (this.maps?.shape ?? -1);
+    if (step < MOVE && !turned && (H.move === MOVE || on) && (slip === this.slip || (slip > 0.0009 && Math.abs(slip - this.slip) <= this.slip * 0.1)) && !other && H.within(eye)) return;
+    this.since = now;
     this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
@@ -892,8 +1001,8 @@ export class Terrain {
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     // (what the land hides is looked over with room for the next frames where the eye flies, and once more when it has come to rest)
-    const move = Horizon.ahead(step, MOVE);
-    if (move === MOVE || !H.holds(wide, move)) {
+    const move = Math.max(Horizon.ahead(step, MOVE), step < MOVE * 0.7 ? 0 : going);
+    if (other || !H.holds(wide, move) || (move === MOVE && H.move > MOVE && !on)) {
       H.move = move;
       this.looks++;
       if (this.hiding) H.look(wide, (x, z) => this.height(x, z));

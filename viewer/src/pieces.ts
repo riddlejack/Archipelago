@@ -16,6 +16,7 @@
 // Whoever draws a frame at once (a photo, a first picture, a film) has the world that was begun thrown away: `drop`.
 //
 // Switches: ?pieces=off draws all of it in each frame, as before. ?pieces=4 takes four frames always.
+import { writing } from './written';
 import * as THREE from 'three/webgpu';
 import type { Temporal } from './temporal';
 import type { Finish } from './finish';
@@ -62,7 +63,7 @@ export class Pieces {
   private room = 0;
   private work: Generator<void, void> | null = null;
   private had: Set<string> | null = null;
-  private left = 0;
+  private over = 0;
   private drawn = 0;
   private readonly live = new Stand();
   private readonly eye = new Stand();
@@ -81,7 +82,7 @@ export class Pieces {
       if (this.had && s === scene && r._currentRenderContext?.renderTarget === p.renderTarget) {
         const k = `${o.id}/${m.uuid}/${rest[2]?.start ?? ''}/${rest[4] ?? ''}`;
         if (this.had.has(k)) return;
-        if (this.drawn && (this.spent >= this.room || performance.now() > this.until)) { this.left++; return; }
+        if (this.drawn && (this.spent >= this.room || performance.now() > this.until)) { this.over++; return; }
         this.had.add(k);
         this.drawn++;
       }
@@ -104,9 +105,20 @@ export class Pieces {
   /** a world has been begun and is not whole yet */
   get on(): boolean { return !!this.work; }
 
+  /** how much of the world that was begun is still to be drawn, going by what the last one weighed */
+  get left(): number { return this.work ? Math.max(0, 1 - this.sum / Math.max(1, this.whole)) : 1; }
+  /** The frames that a world begun now will take: as many as are planned, and as much more or less as it has been of late. (Going by the last world alone was two metres wrong for a rider whenever
+   *  the plan had changed.) */
+  get expected(): number { return Math.max(1, this.every * this.pace); }
+  private pace = 1;
+  private plan = 1;
+  /** the frames that what is still to be drawn will take, at the pace it has gone so far */
+  get frames(): number { return (this.count * this.left) / Math.max(0.01, 1 - this.left); }
+
   /** One of the screen's frames: go on with the world for a share of it. `begin` says how a world is drawn. True when one was made whole. */
   step(begin: () => Generator<void, void>): boolean {
     const f = this.frame, { tick } = this, from = performance.now();
+    const wrote = writing.ms;
     this.until = this.every > 1 ? performance.now() + this.page : Infinity;
     this.live.save(this.camera);
     this.spent = 0;
@@ -117,6 +129,7 @@ export class Pieces {
       this.sum = this.count = this.at = 0;
       this.fresh = true;
       this.told.weights.length = 0;
+      this.plan = this.every;
       this.work = begin();
     } else { this.eye.load(this.camera); f.frameId = tick.id; f.time = tick.time; }
     try {
@@ -135,8 +148,8 @@ export class Pieces {
       f.time = Math.max(f.time, tick.own.time);
     }
     this.told.frames++;
-    this.at += performance.now() - from;
-    if (done) { this.busy += (Math.min(this.at, 150) - this.busy) * (this.busy ? 0.15 : 1); this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; }
+    this.at += performance.now() - from - (writing.ms - wrote); // (a shader for something else that was written meanwhile is not its doing)
+    if (done) { this.busy += (Math.min(this.at, 150) - this.busy) * (this.busy ? 0.15 : 1); this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; if (this.plan > 1) this.pace += (Math.min(3, this.count / this.plan) - this.pace) * 0.4; }
     return done;
   }
   private sum = 0;
@@ -174,11 +187,11 @@ export class Pieces {
     this.rain.later = true;
     try {
       for (let first = true; ; first = false) {
-        this.left = this.drawn = 0;
+        this.over = this.drawn = 0;
         p.autoClear = first;
         each(() => this.within(1, () => { this.scene({ renderer, frameId: this.frame.frameId }); }));
         this.told.passes++;
-        if (!this.left) break;
+        if (!this.over) break;
         yield;
       }
     } finally { this.had = null; p.autoClear = true; this.rain.later = false; }

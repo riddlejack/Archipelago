@@ -8,14 +8,14 @@ import {
   textureLoad, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
-import { FOLLOWED, stepped } from './motion';
-import { TEX_W, Part, Set } from './person-body';
+import { FOLLOWED, beat, stepped } from './motion';
+import { HANDS, TEX_W, Part, Set } from './person-body';
 import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
 import { HATS, handPoint } from './person-gear';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD, LAID, WAIST } from './person-form';
-import { ABREAST, HIP_X } from './person-gait';
+import { ABREAST, ARM_OUT, FORE, HIP_X, UPPER, bindJoints } from './person-gait';
 import { BONE, BONES } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
 import { lampShape } from './lamplight';
@@ -101,10 +101,33 @@ const qmul = (a: N, b: N): N => vec4(a.xyz.mul(b.w).add(b.xyz.mul(a.w)).add(cros
 /** Where somebody looks while the rest of them stays as it is: for some seconds one way, then another; mostly ahead, and now and then down. `how` holds how
  *  far they turn at most (0 to 3) and a number of their own (people.ts). */
 function glance(clock: N, how: N): N {
-  const much = how.mod(4).toVar(), own = floor(how.div(4)).toVar(), t = clock.div(fract(own.mul(0.137)).mul(4).add(3.5)).add(own.mul(1.7)).toVar(), i = floor(t).toVar(), k = smoothstep(0, 0.14, fract(t)).toVar();
+  const much = how.mod(4).toVar(), own = floor(how.div(4)).toVar(), t = clock.div(fract(own.mul(0.137)).mul(4).add(3.5)).add(own.mul(1.7)).toVar(), i = floor(t).toVar(), k = smoothstep(0, 0.28, fract(t)).toVar(); // (a second or two: a head that whips round is a smear on a slow computer)
   const luck = (n: N, by: number): N => fract(sin(n.mod(977).mul(12.9898).add(own.mul(by))).mul(4375.85)), side = (n: N): N => { const h = luck(n, 4.137).mul(2).sub(1).toVar(); return h.sign().mul(smoothstep(0.25, 1.05, abs(h))); };
   const yaw = mix(side(i.sub(1)), side(i), k).mul(much).mul(0.62).mul(0.5), nod = mix(smoothstep(0.80, 0.90, luck(i.sub(1), 7.31)), smoothstep(0.80, 0.90, luck(i, 7.31)), k).mul(0.34).sub(0.05).mul(much.min(1)).mul(0.5);
   return qmul(vec4(0, sin(yaw), 0, cos(yaw)), vec4(sin(nod), 0, 0, cos(nod)));
+}
+
+/** Whoever only stands or sits there is written once (`leave` in people.ts) and goes on by the clock: B.y under nought says how many rows their loop has and how long it takes, B.z where in
+ *  it they are, C.w under nought that they have another way of holding their arms, from C.z on. Each has it half of the time, half a minute or so, and goes over in a second or two;
+ *  before and after that it costs no more than one pose. Puts into B and C what they are for everybody else; 1 while they go over. */
+function goesOn(T: Tables, B: N, C: N, far: boolean): N {
+  const over = float(0).toVar();
+  If(B.y.lessThan(0).or(C.w.lessThan(0)), () => {
+    const base = B.x.toVar(), j = float(0).toVar(), next = float(0).toVar(), some = C.w.lessThan(0).toVar(), t = far ? float(0) : T.clock;
+    If(B.y.lessThan(0), () => {
+      const n = B.y.negate().toVar(), rows = n.mod(256).toVar(), u = fract(t.div(floor(n.div(256)).div(8)).add(B.z)).mul(rows).toVar();
+      j.assign(floor(u).min(rows.sub(1))); next.assign(j.add(1).mod(rows)); B.z.assign(fract(u));
+    });
+    C.w.assign(0);
+    If(some, () => {
+      const own = floor(C.y.div(16384)).mod(256).toVar(), long = fract(own.mul(0.371)).mul(24).add(24).toVar(), f = fract(t.div(long).add(own.mul(0.597))).toVar(), e = float(1.6).div(long).toVar();
+      const w = smoothstep(0, e, f).mul(oneMinus(smoothstep(0.5, e.add(0.5), f))).toVar();
+      If(w.greaterThan(0.999), () => { base.assign(C.z); }).ElseIf(w.greaterThan(0.001), () => { C.w.assign(w); over.assign(1); });
+      C.z.addAssign(j);
+    });
+    B.x.assign(base.add(j)); B.y.assign(base.add(next));
+  });
+  return over;
 }
 
 /** What a bone does to the body now: a turn and a shift; `look` is how the head is turned on its neck. */
@@ -118,6 +141,28 @@ function boneAt(T: Tables, bone: N, B: N, C: N, look?: N): { q: N; t: N } {
   });
   if (look) If(bone.equal(int(BONE.HEAD)), () => { const w = normalize(q).toVar(); q.assign(qmul(w, look)); t.addAssign(qrot(w, NECK).sub(qrot(q, NECK))); });
   return { q: normalize(q), t };
+}
+
+/** Halfway between two poses each bone is turned halfway; were it also put halfway, the forearm of an arm that hangs in one pose and is bent in the other would lie half a metre
+ *  from its elbow. So of the arm that a point is on (`b0` and `b1`: its bones) only the shoulder is put there, and the rest hangs from it: `between` in person-gait.ts is the same in
+ *  numbers. What comes back mends what boneAt says of a bone. */
+function arms(T: Tables, b0: N, b1: N, B: N, C: N): (bone: N, g: { q: N; t: N }) => { q: N; t: N } {
+  const from = int(-1).toVar(), hand = int(-1).toVar(), t0 = vec3(0).toVar(), t1 = vec3(0).toVar(), t2 = vec3(0).toVar();
+  If(C.w.greaterThan(0.001), () => {
+    const m = select(b0.lessThan(int(BONE.UPPER_L)), b1, b0).toVar(), left = m.equal(int(BONE.UPPER_L)).or(m.equal(int(BONE.FORE_L))).or(m.equal(int(BONE.HAND_L))).toVar();
+    If(left.or(m.equal(int(BONE.UPPER_R))).or(m.equal(int(BONE.FORE_R))).or(m.equal(int(BONE.HAND_R))), () => {
+      from.assign(select(left, int(BONE.UPPER_L), int(BONE.UPPER_R))); hand.assign(select(left, int(BONE.HAND_L), int(BONE.HAND_R)));
+      const r0 = int(B.x.add(0.5)), r1 = int(B.y.add(0.5)), r2 = int(C.z.add(0.5)), slim = C.y.mod(32).greaterThan(HANDS.length - 0.5), [m0, w0] = [false, true].map((f) => bindJoints(f)[BONE.UPPER_L]);
+      const s = select(left, float(1), float(-1)).toVar(), J = select(slim, vec3(...w0.toArray()), vec3(...m0.toArray())).mul(vec3(s, 1, 1)).toVar(), down = vec3(s.mul(Math.sin(ARM_OUT)), -Math.cos(ARM_OUT), 0).toVar();
+      const put = (r: N): N => qrot(pose(T, from, 0, r), J).add(pose(T, from, 1, r).xyz);
+      const at = mix(mix(put(r0), put(r1), B.z), put(r2), C.w).toVar(), elbow = J.add(down.mul(UPPER)).toVar(), wrist = elbow.add(down.mul(FORE)).toVar();
+      const q0 = boneAt(T, from, B, C).q.toVar(), q1 = boneAt(T, from.add(1), B, C).q.toVar(), q2 = boneAt(T, hand, B, C).q;
+      t0.assign(at.sub(qrot(q0, J)));
+      at.addAssign(qrot(q0, down.mul(UPPER))); t1.assign(at.sub(qrot(q1, elbow)));
+      at.addAssign(qrot(q1, down.mul(FORE))); t2.assign(at.sub(qrot(q2, wrist)));
+    });
+  });
+  return (bone, g) => ({ q: g.q, t: select(bone.equal(from), t0, select(bone.equal(from.add(1)).and(from.greaterThan(0)), t1, select(bone.equal(hand), t2, g.t))).toVar() });
 }
 
 /** What is left of the sky for whoever stands among others, by how high on them: bodies half a metre apart hide it from each other, and little of what light
@@ -139,7 +184,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   const stands = (cast: boolean): N => Fn((builder: { context: { pixelShare?: object } }) => {
     const at = attribute('at', 'vec4') as N, A = pa(), B = pb().toVar(), C = pc().toVar(), row = int(C.x.add(0.5)), which = int(at.z.add(0.5));
     const l0 = look(T, 0, row).toVar(), l1 = look(T, 1, row).toVar(), l9 = look(T, 9, row).toVar(), part = at.w.toVar(), isV = (k: number) => part.equal(k);
-    const hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32)), place = A.xyz.toVar();
+    const hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32)), place = A.xyz.toVar(), swaps = goesOn(T, B, C, level === 2);
     const model = select(which.lessThan(Set.SHOE), select(which.lessThan(Set.HAIR), select(which.equal(Set.TOP), l0.x, l0.y), select(which.equal(Set.HAIR), l0.z, l0.w)),
       select(which.lessThan(Set.HAND_L), select(which.equal(Set.SHOE), l1.x, l1.y), select(which.lessThan(Set.BOTTOM), select(which.equal(Set.HAND_L), left, right), select(which.equal(Set.BOTTOM), l9.x, l9.y))));
     const first = int(at.x.add(0.5)).add(int(model.add(0.5)).mul(int(at.y.add(0.5)))).toVar(), tx = first.mod(TEX_W), ty = first.div(TEX_W);
@@ -231,13 +276,13 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
     if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
-    const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
+    const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar(), hung = arms(T, code.mod(32), b1, B, C);
     // (a collar stays as it lies while the neck turns in it, and a neck turns the less the lower down)
-    const looks = select(isV(Part.COLLAR).or(isV(Part.TOP)), vec4(0, 0, 0, 1), select(head, normalize(mix(vec4(0, 0, 0, 1), eyes, smoothstep(1.470, 1.545, y0))), eyes)).toVar(), a = boneAt(T, code.mod(32), B, C, looks), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
+    const looks = select(isV(Part.COLLAR).or(isV(Part.TOP)), vec4(0, 0, 0, 1), select(head, normalize(mix(vec4(0, 0, 0, 1), eyes, smoothstep(1.470, 1.545, y0))), eyes)).toVar(), a = hung(code.mod(32), boneAt(T, code.mod(32), B, C, looks)), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
     // straight out from the leg, or from both side by side
     const from = isV(Part.PANTS).select(p.x.sign().mul(HIP_X), p.x.clamp(-HIP_X, HIP_X)), ray = vec3(p.x.sub(from), 0, p.z), rad = ray.div(length(ray).max(0.001)).toVar(), away = qrot(a.q, rad).mul(wa).toVar();
     const more = (b: N, w: N) => If(w.greaterThan(0.002), () => {
-      const g = boneAt(T, b, B, C, looks);
+      const g = hung(b, boneAt(T, b, B, C, looks));
       out.addAssign(qrot(g.q, p).add(g.t).mul(w)); no.addAssign(qrot(g.q, n).mul(w)); up.addAssign(qrot(g.q, axis).mul(w)); away.addAssign(qrot(g.q, rad).mul(w));
     });
     // cloth over the knees goes with the shins from there down
@@ -246,7 +291,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // a shoulder turns about its joint, part of the way with the arm: halfway between two places it would cave in when the arm goes up
     const b0 = code.mod(32).toVar(), arm = max(b0, b1).toVar();
     If(b0.add(b1).equal(arm.add(BONE.CHEST)).and(arm.equal(BONE.UPPER_L).or(arm.equal(BONE.UPPER_R))).and(wb.greaterThan(0.002)).and(wa.greaterThan(0.002)), () => {
-      const c = boneAt(T, int(BONE.CHEST), B, C), g = boneAt(T, arm, B, C), all = wa.add(wb).toVar(), k = select(b0.equal(BONE.CHEST), wb, wa).div(all).mul(oneMinus(smoothstep(1.395, 1.455, p.y).mul(0.75))).toVar(), s = select(arm.equal(BONE.UPPER_L), float(1), float(-1)).toVar(), J = vec3(s.mul(0.172), 1.401, -0.015).toVar();
+      const c = boneAt(T, int(BONE.CHEST), B, C), g = hung(arm, boneAt(T, arm, B, C)), all = wa.add(wb).toVar(), k = select(b0.equal(BONE.CHEST), wb, wa).div(all).mul(oneMinus(smoothstep(1.395, 1.455, p.y).mul(0.75))).toVar(), s = select(arm.equal(BONE.UPPER_L), float(1), float(-1)).toVar(), J = vec3(s.mul(0.172), 1.401, -0.015).toVar();
       // the way round it went up: outward and ahead, never through the ribs
       const r = g.q.xyz.mul(c.q.w).sub(c.q.xyz.mul(g.q.w)).sub(cross(c.q.xyz, g.q.xyz)), way = select(dot(c.q, g.q).add(r.z.mul(s).mul(0.4)).sub(r.x.mul(0.3)).lessThan(0), float(-1), float(1)), q = normalize(mix(c.q, g.q.mul(way), k)).toVar();
       out.assign(mix(qrot(c.q, J).add(c.t), qrot(g.q, J).add(g.t), k).add(qrot(q, p.sub(J))).mul(all)); no.assign(qrot(q, n).mul(all)); up.assign(qrot(q, axis).mul(all));
@@ -287,8 +332,20 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
         const b = select(wb.greaterThan(wa), b1, code.mod(32)).toVar(), g = boneAt(T, b, B, C), h = boneAt(T, b, vec4(B.xy, B.z.sub(tilt.z), B.w), C);
         was.addAssign(qrot(h.q, p).add(h.t).sub(qrot(g.q, p)).sub(g.t));
       });
+      // Nor was their head turned as it is now: that goes by the clock, also of those of whom nothing else moves, and a face three metres off went a finger's breadth a frame
+      // over its own past: two pairs of eyes, one paler than the other.
+      if (!level) {
+        const up = select(code.mod(32).equal(int(BONE.HEAD)), wa, select(b1.equal(int(BONE.HEAD)), wb, float(0))).toVar();
+        If(up.greaterThan(0.01).and(beat.since.greaterThan(0)), () => {
+          const none = vec4(0, 0, 0, 1), old = glance(T.clock.sub(beat.since), floor(C.y.div(4096)).mod(1024)).toVar();
+          const then = select(isV(Part.COLLAR).or(isV(Part.TOP)), none, select(head, normalize(mix(none, old, smoothstep(1.470, 1.545, y0))), old)).toVar(), from = p.sub(NECK).toVar();
+          was.addAssign(qrot(boneAt(T, int(BONE.HEAD), B, C).q, qrot(then, from).sub(qrot(looks, from))).mul(up));
+        });
+      }
       const c = cos(M.w), s = sin(M.w), then = turn(was).toVar();
       vM.assign(stepped(place, place.sub(vec3(then.x.mul(c).sub(then.z.mul(s)), then.y, then.z.mul(c).add(then.x.mul(s))).mul(B.w).add(A.xyz).sub(M.xyz))));
+      // (an arm on its way from one pose to another goes too far to be followed by one bone's rows: only that it moves is said)
+      if (!level) { const arm = (b: N): N => b.greaterThanEqual(int(BONE.UPPER_L)).and(b.lessThanEqual(int(BONE.FORE_R))).or(b.greaterThanEqual(int(BONE.HAND_L))); If(swaps.greaterThan(0).and(arm(code.mod(32)).or(arm(b1))), () => { vM.assign(vec2(1e4)); }); }
     }
     // A strap, and a hood or collar on the back, lie on cloth that swells as it likes: they are drawn a little nearer, along the line of sight, so they never sink in.
     // So is a robe that was laid over a gown, by less than a finger.
@@ -437,6 +494,7 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
   const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N, vT = varyingProperty('float', 'cT') as N, /** from far off it lies so flat to the eye that it is less than a pixel high: there it is broader and darker */ vF = varyingProperty('float', 'cF') as N;
   m.positionNode = Fn(() => {
     const A = pa(), B = pb().toVar(), C = pc().toVar(), off = smoothstep(10, 45, length(cameraPosition.sub(A.xyz)).mul(cameraProjectionMatrix.element(1).y.reciprocal()).mul(2.145)).toVar(), g = attribute('position', 'vec3').xz.mul(1.32).mul(off.mul(0.5).add(1)).toVar(), cs = cos(A.w), sn = sin(A.w);
+    goesOn(T, B, C, false);
     vG.assign(g);
     vF.assign(off);
     // of each foot: its middle, half of it from there to the toe, and how high it is

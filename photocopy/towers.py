@@ -186,6 +186,7 @@ def column(j, M, look, rng):
 OF = [("d", re.compile(r"\bdogs?\b|\bhund\b|\bchien\b|\bperro\b|\bcane\b|greyfriars bobby|\bbalto\b|hachi\b|hachik|ハチ公|忠犬|\bcão\b", re.I)),
       ("l", re.compile(r"\blions?\b|\bleones?\b|\bleoni?\b|\blöwen?\b|\bleão\b|\bleões\b|\blev\b|\blejon\w*|\bleeuw\w*|石獅|石狮|狮子|獅子", re.I)),
       ("r", re.compile(r"equestri|reiter(?:stand|denkmal|statue|bild)|équestre|equestre|ecuestre|horse(?:back|man)|à cheval|a cavallo|a caballo|騎馬|骑马|ruiterstand|rytterstatue|ryttarstaty|конн", re.I)),
+      ("a", re.compile(r"\b(?:arch)?angels?\b(?! of the north)|\w*engel\b|\barc?angel[oi]?\b|\bangelo (?:con|custode|della|dell'|di)\b|\b(?:dell'|sull')angelo\b|^angelo$|\b(?:arch)?anges?\b|\bángel(?:es)?\b|\banjos?\b|\bwinged\b|\bvittoria alata\b|\bvictoire ail|\bvictory\b|\bnike\b|ангел|天使", re.I)),
       ("robed", re.compile(r"\bsaints?\b|\bst\.? |\bsan(?:ta|to|t|kt)? |\bsv\.? |virgin|madonna|\bmaria\b|\bmary\b|notre.dame|christ|jesus|jesús|gesù|buddha|kannon|観音|观音|地蔵|大仏|\bangels?\b|apost|evangel|prophet|moses|liberty|justi(?:ce|tia|cia)|goddess|venus|athen[ae]|minerva|apollo|"
                            r"\bpope\b|\bpapst\b|\bpapa\b|dante|socrates|plato|aristot|homer|caesar|cesare|august(?:us|o)|confucius|孔子|joan of arc|jeanne", re.I))]
 
@@ -197,7 +198,7 @@ def known(p: dict) -> str:
 
 
 def of_whom(p: dict) -> str:
-    """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
+    """d a dog, l a lion, r a rider, m a man in a coat, a an angel, or "robed"."""
     t, said = p.get("tags") or {}, known(p)
     if p.get("marble"):
         return next((k for k, r in OF if k != "robed" and r.search(said)), "robed")
@@ -216,6 +217,26 @@ def beast(M, c, f, y: float, H: float, who: str, low: float | None = None) -> No
     M.box(c1, f, (l * s + .14 * s, w * s + .14 * s), y + base * 0.90, y + base, BLANK, under=True)
     k = s * (2 if who in "lr" else 1)  # the long ones are kept at half their size
     o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
+
+
+def wings(M, c, y: float, h: float, yaw: float, spread: float = .40) -> None:
+    """An angel's, at the back of a figure h high that looks along `yaw`: feathers in three rows, half unfolded."""
+    f, g = np.array([math.sin(yaw), math.cos(yaw)]), np.array([math.cos(yaw), -math.sin(yaw)])
+    back = c - f * 9 * h
+    for e in (-1, 1):
+        at = lambda x, v, z: (float(c[0] + (g[0] * e * x - f[0] * z) * h), float(y + v * h), float(c[1] + (g[1] * e * x - f[1] * z) * h))
+        for long, deep in ((.60, .10), (.40, .085), (.21, .07)):  # the long feathers hindmost, the short ones over their roots
+            top = lambda t: (.03 + spread * t, .74 + .42 * math.sin(t * 1.5), deep + .10 * t)
+            def foot(t):
+                l = long * (.62 + .38 * t)
+                return .03 + spread * t + .30 * t * l, top(t)[1] - l, deep + .10 * t + .05
+            for i in range(7):
+                a, b = i / 7, (i + 1) / 7
+                (a0, a1, a2), (b0, b1, b2), (c0, c1, c2), (d0, d1, d2) = top(a), top(b), foot(b), foot(a)
+                tip = ((c0 + d0) / 2, (c1 + d1) / 2 - .035, (c2 + d2) / 2 + .012)  # each ends in a point, and stands a little off at its middle
+                P = [at(a0, a1, a2), at(b0, b1, b2), at(c0, c1, c2), at(*tip), at(d0, d1, d2)]
+                for away in (back, c + f * 9 * h):
+                    o.pane(M, P, TRIM, (float(away[0]), P[0][1], float(away[1])))
 
 
 def _bar(M, P, wide, thick, side=None, closed=False, kind=TRIM):
@@ -331,6 +352,8 @@ def statue(j, M, look, rng):
         o.carved(M, "nm" if o.afford(M, "figures", 2400, 36000) else "fm", c, y + base + .046 * s, f, (s * .96,) * 3)
     else:
         o.statue(M, c, y + base, H - base, yaw, j.seed, True)
+        if who == "a":
+            wings(M, np.asarray(c, float), y + base + (H - base) * .1, (H - base) * .9, yaw)
     return y + H, False, False
 
 
@@ -1458,6 +1481,8 @@ def canopy(j, M, look, rng):
         return TRIM, True, True
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
+    if shape is None and j.tags.get("class") in ("shelter", "bandstand"):
+        shape = "hipped" if 1.25 * j.poly.area > shapely.minimum_rotated_rectangle(j.poly).area and roofs.principal(p)[1] < 1.4 * roofs.principal(p)[2] else "gabled"
     if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)
         ang, L, W = roofs.principal(p)
         m = ms.gable(p, g + H - 0.25, g + H - 0.12, 0.28 * W, ang, hipped=shape == "hipped")

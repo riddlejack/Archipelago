@@ -355,8 +355,9 @@ def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
     wet, lev = np.zeros((40, 40), bool), np.zeros((40, 40))
     wet[:, :20] = True
     h[5:15, 8], wet[5:15, 8] = 2., False  # a sheet of piles out in the river
-    w = N(data={"held": True, "wet": {0: wet}, "water_level": [lev, None, None]}, ground=[h], grids=[N(cell=1.)])
+    w = N(data={"held": True, "wet": {0: wet}, "water_level": [lev, None, None], "water_sea": [wet.copy()], "water_wet": [np.zeros_like(wet)]}, ground=[h], grids=[N(cell=1.)])
     water.stumps(w)
+    assert (w.data["water_sea"][0] == w.data["wet"][0]).all() and not w.data["water_wet"][0].any()  # (or there is no sheet over it)
     assert (h[18:21, 20] < -1).all() and wet[18:21, 20].all()
     assert (h[:, 22:] == 5).all() and (h[:, 8] < -1).all()
     w.data = {}
@@ -464,6 +465,8 @@ def test_a_lake_milky_with_flour_is_believed():
     assert water._flour(np.array([.013, .066, .092])) == 1  # Moraine Lake in July
     assert water._flour(np.array([.008, .021, .025])) == 0  # deep and clear
     assert water._flour(np.array([.021, .035, .014])) == 0  # green with weed
+    assert water._flour(np.array([.024, .077, .079])) > .95  # the Aare between its lakes in July
+    assert water._flour(np.array([.02, .032, .027])) < .05  # the Bow under them, clear over its stones
 
 
 def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():
@@ -596,6 +599,54 @@ def test_no_canal_lies_in_a_pit_under_the_canals_it_runs_into():
     assert not water._no_sump(river) and not water._no_sump(ponds)
 
 
+def test_a_towns_canals_stand_as_high_as_the_survey_has_them_where_it_saw_the_water():
+    """Bruges: boats, trees and houses made up the survey's heights in most of its canals, and the water stood a metre too high, at the doorsills."""
+    grids = [Grid(256, 512, 0, 0), Grid(1024, 256, 0, 0)]
+    x, z = grids[0].centres()
+    x, z = np.broadcast_arrays(x, z)
+    rough = np.random.default_rng(4).uniform(-2.0, 0, x.shape)
+    ground = np.zeros(x.shape, np.float32)
+    ground[z < -100] = -2.1                                    # broad and seen
+    ground[(np.abs(z + 40) < 60) & (z >= -100)] = rough[(np.abs(z + 40) < 60) & (z >= -100)]  # nothing but boats
+    ground[(z >= 20) & (z < 70)] = (.3 * rough - .3)[(z >= 20) & (z < 70)]  # narrow: nearly as flat as its banks
+    ground[z > 150] = 1.2                                      # above a lock
+    canal = lambda *b, **more: dict(dict(poly=shapely.box(*b), kind="canal", cls="canal", name=None, id=str(b)), **more)
+    out = [canal(-200, -140, 200, -108), canal(-12, -100, 12, 18), canal(-9, 24, 9, 64), canal(-200, 160, 200, 190), canal(100, 24, 130, 60, kind="lake", cls="pond"), canal(-60, 24, -35, 64, kind="river")]
+    w = SimpleNamespace(grids=grids, ground=[ground, np.zeros((256, 256), np.float32)], data=dict(native=[np.ones(4), np.ones(4)]))
+    assert water._one_water(w, out) == 4
+    assert np.allclose([q["level"] for q in out[:4]], [-2.1, -2.1, -2.1, 1.2], atol=.02)
+    assert out[1]["dug"] and not any("level" in q for q in out[4:])
+    for q in out:
+        for k in ("level", "one", "dug"):
+            q.pop(k, None)
+    # Amsterdam, in cells of five metres: every canal guessed at another height, always too high, though all are one water
+    row = [canal(-250 + 70 * i, -200, -190 + 70 * i, -180, kind="water") for i in range(6)] + [canal(-250, -170, 170, -150)]
+    for q, h in zip(row, (-.9, -.35, -1.05, -.6, -1.0, -.5, -.95)):
+        b = q["poly"].bounds
+        ground[(x > b[0]) & (x < b[2]) & (z > b[1]) & (z < b[3])] = h
+    w.data["native"] = [np.full(4, 5.0)] * 2
+    assert water._one_water(w, row) == 7
+    assert np.ptp([q["level"] for q in row]) < .1 and np.mean([q["level"] for q in row]) < -.9
+    w.data["native"] = [np.full(4, 30.0)] * 2                  # a survey from orbit knows nothing of canals
+    assert water._one_water(w, out) == 0 and not any("level" in q for q in out)
+
+
+def test_a_river_between_locks_is_level_though_the_survey_only_guessed_it():
+    """Ghent: no water seen anywhere, only guesses from quays and boats, and the Leie stood over a metre above itself."""
+    g = Grid(512, 1024, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    runs = np.abs(z) < 14
+    rough = np.random.default_rng(5).uniform(0, 1.6, x.shape)
+    ground = lambda bed: np.where(runs, bed + np.where(rough < .4, 0, rough), 2.0).astype(np.float32)
+    def there(bed, seen=0.0):
+        scan = SimpleNamespace(ground=ground(bed), measured=np.ones(x.shape, bool), water=np.full(x.shape, seen, np.float32))
+        return water._held_unseen(SimpleNamespace(grids=[g], origin_elevation=0.0, data=dict(scans=[scan], native=[np.ones(4)])), 0, runs)
+    mask, level = there(np.where(x < -262, -3.0, -.8))  # past a lock on the left it lies lower
+    assert level == pytest.approx(-.8, abs=.05) and mask[runs & (x > -250)].all() and not mask[x < -262].any() and not mask[~runs].any()
+    assert not there(-.01 * x)[0].any()                 # this one falls
+    assert not there(-.8, seen=1.0)[0].any()            # and here the laser told where the water is: _held asks it
+
+
 def test_nameless_water_between_two_pieces_of_a_river_is_the_river():
     river = lambda a, b: dict(poly=shapely.box(a, 0, b, 60), kind="river")
     reach, dock, lake = (dict(poly=shapely.box(*b), kind=k) for b, k in (((100, 0, 160, 60), "water"), ((20, 60, 50, 160), "water"), ((400, 0, 460, 60), "lake")))
@@ -628,3 +679,87 @@ def test_a_nameless_pool_beside_a_basin_in_a_town_is_of_the_same_works():
     great, by, off, pond = of(0, 50, "basin"), of(55, 15), of(200, 15), of(-20, 15, "pond")
     water._waterworks([great, by, off, pond])
     assert water._masoned(by, town=True) and not water._masoned(off, town=True) and not water._masoned(pond, town=True)
+
+
+def test_no_sheet_reaches_over_a_neighbours_stone(monkeypatch):
+    """The canal before the Taj Mahal is told, with walls; the map's tank stands a step higher right behind it, and its sheet lay over the canal's last metres."""
+    monkeypatch.setattr(water, "_wind", lambda w: (3.0, 0.0))
+    monkeypatch.setattr(water, "_seen", lambda *a: None)
+    monkeypatch.setattr(water, "_air", lambda *a: 1.0)
+    g = Grid(64, 256)
+    x, z = g.centres()
+    canal, tank = shapely.box(-3, -40, 3, 14.2), shapely.box(-18, 14.3, 18, 50)
+    has = [shapely.contains_xy(p, x, z) for p in (canal, tank)]
+    of = lambda p, i, level, **k: dict(poly=p, kind="pond", cls="pond", name=None, id=i, level=level, runs=False, **k)
+    w = SimpleNamespace(grids=[g] * 3, ground=[np.zeros_like(x)] * 3, data=dict(water=[of(canal, "told/a", -.97, stone=True), of(tank, "b", -.75)], masoned=[canal], water_wet=[has[0] | has[1], None, None],
+                                                 water_level=[np.where(has[1], -.75, -.97).astype(np.float32), None, None], water_sea=[None] * 3, wet={}))
+    kept = {}
+    water.pack(w, SimpleNamespace(bin=lambda name, v, *a, **k: kept.update({name: v}) or name))
+    P, T, B = kept["w_pos"], kept["w_idx"], kept["w_body"]
+    sheets = [shapely.union_all([shapely.Polygon(P[t][:, [0, 2]]) for t in T.reshape(-1, 3) if B[t[0]] == i]) for i in (0, 1)]
+    high, low = sorted(sheets, key=lambda p: -p.area)
+    assert high.intersection(canal).area < .1 and low.intersection(canal).area > .97 * canal.area and high.contains(tank.buffer(-.5))
+
+
+def test_a_brook_keeps_its_own_level_where_the_ring_outside_has_no_water_near():
+    """The level that a brook leaves the near square with was that of the nearest water on the middle ring, though that be half a mile off and five hundred metres higher (the Grand Canyon)."""
+    n = 80
+    r, c = np.mgrid[:n, :n]
+    wet, ground = abs(c - 40) < 3, np.where(abs(c - 40) < 3, .1 * r, .1 * r + 4).astype(np.float32)
+    lev, _, _ = water._run(wet, ground, 1.0, np.full((n, n), np.nan))
+    assert np.isfinite(lev[wet]).all() and abs(lev - ground)[wet].max() < 1.5
+    lev, _, _ = water._run(wet, ground, 1.0, np.where(r < 40, .1 * r + .5, np.nan))  # what is known at one end is held there
+    assert abs(np.median(lev[0][wet[0]]) - .5) < .3 and abs(lev - ground)[wet].max() < 1.6
+
+
+def test_a_river_with_two_arms_runs_out_under_the_bridge_that_cuts_it_off():
+    """Two arms come in over the rim, meet, and go on under a bridge where the piece ends. The lower arm's end at the rim was taken for the way out, and the water stood level from there, four metres up (Setenil)."""
+    n = 160
+    r, c = np.mgrid[:n, :n]
+    arms, stem = (abs(r - 40) < 4), (abs(c - 80) < 4) & (r > 36) & (r < 130)
+    wet = arms | stem
+    bed = np.where(stem & (r > 43), -.05 * (r - 40), np.where(c < 80, .05, .02) * abs(c - 80))
+    ground = np.where(wet, bed, bed + 5).astype(np.float32)
+    lev, _, fz = water._run(wet, ground, 1.0)
+    assert abs(lev - ground)[wet].max() < .8 and np.median(fz[60:120][stem[60:120]]) > 0
+    # but a pit in the survey halfway along a river is not where it runs out
+    river = abs(c - 80) < 4
+    pit = np.where(river & (abs(r - 80) < 6), -6, .02 * r).astype(np.float32)
+    assert np.median(water._run(river, pit, 1.0)[0][120:][river[120:]]) > 1.5
+    assert water._bottom(river, pit, [], 1.0, -1.) is None
+
+
+def test_no_sheet_of_water_hangs_out_over_the_slope_below_a_brook():
+    """A sheet is laid four cells under its banks; below a brook that runs across a hillside there is no bank (blue ribbons in the Grand Canyon, up to six metres in the air)."""
+    g = Grid(16, 32)
+    x, z = g.centres()
+    G = (.8 * x).astype(np.float32)  # the hillside climbs to the east
+    level = np.full(G.shape, .8 * .5 + .3, np.float32)  # the brook runs along its middle
+    w = SimpleNamespace(grids=[g], ground=[G], data={})
+    hung = water._hung(w, 0, level)
+    assert hung[x < -1].all() and not hung[x > 0].any()
+    # but behind a quay, where the ground is dug away beside the wall, the sheet still reaches the wall
+    w.data["embanked"] = [(np.array([[-4.0, -20], [-4, 20]]), None, None, True, False)]
+    hung = water._hung(w, 0, level)
+    assert not hung[abs(x + 4) < 3].any() and hung[x < -9].all()
+
+
+def test_a_pool_in_a_square_stays_where_the_map_has_it():
+    """A square is as level as the pool in it, and the water ran out over all of it (Chicago's Cityfront Plaza: from 330 m2 to 1,900, over the edge of its deck)."""
+    pool = dict(poly=shapely.box(0, 0, 8, 41), kind="water", cls="water", id="a")
+    assert water._keeps(pool, True) and not water._keeps(pool, False)  # out in the country the ground says how far a pond goes
+    assert not water._keeps({**pool, "kind": "river"}, True) and not water._keeps({**pool, "poly": shapely.box(0, 0, 100, 100)}, True)
+    assert water._keeps({**pool, "kind": "human_made"}, False)
+
+
+def test_a_pool_on_a_roof_does_not_become_the_whole_house():
+    """No laser meets the ground under a house, and that hole was taken for the pool's own: 78 m2 by Lombard Street became 5,400, and the streets sank to its floor."""
+    r, c = np.mgrid[:200, :200]
+    lab = np.where((abs(r - 90) < 4) & (abs(c - 90) < 7), 1, 0)
+    lab[150:180, 20:180] = 2  # and a river, which does lie where the laser met nothing, a little beside the map's
+    scan = SimpleNamespace(measured=~((abs(r - 100) < 25) & (abs(c - 100) < 30) | (r >= 146) & (r < 176) & (c >= 20) & (c < 180)))
+    ground = np.zeros(lab.shape, np.float32)
+    loose, _ = water._dark(scan, lab, ground, 1.0)
+    held, _ = water._dark(scan, lab, ground, 1.0, None, [1])
+    assert (loose == 1).sum() > 2000 and np.array_equal(held == 1, lab == 1)
+    assert (held[147:150, 30:170] == 2).all() and not (held[177:180] == 2).any()

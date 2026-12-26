@@ -19,7 +19,20 @@ export class Slabs {
   private readonly upright: Float32Array;
   private readonly walls = new Map<number, number[]>();
 
-  constructor(parts: { geometry: THREE.BufferGeometry }[]) {
+  /** where the level bars of railings lie */
+  private readonly rails = new Map<number, number[]>();
+
+  private readonly bars: number[];
+
+  constructor(parts: { geometry: THREE.BufferGeometry }[], bars: number[] = []) {
+    this.bars = bars;
+    for (let k = 0; k < bars.length; k += 6) {
+      const [ax, , az, bx, , bz] = bars.slice(k, k + 6);
+      for (let i = Math.floor((Math.min(ax, bx) - SHOULDER) / CELL); i <= Math.floor((Math.max(ax, bx) + SHOULDER) / CELL); i++) for (let j = Math.floor((Math.min(az, bz) - SHOULDER) / CELL); j <= Math.floor((Math.max(az, bz) + SHOULDER) / CELL); j++) {
+        const l = this.rails.get(i * 65536 + j);
+        if (l) l.push(k); else this.rails.set(i * 65536 + j, [k]);
+      }
+    }
     const out: number[] = [], up: number[] = [];
     for (const { geometry: g } of parts) {
       const p = g.attributes.position.array, f = g.index!.array;
@@ -58,6 +71,16 @@ export class Slabs {
 
   /** Whether one would have something of it in one's belly or before one's head, standing here at this height; on `wheels` not even at one's knees, where a boat drawn up on the grass or a bench is. */
   low(x: number, z: number, y: number, wheels = false): boolean { return this.face(x, z, y + (wheels ? 0.25 : 0.5), y + 2.1) !== null || this.wall(x, z, y, wheels ? [0.38, 0.7, 1.3] : [0.7, 1.3]); }
+
+  /** Whether the bar of a railing passes within a shoulder of this spot, as high as one's hips. */
+  rail(x: number, z: number, y: number): boolean {
+    const b = this.bars;
+    for (const k of this.rails.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) ?? []) {
+      const dx = b[k + 3] - b[k], dz = b[k + 5] - b[k + 2], t = Math.max(0, Math.min(1, ((x - b[k]) * dx + (z - b[k + 2]) * dz) / (dx * dx + dz * dz))), h = b[k + 1] + (b[k + 4] - b[k + 1]) * t - y;
+      if (h > 0.6 && h < 1.4 && Math.hypot(b[k] + dx * t - x, b[k + 2] + dz * t - z) < SHOULDER) return true;
+    }
+    return false;
+  }
 
   /** Whether a wall passes within a shoulder of this spot, so high over one's feet: at the height of one's hips or one's chest. */
   private wall(x: number, z: number, y: number, at: number[]): boolean {

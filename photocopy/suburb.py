@@ -573,6 +573,9 @@ def let_down(w, k: np.ndarray) -> None:
             k[m, 5] = np.minimum(k[m, 5], .025 + (k[m, 10] - .025) * f)
 
 
+PAST = 2.5  # metres that a lawn goes on past the last stone of a kerb as if there were more of them
+
+
 def raise_(w, k: np.ndarray, tar=None) -> None:
     """The ground behind such a kerb is as high as the kerb, and falls towards it a little: strip and sidewalk lie in one slope, and the gardens come down to it. `tar`: the streets, which stay as they
     are. Past the end of a kerb, at a corner, the middle of the side street lies behind it too, and a hump went across Kirkwood Avenue."""
@@ -601,6 +604,11 @@ def raise_(w, k: np.ndarray, tar=None) -> None:
         far, base = (broad[j] * g).sum(1), (foot[j] * g).sum(1)
         t = np.clip(1 - (off - far) / reach, 0, 1)
         t = np.where(off < first, 0, t * t * (3 - 2 * t)) * ok
+        # Past the end of a kerb the street climbs on and that end's height says nothing: held for sixteen metres, a lawn stood 70 cm over the lane beside it and the lane was torn between the two.
+        # (as far as a drive is broad, where the kerb lies down, it goes on)
+        by = np.column_stack([x, z]) - at[j[:, 0]]
+        past = np.sqrt(np.maximum((by**2).sum(1) - (by * out[j[:, 0]]).sum(1) ** 2, 0))
+        t = t * np.clip(1 - (past - PAST) / 2, 0, 1)
         if tar is not None:
             on = np.flatnonzero(t > 0)
             r, c = (np.clip(np.floor((q[on] - o + half.half) / half.cell).astype(int), 0, half.n - 1) for q, o in ((z, half.cz), (x, half.cx)))

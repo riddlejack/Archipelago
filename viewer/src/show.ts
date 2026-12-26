@@ -57,12 +57,18 @@ export class Show {
     this.taken = Date.parse(doc.time.utc);
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
-    app.street.slabs = new Slabs(app.bridges.parts);
+    app.street.slabs = new Slabs(app.bridges.parts, app.bridges.bars);
     app.street.deep = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
+    this.rig.crown = (x, z) => app.trees?.foliage(x, z, 2)?.[1] ?? -Infinity;
+    // (only over what was laid for walking: in a wood one goes in among the leaves)
+    this.rig.leafy = (x, z, y) => { const l = app.street.laid(x, z) ? app.trees?.foliage(x, z, 0.8) : null; return !!l && l[0] < y + 2 && l[1] > y + 1; };
+    this.rig.rock = (x, z, y) => app.cliffs?.rock(x, z, y) ?? false;
     this.rig.house = (x, z) => (app.street.plan?.top(x, z) ?? -Infinity) > this.rig.pos.y;
+    this.rig.rail = (x, z, y) => app.street.slabs?.rail(x, z, y) ?? false;
+    this.rig.hurdle = (x, z, y) => this.ride.wood(x, z) || (app.street.plan?.solid(x, z) && app.street.plan.top(x, z) > y + 0.6) || (app.street.slabs?.low(x, z, y) ?? false);
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
     // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
     let young: Map<number, number[]> | null = null;
@@ -90,7 +96,7 @@ export class Show {
       const a = yaw * (Math.PI / 180), fx = Math.sin(a), fz = -Math.cos(a), y = app.street.upper(x, z), bushes = app.plants?.thickets?.(x, z, 8) ?? [];
       for (let d = 0.5; d < 20; d += 0.5) {
         const u = x + fx * d, v = z + fz * d;
-        if (app.street.plan?.solid(u, v) || app.terrain.height(u, v) > y + 1.3 || app.street.slabs?.low(u, v, y) || this.ride.wood(u, v, 0.1) || this.ride.car(u, v, y) || bushes.some(([p, q, top, half]) => top > y + 1 && Math.hypot(p - u, q - v) < half)) return d;
+        if (app.street.plan?.solid(u, v) || app.terrain.height(u, v) > y + 1.3 || app.cliffs?.rock(u, v, y) || app.street.slabs?.low(u, v, y) || this.ride.wood(u, v, 0.1) || this.ride.car(u, v, y) || bushes.some(([p, q, top, half]) => top > y + 1 && Math.hypot(p - u, q - v) < half)) return d;
       }
       return 20;
     };

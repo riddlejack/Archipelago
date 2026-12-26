@@ -245,8 +245,8 @@ const FORMS: Record<string, Beast> = {
     fore: paw(.78, .95, .95), hind: haunch(.80, .95, .95), tail: { len: 1.0, r: .045, tip: .098, a: -128, droop: -38, brush: 1 } },
   jackal: { ...DOG, len: 1.24, head: { len: .39, jaw: .104, nose: .040, wide: .090, a: -9 }, ear: { len: .22, wide: .066, out: 24, up: 60 }, tail: { len: .68, r: .036, tip: .068, a: -112, droop: -12, brush: 1 } },
   // round-headed and short in the muzzle, close to the ground, and out in the open it carries its tail up
-  cat: { ...DOG, len: 1.52, top: swell(DOG.top, bump(.5, .3, -.03)), low: swell(DOG.low, bump(.45, .4, -.07)), wide: DOG.wide.map(([t, v]) => [t, v * 1.08]), neck: { f: .88, y: .78, len: .23, a: [30, 44], deep: [.190, .165], wide: [.125, .130], ruff: .03 }, head: { len: .285, jaw: .172, nose: .098, wide: .182, a: -8, snub: 1, blunt: 1 },
-    ear: { len: .155, wide: .088, out: 26, up: 70, peak: 1 }, fore: paw(.78, 1.12, 1), hind: haunch(.80, 1.15, 1.1), tail: { len: 1.02, r: .056, tip: .050, a: 146, droop: -52 }, stride: .7 },
+  cat: { ...DOG, len: 1.27, top: swell(DOG.top, bump(.5, .3, -.03)), low: swell(DOG.low, bump(.45, .45, -.10)), wide: DOG.wide.map(([t, v]) => [t, v * 1.16]), neck: { f: .88, y: .78, len: .23, a: [30, 44], deep: [.190, .165], wide: [.125, .130], ruff: .03 }, head: { len: .285, jaw: .172, nose: .098, wide: .182, a: -8, snub: 1, blunt: 1 },
+    ear: { len: .155, wide: .088, out: 26, up: 70, peak: 1 }, fore: paw(.78, 1.42, 1.08), hind: haunch(.80, 1.42, 1.2), tail: { len: 1.02, r: .056, tip: .050, a: 146, droop: -52 }, stride: .7 },
   monkey: { ...DOG, len: 1.02, top: swell(DOG.top, bump(.35, .3, .04)), low: swell(DOG.low, -.06), wide: DOG.wide.map(([t, v]) => [t, v * 1.15]), neck: { f: .90, y: .84, len: .20, a: [30, 44], deep: [.14, .11], wide: [.095, .085], ruff: .05 }, head: { len: .30, jaw: .140, nose: .04, wide: .118, a: -22, snub: 1 },
     ear: { len: .08, wide: .046, out: 84, up: 12 }, tail: { len: .52, r: .030, tip: .022, a: 150, droop: 50 }, graze: .8 },
   // hauled out, it lies: a spindle with two hands at its front and two at its end, that goes nowhere
@@ -278,7 +278,10 @@ const FORMS: Record<string, Beast> = {
     wide: CATTLE.wide.map(([t, v]) => [t, v * 1.12]), neck: { f: .89, y: .72, len: .34, a: [18, 26], deep: [.265, .200], wide: [.180, .140] }, head: { len: .58, jaw: .190, nose: .118, wide: .150, a: -7, crown: .85 }, ear: { len: .08, wide: .045, out: 62, up: 40 },
     fore: bulk(.58, 1.3, .95), hind: bulk(.62, 1.35, 1.25, 1), stance: [.13, .15], hoof: 0, sole: 1, tail: { len: .02, r: .012, tip: .01, a: -110, droop: 0 }, stride: .46, graze: 1 },
   gopher: { ...MARMOT, len: 2.1, low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .78]), tail: { len: 1.0, r: .05, tip: .10, a: 178, droop: 4, brush: 1 }, rear: 60 },
-  squirrel: { ...HARE, len: 1.75, low: swell(HARE.low, .05), wide: HARE.wide.map(([t, v]) => [t, v * .76]), head: { len: .46, jaw: .170, nose: .04, wide: .145, a: -14, snub: 1 }, ear: { len: .19, wide: .07, out: 24, up: 64 }, tail: { len: 1.55, r: .12, tip: .24, a: 146, droop: -84, brush: 1 }, stride: 1.7, rear: 40 },
+  // hunched over what it holds, the thigh one with the body, and the tail up its own back and out at the top
+  squirrel: { ...HARE, len: 1.5, top: swell(HARE.top, bump(.30, .30, .05)), low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .84]), head: { len: .43, jaw: .175, nose: .04, wide: .150, a: -20, snub: 1 }, ear: { len: .17, wide: .07, out: 24, up: 64 },
+    hind: { joint: 3, ankle: 6, at: [[0, .70, .26, .08], [.06, .55, .36, .13], [.16, .40, .32, .13], [.20, .26, .19, .10], [.05, .17, .10, .07], [-.08, .11, .07, .058], [-.15, .07, .062, .056], [-.05, .048, .055, .060], [.12, .035, .052, .062], [.27, .008, .035, .050]] },
+    tail: { len: 1.55, r: .11, tip: .25, a: 122, droop: -34, brush: 1 }, stride: 1.7, rear: 40 },
   deer: DEER,
   // the great deer: deep in the chest, thick in the neck and maned
   elk: { ...DEER, len: 1.08, low: swell(D0.low, -.055), wide: D0.wide.map(([t, v]) => [t, v * 1.14]), neck: { f: .84, y: .77, len: .50, a: [38, 64], deep: [.205, .098], wide: [.105, .060], ruff: .05 }, head: { len: .36, jaw: .088, nose: .049, wide: .063, a: -24 },

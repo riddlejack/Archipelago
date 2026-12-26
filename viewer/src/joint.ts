@@ -12,8 +12,10 @@ import * as THREE from 'three/webgpu';
 const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('joint') === 'off';
 /** `on`: shapes can be drawn jointly here */
 export const joint = { on: false };
-/** Meshes whose shader the card has not drawn with yet, for whoever has something else to show until then (cars.ts); taken out by side-by-side.ts. */
-export const waited = { on: false, for: new Set<THREE.Object3D>() };
+/** Meshes whose shader the card has not drawn with yet, for whoever has something else to show until then (cars.ts); taken out by side-by-side.ts. `in`: the world's own picture.
+ *  (A river's mirror has shaders of its own. By the Thames the cars had been in that, and so counted as there, long before the street could show them: shadows in the road, and then
+ *  bodies with neither wheels nor windows; London on GitHub's Mac, 2026-12-25.) */
+export const waited = { on: false, for: new Set<THREE.Object3D>(), in: null as THREE.RenderTarget | null };
 
 /** Where a shape lies: on which page, and its triangles there. */
 export interface Lot { page: Page; start: number; count: number }

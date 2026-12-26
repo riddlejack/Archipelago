@@ -108,7 +108,10 @@ def _cut(piece: list, k: int, at: float) -> tuple[list, list]:
     """A flat piece on either side of a line: `k` 1 for a level, 0 for an upright one."""
     low, high = [], []
     for p, q in zip(piece, piece[1:] + piece[:1]):
-        (low if p[k] <= at else high).append(p)
+        if p[k] <= at:
+            low.append(p)
+        if p[k] >= at:  # (a corner on the very line belongs to both sides: the upper piece had lost it, and showed a sliver of sky)
+            high.append(p)
         if (p[k] - at) * (q[k] - at) < 0:
             m = p + (q - p) * ((at - p[k]) / (q[k] - p[k]))
             low.append(m); high.append(m)

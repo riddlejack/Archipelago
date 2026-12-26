@@ -1,9 +1,13 @@
 """The houses of a great city that have no front of their own (photocopy/farhouses.py)."""
+from types import SimpleNamespace
+
 import numpy as np
 import shapely
 from shapely import affinity
 
-from photocopy import farhouses as fh
+from photocopy import buildings, farhouses as fh
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
 
 
 class Writer:
@@ -71,3 +75,17 @@ def test_a_cottage_looks_like_the_cottage():
 
 def test_a_village_has_none():
     assert fh.told(town(3), Writer()) is None
+
+
+def test_every_wing_of_a_building_in_several_pieces_stands_far_off_too():
+    wings = shapely.MultiPolygon([shapely.box(-600, -400, -560, -300), shapely.box(-400, -600, -300, -560)])
+    palace = Feature(wings, {"id": "palace", "height": 30.0, "has_parts": True})
+    parts = [Feature(shapely.box(-600, -400, -590, -390), {"id": "a", "building_id": "palace", "height": 32.0}),
+             Feature(shapely.box(-310, -601, -300, -590), {"id": "b", "building_id": "palace", "height": 32.0})]
+    house = Feature(shapely.box(700, 0, 712, 10), {"id": "house"})
+    w = SimpleNamespace(grids=[Grid(512, 1024, 0, 0)], data={"near": {"building": [palace]}, "mid": {"building": [palace, house], "building_part": parts}})
+    found = buildings._footprints(w)
+    assert sorted(p["id"] for p, *_ in found) == ["house", "palace", "palace"]
+    of = {round(g.centroid.x): [q["id"] for q, _ in p.get("parts", [])] for p, g, _ in found if p["id"] == "palace"}
+    assert set(of) == {-580, -350}
+    assert all(len(v) <= 1 for v in of.values()) and sorted(sum(of.values(), [])) in ([], ["a", "b"])

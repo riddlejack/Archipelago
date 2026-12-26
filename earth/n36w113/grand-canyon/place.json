@@ -5,7 +5,7 @@
   "within": 900,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [36.061687, -112.107784], "bearing": 28, "tilt": -9, "up": 1.85, "when": "2025-06-17T18:00"},
+  "view": {"at": [36.061687, -112.107784], "bearing": 28, "tilt": -9, "up": 1.85, "when": "2025-06-17T18:00", "clear": 4},
   "touches": [
     {"thing": "Mather Point overlook", "at": "36.061668,-112.107790", "turn": 0, "why": "Where the map ends the two footpaths of Mather Point: the level top of the rock in the 1 m survey, 12 by 10 m, 2,168 m up; its paving and its pipe railing are drawn plain, not measured", "parts": [
       {"is": "prism", "of": "concrete", "colour": "#a3968a", "line": [[-4.9, -0.8], [-4.8, -2.6], [-1.0, -4.6], [3.6, -5.0], [6.6, -2.6], [6.8, 5.0], [3.4, 6.4], [-1.4, 5.0], [-4.4, 3.6]], "foot": -4.2, "tall": 4.35, "walked": true},

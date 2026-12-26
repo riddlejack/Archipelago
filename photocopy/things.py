@@ -122,7 +122,7 @@ import shapely
 from . import nd as ndimage
 
 from . import arena
-from . import fountains
+from . import floodlight, fountains
 from . import hellas
 from . import standing
 from . import ironwork
@@ -803,7 +803,7 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
     """Where in a bed each plant stands, how high and how broad it is, and which of its `n` colours it has: set out a little closer than they grow wide, as gardeners do it, the colours mixed."""
     bed, rng = shapely.Polygon(line), np.random.default_rng(int(abs(line[0][0] * 131 + line[1][1] * 977) * 100) % 2**31)
     x0, z0, x1, z1 = bed.bounds
-    step = wide * .94
+    step = wide * .82  # (by October no soil is left to be seen between them)
     P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step * .32, z1, step * .87)) for x in np.arange(x0 + step * .32, x1, step)]).reshape(-1, 2)
     P = P + rng.normal(0, .06 * wide, P.shape)
     inner = bed.buffer(-.3 * wide)
@@ -817,7 +817,7 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
         free = [c for c in range(n) if near.count(c) < 2] or list(range(n))  # hardly ever three of one colour side by side
         c = int(rng.choice(free))
         last.append((x, z, c))
-        out.append((float(x), float(z), tall * float(rng.uniform(.84, 1.12)), wide * float(rng.uniform(.88, 1.12)), c))
+        out.append((float(x), float(z), tall * float(rng.uniform(.76, 1.16)), wide * float(rng.uniform(.80, 1.26)), c))  # (some grow into their neighbours)
     return out
 
 
@@ -1176,6 +1176,9 @@ def drowned(w) -> list:
 LAID = .10  # metres: how far the ground stays under a floor it is raised to. The map's own path along it is laid up to 8 cm thick on that ground, and showed through as gray stains
 
 
+STOREY = 3.5  # metres: a floor lies farther below than this at the foot of a wall that holds the ground up. The top of that wall was taken for a stair of the floor, and the street's sidewalk behind it fell into the river's walk (Wacker Drive)
+
+
 def floors(w) -> None:
     """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
     standing through it in lumps."""
@@ -1234,7 +1237,7 @@ def floors(w) -> None:
                     at &= crown < y + .02
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
-                    over = at[here] & (walk < y - 1.4)
+                    over = at[here] & (walk < y - 1.4) & (walk > w.ground[0][here] - STOREY)
                     low[here] = np.where(over, walk, low[here])
                     at[here] &= ~over
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
@@ -1256,7 +1259,7 @@ def floors(w) -> None:
     if low is not None:
         # A cell is as broad as three steps: laid under the highest of them, or level with its neighbour, the ground came through those below
         foot = ndimage.minimum_filter(treads, 3)
-        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1)
+        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1) & (foot > w.ground[0] - STOREY)
         low[steps] = np.where(low[steps] > -1e3, np.minimum(low[steps], foot[steps] - .04), foot[steps] - .04)
         if up is not None:
             up[steps] = np.where(up[steps] > -1e3, np.minimum(up[steps], foot[steps] - .04), -1e4)
@@ -1284,12 +1287,13 @@ def floors(w) -> None:
         low[at] = y
     if low is not None:
         w.data["floored"] = low > -1e3  # `apron` leaves it as it is
-        w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
-        _unpaved(w)
+        was = w.ground[0]
+        w.ground[0] = np.where(low > -1e3, np.minimum(was, low), was).astype(was.dtype)
+        _unpaved(w, was - w.ground[0])
 
 
-def _unpaved(w) -> None:
-    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains."""
+def _unpaved(w, sunk: np.ndarray | None = None) -> None:
+    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains. `sunk`: how much lower the ground is laid there."""
     if not w.data.get("squares"):
         return
     P, tri = w.data["squares"]
@@ -1299,7 +1303,8 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], .02)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
+        rise = g.sample(sunk, P[under, 0], P[under, 1]).clip(0, .05) if sunk is not None else 0.  # (most of the way up to that floor again: all the way down, there was a dark slit along its whole edge)
+        P[under, 2] = np.minimum(P[under, 2], .02) + rise  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
         deep = np.zeros(len(P), bool)  # what is taken out lies well inside: taken out up to the very edge, its cells left a gap beside the floor in zigzags
         deep[inside] = ndimage.binary_erosion(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]
         w.data["squares"] = P, tri[~deep[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
@@ -1336,6 +1341,31 @@ def walks(w) -> np.ndarray:
     for y in sorted({y for q, y in floors if q.area > 20}):
         out |= _raster([(q, 1) for q, v in floors if v == y and q.area > 20], g) & (np.abs(w.ground[0] - y) < 1.8)
     return out
+
+
+def gutters(w, wide: float = 1.5) -> None:
+    """The tar runs up to a sidewalk that a thing brings. The street's own edge keeps off the wall such a sidewalk hangs on (`hems`), and between the
+    two a strip of the ground showed, paved in another stone and ragged (Wacker Drive). Where the street has a kerb of its own there is none."""
+    from . import surface
+    g, k, tar = w.data["fine"], w.data["classes"][0], w.data.get("tar")
+    walks = [q for (*_, y), faces in _levels(w).items() for q in [shapely.union_all(faces)] if q.area > 20 and _lies(w, q, y)]
+    if tar is None or tar.is_empty or not walks:
+        return
+    walks = shapely.union_all(walks)
+    gap = walks.buffer(wide).intersection(tar.buffer(wide)).difference(shapely.union_all([walks, tar]))
+    if len(kerbs := np.asarray(w.data.get("kerbs", np.zeros((0, 2))))):
+        at = shapely.points(kerbs[:, :2])
+        at = at[shapely.STRtree(at).query(gap, predicate="dwithin", distance=1.0)] if not gap.is_empty else at[:0]
+        gap = gap.difference(shapely.union_all(shapely.buffer(at, 1.5)))
+    if gap.area < 1:
+        return
+    k[(surface.rasterize([(gap.buffer(g.cell / 2), 1)], g) > 0) & np.isin(k, (surface.PAVING, surface.COBBLE))] = surface.ASPHALT
+
+
+def _lies(w, q, y: float) -> bool:
+    """Whether a floor lies on the ground, and not over a cellar or in a house."""
+    p = q.representative_point()
+    return abs(float(w.height(p.x, p.y)[0]) - y) < .5
 
 
 def hems(w) -> None:
@@ -1592,6 +1622,10 @@ def treads(w, n: int = 2048) -> np.ndarray | None:
     if w.data.get("sunk") is not None:  # and the steps, whose ground lies out of sight under them
         from . import stairs
         climbs = stairs.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
+        up = climbs if up is None else np.maximum(up, climbs)
+    if w.data.get("ghats"):
+        from . import ghats
+        climbs = ghats.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
         up = climbs if up is None else np.maximum(up, climbs)
     if up is None:
         return None
@@ -2117,6 +2151,8 @@ def stand(w, out: K.Kit) -> list[str]:
             told = [p for p in parts if p["is"] != "jet" and not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
             M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
             out.join(M)
+            if not any(p["is"] in ("bulbs", "jet") for p in parts):  # (one with lights of its own needs none)
+                floodlight.add(w, str(t["thing"]), M, spot[1])
             if w.grids[0].contains(x, z, 0):
                 beds = [p["line"] for p in parts if p["is"] == "flowers" and not p.get("turn") and not p.get("times")]
                 beds = [shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q[:2], turn) for q in line)]) for line in beds]

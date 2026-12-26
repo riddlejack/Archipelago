@@ -76,8 +76,9 @@ export class Pacer {
   /** ... and once more, when there is nothing else to draw */
   idle(dt: number): void { if (dt < 0.1) this.beats.push(dt * 1000); if (this.beats.length >= LISTEN - 2) { const m = this.beats.splice(0).sort((a, b) => a - b); this.seen = Math.min(this.seen, m[m.length >> 1]); this.hear(); } }
   private readonly beats: number[] = [];
-  /** What a frame is to take: the screen's beat, or two of a quick screen where the card has other things to do for most of one. */
-  private get step(): number { return this.beat < 12 && this.show > this.beat * 0.45 ? this.beat * 2 : this.beat; }
+  /** What a frame is to take: the screen's beat, or two of a quick screen where the card has other things to do for most of one, or where every frame has to have the whole world: sixty
+   *  sharp ones a second and not a hundred and twenty of a blur (Jack's MacBook, riding at Skógafoss, 2026-12-25: 0.4 to 0.56 pixels a side). */
+  private get step(): number { return this.beat < 12 && (this.most === 1 || this.show > this.beat * 0.45) ? this.beat * 2 : this.beat; }
   private hear(): void { this.beat = Math.min(1000 / 59, Math.max(1000 / 165, this.seen)); }
 
   /** The card was at one frame for so many ms; `shown`: at one that only showed the last picture. */
@@ -213,6 +214,46 @@ export class Whole {
     this.cost *= FIXED + (1 - FIXED) * (this.ratio / ratio) ** 2;
     this.skip = 1;
     return true;
+  }
+}
+
+/** How much of what a picture shown from elsewhere can bear is asked of it: over 1 it is seen to come apart, and the world is to be drawn whole in each frame, however few there are and
+ *  however coarse. `speed` and `turn`: metres and turns (radians) a second; `takes`: ms from one world to the next; `clear`: metres to what is near. Things that are near go apart by the way the
+ *  camera has gone, over how far off they are; and turning, one side of the picture comes in empty: a twenty-fifth of its width is the most that nobody sees. (GitHub's Mac, 2026-12-25: a
+ *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.) */
+export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.35, ((turn * takes) / 2000) / 0.045); }
+
+/** A world is drawn from where the camera will be when it is whole (App.foresee), as far ahead as it is thought to take. A slow computer's worlds are not alike: where one is done sooner, the
+ *  camera has yet a metre or two to go. Shown from behind its own place a picture has a rim missing all round (GitHub's Mac, a ride at Skógafoss, 2026-12-25: the lower third a blur); shown
+ *  from before it none. So none is made whole before its time, and the last picture serves meanwhile. `lead`: metres the camera has yet to go to where the world is drawn from, `speed`: metres a
+ *  second that way, `left`: seconds until it is whole, `clear`: metres that are free about the camera. `anew`: it will not get there, it has braked or turned off. */
+export function due(lead: number, speed: number, left: number, clear: number): 'go' | 'wait' | 'anew' {
+  const slack = 0.04 * clear;
+  if (lead <= slack + Math.max(0, speed) * left) return 'go';
+  // (who has all but stopped just before it has it as it is: waiting for somebody who comes no nearer, nothing would move any more)
+  return lead <= speed * (left + 0.7) ? 'wait' : lead > slack * 3 ? 'anew' : 'go';
+}
+
+/** pictures a second under which a computer is too slow for the whole world in each; pixels a side from which on there is nothing left to give; seconds after a place opened in which the
+ *  page is still busy with what comes in */
+const ENOUGH = 40, BARE = 0.66, COMING = 15;
+/** Says when to go over from Whole to Pacer: the world has as few pixels as it may, or nearly, and still comes less than forty times a second, two seconds in a row. Or it comes so
+ *  seldom that Whole takes no measure of it. (While a place is still coming in, the page's own work holds up any computer, and that passes.) A computer that keeps up never hears of it. */
+export class Tardy {
+  private slow = 0;
+  private open = 0;
+  private n = 0;
+  private s = 0;
+  private work = 0;
+  /** `sharp`: whoever asks for that is content with half as many */
+  frame(dt: number, work: number, ratio: number, sharp = false): boolean {
+    dt = Math.min(dt, 0.5); // (a page that was put away and comes back is late once)
+    this.n++; this.s += dt; this.open += dt; this.work += work;
+    if (this.s < 1) return false;
+    const rate = this.n / this.s, slow = rate < (sharp ? ENOUGH / 2 : ENOUGH) && (ratio <= BARE || rate < 5) && (this.open > COMING || this.work < this.s * 600);
+    this.slow = slow ? this.slow + 1 : 0;
+    this.n = this.s = this.work = 0;
+    return this.slow >= 2;
   }
 }
 

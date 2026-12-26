@@ -54,9 +54,9 @@ function boxes(rings: ArrayLike<number>[], out: Box[], deep = 0): void {
 /** What covers a flat roof (facts 50), as it looks from afar. */
 const COVER: Record<number, [number, number, number]> = { 2: [0.42, 0.42, 0.42], 3: [0.27, 0.25, 0.22], 4: [0.5, 0.49, 0.47], 5: [0.28, 0.24, 0.2], 6: [0.33, 0.3, 0.26], 8: [0.62, 0.6, 0.56], 9: [0.13, 0.15, 0.08] };
 
-/** `seen`: outlines from the coarse tiles. `facts`, `stride`, `spans`: the near houses, as they were put up, and the space each fills. `tall`: the towers of the skyline, which stand already. */
-export function afield(plot: Plot, seen: Shape[], facts: Float32Array, stride: number, spans: Float32Array, tall: { x: number; z: number; r: number }[], from: number, to: number): Float32Array<ArrayBuffer> | null {
-  const had = new Set((plot.map.building ?? []).map((b) => b.id)), all: { s: Shape; area: number }[] = [];
+/** `had`: the houses that stand already, by their ids. `seen`: outlines from the coarse tiles. `facts`, `stride`, `spans`: the near houses, as they were put up, and the space each fills. `tall`: the towers of the skyline, which stand already. */
+export function afield(plot: Pick<Plot, 'frame' | 'ground'>, had: Set<string>, seen: Shape[], facts: Float32Array, stride: number, spans: Float32Array, tall: { x: number; z: number; r: number }[], from: number, to: number): Float32Array<ArrayBuffer> | null {
+  const all: { s: Shape; area: number }[] = [];
   for (const s of seen) {
     if (s.kind !== 3 || !s.p.length || had.has(s.id)) continue;
     const p = s.p[0], n = p.length / 2;

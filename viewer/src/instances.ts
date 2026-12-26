@@ -6,6 +6,7 @@ import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { PLATE, isPlate, numbered, readPlate } from './bike-plates';
 import { adds, solid } from './casters';
 import { lampLight, lampShape, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
@@ -47,10 +48,10 @@ const SLIM = !(typeof location !== 'undefined' && new URLSearchParams(location.s
 
 const unpack = (h: N): N => vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255);
 
-export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMaterial {
+export function propMaterial(g: Glow, glass = false, /** the number plates of what stands about on two wheels */ plates: THREE.DataTexture | null = null): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(glass ? { transparent: true, depthWrite: false, side: THREE.DoubleSide } : {});
   // at: place and yaw. more: clock, stretch of an arm, a colour, how strong its lamp is
-  const at = attribute('at', 'vec4') as N, more = attribute('more', 'vec4') as N, paint = varying(attribute('paint', 'vec3')) as N, stuff = varying(attribute('stuff', 'vec3')) as N;
+  const at = attribute('at', 'vec4') as N, more = attribute('more', 'vec4') as N, paint = varying(glass ? attribute('paint', 'vec3') : numbered(attribute('paint', 'vec3'), at.x.mul(1.7).add(at.z.mul(2.3)), plates)) as N, stuff = varying(attribute('stuff', 'vec3')) as N;
   const cs = cos(at.w), sn = sin(at.w), turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
   const stands = (eye: boolean): N => Fn(() => {
     const p = vec3(positionGeometry).toVar();
@@ -60,7 +61,7 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     // a post made too tall is let down to its height: what is over 1.2 m sinks, and no further than that
     p.y.assign(select(p.y.greaterThan(1.2).and(more.y.lessThan(0)), max(p.y.add(more.y), 1.2), p.y));
     // what one lamp shows in several shapes, one over another: those that are out lie behind the panel
-    if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
+    if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(c, PLATE - 0.5)).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
     const w = turn(p).add(at.xyz).toVar();
     // A post thinner than a drawn pixel falls between them: drawn at 0.4 of the screen's sharpness, a bridge's lamps hung in the air with no middle to their
     // posts. The eye has it three quarters of a pixel wide at least, and never more than three times as thick as it is. (To the sides alone: made thicker toward the eye, it came through
@@ -78,6 +79,7 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     const n = normalize(nO).toVar();
     own.assign(mix(paint, tint.mul(tint), step(abs(glow.sub(GLOW.tint)), 0.5))); rough.assign(stuff.x);
     if (!glass) n.assign(worn(pO, n, lot.z, select(glow.greaterThan(0.5).and(abs(glow.sub(GLOW.tint)).greaterThan(0.5)), float(6), skin), positionWorld.sub(cameraPosition).length(), own, rough));
+    if (plates) If(isPlate(glow), () => { own.assign(readPlate(plates, paint)); rough.assign(stuff.x); });
     nW.assign(normalize(vec3(n.x.mul(lot.x).add(n.z.mul(lot.y)), n.y, n.z.mul(lot.x).sub(n.x.mul(lot.y)))));
     return vec4(own, glass ? 0.22 : 1);
   })();
@@ -86,7 +88,7 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
   m.roughnessNode = rough;
   m.metalnessNode = metal;
   if (glass) return m;
-  const code = attribute('stuff', 'vec3').z as N, lamp = step(abs(code.sub(GLOW.lamp)), 0.5), lens = step(1.5, code).mul(oneMinus(step(abs(code.sub(GLOW.tint)), 0.5)));
+  const code = attribute('stuff', 'vec3').z as N, lamp = step(abs(code.sub(GLOW.lamp)), 0.5), lens = step(1.5, code).mul(step(code, PLATE - 0.5)).mul(oneMinus(step(abs(code.sub(GLOW.tint)), 0.5)));
   const high = positionWorld.y.sub(lot.w), lampLight = unpack(more.z).mul(more.w).mul(g.sky.darkness).mul(5);
   m.emissiveNode = varying(lampLight.mul(lamp).add(g.hue(code).mul(g.lit(code, more.x)).mul(lens).mul(0.45))).mul(g.screen)
     .add(own.mul(oneMinus(metal.mul(0.5))).mul(lampShape(positionWorld, nW, high).add(thrownLight(positionWorld, nW, high)))); // and what falls on it from lamps, shops and sunlit walls
@@ -219,7 +221,7 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
 
 export interface Plate { x: number; y: number; z: number; yaw: number; nx: number; nz: number; kind: Lid; seed: number }
 /** A round cover, a drain; and round a tree's trunk a square of soil, a longer bed of it, an iron grate. */
-export const enum Lid { cover, drain, soil, bed, iron, valve }
+export const enum Lid { cover, drain, soil, bed, iron, valve, /** a drain as wide as an old street's line of flat stones */ sump }
 
 const FILLED = new Set('DE AT CH NL PL CZ LU DK HU SK SI'.split(' ')), OBLONG = new Set('GB IE HK SG MY'.split(' ')), STUDS = new Set('US CA AU NZ PH'.split(' '));
 /** How far the iron of a cover stands up at p, 0 to 1, by what each country casts on it. */
@@ -246,9 +248,9 @@ export function plates(list: Plate[], cc: string, lying: Floor | null = null): T
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), grille = STUDS.has(cc) ? [0.46, 0.29] : [0.25, 0.25], oblong = OBLONG.has(cc), filled = FILLED.has(cc);
   m.userData.snow = 'paved'; m.userData.flat = true;
-  const at = attribute('at', 'vec4') as N, told = attribute('lie', 'vec4') as N, small = step(4.5, told.z) as N, lie = vec4(told.xy, told.z.mul(oneMinus(small)), told.w) as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
+  const at = attribute('at', 'vec4') as N, told = attribute('lie', 'vec4') as N, small = step(4.5, told.z) as N, sump = step(5.5, told.z) as N, lie = vec4(told.xy, told.z.mul(oneMinus(small)).add(sump), told.w) as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
   const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.60, 0.60), select(lie.z.lessThan(1.5), vec2(...grille), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
-  const size = mix(float(1), float(0.4), small) as N, x = flat.x.mul(cs).add(flat.y.mul(sn)).mul(size), z = flat.y.mul(cs).sub(flat.x.mul(sn)).mul(size), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
+  const size = mix(float(1), mix(float(0.4), float(0.68), sump), small) as N, x = flat.x.mul(cs).add(flat.y.mul(sn)).mul(size), z = flat.y.mul(cs).sub(flat.x.mul(sn)).mul(size), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
   // drawn a little toward the eye, so that ground a few millimetres off does not swallow it
   m.positionNode = select(length(d).lessThan(mix(float(70), float(180), tree)), w.add(n.mul(0.012)).add(d.mul(0.006)), vec3(0, -1e4, 0));
   const p = varying(flat) as N, kind = varying(lie.z) as N, grate = step(0.5, kind), pit = step(1.5, kind), iron = step(3.5, kind), seed = varying(lie.w), r = length(p);

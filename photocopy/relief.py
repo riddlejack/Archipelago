@@ -5,11 +5,29 @@ ground faces and how much sky it sees, so that light falls on gullies and ledges
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 from . import nd as ndimage
 
 from . import column, dress, geo, knolls, rills, surface, weathered
-from .raster import Grid
+from .raster import Grid, fill
+
+
+def unflown(scan, h: np.ndarray, native: np.ndarray, cell: float, broad: float = 20.0) -> None:
+    """Where no beam came back, a scan's ground was drawn as a smooth sheet from one edge of the hole to the other. For a few metres that is right, but past the end of the last flight,
+    and in the shadow of a rim, it was a level field a hundred metres over the Grand Canyon's floor, fifteen hectares broad. In a hole that is more than `broad` metres from its edges
+    anywhere the ground is the next best survey's, `h`, made to meet the scan round about. What stands on it goes down with it. A survey from orbit (`native`, metres) says less than the sheet does."""
+    none = ~(scan.measured | np.isfinite(scan.low))  # (a roof or a wood sent the beam back, and what lies under them is told from round about)
+    if not none.any() or not scan.measured.any():
+        return
+    far, (parts, n) = ndimage.distance_transform_edt(none) * cell, ndimage.label(none)
+    holes = np.r_[False, ndimage.maximum(far, parts, np.arange(1, n + 1)) > broad][parts]
+    t = np.clip(far / 6, 0, 1).astype(np.float32) * (holes & (native < 12))
+    if not (t > 0).any():
+        return
+    apart = fill(np.where(scan.measured, scan.ground - h, np.nan).astype(np.float32))
+    down = ((h + apart - scan.ground) * t).astype(np.float32)
+    scan.ground, scan.surface = scan.ground + down, scan.surface + down
 
 
 def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: float = 0) -> Grid:
@@ -290,6 +308,52 @@ def meet(w) -> None:
     w.ground[1] = now.astype(was.dtype)
 
 
+def hued(c: np.ndarray, k: np.ndarray, g: Grid, beyond: list[tuple[np.ndarray, Grid]], band: float = 140, cell: float = 8.0) -> np.ndarray:
+    """The near ground's colours, made to meet those of the land round it, `beyond`: what is drawn there, the uppermost first. Each is told by its own
+    pictures, and where they disagree the near square stood in the land like a lawn with ruled edges, seen from the air (Reine). Over the last `band`
+    metres the broad colour goes over into theirs; what is finer than some twenty metres stays its own."""
+    n = int(round(2 * g.half / cell))
+    cells = np.minimum(np.arange(c.shape[0]) * n // c.shape[0], n - 1)
+    at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+    dry = k[at[:, None], at[None]] != surface.BED
+    ends = np.searchsorted(cells, np.arange(n))
+    summed = lambda a: np.add.reduceat(np.add.reduceat(a, ends, 0), ends, 1)
+    land = summed(dry.astype(np.float32))
+    mid = (np.arange(n) + .5) * cell - g.half
+    x, z = np.meshgrid(g.cx + mid, g.cz + mid)
+    theirs, free = np.zeros((n, n, 3), np.float32), np.ones((n, n), bool)
+    for q, o in beyond:
+        f = max(1, int(cell / o.cell)) if o.n % max(1, int(cell / o.cell)) == 0 else 1
+        few, h = Grid(o.half, o.n // f, o.cx, o.cz), q.shape[0] // (o.n // f)
+        q = q.reshape(few.n, h, few.n, h, 3).mean((1, 3)) if h > 1 else q
+        m = free & few.contains(x, z)
+        theirs[m] = np.stack([few.sample(q[..., b], x[m], z[m]) for b in range(3)], -1)
+        free &= ~m
+    soft = lambda a: ndimage.gaussian_filter(a, (3, 3) + (0,) * (a.ndim - 2), mode="nearest")
+    own, theirs = soft(summed(c * dry[..., None])), soft(theirs * land[..., None])
+    gain = np.log(np.clip((theirs + 1e-3 * land.max()) / (own + 1e-3 * land.max()), .4, 2.5)).astype(np.float32)
+    gain[free] = 0
+    r = np.abs((np.arange(c.shape[0]) + .5) * 2 * g.half / c.shape[0] - g.half)
+    t = np.clip((np.maximum(r[:, None], r[None]) - g.half + band) / (band - cell), 0, 1).astype(np.float32)
+    t = (t * t * (3 - 2 * t) * dry)[..., None]
+    return np.where(t > 0, c * np.exp(cv2.resize(gain, c.shape[1::-1], interpolation=cv2.INTER_LINEAR) * t), c).astype(c.dtype)
+
+
+def _met(w, r: int, g: Grid, land: np.ndarray) -> np.ndarray:
+    """A finer sheet made to meet the square inside its ring, as `meet` has it for the ring itself. The sheet is the survey, and the square has had its hills under houses taken away, its
+    quays walled and its roads cut: up to three metres of step stood along its edge, with a dark ditch before it (Reine from the air, Dumbo)."""
+    if w.ground[r - 1] is None:
+        return land
+    now = joined(land, g, w.ground[r - 1], w.grids[r - 1], 40.0 if r == 1 else 100.0)
+    wet, level = ((k.get(r) if isinstance(k, dict) else k[r] if k is not None and len(k) > r else None) for k in map(w.data.get, ("wet", "water_level")))
+    if wet is None or level is None or not (new := now != land).any():
+        return now
+    ring, (x, z) = w.grids[r], g.centres()
+    j, i = (np.clip(np.rint(q).astype(int), 0, ring.n - 1) for q in ring.rc(x[new], z[new]))
+    now[new] = np.where(wet[j, i], np.minimum(now[new], np.maximum(land[new], level[j, i] - .6)), now[new])  # (no quay runs out into the water there)
+    return now
+
+
 def settle(w) -> None:
     """Which of the finer sheets are to be drawn as ground of their own, `w.data["lands"]`: those of a survey that knows ridges and ledges which the
     ring under them is a pixel or more off. What the build has since done to the ring (a road laid, a bed cut) goes for them too."""
@@ -310,7 +374,8 @@ def settle(w) -> None:
             kept *= surface.rasterize(told, g) == 0
         edge = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
         kept *= np.clip((1 - edge) / RIM, 0, 1)
-        w.data["lands"][name] = dict(ring=r, grid=g, ground=(now + (a["ground"] + done - now) * kept).astype(np.float32))
+        land = (now + (a["ground"] + done - now) * kept).astype(np.float32)
+        w.data["lands"][name] = dict(ring=r, grid=g, ground=_met(w, r, g, land))
 
 
 def more(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -400,10 +465,20 @@ def _far(w, a: dict) -> np.ndarray | None:
     return rills.paint(a, weathered.paint(w, "ahead", column.paint(w, g, a["ground"], c, kinds, a["sat"]), kinds))
 
 
+def sheet(w) -> np.ndarray | None:
+    """What the finer sheet by the near ground is painted with, where it has colours of its own."""
+    return _near(w, w.data["sheet"]) if w.data.get("sheet") else None
+
+
+def distance(w) -> np.ndarray | None:
+    """And the one ahead, in the far ring."""
+    return _far(w, w.data["ahead"]) if w.data.get("ahead") else None
+
+
 def paint(w, out, name: str) -> str | None:
     from .bundle import srgb8
-    a = w.data.get(dict(near="sheet", far="ahead")[name])
-    c = dict(near=_near, far=_far)[name](w, a) if a else None
+    c = out.get(name, sheet if name == "near" else distance, w)
+    out.drop(name)
     return None if c is None else out.image(f"colour_{name}", srgb8(c), 84)
 
 

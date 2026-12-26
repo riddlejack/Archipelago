@@ -13,14 +13,15 @@ const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLE
 
 /** One world, from the photo on the glass to the place behind it. */
 async function world(path: string, back: string | null): Promise<void> {
-  let rest: Promise<WorldDoc> | undefined;
+  let rest: Promise<WorldDoc> | undefined, begun: App | null = null;
   if (q.has('early')) { // opened while its draft is still being made (stage.ts)
-    App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
     const stage = Stage.of(q)!;
-    void stage.coming().then((c) => App.ahead(c));
-    const told = await Promise.race([stage.told(), stage.standing()]);
+    // (whoever awaits it below hears of it)
+    App.begin(q).then((r) => (r.backend as unknown as { device?: { lost?: Promise<unknown> } }).device?.lost?.then(() => stage.stale(window))).catch(() => undefined);
+    void stage.coming().then((c) => { App.ahead(c); if (c.eve) (begun = new App('./')).dawn(c.eve, c); }); // (a finished place has no kit)
+    const told = await Promise.race([stage.told(), ...(q.get('lies') === 'off' ? [] : [stage.lying()])]);
     if (typeof told === 'string') path = told; else hand(told);
-    // (perhaps without its first views, which come a second or more later)
+    // (perhaps no more than its ground and its sky: its trees, its houses and its first views come one after another in the next seconds)
     if (typeof told !== 'string') {
       rest = stage.told().then((all) => { hand(all as Record<string, string>); return app.src.json<WorldDoc>('world.json'); });
       rest.catch(() => undefined);
@@ -28,8 +29,9 @@ async function world(path: string, back: string | null): Promise<void> {
   }
   // (in a frame the page around it has seen to that, a picture to keep is to be the same from any card, and `?less=off` is for who would rather have it all)
   if (!q.has('joined') && !q.has('still') && !q.has('hold') && !q.has('less') && !PHONE && (await weak())) lighten();
-  const app = new App(path.endsWith('/') ? path : `${path}/`);
+  const app: App = begun ?? new App(path.endsWith('/') ? path : `${path}/`);
   app.src.rest = rest;
+  if (rest) Stage.of(q)!.fit((files, doc) => app.src.given(files, doc));
   (window as unknown as { photocopy: App }).photocopy = app;
   if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {
     if (q.has('joined')) return Stage.of(q)?.failed(`the graphics card was lost: ${why}`);
@@ -58,6 +60,7 @@ async function world(path: string, back: string | null): Promise<void> {
   });
   await Promise.all([early, app.start()]);
   addEventListener('resize', () => app.resize());
+  await app.entire; // (on a quick computer the houses stood before the last of the papers were here, and the panel looked for sources that nobody had told yet)
   if (q.has('still')) { cover.remove(); return stills(app, q); }
   if (q.has('joined')) { // the next place, opened out of sight by the one before (stage.ts)
     app.show = new Show(app, null);

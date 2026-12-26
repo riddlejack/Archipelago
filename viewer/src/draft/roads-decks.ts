@@ -32,12 +32,13 @@ function over(plot: Plot, x: number, z: number): { deep: number; top: number } |
  *  cut out of their roads and put up in the air, with a step of the bank at either end. */
 export function ashore(roads: Road[], plot: Plot): Road[] {
   if (!plot.shore) return roads;
+  const ends = roads.filter((r) => r.up).flatMap((r) => [[r.p[0], r.p[1]], r.p.slice(-2)]), bridged = (x: number, z: number): boolean => ends.some(([a, b]) => Math.hypot(a - x, b - z) < 1);
   return roads.flatMap((r) => {
     if (r.up || r.deep || r.rail) return [r];
     const l = new Line(r.p), m = Math.max(1, Math.round(l.length)), at = (i: number): number => (l.length * i) / m;
     const wet = Array.from({ length: m + 1 }, (_, i) => (over(plot, ...l.at(at(i)))?.deep ?? 0) > 0.35);
-    // (a brook that one steps over is none, and a gap of a few steps between two is no ground)
-    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2) wet.fill(false, a, b + 1); a = b; }
+    // (a brook that one steps over is none, but where a bridge ends short of its bank the last step goes over water too; and a gap of a few steps between two is no ground)
+    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2 && !(!a && bridged(...l.at(0))) && !(b === m && bridged(...l.at(l.length)))) wet.fill(false, a, b + 1); a = b; }
     if (!wet.includes(true)) return [r];
     for (let a = 1; a <= m; a++) if (!wet[a] && wet[a - 1]) { let b = a; while (b <= m && !wet[b]) b++; if (b <= m && b - a < 5) wet.fill(true, a, b); a = b; }
     const out: Road[] = [], piece = (a: number, b: number, up: boolean): void => {
@@ -55,6 +56,34 @@ export function ashore(roads: Road[], plot: Plot): Road[] {
       from = e; a = b;
     }
     piece(from, l.length, false);
+    return out;
+  });
+}
+
+/** What lies between two places along a road. */
+export function piece(r: Road, l: Line, s: number, e: number): Road {
+  const p = [...l.at(s)];
+  for (let i = 0; i < l.n; i++) if (l.s[i] > s + 0.05 && l.s[i] < e - 0.05) p.push(l.x[i], l.z[i]);
+  p.push(...l.at(e));
+  return { ...r, p, joins: r.joins.filter((q) => q.at >= s && q.at <= e).map((q) => ({ ...q, at: q.at - s })) };
+}
+
+/** A hiker's path does not run straight down a cliff: the survey and the map lie some metres apart, and it was painted on the rock like a stripe. What falls more
+ *  steeply than anyone climbs without a ladder is left out, and so is what is left of the path between two such places. */
+export function climbable(roads: Road[], ground: Plot['ground']): Road[] {
+  return roads.flatMap((r) => {
+    if (r.up || r.deep || r.rail || r.alley || !(['path', 'track', 'bridleway'].includes(r.cls) || (r.cls === 'footway' && r.country))) return [r];
+    const l = new Line(r.p), m = Math.round(l.length);
+    if (m < 4) return [r];
+    const at = (i: number): number => (l.length * i) / m, h = Array.from({ length: m + 1 }, (_, i) => ground(...l.at(at(i)))), sheer = h.map((_, i) => Math.abs(h[Math.min(m, i + 1)] - h[Math.max(0, i - 1)]) > 2.4);
+    if (!sheer.includes(true)) return [r];
+    const out: Road[] = [];
+    for (let a = 0; a <= m; a++) if (!sheer[a]) {
+      let b = a; while (b < m && !sheer[b + 1]) b++;
+      const s = at(a), e = at(b);
+      if (e - s > 10) out.push(piece(r, l, s, e));
+      a = b;
+    }
     return out;
   });
 }
@@ -100,6 +129,42 @@ export function shy(roads: Road[], plot: Plot): void {
     if (room.length < 3) continue; // (nine metres of it: less is where it comes to a bridge)
     room.sort((a, b) => a - b);
     r.w = Math.min(r.w, Math.max(2.6, 2 * (room[Math.floor(room.length * 0.15)] - 0.7)));
+  }
+}
+
+/** And where it still comes to the brink, for a part of its way, the wall of the quay stands out in the water by as much as the street and somebody beside it need: its
+ *  pavement hung down over the wall like a cloth. The map knows a bank to a metre or two at best. */
+export function yielding(roads: Road[], plot: Plot): void {
+  const S = plot.shore, { half, n, h } = plot.lands[0];
+  if (!S?.walls.length) return;
+  const by = new Filed<[Road, Line]>(16), cell = (x: number, z: number): number => { const i = Math.floor(x + half), j = Math.floor(z + half); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
+  for (const r of roads) if (!r.up && !r.deep && !r.rail && CARRIAGE.has(r.cls)) {
+    const l = new Line(r.p), far = r.w / 2 + 6;
+    let a = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let s = 0, m = Math.max(1, Math.ceil(l.length / 40)); s <= m; s++) { const [x, z] = l.at((l.length * s) / m), was = a; a = [x, z, x, z]; if (s) by.put([r, l], Math.min(was[0], x) - far, Math.min(was[1], z) - far, Math.max(was[2], x) + far, Math.max(was[3], z) + far); }
+  }
+  for (const w of S.walls) {
+    const m = w.p.length, unit = w.n.map(([u, v]) => { const l = Math.hypot(u, v) || 1; return [u / l, v / l]; });
+    const ask = w.p.map(([x, z], i) => {
+      const [u, v] = unit[i];
+      let most = 0;
+      for (const [r, l] of by.at(x, z)) {
+        const q = l.near(x, z), way = l.way(q.s, 3), mid = l.at(q.s), in_ = (mid[0] - x) * u + (mid[1] - z) * v;
+        // (one that leads over the water, or ends at it, needs a bridge and no broader bank)
+        if (q.s < 1 || q.s > l.length - 1 || Math.abs(way[0] * u + way[1] * v) > 0.5 || in_ < 0.5 || S.wet[cell(...mid)]) continue;
+        most = Math.max(most, r.w / 2 + (/^(service|track|unknown)$/.test(r.cls) || r.country ? 1.6 : 2.6) - in_);
+      }
+      if (most < 0.15) return 0;
+      let wide = 1; while (wide < 12) { const o = cell(x - u * wide, z - v * wide); if (o < 0 || (!S.wet[o] && wide > 1.5)) break; wide++; }
+      return Math.min(most, 3, wide * 0.3);
+    });
+    if (!ask.some((v) => v > 0.15)) continue;
+    const out = ask.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { let b = 0; for (let e = -3; e <= 3; e++) b = Math.max(b, ask[i + k + e] ?? 0); if (ask[i + k] !== undefined) { s += b; c++; } } return s / c; });
+    for (let i = 0; i < m; i++) for (let f = 0; f < 1; f += 0.25) {
+      const j = Math.min(m - 1, i + 1), at = (k: number, t: number): [number, number] => [w.p[k][0] - unit[k][0] * t, w.p[k][1] - unit[k][1] * t], top = w.top[i] * (1 - f) + w.top[j] * f;
+      for (let t = -1.5; t < 1; t += 0.125) { const g = Math.max(0, t), a = at(i, t < 0 ? t : g * out[i]), b = at(j, t < 0 ? t : g * out[j]), o = cell(a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f); if (o >= 0 && S.wet[o] && Math.max(out[i], out[j]) > 0.15) { S.wet[o] = 0; h[o] = top; if (S.firm) S.firm[o] = 1; } }
+    }
+    w.p = w.p.map(([x, z], i) => [x - unit[i][0] * out[i], z - unit[i][1] * out[i]]);
   }
 }
 
