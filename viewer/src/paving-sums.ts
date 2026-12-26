@@ -292,14 +292,17 @@ const STEEP = 0.7;
 
 /** A pavement ends where a bank begins, one that falls away behind it or one that climbs: its breadths (the fifth number of a point) cut to where the ground still lies about as the kerb does. */
 export function banked(P: Float32Array, C: number, first: number, count: number, ground: Ground): void {
-  const wide: number[] = [];
+  const wide: number[] = [], sheer = (x: number, z: number): boolean => Math.hypot(ground.height(x + 0.4, z) - ground.height(x - 0.4, z), ground.height(x, z + 0.4) - ground.height(x, z - 0.4)) > 1.2 * STEEP * 0.8;
   let cut = false;
   for (let i = first; i < first + count; i++) {
     const o = i * C, x = P[o], z = P[o + 1], nx = P[o + 2], nz = P[o + 3], w = P[o + 4], y = ground.height(x + nx * 0.25, z + nz * 0.25);
     let last = y, s = 0.75;
     for (; s < w; s += 0.5) { const g = ground.height(x + nx * s, z + nz * s); if (Math.abs(g - last) > STEEP / 2 || Math.abs(g - y) > 0.2 + 0.3 * s) break; last = g; }
-    wide.push(s < w ? Math.max(0.6, s - 0.6) : w);
-    cut ||= s < w;
+    // (nor does its edge lie on such a bank that falls away along it: in the inner corner of a bend three rows ended within a step of one another, at the top, halfway and at the foot)
+    let to = s < w ? Math.max(0.6, s - 0.6) : w;
+    while (to > 0.6 && sheer(x + nx * to, z + nz * to)) to = Math.max(0.6, to - 0.4);
+    wide.push(to);
+    cut ||= to < w;
   }
   if (!cut) return;
   const least = wide.map((_, i) => Math.min(...wide.slice(Math.max(0, i - 2), i + 3)));

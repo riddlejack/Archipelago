@@ -824,3 +824,9 @@ def test_cells_within_reach_of_points():
     x, z = g.centres()
     least = (np.hypot(x[..., None] - at[:, 0], z[..., None] - at[:, 1]) - far).min(-1)
     assert got[least <= 0].all() and not got[least > 2.5].any() and got.shape == (120, 120)
+
+
+def test_a_street_of_two_kinds_of_stone_has_what_most_of_it_has():
+    s = SimpleNamespace(props={"road_surface": [{"value": "paving_stones", "between": [0, .33]}, {"value": "sett", "between": [.33, None]}]})
+    assert paving._share(s, "sett") == pytest.approx(.67) and paving._share(s, "paving_stones") == pytest.approx(.33)
+    assert paving._share(SimpleNamespace(props={"road_surface": [{"value": "sett", "between": None}]}), "sett") == 1
