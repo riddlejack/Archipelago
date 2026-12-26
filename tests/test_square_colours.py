@@ -110,3 +110,9 @@ def test_holland_walks_on_bricks_but_not_where_none_were_seen():
     at = lambda q: P[(P[:, 0] > q.bounds[0]) & (P[:, 0] < q.bounds[2]) & (P[:, 1] > q.bounds[1]) & (P[:, 1] < q.bounds[3])]
     own = lambda q: np.median(at(q.buffer(-3))[:, 5:9], 0)  # (inside the row of long stones between the two)
     assert np.allclose(own(market), (paving.SETTS, .135, .114, .092), atol=1e-3) and np.allclose(own(yard), (paving.BLOCKS, *h.brick), atol=1e-3)
+    # nor if it is of bricks itself, only of other ones
+    w.data["seen_stone"] = [(shapely.box(-40, -40, 40, 40), (.18, .11, .09))]
+    w.data.pop("squares")
+    paving.squares.lay(w, [], [(market, paving.BLOCKS)], paving._stone(w)[1], .12, edge=(.2, .2, .2))
+    P = w.data["squares"][0]
+    assert np.allclose(own(market), (paving.BLOCKS, .18, .11, .09), atol=1e-3)
