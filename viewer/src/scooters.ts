@@ -92,7 +92,8 @@ export class Rows {
   bays(slots: Slot[], which: Set<number>, put: Put): void {
     for (const i of which) {
       const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (this.few ? 0.85 : 1.2) /* (backed to the kerb and turned to where they will ride off: one that stood square to it looked left across the lane) */ * (hash(i, 405) < 0.85 ? 1 : -1), full = this.few ? 0.1 + hash(i, 406) * 0.3 : 0.45 + hash(i, 406) * 0.5;
-      for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across, true); }
+      const row = this.few ? 0 : 4 + Math.floor(hash(i, 408) * 4); // (where everybody rides they stand side by side: one alone in a car's place in Savannakhet seemed left in the lane)
+      for (let j = 0; j < 7; j++) if (row ? j < row : hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across, true); }
     }
   }
 
