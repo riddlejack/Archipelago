@@ -549,6 +549,8 @@ function chooser(plot: Plot) {
       if (k.row !== party > 0.18) s += 0.4;
       // (in a town's middle hardly two that lean on each other are of one builder and one year)
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
+      // (and in Flanders a plastered front stands between brick ones: five in a row and nobody knew it for Ghent)
+      if (k.family === 'flemish house' && k.facts[3] !== BRICK) for (const q of beside) s += q.facts[3] !== BRICK ? 1.7 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
       // (a kind of house that is built of brick is of brick in nine cases of ten, and rendered over in the tenth)

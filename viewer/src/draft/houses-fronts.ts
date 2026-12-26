@@ -9,7 +9,9 @@ type V3 = [number, number, number];
 export function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
   const [a, b, c] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   const back = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] < 0, q = back ? [...p].reverse() : p, o = M.K.n;
-  for (const [x, y, z] of q) M.corner(x, y, z, n[0], n[1], n[2], 0, 0, kind, 0);
+  // (along the wall as the page counts it, or all of a stone's grain is drawn out into stripes: the undersides of Arequipa's arches)
+  const h = Math.hypot(n[0], n[2]) || 1;
+  for (const [x, y, z] of q) M.corner(x, y, z, n[0], n[1], n[2], (x * n[2] - z * n[0]) / h, 0, kind, 0);
   for (let i = 1; i + 1 < q.length; i++) M.tri(o, o + i, o + i + 1);
 }
 

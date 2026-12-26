@@ -509,6 +509,8 @@ def _ridge_way(j: Job, rng) -> tuple[float, float] | None:
         gable = False
     elif not gable and deep > (2.6 if row else 1.5) * front:
         gable = True
+    if j.tags.get("guild") and front > 15:  # seven houses behind one front lie under one roof along the square (the Dukes of Brabant, Brussels)
+        gable = False
     return (-way[1], way[0]) if gable else (way[0], way[1])
 
 
