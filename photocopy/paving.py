@@ -17,7 +17,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import facades as fa
-from . import apron, basins, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, quarters, rampart, road_tables, squares, stairs, suburb, surface
+from . import apron, basins, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, oldtowns, quarters, rampart, road_tables, squares, stairs, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
@@ -173,6 +173,34 @@ def _aged(w) -> bool:
     return w.data["aged"]
 
 
+# Italy's old towns are floored with broad flags, each region's from its own hills: gray sandstone in Tuscany, trachyte in Venice and Bologna, black lava round Vesuvius and Etna, pale limestone in Puglia, dark stone
+# in Genoa. Small cubes in fans are Rome's and the north's. (FLAGS in viewer/src/draft/roads.ts)
+FLAGS = {**dict.fromkeys(("it-firenze", "it-siena", "it-toscana", "it-lucca"), (.215, .208, .195)), **dict.fromkeys(("it-venezia", "it-burano", "it-bologna"), (.20, .193, .183)), "it-napoli": (.115, .113, .112), **dict.fromkeys(("it-genova", "it-liguria"), (.17, .17, .168)),
+         **dict.fromkeys(("it-puglia", "it-sicilia"), (.38, .345, .285))}
+LAVA = (.115, .113, .112)
+
+
+def _flagged(lat: float, lon: float) -> tuple | None:
+    """The colour of the flags that an old town is floored with, where that is what it is known for."""
+    town_ = oldtowns.at(lat, lon)
+    if town_ and town_.kit == "it-sicilia" and math.hypot(lat - 37.55, lon - 15.05) < .45:
+        return LAVA  # (Catania and Taormina under Etna)
+    return FLAGS.get(town_.kit) if town_ else None
+
+
+def _bedded(w, at) -> tuple | None:
+    """An old town that stands on pale limestone is paved with it, and France has laid it anew in most of its own since the 1990s: warm and pale, and all but white where the sea wind and a million soles
+    polish it. (`bedded` in viewer/src/draft/roads.ts)"""
+    cc, of = w.place.get("cc") or "", w.fact("rock") if hasattr(w, "fact") else None
+    if cc in ("HR", "ME", "MT"):
+        return .43, .405, .36
+    if cc == "FR" and at.lon < -1 and at.lat > 46.8:
+        return .235, .222, .20  # (Brittany and the Cotentin have no limestone: granite)
+    if cc == "FR" or cc in ("IT", "ES", "GR", "CY", "PT", "IL", "PS") and of and of.value in ("limestone", "karst", "chalk"):
+        return .36, .322, .262
+    return None
+
+
 def _habit(w) -> Habit:
     at = getattr(w, "frame", None)
     for la, lo, km, h in MIDDLE if at is not None else ():
@@ -185,6 +213,10 @@ def _habit(w) -> Habit:
         h = replace(h, slab=(.40, .335, .235), tint=((.38, .315, .22), (.42, .35, .25)))
     if h.brick and at is not None and hasattr(w, "data") and _aged(w):
         h = replace(h, foot=((BLOCKS, 1),), shared=1.0)
+    if at is not None and (flags := _flagged(at.lat, at.lon)):
+        return replace(h, tint=(flags,), foot=((STONE, 1),), hewn=STONE, setts=STONE)
+    if at is not None and h.brick is None and oldtowns.old(at.lat, at.lon) and (own := _bedded(w, at)):
+        h = replace(h, tint=(own,))
     if embank.village(w):  # sawn slabs are for cities: a village has setts or blocks under its feet, and tar beside its road
         h = replace(h, foot=tuple(q for q in h.foot if q[0] in (SETTS, BLOCKS, COBBLES)) or h.foot, walk=tuple(q for q in h.walk if q[0] not in (SLABS, STONE)) or h.walk)
     return h

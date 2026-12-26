@@ -4,7 +4,7 @@
 import { ACCENT, BLANK, GILT, IRON, LEVEL, PITCHED, SHEET, TRIM, type Mesh, type Pt } from './houses-mesh';
 import type { Edge, House } from './houses-raise';
 import type { Bells, Hall, Head } from './moots-known';
-import { Side, arch, head, machicoulis, type P2 } from './moots';
+import { Side, arch, furnished, head, inner, machicoulis, overhang, type P2 } from './moots';
 import { figure } from './figures';
 import { flare, teeth, wider } from './palaces';
 
@@ -73,17 +73,26 @@ export function headed(M: Mesh, h: House, is: Head, y: number, tip: number): num
     return tip;
   }
   if (is === 'columns') {
-    const out = 0.16 * s, a = wider(p, out), floor = at(0.1), wall = at(0.3), b = wider(p, -0.16 * s), top = at(0.6);
-    machicoulis(M, p, a, out, floor, 0.09 * R, 0.19 * s); M.level([a], floor, TRIM, false); flare(M, a, a, floor, wall, BLANK); M.level([a], wall - 0.4); teeth(M, a, wall, 0.13 * s + 0.35, 0.1 * s + 0.6, 0.45);
+    const out = 0.16 * s, a = wider(p, out), floor = at(0.1), wall = at(0.3), b = wider(p, -0.16 * s), top = at(0.61), spring = top - 0.03 * R - 0.25 * (Math.hypot(b[2] - b[0], b[3] - b[1]) - 0.26 * s) * 2;
+    machicoulis(M, p, a, out, floor, 0.17 * R, 0.19 * s); M.level([a], floor, TRIM, false); flare(M, a, a, floor, wall, BLANK); M.level([a], wall - 0.4); teeth(M, a, wall, 0.13 * s + 0.35, 0.1 * s + 0.6, 0.45);
     for (const S of sides(M, a, floor, wall - floor)) for (const x of [0.25, 0.5, 0.75]) { const q = head(S.e.L * x, 0.7, floor + 0.35 * (wall - floor), floor + 0.6 * (wall - floor), 0.5, 4); S.dark(q, 0.02); }
     // four columns as thick as a man is tall, and a crown on them
-    for (let i = 0; i < b.length; i += 2) M.turned(b[i], b[i + 1], [[0.13 * s, wall - 0.4], [0.13 * s, wall + 0.6], [0.105 * s, wall + 0.8], [0.1 * s, top - 1.3], [0.16 * s, top - 0.3], [0.16 * s, top]], 14, BLANK);
-    const c = wider(b, 0.12 * s), d = wider(c, 0.09 * s), high = at(0.735);
-    M.level([c], top, TRIM, false); flare(M, c, c, top, top + 0.07 * R, BLANK); machicoulis(M, c, d, 0.09 * s, top + 0.09 * R, 0.05 * R, 0.13 * s); M.level([d], top + 0.09 * R, TRIM, false); flare(M, d, d, top + 0.09 * R, high, BLANK); M.level([d], high - 0.2); teeth(M, d, high, 0.1 * s + 0.2, 0.08 * s + 0.4, 0.35);
+    for (let i = 0; i < b.length; i += 2) M.turned(b[i], b[i + 1], [[0.13 * s, wall - 0.4], [0.13 * s, wall + 0.6], [0.105 * s, wall + 0.8], [0.1 * s, spring - 1.1], [0.16 * s, spring - 0.25], [0.16 * s, spring]], 14, BLANK);
+    const c = wider(b, 0.12 * s), d = wider(c, 0.09 * s), high = at(0.76), lip = at(0.7);
+    // (a round arch from each to the next)
+    for (const S of sides(M, c, spring, top - spring)) { const L = S.e.L, line: P2[] = [[0, spring], [0, top], [L, top], [L, spring], ...[...arch(L / 2, L - 0.5 * s, spring, 0.5, 8)].reverse()]; S.plate(line, 0, BLANK); S.plate(line, -0.22 * s, BLANK, [], true); S.rim(arch(L / 2, L - 0.5 * s, spring, 0.5, 8), 0, -0.22 * s, BLANK); S.band(arch(L / 2, L - 0.5 * s, spring, 0.5, 8), arch(L / 2, L - 0.5 * s + 0.5, spring, 0.5, 8), 0.1, TRIM); for (const q of [[0, 0.25 * s], [L - 0.25 * s, L]]) S.box(q[0], q[1], spring - 0.05, spring + 0.12, -0.22 * s, 0.1, TRIM); }
+    M.level([wider(c, -0.05)], top - 0.03, TRIM, false); flare(M, c, c, top, lip, BLANK); machicoulis(M, c, d, 0.09 * s, lip, 0.09 * R, 0.15 * s); M.level([d], lip, TRIM, false); flare(M, d, d, lip, high, BLANK); M.level([d], high - 0.2); teeth(M, d, high, 0.1 * s + 0.2, 0.08 * s + 0.4, 0.35);
     bell(M, h.x, h.z, wall + 0.42 * (top - wall), 0.12 * s);
     M.turned(h.x, h.z, [[0.4 * s, high - 0.2], [0, tip]], 4, SHEET, turn); M.box(h.x, h.z, 1, 0, 0.06, 0.06, tip - 0.2, tip + 2.4, IRON); M.turned(h.x, h.z, [[0, tip - 0.1], [0.36, tip + 0.1], [0.5, tip + 0.45], [0.36, tip + 0.8], [0, tip + 1]], 10, GILT);
     // (the lion that holds the lily, as a vane)
     M.box(h.x, h.z, h.way[0], h.way[1], 0.75, 0.05, tip + 2.3, tip + 2.95, GILT); M.box(h.x + h.way[0] * 0.65, h.z + h.way[1] * 0.65, h.way[0], h.way[1], 0.28, 0.06, tip + 2.8, tip + 3.45, GILT); M.box(h.x - h.way[0] * 0.6, h.z - h.way[1] * 0.6, h.way[0], h.way[1], 0.1, 0.05, tip + 2.9, tip + 3.7, GILT);
+    return tip;
+  }
+  if (is === 'cage') { // a parapet, and on the roof behind it a smaller room of stone for the bell, flat on top, with an arch in every side
+    const b = wider(p, -0.2 * s), q = wider(b, 0.16), end = tip - 0.5, w = 0.34 * s;
+    flare(M, p, p, y, y + 0.7, BLANK); const r = wider(p, -0.4), back = [r[6], r[7], r[4], r[5], r[2], r[3], r[0], r[1]]; M.level([p], y + 0.7, TRIM); if (p.length === 8) flare(M, back, back, y, y + 0.7, BLANK);
+    open(M, b, y, end, w, y + 1.3, end - 0.7, 0.13 * s); M.level([q], end, TRIM, false); flare(M, q, q, end, end + 0.28, TRIM); M.level([q], end + 0.28, TRIM);
+    bell(M, h.x, h.z, y + 1.9, 0.09 * s); M.box(h.x, h.z, 1, 0, 0.03, 0.03, end, tip + 1.6, IRON);
     return tip;
   }
   if (is === 'frame') {
@@ -143,15 +152,20 @@ export function giant(M: Mesh, x: number, z: number, y: number, dx: number, dz: 
 }
 
 /** Marble, copper and white plaster on a hall or its tower, which stand in a record of their own: gives the colors of it (wall, trim, sheet), or nothing if there is none. */
-export function pale(M: Mesh, h: House, top: number, hall: Hall | undefined, bells: Bells | undefined, is: Head | undefined, tip: number, /** once more, for the clock of a tower whose head is of brick */ clock = false): { wall: readonly number[]; trim: readonly number[]; sheet?: readonly number[]; brick?: boolean; /** smooth, no joints */ bare?: boolean } | null {
+export function pale(M: Mesh, h: House, top: number, hall: Hall | undefined, bells: Bells | undefined, is: Head | undefined, tip: number, /** once more, for the clock of a tower whose head is of brick */ clock = false): { wall: readonly number[]; trim: readonly number[]; sheet?: readonly number[]; brick?: boolean; /** smooth, no joints */ bare?: boolean; accent?: readonly number[] } | null {
   const p = h.rings[0], WHITE = [0.68, 0.65, 0.57], STONE = [0.6, 0.555, 0.46];
   if (clock && is !== 'lantern') return null;
   if (is === 'siena') { headed(M, h, is, top, tip); if (bells?.dial) { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); } return { wall: STONE, trim: WHITE }; }
   if (is === 'lantern' && !clock) { headed(M, h, is, top, tip); return { wall: [0.36, 0.225, 0.155], trim: [0.5, 0.44, 0.35], sheet: [0.2, 0.36, 0.29], brick: true }; }
   if (bells?.dial && h.fort?.is === 'tower') { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); return { wall: WHITE, trim: STONE, bare: true }; }
+  if (h.fort?.is === 'chapel') return furnished(M, h, top) ? (h.fort.bays ? { wall: [0.82, 0.71, 0.54], trim: [0.9, 0.87, 0.8], bare: true } : { wall: [0.62, 0.48, 0.32], trim: [0.7, 0.6, 0.38], accent: [0.3, 0.17, 0.1], bare: true }) : null;
   const sun = h.fort?.block ? hall?.block?.sun : undefined;
   if (sun) { const S = toward(M, p, sun[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + sun[0], sun[1], true); return { wall: WHITE, trim: STONE, bare: true }; }
   if (hall?.clock && h.fort?.is === 'body' && !h.fort.block) { const [u, y, r, way] = hall.clock; dial(toward(M, p, way, h.ground, 50), u, h.ground + y, r, false); return { wall: WHITE, trim: STONE, bare: true }; }
-  if (hall?.giants && !h.fort?.block) { const g = hall.giants, S = toward(M, p, g.front, h.ground, 50); g.at.forEach((u, i) => { const [x, z] = S.at(u, g.out), y = h.ground + 0.15; giant(M, x, z, y, S.e.dx, S.e.dz, i ? -1 : 1); }); return { wall: WHITE, trim: STONE, bare: true }; }
+  if (h.fort?.is === 'body' && !h.fort.block && hall?.fronts && inner(M, h, top)) return hall.at[0] > 44 ? { wall: [0.56, 0.42, 0.27], trim: [0.42, 0.37, 0.3], accent: [0.42, 0.36, 0.28], bare: true } : { wall: [0.8, 0.67, 0.47], trim: [0.46, 0.39, 0.3], accent: [0.3, 0.22, 0.15], bare: true };
+  if (hall?.giants && !h.fort?.block) {
+    // the arms of the city and its quarters, painted under every arch of the walk
+    const y = top - overhang(h);
+    for (const e of h.edges) { const n = Math.round(e.L / 1.75), S = new Side(M, e, h.ground, 50); if (n > 3 && e.beside < y - 3) for (let i = 0; i < n; i++) { const u = ((i + 0.5) * e.L) / n, a = 0.4, t = y - 1, is = i % 4, sh = (k: number): P2[] => [[u - a * k, t], [u - a * k, t - 0.5 * k], [u - 0.6 * a * k, t - 0.85 * k], [u, t - 1.02 * k], [u + 0.6 * a * k, t - 0.85 * k], [u + a * k, t - 0.5 * k], [u + a * k, t]]; S.plate(sh(1), 0.05, is === 3 ? ACCENT : BLANK); if (is === 0) { S.plate([[u - 0.07, t - 0.93], [u - 0.07, t], [u + 0.07, t], [u + 0.07, t - 0.93]], 0.07, ACCENT); S.plate([[u - a, t - 0.47], [u - a, t - 0.32], [u + a, t - 0.32], [u + a, t - 0.47]], 0.08, ACCENT); } else if (is === 1) S.plate([[u, t - 0.9], [u - 0.2, t - 0.45], [u, t - 0.08], [u + 0.2, t - 0.45]], 0.07, ACCENT); else if (is === 2) S.plate([[u, t - 0.98], [u, t], [u + a, t], [u + a, t - 0.5], [u + 0.6 * a, t - 0.84]], 0.07, ACCENT); else S.plate([[u - 0.2, t - 0.6], [u - 0.2, t - 0.2], [u + 0.2, t - 0.2], [u + 0.2, t - 0.6]], 0.07, BLANK); } } const g = hall.giants, S = toward(M, p, g.front, h.ground, 50); g.at.forEach((u, i) => { const [x, z] = S.at(u, g.out), y = h.ground + 0.15; giant(M, x, z, y, S.e.dx, S.e.dz, i ? -1 : 1); }); return { wall: WHITE, trim: STONE, accent: [0.42, 0.045, 0.03], bare: true }; }
   return null;
 }

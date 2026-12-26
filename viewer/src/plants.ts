@@ -267,7 +267,7 @@ export class Plants {
     await breath();
     if (d.vines?.parcels.length) {
       const k = p.vines ? d.garden!.kinds[p.vines.kind] : null, far = k ? { leaf: k.leaf, tall: k.h[1], bare: k.form === 'stock' } : d.vines.far!, near = k ? terrain.rings[0].ring.half : 0;
-      p.group.add(await vineRows(d.vines, far.leaf, far.tall, far.bare, { height: (x, z) => terrain.height(x, z), classAt: (x, z) => (p.ground.holds(x, z) ? (p.ground.built(x, z) ? -1 : p.ground.classAt(x, z)) : p.afield.classAt(x, z)) }, near, breath));
+      p.group.add(await vineRows(d.vines, far.leaf, far.tall, far.bare, { height: (x, z) => terrain.height(x, z), classAt: (x, z) => (p.ground.holds(x, z) ? (p.ground.built(x, z) ? -1 : p.ground.classAt(x, z)) : p.afield.classAt(x, z)) }, near, sky, breath));
     }
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
@@ -685,8 +685,9 @@ export class Plants {
     const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.45).add(1.2), grown.mul(over)));
     const shade = step(B.w, -1.5).toVar();
     // (far off, where the ground wears its grass's colour or a wood's shade, this one's own would lie round the bush as a pale ring: it draws in under it)
-    size.mulAssign(mix(float(1), float(0.62), shade.mul(smoothstep(60, 180, away))));
-    const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
+    // (a piece of a row or a hedge has its next at both ends: its shade keeps its length, or there was a gap of light at every joint)
+    const joins = clings.mul(solid).mul(oneMinus(mat)), draws = mix(float(1), float(0.62), shade.mul(smoothstep(60, 180, away))).toVar();
+    const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size).mul(vec3(mix(draws, float(1), joins), draws, draws))).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
     const turn = (a: N) => vec3(a.x.mul(c).sub(a.z.mul(s)), a.y, a.x.mul(s).add(a.z.mul(c)));
     const p = turn(q.mul(k)).toVar();
     // A spray seen along its own face is a smear: past a few steps it turns a little toward the eye, so that its leaves can be told apart
@@ -698,7 +699,7 @@ export class Plants {
     p.assign(hub.add(arm.mul(cos(by))).add(cross(hinge, arm).mul(sin(by))).add(hinge.mul(dot(hinge, arm)).mul(oneMinus(cos(by)))));
     // its foot follows the ground, however wide it is
     // its shade lies on the ground, longer on the side away from the sun
-    const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
+    const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).mul(oneMinus(joins)).mul(oneMinus(smoothstep(0.6, 0.95, this.shared.sky.cover))).toVar(); // (under a gray sky it lies all round)
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     // and its crown stands level on a bank as anywhere: only what creeps lies along the slope
     const whole = step(0, B.z).mul(oneMinus(clings)).toVar(), base = mix(q, C.xyz, whole).toVar(); // (a leaf or a flower goes up or down as one, or it is pulled out of shape)

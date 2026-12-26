@@ -8,7 +8,7 @@ import { cameraOf, type Found, type Told } from './sums.ts';
 
 export interface Known { print: number; points: number; looks: number; reach: number; photos: number; sights: [id: number, lat: number, lon: number, photos: number][] }
 interface Sight { name: string; org: [number, number]; /** metres: how firmly the sight lies on the map */ loose: number; photos: [page: string, author: string, license: string, east: number, north: number, up: number, bearing: number][] }
-export interface RawCamera { lat: number; lon: number; up: number; bearing: number; pitch: number; roll: number; focal: number; points: number; first: number; loose: number; tied: number; near: number; span: number; sight: string; credit: { page: string; author: string; license: string }[] }
+export interface RawCamera { lat: number; lon: number; up: number; bearing: number; pitch: number; roll: number; focal: number; points: number; first: number; loose: number; rival: number; tied: number; near: number; span: number; sight: string; credit: { page: string; author: string; license: string }[] }
 
 const EARTH = 111195, DEG = 180 / Math.PI, /** photos most alike that say which sights to try, and how many of those */ LOOK = 16, TRY = 3, /** photos of a sight that are compared */ MOST = 24;
 
@@ -40,7 +40,7 @@ const asked = (f: Found, sight: Sight, rows: number[]): RawCamera => {
   const near = sight.photos.map((p, i) => ({ i, far: Math.hypot(p[3] - at[0], p[4] - at[1], p[5] - at[2]) })).sort((a, b) => a.far - b.far);
   return {
     lat, lon: sight.org[1] + at[0] / EARTH / Math.cos(sight.org[0] / DEG), up: at[2], bearing: (Math.atan2(t[6], t[7]) * DEG + 360) % 360, pitch: Math.asin(Math.max(-1, Math.min(1, t[8]))) * DEG,
-    roll: Math.atan2(t[0] * down[0] + t[1] * down[1] + t[2] * down[2], t[0] * level[0] + t[1] * level[1]) * DEG, focal: f.focal / 640, points: f.points, first: f.first, loose: f.loose, tied: sight.loose, near: near[0].far, span: f.span, sight: sight.name,
+    roll: Math.atan2(t[0] * down[0] + t[1] * down[1] + t[2] * down[2], t[0] * level[0] + t[1] * level[1]) * DEG, focal: f.focal / 640, points: f.points, first: f.first, loose: f.loose, rival: f.rival, tied: sight.loose, near: near[0].far, span: f.span, sight: sight.name,
     credit: rows.slice(0, 3).map((r) => { const [page, author, license] = sight.photos[r]; return { page, author, license }; }),
   };
 };

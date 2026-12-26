@@ -15,7 +15,7 @@ export interface Gothic { /** for each wall, at places evenly along it */ bare: 
 const BODIES: readonly (readonly [number, number, number])[] = [[40.95, -4.1253, 75], [42.5994, -5.5669, 70], [42.3407, -3.7044, 75], [40.9606, -5.6665, 80], [37.3858, -5.9932, 85], [39.8572, -4.0237, 85], [39.5675, 2.6483, 75], [41.3839, 2.1764, 65],
   [48.2085, 16.3731, 75]];
 /** Of what stone, where the map's color is wrong or missing. */
-const STONES: readonly (readonly [number, number, number, readonly [number, number, number]])[] = [[48.5818, 7.7511, 80, [0.46, 0.29, 0.2]], [40.95, -4.1253, 80, [0.5, 0.385, 0.235]], [48.2085, 16.3731, 75, [0.3, 0.275, 0.225]], [48.853, 2.35, 95, [0.49, 0.452, 0.378]],
+const STONES: readonly (readonly [number, number, number, readonly [number, number, number]])[] = [[48.5818, 7.7511, 80, [0.42, 0.262, 0.2]], [40.95, -4.1253, 80, [0.5, 0.385, 0.235]], [48.2085, 16.3731, 75, [0.3, 0.275, 0.225]], [48.853, 2.35, 95, [0.49, 0.452, 0.378]],
   [37.3858, -5.9932, 95, [0.54, 0.44, 0.3]], [40.9606, -5.6665, 85, [0.53, 0.38, 0.22]], [42.3407, -3.7044, 85, [0.5, 0.47, 0.41]], [42.5994, -5.5669, 75, [0.5, 0.42, 0.31]], [39.8572, -4.0237, 90, [0.46, 0.4, 0.32]], [41.3839, 2.1764, 70, [0.36, 0.335, 0.29]]];
 
 /** Roofs of colored tiles that everybody knows: Vienna's in zigzags of black, white, yellow and green. */
@@ -71,6 +71,11 @@ export function mended(all: House[], some: House[]): void {
   const high = Math.max(0, ...some.map(top));
   for (const h of some) if (!h.hung && h.eave > 40 && h.eave > 12 * Math.sqrt(h.area) && h.rise < 2 * Math.sqrt(h.area) && top(h) > high - 6) { h.eave = Math.min(9, 3 + Math.sqrt(h.area)); h.roof = 'flat'; h.rise = 0; }
   const gone = new Set<House>();
+  // a rod in the air over a tower is what its roof ends in: the roof goes up to it (Utrecht's Dom had a gray box over its lantern)
+  for (const h of some) if (h.hung && h.roof === 'flat' && h.area < 8 && top(h) - h.foot > 2.5) {
+    const b = some.filter((o) => o !== h && o.area > 5 * h.area && o.area < 700 && h.foot - top(o) > 1.5 && h.foot - top(o) < 1.2 * Math.sqrt(o.area) && Math.hypot(o.x - h.x, o.z - h.z) < 2).sort((p, q) => top(q) - top(p))[0];
+    if (b && !some.some((o) => o !== h && o !== b && o.foot < h.foot && top(o) > top(b) + 1 && within(o.rings[0], h.x, h.z))) { b.rise = Math.max(b.rise, top(h) - top(b)); b.roof = 'pyramidal'; gone.add(h); }
+  }
   for (const b of [...some].sort((p, q) => q.area - p.area)) if (b.area > 30 && b.area < 330 && !gone.has(b)) {
     let last = b, n = 0;
     const on: House[] = [];

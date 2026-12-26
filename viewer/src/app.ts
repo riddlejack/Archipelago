@@ -67,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Tardy, Tenth, Whole, cardTime, due, strain, type Look } from './pacing';
+import { cardTime, due, type Look, margin, Pacer, bustle, strain, Tardy, Tenth, Whole } from './pacing';
 import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
@@ -96,6 +96,12 @@ const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
 const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
 /** metres to what is near, under which one goes among things; and metres a second from which on one goes */
 const AMONG = 8, GOES = 0.12;
+/** `?few=off`: a fast flight has the whole world in every frame. */
+const FEW = new URLSearchParams(location.search).get('few') !== 'off';
+/** `?skyline=off`: whoever flies farther out than a kilometre is thought to be among the highest towers of the town. */
+const SKYLINE = new URLSearchParams(location.search).get('skyline') !== 'off';
+/** The world whole in each frame while somebody drives or cycles by close enough to uncover much between two worlds (pacing.ts, bustle). `?bustle=off` */
+const BUSTLE = new URLSearchParams(location.search).get('bustle') !== 'off';
 /** Whoever turns has the camera at its own pace too: what is far off only slides, and each world has a margin for its sides. `?turns=whole`: the whole world in every frame of a turn. */
 const TURNS = new URLSearchParams(location.search).get('turns') !== 'whole';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
@@ -457,6 +463,8 @@ export class App {
       this.up.done('life');
       await breath();
       this.far = await FarHouses.load(this.src, doc.far_houses);
+      for (let i = 0, S = this.buildings.spans ?? []; i + 7 < S.length; i += 8) this.far.skyline.take(S[i + 2], S[i + 4], S[i + 5], S[i + 7], S[i + 6]);
+      for (const { geometry: { boundingBox: b } } of this.bridges.parts) if (b) this.far.skyline.take(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
       add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer, this.plants?.planted);
@@ -794,7 +802,7 @@ export class App {
   /** Has whoever visits the camera in hand for the first time? Until then, in the flight that opens a place, all of the world is drawn in every frame: it is what everybody sees first, it turns
    *  and climbs, and shaders come in that hold everything up. */
   private here = 0;
-  private get apart(): boolean { return !!this.pieces && this.apace && this.here >= 1 && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
+  private get apart(): boolean { return !!this.pieces && this.apace && this.here >= 1 && (!this.fast || this.few > 0) && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
     const p = this.pieces!, t = this.temporal!, now = performance.now() / 1000 - this.lost;
@@ -811,7 +819,7 @@ export class App {
     // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on
     // like that. And no edge comes in empty by more than a hundredth of the window (over)
     const held = dt > 0.2 ? 0.4 : 1;
-    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
+    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.16 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());
@@ -859,8 +867,12 @@ export class App {
    *  (pacing.ts, strain): softer or slower is forgiven, torn is not. */
   private fast = false;
   private fastAt = 0;
+  /** ... but not so fast that a world could not have this many frames; and when that was last over */
+  private few = 0;
+  private fewAt = -1e9;
   /** when a picture was last found to be of no use from where the camera had come to */
   private apartAt = -1e9;
+  private readonly ahead_ = new THREE.Vector3();
   /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
    *  as they end: behind an edge is what the last picture did not see. The street goes on.) */
   private clear(e: THREE.Vector3): number {
@@ -871,12 +883,14 @@ export class App {
     let near = up;
     if (roofs) for (const t of [0, 0.15, 0.3]) {
       const x = e.x + v.x * t, y = e.y + v.y * t, z = e.z + v.z * t;
-      if (roofs.most < y - near * 2) continue;
-      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(15, y - roofs.most) * 0.5); continue; } // (nobody has looked how high they are out there)
-      near = Math.min(near, Math.max(0, y - roofs.at(x, z)) * 0.5);
+      if (roofs.peak < y - near * 2) continue;
+      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(SKYLINE ? this.far?.skyline.clear(x, y, z, near * 2) ?? 0 : 0, 15, y - roofs.peak) * 0.5); continue; } // (known by the block out there, and off the map not at all)
+      // (`roughly`: whatever stands there. What nothing can be hidden behind is near all the same: Marina City's open floors and a tower on legs were not there at all for `at`, and a flight past
+      // them at a ship's length had them in shreds, on GitHub's Mac, 2026-12-26)
+      near = Math.min(near, Math.max(0, y - roofs.roughly(x, z)) * 0.5);
       for (const d of [6, 12, 20, 32, 50, 75]) {
         if (d * 0.5 >= near) break;
-        for (let k = 0; k < 12; k++) near = Math.min(near, Math.hypot(d, Math.max(0, y - roofs.at(x + Math.sin(k * 0.5236) * d, z + Math.cos(k * 0.5236) * d))) * 0.5);
+        for (let k = 0; k < 12; k++) near = Math.min(near, Math.hypot(d, Math.max(0, y - roofs.roughly(x + Math.sin(k * 0.5236) * d, z + Math.cos(k * 0.5236) * d))) * 0.5);
       }
     }
     return Math.max(3, near);
@@ -896,9 +910,14 @@ export class App {
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
     const p = this.pacer, own = this.pieces!, takes = Math.max(p?.apiece ?? 80, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
-    const free = this.clear(c.position), speed = g.v.length(), how = !RIDES && free < AMONG && speed > GOES ? 9 : strain(speed, TURNS ? turning * 0.5 : turning, takes, free), most = 1;
+    const free = this.clear(c.position), speed = g.v.length(), past = BUSTLE && this.moves ? bustle(this.street.goesBy(c.position, c.getWorldDirection(this.ahead_)), takes) : 0, how = !RIDES && free < AMONG && speed > GOES ? 9 : Math.max(past, strain(speed, TURNS ? turning * 0.5 : turning, takes, free)), most = 1;
     // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
-    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
+    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > (past > most * 0.3 ? 1500 : 250)) this.fast = false;
+    // Between the two: a flight too fast for pictures that are shown for 45 ms, and not for those that are for 25. On a screen of 120 a second that is three frames to a world, forty worlds a second as
+    // sharp as the sixty whole ones, and twice the frames. Never near anything (AMONG). `?few=off`
+    const set = Number(PIECES), n = !FEW ? 9 : set || (p ? Math.max(p.beat < 12 ? 3 : 2, Math.ceil(own.busy / 5.5)) : 9), brisk = n * (p?.beat ?? 17), few = strain(speed, TURNS ? turning * 0.5 : turning, Math.max(brisk, this.few && own.every > 1 ? own.expected * g.beat * 1000 : 0), free);
+    if (!this.fast || free < AMONG || now - this.apartAt < 400 || this.show?.rig.flying || n > 5 || few > most || (!set && (!p || brisk > p.apiece * 0.8 || !p.fits(n)))) { if (this.few) this.fewAt = now; this.few = 0; }
+    else if (this.few || (few < most * 0.8 && now - this.fewAt > 400)) this.few = n;
   }
   /** A world that will take `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
    *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
@@ -908,8 +927,16 @@ export class App {
     this.street.ridden = r ? { ...r.at } : null;
     g.on.set(0, 0, 0);
     if ((!till && !now) || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
-    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (now ? frames * 0.5 : frames * 1.5 - 0.5) * g.beat));
+    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length();
     if (by.length() > most) by.setLength(most);
+    // A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
+    // Naperville, 2026-12-25). It takes a few of the pixels while one turns or goes, and none where one stands. `?margin=off`
+    const p = c.projectionMatrix.elements, wide = this.q.get('margin') !== 'off', swing = 0.65 * Math.min(0.6, (frames + 1) * g.beat), across = Math.abs(g.w.y), up = Math.hypot(g.w.x, g.w.z);
+    const go = by.lengthSq() > 1e-4, m = margin(across * swing, up * swing, p[0], p[5]), { sideways, upward } = m, rim = (n: number): number => (wide && (go || n > 1.002) ? Math.min(1.25, n + 0.012) : 1), x = rim(m.x), y = rim(m.y);
+    // (and ahead of where the camera will be when it is shown, no farther than that: the side one turns from was missing instead, a twenty-fifth of the picture with somebody in it mirrored, on GitHub's
+    // Mac, whose worlds take a third of a second, 2026-12-26)
+    const ahead = Math.min(frames * 0.5 * g.beat, (sideways + 0.004) / Math.max(1e-3, across), (upward + 0.004) / Math.max(1e-3, up));
+    const turn = Math.min(0.35, w * Math.min(0.5, (now ? 0 : (frames - 0.5) * g.beat) + ahead));
     if (by.lengthSq() > 1e-6) {
       if (!r && by.y < 0) by.y = Math.min(0, Math.max(by.y, this.terrain.height(c.position.x + by.x, c.position.z + by.z) + 1.2 - c.position.y));
       c.position.add(by);
@@ -917,13 +944,8 @@ export class App {
       if (this.street.ridden) { const m = this.street.ridden; m.x += by.x; m.y += by.y; m.z += by.z; m.yaw += Math.max(-0.35, Math.min(0.35, g.turn * till)); }
     }
     if (turn > 1e-4) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(g.w.clone().divideScalar(w), turn));
-    // `now`: it is shown at once. A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
-    // Naperville, 2026-12-25). It takes a few of the pixels while one turns or goes, and none where one stands. `?margin=off`
-    if (this.q.get('margin') !== 'off') {
-      const p = c.projectionMatrix.elements, swing = 0.65 * Math.min(0.6, (frames + 1) * g.beat), rim = (rate: number, k: number): number => (rate * swing > 0.002 || by.lengthSq() > 1e-4 ? 1 + Math.min(0.16, 0.015 + rate * swing * (k + 1 / k)) : 1);
-      const x = rim(Math.abs(g.w.y), p[0]), y = rim(Math.hypot(g.w.x, g.w.z), p[5]);
-      if (x > 1 || y > 1) { c.fov = (Math.atan(Math.tan((c.fov * Math.PI) / 360) * y) * 360) / Math.PI; c.aspect *= x / y; c.updateProjectionMatrix(); }
-    }
+    // (`now`: it is shown at once)
+    if (x > 1 || y > 1) { c.fov = (Math.atan(Math.tan((c.fov * Math.PI) / 360) * y) * 360) / Math.PI; c.aspect *= x / y; c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
   }
   /** the world that is shown: when it was, and the seconds since the one before */
@@ -987,10 +1009,10 @@ export class App {
       this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      const other = g.among(this.fast);
+      const other = g.among(this.fast ? this.few || 1 : Infinity);
       if (g.frame(dt, this.work) || other) { this.ratio = g.ratio; this.resize(); }
-      this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
-      this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
+      this.pieces.every = g.most === 1 ? 1 : this.few ? this.few : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
+      this.pieces.page = this.few ? 5.5 : Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
       this.bear(dt);
       return;

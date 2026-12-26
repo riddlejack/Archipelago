@@ -45,8 +45,9 @@ export async function heights(b, inflate) {
 }
 /** `km`: from the middle to the edge. `marks`: [lat, lon, bearing, across], drawn as cones. `plain`: without cliffs, walls and single trees, seconds sooner. `get`: fetches an address, null where there is nothing. `inflate`: unpacks zlib's bytes.
  *  `numbers`: so many places on it are numbered, for whoever wants to say "this corner in the photo is number 37" (`points`: number, place, what it is): peaks and named things, ends of land, rocks, crossings, bends, corners of houses.
+ *  `air`: { href, credit }, a picture of the same square from above: laid under it, with only the height lines, the paths and the names drawn over.
  *  Gives the picture, what is named on it (`named`, nearest first), whether cliffs and walls came in time (`whole`) and the ground's height at a place, meters above the sea. */
-export async function sheet({ lat, lon, km, marks = [], plain = false, numbers = 0, from = 1, get, inflate }) {
+export async function sheet({ lat, lon, km, marks = [], plain = false, numbers = 0, from = 1, air = null, get, inflate }) {
   const half = (km * 1000) / (40075016.686 * Math.cos(lat * RAD)), x0 = mx(lon) - half, y0 = my(lat) - half, scale = SIZE / (2 * half), z = km <= 4 ? 14 : km <= 9 ? 13 : 12, n = 2 ** z;
   const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111195, (a[1] - b[1]) * 111195 * Math.cos(lat * RAD));
 
@@ -201,9 +202,9 @@ export async function sheet({ lat, lon, km, marks = [], plain = false, numbers =
   });
   for (const c of points) over.push(`<circle cx="${f1(c.p[0])}" cy="${f1(c.p[1])}" r="3.6" fill="#e0007a" stroke="#fff" stroke-width="1.2"/>`, `<text x="${f1(c.p[0] + 5)}" y="${f1(c.p[1] - 5)}" font-size="17" font-weight="800" fill="#e0007a" stroke="#fff" stroke-width="4" paint-order="stroke">${c.n}</text>`);
   const bar = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((m) => m * px > 150) ?? 5000;
-  over.push(`<path d="M${SIZE - 30 - bar * px} 34h${f1(bar * px)}" stroke="#111" stroke-width="5"/>`, label(SIZE - 30 - (bar * px) / 2, 26, bar < 1000 ? `${bar} m` : `${bar / 1000} km`, 18, '#111'), label(SIZE - 20, SIZE - 26, '© OpenStreetMap contributors, OpenFreeMap', 13, '#444', false, 'end'));
+  over.push(`<path d="M${SIZE - 30 - bar * px} 34h${f1(bar * px)}" stroke="#111" stroke-width="5"/>`, label(SIZE - 30 - (bar * px) / 2, 26, bar < 1000 ? `${bar} m` : `${bar / 1000} km`, 18, '#111'), label(SIZE - 20, SIZE - 26, `${air ? `${air.credit}, ` : ''}© OpenStreetMap contributors, OpenFreeMap`, 13, '#444', false, 'end'));
   return {
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" style="background:#f4f1ea;font-family:system-ui,'DejaVu Sans',sans-serif;font-weight:600">${svg.join('')}${over.join('')}</svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" style="background:#f4f1ea;font-family:system-ui,'DejaVu Sans',sans-serif;font-weight:600">${air ? `<image href="${air.href}" width="${SIZE}" height="${SIZE}" preserveAspectRatio="none"/><g opacity=".6">${svg.filter((l) => /stroke="#a8743c"|stroke-dasharray/.test(l)).join('')}</g>` : svg.join('')}${over.join('')}</svg>`,
     named: named.sort((a, b) => a.dist - b.dist), whole: !!extra, points: points.map(({ n, lat, lon, h, what }) => ({ n, lat, lon, ...(h ? { h } : {}), what: what.trim() })), up: (a, o) => upAt((mx(o) - x0) * scale, (my(a) - y0) * scale),
   };
 }

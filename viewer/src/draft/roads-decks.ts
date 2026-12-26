@@ -199,7 +199,7 @@ export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet
   for (const a of all) {
     const p = [a.line.at(0), a.line.at(a.line.length)] as const;
     a.at = [key(p[0]), key(p[1])];
-    p.forEach(([x, z], i) => { const w = a.line.way(i ? a.line.length : 0, 1), d = i ? 1 : -1, out = [2, 5, 9].map((e) => plot.ground(x + w[0] * e * d, z + w[1] * e * d)).sort((p, q) => p - q)[1], k = a.at[i], v = nodes.get(k) ?? { y: Math.max(clear(x, z), plot.ground(x, z), Math.min(out, plot.ground(x, z) + 6)), fast: true, of: [], x, z }; v.of.push({ b: a.at[1 - i], l: Math.max(a.line.length, 1) }); nodes.set(k, v); });
+    p.forEach(([x, z], i) => { const w = a.line.way(i ? a.line.length : 0, 1), d = i ? 1 : -1, out = [2, 5, 9].map((e) => plot.ground(x + w[0] * e * d, z + w[1] * e * d)).sort((p, q) => p - q)[1], k = a.at[i], own = plot.ground(x, z), room = !a.way && plot.ground(...a.line.at(a.line.length / 2)) < own - 12 ? 25 : 6 /* (over a gorge the map's line may begin well below the brink: one end of the Marienbrücke hung 19 m lower than the other) */, v = nodes.get(k) ?? { y: Math.max(clear(x, z), own, Math.min(out, own + room)), fast: true, of: [], x, z }; v.of.push({ b: a.at[1 - i], l: Math.max(a.line.length, 1) }); nodes.set(k, v); });
   }
   // (a great bridge lies as high as it was built, wherever the edge of the copy cuts it: made.ts)
   const built = new Map<string, number>();

@@ -9,6 +9,7 @@ import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ruins } from './doubt';
+import { ramparts } from './ramparts';
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { underfoot } from './sink';
@@ -51,9 +52,9 @@ function tops(w: Hold, k: number): Fronts['screens'] {
   for (let i = 0; i + 1 < w.p.length; i += 2) { const to = Math.min(i + 3, w.p.length); let up = 0; for (let j = i; j < to; j++) up = Math.max(up, w.up ? w.far[j] - w.road[j] + 0.35 : 0.8); out.push([w.p.slice(i, to), up, w.up ? 0.2 : 0.07, `hold ${k}`]); }
   return out;
 }
-/** Italy's old towns are floored with broad flags, each region's from its own hills: gray sandstone in Tuscany, trachyte in Venice, black lava round Vesuvius and Etna,
+/** Italy's old towns are floored with broad flags, each region's from its own hills: gray sandstone in Tuscany, trachyte in Venice and Bologna, black lava round Vesuvius and Etna,
  *  pale limestone in Puglia, dark stone in Genoa. Small cubes in fans are Rome's and the north's. */
-const FLAGS: [RegExp, number[]][] = [[/^it-(firenze|siena|toscana)$/, [0.215, 0.208, 0.195]], [/^it-venezia$/, [0.2, 0.193, 0.183]], [/^it-napoli$/, [0.115, 0.113, 0.112]], [/^it-(genova|liguria)$/, [0.17, 0.17, 0.168]], [/^it-(puglia|sicilia)$/, [0.38, 0.345, 0.285]]];
+const FLAGS: [RegExp, number[]][] = [[/^it-(firenze|siena|toscana|lucca)$/, [0.215, 0.208, 0.195]], [/^it-(venezia|burano|bologna)$/, [0.2, 0.193, 0.183]], [/^it-napoli$/, [0.115, 0.113, 0.112]], [/^it-(genova|liguria)$/, [0.17, 0.17, 0.168]], [/^it-(puglia|sicilia)$/, [0.38, 0.345, 0.285]]];
 const flagged = (plot: Plot): number[] | null => {
   if (!plot.old || !plot.kit.paving.laid[6]) return null;
   if (plot.kit.id === 'it-sicilia' && Math.hypot(plot.frame.lat - 37.55, plot.frame.lon - 15.05) < 0.45) return [0.115, 0.113, 0.112]; // (Catania and Taormina under Etna)
@@ -94,8 +95,8 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (const o of plot.shore?.brooks ?? []) for (let i = 0, k = o.length - 2; i < o.length; k = i, i += 2) houses.edges.put([o[k], o[k + 1], o[i], o[i + 1]], Math.min(o[k], o[i]), Math.min(o[k + 1], o[i + 1]), Math.max(o[k], o[i]), Math.max(o[k + 1], o[i + 1]));
   await turn(); // (whatever has come in meanwhile goes on to who waits for it)
   const all = climbable(ashore(mapped, plot), plot.ground);
-  // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
-  if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
+  // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed, and neither is a road that cars drive on: Vermont's lay under loose stones as big as heads)
+  for (const r of all) if (!r.rail && (plot.living !== 'country' || CARRIAGE.has(r.cls)) && madeOf(r) === GRAVEL) {
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 15));
     if (Array.from({ length: n + 1 }, (_, i) => l.at((l.length * i) / n)).some(([x, z]) => [15, 40, 70].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((a) => wet(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d))))) r.said = new Set(['dirt', ...r.said]);
   }
@@ -372,7 +373,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
       });
     }
   }
-  const bridges = decks(over, plot, field, (draw) => { ruins(plot.map.ruin ?? [], plot, draw); climbs = stairs(all, plot, houses, draw, HALF, (x, z) => { const d = field.read(x, z); return d < 0.25 || (d < 2 && !!low[field.who]?.kerbed); }); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
+  const bridges = decks(over, plot, field, (draw) => { ruins(plot.map.ruin ?? [], plot, draw); ramparts(plot, all, draw); climbs = stairs(all, plot, houses, draw, HALF, (x, z) => { const d = field.read(x, z); return d < 0.25 || (d < 2 && !!low[field.who]?.kerbed); }); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
   const gardens = plots as Fronts | null;
   if (gardens && planted.rows.length) { const first_ = gardens.hedges?.kinds.length ?? 0; gardens.hedges = { kinds: [...(gardens.hedges?.kinds ?? []), ...planted.kinds] }; gardens.rows = Float32Array.from([...gardens.rows, ...planted.rows.map((v, i) => (i % 7 ? v : v + first_))]); }
   if (gardens?.rows.length) files['garden.gzb'] = gardens.rows;

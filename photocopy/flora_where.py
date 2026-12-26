@@ -63,7 +63,8 @@ valdivia    | temperate | andes  | -36:2000 -41:1650 -45:1350 -50:1050 -55:600 |
 andes       | alpine | andes     | 0:0 | 35 15 30 | coiron    | .4 | shrub | sa | Southern Andean steppe
 matorral    | mediterranean | andes | -33:2200 | 60 11 30 | wildoats  | .6 | dry | sa | Chilean Matorral
 atacama     | desert | puna      | -20:3000 | 6 2 5 | dryannual | .4 | dry | sa | Atacama desert; Sechura desert
-puna        | alpine | puna      | -15:3600 -30:3000 | 28 10 25 | ichu      | .35 | shrub | sa | Central Andean*puna; Southern Andean steppe =.6
+quechua     | steppe | puna      | -15:3750 0:3550 5:3400 | 30 9 22 | ichu      | .8 | dry | andean | 
+puna        | alpine | puna      | -15:3600 -30:3000 | 28 10 25 | ichu      | .35 | shrub | andean | Central Andean*puna; Southern Andean steppe =.6
 paramo      | alpine | paramo    | 0:0 | 50 25 45 | paramo    | .35 | shrub | sa | Neotropic:*ramo
 galapagos   | desert | neocloud  | 0:3000 | 28 8 25 | dryannual | .4 | dry | trop | Gal*pagos Islands xeric scrub
 

@@ -8,6 +8,7 @@ import type { Horizon } from './horizon';
 import { indoors, lampLight } from './lamplight';
 import type { Source } from './load';
 import { noiseTexture } from './noise';
+import { Skyline } from './skyline';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -91,6 +92,8 @@ const square = (x: number, z: number): number => { const i = Math.floor(x / ROOM
 
 export class FarHouses {
   readonly group = stands(new THREE.Group());
+  /** the same by the block, the nearer houses and the landmarks with them (App.load) */
+  readonly skyline = new Skyline();
   private tops: Int16Array | null = null; // decimetres, in squares of ROOM over the whole of it
   private readonly cells: { mesh: THREE.Mesh; box: THREE.Box3; big: Float32Array }[] = [];
 
@@ -101,6 +104,7 @@ export class FarHouses {
     out.tops = new Int16Array(WIDE * WIDE).fill(-32768);
     for (let o = 0; o + COLUMNS <= Q.length; o += COLUMNS) {
       const x = (Q[o] - 32768) * d.step, z = (Q[o + 1] - 32768) * d.step, a = (Q[o + 4] * d.fine) / 2, b = (Q[o + 5] * d.fine) / 2, t = (Q[o + 6] / 65535) * Math.PI, s = Math.sin(t), c = Math.cos(t), top = Math.round((d.base + (Q[o + 2] + Q[o + 3]) * d.fine) * 10);
+      { const r = Math.hypot(a, b); out.skyline.take(x - r, z - r, x + r, z + r, top / 10); }
       const m = Math.ceil((2 * a) / 4) + 1, n = Math.ceil((2 * b) / 4) + 1;
       for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { const u = a * ((2 * i) / (m - 1) - 1), v = b * ((2 * j) / (n - 1) - 1), k = square(x + u * c - v * s, z + u * s + v * c); if (k >= 0) out.tops[k] = Math.max(out.tops[k], top); }
     }
