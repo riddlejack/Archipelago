@@ -67,6 +67,39 @@ def test_what_a_photograph_tells():
     assert "roofless" in got["ruin"] and got["whole"][1] > 0 and got["open"][1] == 0 and got["open"][0] > 5 and not got["nan"]
 
 
+SKY = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
+buildSync({ stdin: { contents: "export * from './draft/great/reading'; export { skyline } from './draft/great/facts'; export { belts } from './draft/great/skyline';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+const { readings, LENGTH, skyline, belts } = await import(dir + '/m.mjs');
+// a painted photograph: blue sky, ground, and what stands on it, each a color by place or nothing
+const W = 240, H = 320, paint = (thing) => { const p = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = thing(x, y) ?? (y > 280 ? [90, 110, 60] : [110, 160, 215]); p.set([...c, 255], (y * W + x) * 4); } return p; };
+const stone = [190, 175, 150], slate = [70, 74, 82], tower = (mid, half, tip, foot) => (x, y) => { const d = Math.abs(x - mid); return y > foot && y < 285 && d <= half ? stone : y > tip && y <= foot && d <= (half * (y - tip)) / (foot - tip) ? slate : null; };
+const nave = (x, y) => (x > 60 && x < 210 && y > 200 && y < 285 ? stone : null), all = (...f) => (x, y) => { for (const g of f) { const c = g(x, y); if (c) return c; } return null; };
+const one = skyline(paint(all(tower(90, 15, 20, 90), nave)), W, H), two = skyline(paint(all(tower(80, 14, 40, 90), tower(190, 14, 40, 90), nave)), W, H), none = skyline(paint(nave), W, H);
+const band = (y) => (Math.floor((y - 60) / 45) % 2 ? [185, 40, 35] : [235, 235, 232]), light = skyline(paint((x, y) => (Math.abs(x - 120) <= 14 && y > 40 && y < 285 ? (y < 60 ? [150, 30, 30] : band(y)) : null)), W, H);
+const site = (known) => ({ id: 'x', name: 'X', lat: 50, lon: 5, cc: 'BE', kind: 'church', rings: [Float64Array.from([0, -9, 44, -9, 44, 9, 0, 9])], pieces: [], height: 0, floors: 0, roof: '', rise: 0, known: { kind: 'church', styles: ['Gothic'], ...known }, round: [], ways: [] });
+// tables that know one thing only: the seventh number means white walls, the eighth red ones, the ninth one tower
+const table = new Float32Array(LENGTH), T = LENGTH - 5 * 513, eye = (...on) => { const e = new Float32Array(512); for (const i of on) e[i] = 1; return { e, table }; };
+table[2] = 1; table[T + 7] = 9; table[T + 3 * 512 + 8] = 9; const towers = 5 * 513 + 2 * 513; table[towers + 512 + 9] = 9;
+console.log(JSON.stringify({ one, two, none, belts: light && belts(light), white: readings(site({ wall: '#a8a7a2' }), eye(2, 7)), red: readings(site({ wall: '#8d8478' }), eye(2, 8)), kept: readings(site({ wall: '#a86a40' }), eye(2, 8)), told: readings(site({ wall: '#8d8478', stuff: 'sandstone' }), eye(2, 8)), seen: readings(site(), eye(2, 9)).towers }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_a_tower_measured_against_the_sky():
+    got = json.loads(subprocess.run(["node", "--input-type=module", "-e", SKY, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout.splitlines()[-1])
+    one, two = got["one"], got["two"]
+    # painted 180 rows free over a shaft 31 wide, 70 of them spire
+    assert one["many"] == 1 and one["sure"] > 0.7 and abs(one["free"] - 180 / 31) < 0.6 and 1.4 < one["cap"] < 2.6
+    assert two["many"] == 2 and two["free"] < one["free"]
+    assert got["none"] is None or got["none"]["sure"] < 0.7
+    assert got["belts"] and [b["tone"] for b in got["belts"]][:3] in (["white", "red", "white"], ["red", "white", "red"])
+    assert got["white"]["wall"] != "#a8a7a2" and got["red"]["stuff"] == "red brick" and "stuff" not in got["told"] and "stuff" not in got["kept"]  # (what is told, or plainly measured, stays)
+    assert got["seen"] == 1  # (a tower the eye is sure of is told to the builder)
+
+
 def test_the_catalogue_s_squares(tmp_path):
     rows = {"Q1": dict(id="Q1", kind="church", name="A", lat=47.995, lon=2.5, cc="FR", styles=["Gothic architecture"], year="1240", height=None), "Q2": dict(id="Q2", kind="lighthouse", name="B", lat=-0.5, lon=-0.5, cc="", styles=[], year=None, height="31.04")}
     (tmp_path / "wd.json").write_text(json.dumps(rows), encoding="utf-8")

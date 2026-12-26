@@ -2,6 +2,7 @@
 // stone, in which manner and when it was built and built again; and its photograph shows the color of its walls. `parse` reads an article by rule: first the box of facts at its head, then
 // the running text, sentence by sentence, in eleven languages. `colours` measures a photograph. `fetchFacts` asks for both from a visitor's page. A wrong fact is worse than none:
 // whatever may be told of another building, of a plan, or of a time long gone, is left alone.
+import { rising, type Rising } from './skyline';
 import type { Seen } from './reading';
 import type { Known } from './site';
 
@@ -345,16 +346,27 @@ const lab = (r: number, g: number, b: number): Lab => { const l = Math.cbrt(0.41
 const rgbOf = ([L, a, b]: Lab): [number, number, number] => { const l = (L + 0.3963 * a + 0.2158 * b) ** 3, m = (L - 0.1056 * a - 0.0639 * b) ** 3, s = (L - 0.0895 * a - 1.2914 * b) ** 3; return [4.0767 * l - 3.3077 * m + 0.231 * s, -1.2684 * l + 2.6098 * m - 0.3413 * s, -0.0042 * l - 0.7034 * m + 1.7076 * s]; };
 const hexOf = (q: Lab): string => `#${rgbOf(q).map((v) => Math.round(srgb(v) * 255).toString(16).padStart(2, '0')).join('')}`;
 
+/** Where a picture shows sky: from its upper edge down as long as it stays smooth, and bright or blue. */
+function skyOf(L: Float32Array, A: Float32Array, B: Float32Array, w: number, h: number): Uint8Array {
+  const n = w * h, sky = new Uint8Array(n), todo: number[] = [], skyish = (i: number): boolean => (B[i] < -0.022 && L[i] > 0.36) || (L[i] > 0.72 && Math.hypot(A[i], B[i]) < 0.034 && B[i] < 0.02);
+  for (let x = 0; x < w; x++) for (const y of [0, 1, 2]) if (skyish(y * w + x) && !sky[y * w + x]) { sky[y * w + x] = 1; todo.push(y * w + x); }
+  while (todo.length) { const i = todo.pop()!, x = i % w, y = (i - x) / w; for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) { if (a < 0 || b < 0 || a >= w || b >= h * 0.9) continue; const j = b * w + a; if (!sky[j] && skyish(j) && Math.abs(L[i] - L[j]) < 0.035 && Math.abs(B[i] - B[j]) < 0.03) { sky[j] = 1; todo.push(j); } } }
+  return sky;
+}
+/** The tower a photograph shows against the sky, measured (skyline.ts). */
+export function skyline(rgba: ArrayLike<number>, w: number, h: number): Rising | null {
+  const n = w * h; if (w < 40 || h < 40 || rgba.length < n * 4) return null; const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const q = lab(LIN[rgba[i * 4]], LIN[rgba[i * 4 + 1]], LIN[rgba[i * 4 + 2]]); L[i] = q[0]; A[i] = q[1]; B[i] = q[2]; }
+  return rising(L, A, B, w, h);
+}
+
 /** The color of the walls and the roof, measured off a photograph from outside by plain daylight; {sure: 0} for a drawing, an inside, a night, a dusk. */
 export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = ''): Colours {
   const n = w * h, no: Colours = { sure: 0 }; if (w < 40 || h < 40 || rgba.length < n * 4) return no;
   const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n); let grey = 0, white = 0, dark = 0;
   for (let i = 0; i < n; i++) { const [a, b, c] = lab(LIN[rgba[i * 4]], LIN[rgba[i * 4 + 1]], LIN[rgba[i * 4 + 2]]); L[i] = a; A[i] = b; B[i] = c; const s = Math.hypot(b, c); if (s < 0.008) grey++; if (a > 0.95 && s < 0.02) white++; if (a < 0.3) dark++; }
   if (grey > 0.93 * n || dark > 0.62 * n) return no; // (a gray print, a night)
-  // the sky: from the upper edge down as long as it stays smooth and bright or blue
-  const sky = new Uint8Array(n), todo: number[] = [], skyish = (i: number): boolean => (B[i] < -0.022 && L[i] > 0.36) || (L[i] > 0.72 && Math.hypot(A[i], B[i]) < 0.034 && B[i] < 0.02);
-  for (let x = 0; x < w; x++) for (const y of [0, 1, 2]) if (skyish(y * w + x) && !sky[y * w + x]) { sky[y * w + x] = 1; todo.push(y * w + x); }
-  while (todo.length) { const i = todo.pop()!, x = i % w, y = (i - x) / w; for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) { if (a < 0 || b < 0 || a >= w || b >= h * 0.9) continue; const j = b * w + a; if (!sky[j] && skyish(j) && Math.abs(L[i] - L[j]) < 0.035 && Math.abs(B[i] - B[j]) < 0.03) { sky[j] = 1; todo.push(j); } } }
+  const sky = skyOf(L, A, B, w, h);
   let sn = 0, sl = 0, sa = 0, sb = 0; for (let i = 0; i < n; i++) if (sky[i]) { sn++; sl += L[i]; sa += A[i]; sb += B[i]; }
   if (white > 0.45 * n && sn > 0.4 * n && sb / sn > -0.004 && grey > 0.75 * n) return no; // (a plan on paper)
   const share = sn / n; if (share > 0.88) return no; if (sn) { sl /= sn; sa /= sn; sb /= sn; }
@@ -425,12 +437,12 @@ const plain = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter((q) =>
 /** Somebody who looks at the photograph too (eye.ts). */
 export type See = (i: ImageBitmap, kind: string) => Promise<Seen | null>;
 /** The colors of a picture at an address (it must let others read it, as Wikimedia's do); in a page or a worker, not in node. */
-async function look(url: string, kind: string, wait: number, see?: See): Promise<Colours & { seen?: Seen | null }> {
+async function look(url: string, kind: string, wait: number, see?: See): Promise<Colours & { seen?: Seen | null; rises?: Rising | null }> {
   const b = await once(url, wait, (r) => r.blob()); if (!b || typeof createImageBitmap === 'undefined') return { sure: 0 };
   try {
     const i = await createImageBitmap(b), seen = see ? await see(i, kind).catch(() => null) : null, k = Math.min(1, 330 / Math.max(i.width, i.height * 0.75)), w = Math.round(i.width * k), h = Math.round(i.height * k);
     const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return { sure: 0, seen };
-    g.drawImage(i, 0, 0, w, h); i.close(); return { ...colours(g.getImageData(0, 0, w, h).data, w, h, kind), seen };
+    g.drawImage(i, 0, 0, w, h); i.close(); const px = g.getImageData(0, 0, w, h).data; return { ...colours(px, w, h, kind), seen, rises: skyline(px, w, h) };
   } catch { return { sure: 0 }; }
 }
 /** The facts of up to a few dozen buildings: one question to the catalogue, one to each encyclopedia that is needed (English first, a home language for what English does not have), and one small picture each if `photos`.
@@ -469,7 +481,7 @@ async function gather(list: Wanted[], photos: boolean, wait: number, see?: See):
   if (!photos) return out;
   const bare = every.filter((i) => !thumb[i] && entity.get(ids[i])?.claims?.P18?.[0]?.mainsnak.datavalue), file = new Map(bare.map((i) => [`File:${String(entity.get(ids[i])!.claims!.P18[0].mainsnak.datavalue!.value)}`, i]));
   await Promise.all(lots([...file.keys()], 40).map(async (l) => { const r = await api<{ query?: { pages?: Page[] } }>('commons.wikimedia.org', { action: 'query', titles: l.join('|'), prop: 'imageinfo', iiprop: 'url', iiurlwidth: '330' }, wait); for (const p of r?.query?.pages ?? []) { const i = file.get(p.title); if (i === undefined) continue; thumb[i] = p.imageinfo?.[0]?.thumburl; out[i] ??= { known: {}, sure: 0 }; out[i]!.photo = p.imageinfo?.[0]?.descriptionurl; } }));
-  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const f = out[i], c = await look(thumb[i]!, list[i].kind ?? '', wait, f ? see : undefined); if (f && c.seen) f.seen = c.seen; if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
+  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const f = out[i], c = await look(thumb[i]!, list[i].kind ?? '', wait, f ? see : undefined); if (f && c.seen) f.seen = c.seen; if (f && c.rises && c.rises.sure >= SURE) f.known.rises = c.rises; if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
   return out;
 }
 /** Below this a color is a guess, and the stone of the land is the better one. */

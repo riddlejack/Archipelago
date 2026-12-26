@@ -2,6 +2,7 @@
 // clock. All of that is one way of building (`raiseHall`); what differs is taste, and taste goes by land and by year (`taste`): stepped brick gables round the North Sea, curled ones and
 // onion caps along the Elbe, battlements and a tall square torre in Italy, an arcade under a balcony wherever Spain ruled, slate and a little campanile in every French commune,
 // columns and a cupola on every American courthouse square. The outline says how broad, how deep, where the middle steps forward; the map's pieces, if any, where the tower is.
+import { helmed } from './plan';
 import type { Brief } from './brief';
 import type { Done } from './index';
 import type { Site } from './site';
@@ -24,7 +25,7 @@ export function facing(site: Site): Shape {
   return read(site, (best * 180) / Math.PI + 90);
 }
 
-export interface Tow { seat: 'mid' | 'side' | 'corner' | 'ridge'; /** its width as a share of the front, and what it may not pass */ share: number; least: number; most: number; /** how far its walls rise over the eaves, in its own widths */ up: number; cap: Hat; tall: number; clock: boolean; bell: Head | 'none'; n?: number; look?: Look; roof?: Look; crown?: Merlon; machi?: number; turrets?: boolean; steps?: number }
+export interface Tow { seat: 'mid' | 'side' | 'corner' | 'ridge'; /** its width as a share of the front, and what it may not pass */ share: number; least: number; most: number; /** how far its walls rise over the eaves, in its own widths */ up: number; cap: Hat; /** its helm, in halves of its width */ tall: number; clock: boolean; bell: Head | 'none'; n?: number; look?: Look; roof?: Look; crown?: Merlon; machi?: number; turrets?: boolean; steps?: number }
 export interface Hall {
   wall: Look; trim: Look; roof: Look; floors: number[]; bay: number; ground: WinSpec; main: WinSpec; upper?: WinSpec; eave: Eave; out: number; pitch: number; cap?: number; second?: number; top: 'roof' | 'balustrade' | 'battle' | 'attic' | 'parapet'; merlon?: Merlon; gable?: GableKind; cross?: { kind: GableKind; share: number; h: number; clock?: boolean };
   mid: 'none' | 'pediment' | 'portico' | 'gable' | 'pavilion' | 'step' | 'hall'; /** a great room behind the middle, higher than the rest: a station's */ hall?: { up: number; /** how many tall windows, or 0 for floors as elsewhere */ n: number; k: WinSpec; top: 'gable' | 'hip' | 'pediment' | 'curl' | 'attic' | 'vault'; through: boolean; clock: boolean }; share?: number; wings?: boolean; arcade?: Head; tower?: Tow; order?: Order; pilasters?: boolean; dormer?: Dormer['shape']; quoins?: boolean; rustic?: Look; balcony?: boolean; timber?: Look; bands?: Look; string: Storey['string']; plinth: number; raise?: number; chimneys?: number; door: WinSpec; fin?: Look; ribbon?: boolean;
@@ -123,7 +124,9 @@ function asTold(site: Site, H: Hall): Hall {
   const seat = has(/corner tower/) ? 'corner' : has(/side tower/) ? 'side' : has(/central tower/) ? 'mid' : undefined;
   if (seat || (k?.towers === 1 && !H.tower)) { const T: Tow = H.tower ?? { seat: 'mid', share: 0.15, least: 2.2, most: 5, up: 1.3, cap: H.pitch ? 'cupola' : 'pavilion', tall: 2.2, clock: true, bell: 'round' }, was = T.seat === 'ridge'; o.tower = { ...T, seat: seat ?? (was ? 'mid' : T.seat), ...(was && { share: 0.16, least: 2.2, most: 5.5, up: 1.4, n: 4, bell: 'round', clock: true }) }; }
   else if (k?.towers === 0 && H.tower) o.tower = undefined;
-  const T = o.tower ?? (k?.towers === 0 ? undefined : H.tower); if (T) { if (has(/pointed spires/)) o.tower = { ...T, cap: 'needle', tall: Math.max(3, T.tall) }; else if (has(/flat-topped/)) o.tower = { ...T, cap: 'flat', tall: 1 }; else if (has(/domed towers/)) o.tower = { ...T, cap: 'dome', tall: 1.4 }; }
+  const T = o.tower ?? (k?.towers === 0 ? undefined : H.tower); if (T) { if (has(/pointed spires/)) o.tower = { ...T, cap: 'needle', tall: Math.max(3, T.tall) }; else if (has(/flat-topped/)) o.tower = { ...T, cap: 'flat', tall: 1 }; else if (has(/domed towers/)) o.tower = { ...T, cap: 'dome', tall: 1.4 };
+    // (how far it rises over the roof, and how much of that is its helm, is measured in its photograph)
+    const q = k?.rises; if (q && ((k?.towers ?? 0) === 1 || has(/central tower|side tower/)) && !k?.domes && H.tower?.seat !== 'corner' && seat !== 'corner' && q.sure > 0.7 && q.free > 1.1 && q.free < 9) { const N = o.tower ?? T, tall = N.cap === 'flat' ? N.tall : clamp(helmed(q.cap) * 2, 1.6, 6); o.tower = { ...N, tall, up: clamp(q.free * 1.08 - (N.cap === 'flat' ? 0 : tall / 2), 0.5, 5.5) + (N.seat === 'ridge' ? 0 : 0.4) }; } }
   return { ...H, ...o };
 }
 export function townhall(w: Work, site: Site, b0: Brief): Done | null { const b = homeOf(site, b0), S = facing(site); return raiseHall(w, site, b, S, asTold(site, taste(site, b, S))); }
@@ -160,6 +163,7 @@ export function raiseHall(w: Work, site: Site, b: Brief, S: Shape, H: Hall, o: {
   else if (T && (site.known?.towers !== 0 || T.seat === 'ridge') && width > tr * 3) { const e = T.seat; if (e === 'mid') stands.push({ s: front0 + tr - (H.mid === 'portico' || H.mid === 'pediment' ? -Math.min(deep * 0.18, 5) : 0.6), t: tM, r: tr, top: 0 }); else if (e === 'ridge') stands.push({ s: front0 + Math.min(deep, holes.length ? 14 : 99) / 2, t: tM, r: tr, top: 0 }); else { const side = L(32) < 0.5 ? -1 : 1, one = (t: number): void => { const q = firstAt(t); if (Number.isFinite(q)) stands.push({ s: q + tr - 0.5, t, r: tr, top: 0 }); }; if (e === 'side') one((side < 0 ? tL + width * 0.22 : tR - width * 0.22)); else if (T.cap === 'needle' && b.land === 'iberia') { one(tL + tr + 0.02); one(tR - tr - 0.02); } else one(side < 0 ? tL + tr - 0.35 : tR - tr + 0.35); } }
   // a narrow old hall turns its gable to the square and carries a turret on its ridge, no tower before its middle
   if (T && T.seat !== 'ridge' && !told.length && !domed && site.known?.towers === undefined && !tip && H.gable && H.pitch > 1.3 && width < 19 && f.L > width * 1.15 && S.area < 900) { H = { ...H, tower: { ...T, seat: 'ridge', share: 0.12, least: 1.3, most: 1.9, up: 0.6, bell: 'none', n: 8, turrets: false } }; stands.length = 0; stands.push({ s: front0 + Math.min(f.L * 0.3, 9), t: tM, r: 1.6, top: 0 }); }
+  for (const q of stands) if (q.top && q.top < eaves + q.r * 2.6) q.top = 0; // (the map's heights are often guessed: no tower ends at the eaves)
   const midTower = stands.some((q) => Math.abs(q.t - tM) < q.r && q.s < front0 + q.r * 1.4), freeTower = stands.filter((q) => q.s - q.r < firstAt(q.t) + 0.8); for (const q of freeTower) guard.push(grow(ringOf(P(q.s, q.t, q.r + 0.15)), 0.3));
   // its middle
   const bayN = Math.max(1, Math.round((width * (H.share ?? 0.28)) / H.bay)), odd = bayN % 2 ? bayN : bayN + (bayN * H.bay > width * (H.share ?? 0.28) ? -1 : 1), mw = Math.min(width * 0.9, Math.max(odd * H.bay + 0.7, H.mid === 'portico' ? Math.min(9, width * 0.42) : 0), H.mid === 'pediment' || H.mid === 'portico' ? Math.max(5, Math.round(21 / H.bay)) * H.bay + 0.7 : H.mid === 'gable' ? 24 : 99) / 2, mids = H.mid !== 'none' && !(midTower && H.mid !== 'portico' && H.mid !== 'pediment' && H.mid !== 'hall') && width > (H.mid === 'hall' ? 9 : 11) && mw > 1.6;

@@ -9,6 +9,7 @@ import { area, inside, near, pairs, shave, tidy } from './shape';
 import { BRICK, clamp, CONCRETE, look, METAL, mix, PLASTER, ROCK, SLATE, STONE, TAU, TILE, WOOD, type Look, type P2, type Work } from './work';
 import { axis, band, push, dress, floorOut, holeOf, home, lampHigh, lantern, legs, onSkin, plain, rail, sideAt, skin, steps, type Axis, type Dress, type Hole, type Home, type Lamp, type Paint, type Rail, type Under } from './shaft';
 import { lone } from './lone';
+import { belts } from './skyline';
 
 const WHITE = '#e2dfd5', RED = '#94352a', BLACK = '#26282a', GRANITE = '#9d978c', LIME = '#cfc2a4', GREEN = '#3c5a4a', SILVER = '#b4b8b7', COPPER = '#6f9a86';
 const PLATE = 3; // (../../bridges.ts: painted iron, riveted)
@@ -132,14 +133,21 @@ function trued(r: P2[]): P2[] { if (r.length > 7) return r; const f = normal(r),
 const normal = (r: readonly P2[]): number => { let l = 0, a = 0; const s = Math.sign(area(r)); for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const dx = r[i][0] - r[j][0], dz = r[i][1] - r[j][1], d = Math.hypot(dx, dz); if (d > l) { l = d; a = Math.atan2(-dx * s, dz * s); } } return a; };
 const widest = (r: readonly P2[], cx: number, cz: number): P2 => { let q: P2 = [cx, cz], v = -Infinity, R = 0; for (const p of r) R = Math.max(R, Math.hypot(p[0] - cx, p[1] - cz)); for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) { const x = cx + (i * R) / 10, z = cz + (j * R) / 10; if (!inside(r, x, z)) continue; const d = near(r, x, z) - 0.02 * Math.hypot(x - cx, z - cz); if (d > v) { v = d; q = [x, z]; } } return q; };
 
+/** Painted in the belts that its photograph shows; `share`: how much of the shaft was to be seen there. */
+function belted(h: Habit, rows: NonNullable<ReturnType<typeof belts>>, share: number): Habit {
+  const g = h.mark(0, 1).looks[0], tone = { white: WHITE, red: RED, black: BLACK }, of = (q: 'white' | 'red' | 'black'): Look => ({ ...paint(tone[q]), of: g.of === BRICK || g.of === STONE ? PLASTER : g.of }), s = share > 0.68 ? 1 : clamp(share, 0.25, 1), all = rows.map((q) => ({ tone: q.tone, at: q.at * s }));
+  if (s < 1 && all.length > 2) { const each = (all[all.length - 1].at - all[1].at) / Math.max(1, all.length - 2), two = [all[all.length - 2].tone, all[all.length - 1].tone]; for (let y = all[all.length - 1].at + each, k = 0; y < 1 - each * 0.4 && all.length < 14; y += each, k++) all.push({ tone: two[k % 2], at: y }); }
+  const up = [...all].reverse(), a = up[0].tone, b = up.find((q) => q.tone !== a)!.tone; return { ...h, mark: (y0, y1) => ({ kind: 'rings', looks: [of(a), of(b)], at: up.slice(0, -1).map((q) => y0 + (y1 - y0) * (1 - q.at)) }) };
+}
 /** What the map says of its color and stuff goes over the land's habit. A bright one, but in Norway, is seldom the whole tower's: it is that of its belts. */
 function told(h: Habit, s: Site): Habit {
+  if (/skelet|lattice|framework|on (iron |steel )?legs/.test((s.known?.says ?? []).join(' '))) h = { ...h, foot: 'legs' };
   // its article tells the marks on it: "white tower with red horizontal bands and red lantern". Two colors make belts, one paints it all
-  const say = (s.known?.says ?? []).find((q) => /\b(white|red|black|yellow|unpainted|natural)\b/.test(q) && /tower|band|stripe|lighthouse/.test(q)); if (say) {
+  const say = (s.known?.says ?? []).find((q) => /\b(white|red|black|yellow|unpainted|natural)\b/.test(q) && /tower|band|stripe|lighthouse/.test(q)), shape = (s.known?.says ?? []).join(' '); if (/round shaft/.test(shape)) h = { ...h, sides: 0 }; else if (/square shaft/.test(shape)) h = { ...h, sides: 4 }; if (say) {
     const tones: Record<string, string> = { white: WHITE, red: RED, black: BLACK, yellow: '#d9b548', grey: '#9b9b96', gray: '#9b9b96', green: '#3f6b52', blue: '#33475a' }, [trunk, crown = ''] = say.split(/lantern|gallery|dome|roof/).length > 1 ? [say.replace(/(,|and|with)?\s*(a |the )?(white|red|black|yellow|gr[ae]y|green|blue|silver|and| )*\s*(lantern|gallery|dome|roof).*/, ''), say] : [say], cs = [...new Set(trunk.match(/white|red|black|yellow|gr[ae]y|green|blue/g) ?? [])], g = h.mark(0, 1).looks[0], of_ = (q: string): Look => ({ ...paint(tones[q]), of: g.of === BRICK ? PLASTER : g.of }), top = crown.match(/(white|red|black|yellow|gr[ae]y|green|blue)( and \w+)? (lantern|dome|roof)/)?.[1];
     if (top) h = { ...h, lamp: { ...h.lamp, roof: metal(tones[top]) } };
     if (cs.length > 1) { const many = Number(say.match(/\b(\d|two|three|four|five|six) (\w+ )?(horizontal )?(band|stripe)/)?.[1]?.replace(/two|three|four|five|six/, (q) => String(['two', 'three', 'four', 'five', 'six'].indexOf(q) + 2)) ?? (/(single|a|one) (\w+ )?(horizontal )?band\b/.test(say) ? 1 : 2)); return { ...h, mark: even(of_(cs[0]), of_(cs[1]), 2 * many + 1) }; }
-    if (cs.length === 1) return { ...h, mark: () => plain(of_(cs[0])) }; if (/unpainted|natural/.test(trunk)) return { ...h, mark: () => plain(ashlar(GRANITE)) };
+    if (cs.length === 1) return { ...h, mark: () => plain(of_(cs[0])) }; if (/natural brick/.test(trunk)) return { ...h, mark: () => plain(brick('#83503f')) }; if (/unpainted|natural/.test(trunk)) return { ...h, mark: () => plain(ashlar(GRANITE)) };
   }
   const c = s.colour && /^#[0-9a-f]{6}$/i.test(s.colour) ? s.colour : undefined, old = h.mark(0, 1), of = /brick/.test(s.stuff ?? '') ? BRICK : /stone|granite|limestone|sandstone/.test(s.stuff ?? '') ? 1 : old.looks[0].of;
   if (!c) return of !== old.looks[0].of && old.kind === 'plain' ? { ...h, mark: () => plain(of === BRICK ? brick('#83503f') : ashlar(GRANITE)) } : h;
@@ -162,7 +170,8 @@ export function light(w: Work, site: Site, b: Brief): Done | null {
   const box = n === 4 || n === 5 ? Math.min(...ring.map((p, i) => Math.hypot(p[0] - ring[(i + 1) % n][0], p[1] - ring[(i + 1) % n][1])).sort((p, q) => q - p).slice(0, 4)) : 0, isRound = r1 > 0.865 && n >= 6, half = isRound ? Math.sqrt(A / Math.PI) : box ? Math.sqrt(A) / 2 : 0;
   let H = tall(site, isRound ? half : 0) || (isRound ? clamp((2 * half - 2) * 4.8, 8, 42) : 0) || [9, 11, 13, 15, 18][Math.floor(L(3) * 5)];
   // (a tall one with buttresses or a stair on it has a crooked outline that is still nothing but the tower)
-  const want = site.cc === 'NO' && H < 15.5 ? 1.05 + 0.05 * H : wideFor(H), alone = isRound ? half < want * 2.4 || half < 3.2 : box > 0 && r1 > 0.7 ? box / 2 < want * 1.5 || box < 4.6 : H > 3.4 * Math.sqrt(A) && !site.pieces.length, h = told(habit(site, b, H, wet, alone && !box && !isRound), site);
+  const want = site.cc === 'NO' && H < 15.5 ? 1.05 + 0.05 * H : wideFor(H), alone = isRound ? half < want * 2.4 || half < 3.2 : box > 0 && r1 > 0.7 ? box / 2 < want * 1.5 || box < 4.6 : H > 3.4 * Math.sqrt(A) && !site.pieces.length;
+  let h = told(habit(site, b, H, wet, alone && !box && !isRound), site);
   // the way to its door: from the sea, or toward the nearest way
   let out: P2 = [0, 1]; { let d = 70; for (const q of site.ways) { const p = pairs(q.p); for (let i = 0; i + 1 < p.length; i++) for (let k = 0; k <= 4; k++) { const x = mix(p[i][0], p[i + 1][0], k / 4), z = mix(p[i][1], p[i + 1][1], k / 4), e = Math.hypot(x, z); if (e < d && e > 2) { d = e; out = [x / e, z / e]; } } } if (d === 70) { if (site.sea && (site.sea.x || site.sea.z)) out = [-site.sea.x, -site.sea.z]; else { const a = L(5) * TAU; out = [Math.cos(a), Math.sin(a)]; } } }
   let S: Seat | null = null; const made = site.point && !wet && h.housed > L(6) && H < 27 && !site.round.some((o) => near(pairs(o.p), 0, 0) < 24);
@@ -173,7 +182,11 @@ export function light(w: Work, site: Site, b: Brief): Done | null {
   // the tower's own plan: what the outline shows, else what the land likes
   if (S) S.ring = trued(S.ring);
   const face0 = Math.atan2(out[1], out[0]), eight = n === 8 && isRound && (h.sides === 8 || (h.sides === 0 && L(7) < 0.12)), sides = S ? (S.sides < 0 ? h.sides : S.sides === 4 && h.sides === 8 && !S.sure ? 8 : S.sides) : site.point ? h.sides : isRound ? (eight ? 8 : n === 6 ? 6 : 0) : 4;
-  const base = S ? (S.face ?? normal(S.ring)) : site.point ? face0 : normal(ring), face = sides ? base + Math.round(((face0 - base) * sides) / TAU) * (TAU / sides) : face0, r0 = S ? (S.sure ? clamp(S.r, 0.9, want * 1.5) : S.r) : site.point ? want * (h.thin > 0.88 ? 0.86 : 1) : (half || Math.sqrt(A) / 2) * 0.985;
+  const base = S ? (S.face ?? normal(S.ring)) : site.point ? face0 : normal(ring), face = sides ? base + Math.round(((face0 - base) * sides) / TAU) * (TAU / sides) : face0;
+  let r0 = S ? (S.sure ? clamp(S.r, 0.9, want * 1.5) : S.r) : site.point ? want * (h.thin > 0.88 ? 0.86 : 1) : (half || Math.sqrt(A) / 2) * 0.985;
+  // its photograph tells how slender it is at least, and the belts painted on it
+  const seen = site.known?.rises && site.known.rises.sure > 0.7 && !wet ? site.known.rises : null; if (seen && seen.free > 1.5 && seen.free < 11 && tall(site, 0) && !(S && S.sure)) r0 = Math.max(0.9, Math.min(r0, (H / seen.free / 2) * (seen.thin < 0.95 ? 1.12 : 1.02)));
+  const rows = site.known?.rises ? belts(site.known.rises) : null, words = ` ${(site.known?.says ?? []).join(' ')} `; if (rows && !/natural|unpainted/.test(words) && (/band|stripe/.test(words) || rows.length > 2 || !/\b(white|red|black) tower/.test(words))) h = belted(h, rows, seen ? ((seen.free - seen.cap) * 2 * r0) / H : 1);
   if (!tall(site, 0) && S && S.sure) H = clamp((2 * r0 - 1.6) * 5, 9, 42);
   const cx = S ? S.x : 0, cz = S ? S.z : 0, a = axis(cx, cz, sides, face, w.fine);
   let door: P2 = [cx + Math.cos(face) * r0, cz + Math.sin(face) * r0], look1: P2 = [Math.cos(face), Math.sin(face)], roofTop = 0;
