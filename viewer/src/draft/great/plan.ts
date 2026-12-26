@@ -83,7 +83,7 @@ export function plan(site: Site, S: Shape, b: Brief): Plan {
   let high = aisles ? w * tallness * (b.rank < 0.35 ? 0.82 : 1) : w * clamp(1.25 - w * 0.022, 0.72, 1.15) * (m === 'gothic' && b.rank > 0.4 ? 1.3 : 1); high = clamp(high, 3.6, 44);
   const flat = levante || (land === 'italy' && false) || /arabia|maghreb/.test(land) || (m === 'modern' && luck(71) >= 0.35) || (land === 'latin' && luck(5) < 0.6);
   let pitch = flat ? 0.12 : m === 'gothic' ? (({ france: 1.25, germany: 1.35, lowlands: 1.35, baltic: 1.35, alps: 1.25, england: b.again ? 1.2 : 0.75, italy: 0.5, iberia: 0.5 }) as Record<string, number>)[land] ?? 1.1 : m === 'romanesque' ? (/italy|iberia/.test(land) ? 0.45 : 0.8) : /baltic|germany|alps|russia|england|america|oceania/.test(land) ? 0.85 : 0.5; if (!flat && b.again && m === 'gothic' && pitch < 0.9 && !/italy|iberia/.test(land)) pitch = 1.1;
-  if (m === 'modern' && !flat) { pitch = 1.15; high *= 0.62; }
+  if (m === 'modern' && !flat) { const steep = luck(72) < (/seasia|africa|latin|india|oceania|iberia|italy/.test(land) ? 0.2 : 0.6); pitch = steep ? 1.15 : 0.42 + luck(73) * 0.2; high *= steep ? 0.62 : 0.85; } // (a tent in the north; a broad low gable where it is warm, and often elsewhere)
   let rise = n * pitch;
   const est = high;
   if (k?.nave && k.nave > 5) high = k.nave * 1.12;
