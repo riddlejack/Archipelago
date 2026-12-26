@@ -94,6 +94,6 @@ export function told(found: Map<number, number>, b: Houses, place: (x: number, z
     const ring = b.ring.subarray(2 * b.start[i], 2 * b.start[i + 1]);
     let area = 0;
     for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) area += (ring[j] * ring[k + 1] - ring[k] * ring[j + 1]) / 2;
-    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
+    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], was: b.roof[i] - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
   });
 }

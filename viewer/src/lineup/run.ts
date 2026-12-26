@@ -1,7 +1,7 @@
 // The whole finding, step after step, in one place: called by the worker, and by the tests without one.
 import { type View } from './camera';
 import { AWAY, Draw } from './draw';
-import { Finder, type Found } from './find';
+import { SETTLED, Finder, type Found } from './find';
 import { type Picture, reading } from './reading';
 import { type Moved, Settler } from './settle';
 import type { Guess, Lined, Placed, Reading, Scene } from './types';
@@ -45,7 +45,7 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
     const go = async <T>(g: Generator<number, T>, name: string): Promise<T> => { for (;;) { const s = g.next(); if (s.done) { tick(name); return s.value; } by.onStep?.(name, s.value); await rest(); if (by.stopped?.()) throw new DOMException('stopped', 'AbortError'); } };
     const seen = await go(f.closer(await go(f.around(f.spots()), 'around'), 12, f.step), 'around'), { starts, metres, first, second } = by.plan ?? (guess.bearing != null && guess.error <= 40 ? NEAR : PLAN);
     // The first look compares coarse all-round pictures. The likeliest two hundred are drawn once more, each through its own lens, before a few are followed further.
-    const alike = (v: View[]) => f.looks(v, 4).map(whole), order = (a: Found[]) => a.sort((p, q) => q.score - p.score), told = guess.bearing != null, free = (a: Found[]) => order(a.map((o) => ({ view: o.view, score: o.score + f.known(o.view) }))).filter((o) => turned(o.view[3], guess.bearing!) > 25);
+    const alike = (v: View[]) => f.looks(v, 4).map(whole), order = (a: Found[]) => a.sort((p, q) => q.score - p.score), told = guess.bearing != null && guess.error > SETTLED, free = (a: Found[]) => order(a.map((o) => ({ view: o.view, score: o.score + f.known(o.view) }))).filter((o) => turned(o.view[3], guess.bearing!) > 25);
     const again = order(await go(f.again([...apart(seen, 200, f.step * 0.9, f.narrow ? 2 : 8), ...(told ? apart(free(seen), 40, f.step * 0.9, 8) : [])], alike), 'again')), space = Math.min(metres, Math.max(5, guess.error / 2)), picks = [...apart(again, starts, space, 10), ...(told ? apart(free(again), ELSEWHERE, space, 20) : [])];
     if (!picks.length) throw new Error('nothing to stand on there');
     by.onStep?.('around', 1, placed(picks[0].view));

@@ -33,7 +33,7 @@ for (const t of list) {
   let t0 = 0;
   const since = () => +((Date.now() - t0) / 1000).toFixed(1), mark = (k) => { r.seconds[k] ??= since(); };
   page.on('pageerror', (e) => r.errors.push(String(e.message).slice(0, 300)));
-  page.on('console', (m) => { const s = m.text(), g = /^camera: (yes|maybe|no) (\S+) (\S+) (\{.*?\})(?: agree (\S+))?(?: loose (\S+))?/.exec(s); if (g) { (r.finder ??= []).push({ sure: g[1], match: +g[2], shape: +g[3], agree: +g[5], loose: +g[6] }); mark('camera'); } else if (/^(street|hills|tried|sight|roofs from the photo): /.test(s)) (r.hints ??= []).push(s.slice(0, 400)); });
+  page.on('console', (m) => { const s = m.text(), g = /^camera: (yes|maybe|no) (\S+) (\S+) (\{.*?\})(?: agree (\S+))?(?: loose (\S+))?/.exec(s); if (g) { (r.finder ??= []).push({ sure: g[1], match: +g[2], shape: +g[3], agree: +g[5], loose: +g[6] }); mark('camera'); } else if (/^(street|hills|tried|turned there|sight|roofs from the photo): /.test(s)) (r.hints ??= []).push(s.slice(0, 400)); });
   const shot = (n) => page.screenshot({ path: `${out}/${t.key}-${n}.jpg`, type: 'jpeg', quality: 88, timeout: 120000 }).catch(() => 0), until = (f, ms) => page.waitForFunction(f, null, { timeout: ms, polling: 100 }).then(() => true, () => false);
   try {
     await page.goto(`${base}?photo${flag('patient') ? '&patient' : ''}`);
