@@ -28,7 +28,10 @@ A world takes two to five minutes and 20 to 40 MB, and lands in `worlds/`.
 
 Run `make PHOTO`. If the photo carries a location, that is settled. If it stops and says it does not:
 
-1. Look at the photo. Read signs, name peaks and buildings, note which side of the road people drive on.
+1. Look at the photo. Read signs, name peaks and buildings, note which side of the road people drive on. A name on a sign (a street, a square, a shop, a chapel, a trail) often stands on the map once or twice on Earth, so look every one up:
+
+       node tools/spot/name.mjs "Place Georges Bertin" "Café du Nord" --near 49.08,-0.1,12
+
 2. If you can name the place, find the corner on a map. Say where you think the camera stood and within how many kilometres, then draw the map round it and look at it:
 
        node tools/spot/map.mjs --at 47.5626,13.6493 --km 0.5 --out map.png

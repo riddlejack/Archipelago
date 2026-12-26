@@ -10,7 +10,7 @@ const inflate = async (b: Uint8Array): Promise<Uint8Array> => new Uint8Array(awa
 /** The map round a guess, with the view the AI had in mind once it is that close; `words`: what is named on it. */
 export async function closer(g: Guess, eyed: Eyed | undefined, signal: AbortSignal): Promise<{ picture: Blob; words: string }> {
   const km = Math.min(1.5, Math.max(0.2, 1.2 * g.radius)), get = async (url: string): Promise<Response | null> => { const r = await fetch(url, { signal }); if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error(`${r.status}`); return r; };
-  const { svg, named } = await sheet({ lat: g.lat, lon: g.lon, km, marks: g.bearing !== undefined ? [[g.lat, g.lon, g.bearing, eyed?.across ?? 60]] : [], get, inflate });
+  const { svg, named } = await sheet({ lat: g.lat, lon: g.lon, km, marks: g.bearing !== undefined ? [[g.lat, g.lon, g.bearing, eyed?.across ?? 60]] : [], plain: true, get, inflate });
   const image = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     image.src = url;

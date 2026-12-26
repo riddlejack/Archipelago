@@ -43,9 +43,9 @@ async function heights(b, inflate) {
   for (let i = 0; i < 65536; i++) up[i] = px[i * c] * 256 + px[i * c + 1] + px[i * c + 2] / 256 - 32768;
   return up;
 }
-/** `km`: from the middle to the edge. `marks`: [lat, lon, bearing, across], drawn as cones. `get`: fetches an address, null where there is nothing. `inflate`: unpacks zlib's bytes.
- *  Gives the picture, what is named on it (`named`, nearest first) and the ground's height at a place, meters above the sea. */
-export async function sheet({ lat, lon, km, marks = [], get, inflate }) {
+/** `km`: from the middle to the edge. `marks`: [lat, lon, bearing, across], drawn as cones. `plain`: without cliffs, walls and single trees, seconds sooner. `get`: fetches an address, null where there is nothing. `inflate`: unpacks zlib's bytes.
+ *  Gives the picture, what is named on it (`named`, nearest first), whether cliffs and walls came in time (`whole`) and the ground's height at a place, meters above the sea. */
+export async function sheet({ lat, lon, km, marks = [], plain = false, get, inflate }) {
   const half = (km * 1000) / (40075016.686 * Math.cos(lat * RAD)), x0 = mx(lon) - half, y0 = my(lat) - half, scale = SIZE / (2 * half), z = km <= 4 ? 14 : km <= 9 ? 13 : 12, n = 2 ** z;
   const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111195, (a[1] - b[1]) * 111195 * Math.cos(lat * RAD));
 
@@ -62,6 +62,22 @@ export async function sheet({ lat, lon, km, marks = [], get, inflate }) {
     const u = (x0 + x / scale) * hn * 256 - 0.5, v = (y0 + y / scale) * hn * 256 - 0.5, i = Math.floor(u), j = Math.floor(v), one = (a, b) => land.get(`${a >> 8},${b >> 8}`)?.[(b & 255) * 256 + (a & 255)] ?? NaN, s = u - i, t = v - j;
     return (one(i, j) * (1 - s) + one(i + 1, j) * s) * (1 - t) + (one(i, j + 1) * (1 - s) + one(i + 1, j + 1) * s) * t;
   };
+  /** What the tiles leave out and a photo shows: cliffs, walls, hedges, single trees, pylons, the exact line of the shore. Whoever answers first; none in time: a map without them. */
+  const more = (async () => {
+    if (km > 2.5 || plain) return [];
+    const box = [latAt(y0 + 2 * half), lonAt(x0), latAt(y0), lonAt(x0 + 2 * half)].map((v) => v.toFixed(5)).join(',');
+    const q = `[out:json][timeout:8][bbox:${box}];(nw[natural];nw[barrier];nw[man_made];nw[power];nw[historic];way[highway=steps];);out geom qt 3000;`, until = Date.now() + 5000, busy = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    // (free servers, often too busy for a moment: each is asked up to three times)
+    const over = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'].map(async (u) => {
+      for (let k = 0; k < 3; k++) {
+        const r = await fetch(u, { method: 'POST', headers: { 'user-agent': 'photocopy-map', 'content-type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(q)}`, signal: AbortSignal.timeout(Math.max(1, until - Date.now())) });
+        if (r.ok) { const got = await r.json(); if (!got.remark) return got.elements.filter(({ type, tags: t = {} }) => (type === 'way' || !/^(tree|shrub)$/.test(t.natural ?? '') || km <= 0.4) && !/^(water|wood|scrub|grassland|heath|wetland)$/.test(t.natural ?? '') && (type === 'way' || !t.barrier)); }
+        await busy(500 + 500 * k);
+      }
+      throw new Error('busy');
+    });
+    return Promise.any(over).catch(() => null);
+  })();
   const all = {}, seen = new Set();
   for (const t of (await Promise.all(jobs)).filter(Boolean)) for (const [name, fs] of Object.entries(t.layers)) for (const f of fs) {
     const parts = f.parts.map((p) => p.map(([u, v]) => [((t.tx + u) / n - x0) * scale, ((t.ty + v) / n - y0) * scale]));
@@ -104,6 +120,25 @@ export async function sheet({ lat, lon, km, marks = [], get, inflate }) {
   }
   // (names that are not in latin letters come with the english one, where there is one)
   const called = (t) => (t.name && t.name_en && t.name_en !== t.name && /[^\u0000-\u024f]/.test(t.name) ? `${t.name} (${t.name_en})` : t.name ?? t.name_en), named = [];
+  // what the tiles leave out
+  const extra = await more;
+  for (const e of extra ?? []) {
+    const t = e.tags ?? {}, to = (g) => [(mx(g.lon) - x0) * scale, (my(g.lat) - y0) * scale], g = e.type === 'node' ? [to(e)] : (e.geometry ?? []).filter(Boolean).map(to), shut = g.length > 3 && g[0][0] === g[g.length - 1][0] && g[0][1] === g[g.length - 1][1], path = `M${g.map(([x, y]) => `${f1(x)} ${f1(y)}`).join('L')}`;
+    if (!g.length) continue;
+    const draw = (colour, w, dash = '') => svg.push(`<path d="${path}" fill="none" stroke="${colour}" stroke-width="${f1(w)}"${dash && ` stroke-dasharray="${dash}"`}/>`), n = t.natural, m = t.man_made, spotted = (c, r = 4) => svg.push(`<circle cx="${f1(g[0][0])}" cy="${f1(g[0][1])}" r="${f1(r)}" fill="${c}" stroke="#fff" stroke-width=".8"/>`);
+    if (g.length > 1) {
+      if (n === 'cliff') { // (it falls away on its right)
+        draw('#5b3a1e', 2.5); let ticks = '';
+        for (let i = 0, left = 0; i + 1 < g.length; i++) { const [ax, ay] = g[i], [bx, by] = g[i + 1], l = Math.hypot(bx - ax, by - ay); if (!l) continue; for (; left < l; left += 11) { const x = ax + ((bx - ax) * left) / l, y = ay + ((by - ay) * left) / l; ticks += `M${f1(x)} ${f1(y)}l${f1((-(by - ay) / l) * 8)} ${f1(((bx - ax) / l) * 8)}`; } left -= l; }
+        svg.push(`<path d="${ticks}" stroke="#5b3a1e" stroke-width="1.6"/>`);
+      } else if (n === 'coastline') draw('#2b6ca3', 2.2);
+      else if (n === 'tree_row') draw('#5f9a4a', Math.max(4, 4 * px), '1 7'); else if (/beach|sand|shingle/.test(n ?? '')) { if (shut) svg.push(`<path d="${path}" fill="#f0dc9a" opacity=".7"/>`); } else if (/rock/.test(n ?? '')) { if (shut) svg.push(`<path d="${path}" fill="#b9aea1" opacity=".7"/>`); }
+      else if (t.barrier === 'hedge') draw('#4f8a3c', 3); else if (/wall/.test(t.barrier ?? '')) draw('#4b4540', t.barrier === 'city_wall' ? 5 : 2.2); else if (t.barrier && km <= 0.4) draw('#8a7f74', 1, '3 3');
+      else if (t.power) draw('#b3405f', 1.3, '14 5'); else if (t.highway === 'steps') draw('#b0452c', Math.max(3, 2.5 * px), '2 3'); else if (/pier|breakwater|groyne/.test(m ?? '')) draw('#7d7467', Math.max(3, 3 * px));
+    } else if (n === 'tree') spotted('#5f9a4a', Math.max(3.5, 2.2 * px)); else if (t.power) spotted('#b3405f', 3); else if (/rock|stone/.test(n ?? '')) spotted('#7d7467', 4);
+    const kind = t.historic ?? (/lighthouse|tower|mast|chimney|windmill|cross/.test(m ?? '') ? m : /arch|cave_entrance|spring|cliff|beach|rock|stone/.test(n ?? '') ? n : null), name = called(t), p = g[g.length >> 1];
+    if (kind && inside(p) && (name || !/cliff|beach|rock|stone/.test(kind))) { const key = `${kind} ${name ?? p}`; if (!seen.has(key)) { seen.add(key); words.push({ at: p, text: `${name ?? kind}${t.height ? ` ${t.height} m` : ''}`, size: 15, colour: '#5b3a1e', rank: name ? 12 : 30, dot: true }); named.push({ dist: metres(at(p), [lat, lon]), line: `${at(p).map((v) => v.toFixed(5)).join(', ')}  ${kind}: ${name ?? '(no name)'}${t.height ? `, ${t.height} m high` : ''}` }); } }
+  }
   const middle = (f) => { const p = f.parts.reduce((a, b) => (b.length > a.length ? b : a), []); return f.type === 1 ? p[0] : p[p.length >> 1]; };
   for (const [layer, size, colour, rank] of [['place', 24, '#222', 0], ['mountain_peak', 17, '#6b3f14', 5], ['water_name', 19, '#1c5b8f', 4], ['waterway', 16, '#1c5b8f', 8], ['transportation_name', 16, '#333', 10], ['park', 16, '#2d6a2d', 9], ['poi', 15, '#7a1f5c', 20]]) for (const f of all[layer] ?? []) {
     const name = called(f.tags) ?? (layer === 'transportation_name' ? f.tags.ref : null), p = middle(f), kind = layer === 'poi' ? (f.tags.subclass ?? f.tags.class) : f.tags.class ?? layer;
@@ -136,6 +171,6 @@ export async function sheet({ lat, lon, km, marks = [], get, inflate }) {
   over.push(`<path d="M${SIZE - 30 - bar * px} 34h${f1(bar * px)}" stroke="#111" stroke-width="5"/>`, label(SIZE - 30 - (bar * px) / 2, 26, bar < 1000 ? `${bar} m` : `${bar / 1000} km`, 18, '#111'), label(SIZE - 20, SIZE - 26, '© OpenStreetMap contributors, OpenFreeMap', 13, '#444', false, 'end'));
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" style="background:#f4f1ea;font-family:system-ui,'DejaVu Sans',sans-serif;font-weight:600">${svg.join('')}${over.join('')}</svg>`,
-    named: named.sort((a, b) => a.dist - b.dist), up: (a, o) => upAt((mx(o) - x0) * scale, (my(a) - y0) * scale),
+    named: named.sort((a, b) => a.dist - b.dist), whole: !!extra, up: (a, o) => upAt((mx(o) - x0) * scale, (my(a) - y0) * scale),
   };
 }
