@@ -1,0 +1,852 @@
+[
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film glass-far",
+  "engine": "chrome",
+  "shots": [
+   "times-square-glass-far-00.jpg",
+   "times-square-glass-far-01.jpg",
+   "times-square-glass-far-02.jpg",
+   "times-square-glass-far-03.jpg",
+   "times-square-glass-far-04.jpg",
+   "times-square-glass-far-05.jpg",
+   "times-square-glass-far-06.jpg",
+   "times-square-glass-far-07.jpg",
+   "times-square-glass-far-08.jpg",
+   "times-square-glass-far-09.jpg",
+   "times-square-glass-far-10.jpg",
+   "times-square-glass-far-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-glass-far-00.jpg",
+    [
+     53.92,
+     1.41,
+     -70.55
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-01.jpg",
+    [
+     53.92,
+     1.41,
+     -70.58
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-02.jpg",
+    [
+     53.93,
+     1.41,
+     -70.61
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-03.jpg",
+    [
+     53.93,
+     1.41,
+     -70.64
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-04.jpg",
+    [
+     53.93,
+     1.41,
+     -70.67
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-05.jpg",
+    [
+     53.93,
+     1.41,
+     -70.7
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-06.jpg",
+    [
+     55.11,
+     1.43,
+     -72.61
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-07.jpg",
+    [
+     55.15,
+     1.43,
+     -72.65
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-08.jpg",
+    [
+     55.19,
+     1.43,
+     -72.69
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-09.jpg",
+    [
+     55.22,
+     1.43,
+     -72.74
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-10.jpg",
+    [
+     55.25,
+     1.43,
+     -72.79
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-11.jpg",
+    [
+     55.28,
+     1.43,
+     -72.83
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 857,
+   "buffers": 449,
+   "most": 1631,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film shop-0",
+  "engine": "chrome",
+  "shots": [
+   "times-square-shop-0-00.jpg",
+   "times-square-shop-0-01.jpg",
+   "times-square-shop-0-02.jpg",
+   "times-square-shop-0-03.jpg",
+   "times-square-shop-0-04.jpg",
+   "times-square-shop-0-05.jpg",
+   "times-square-shop-0-06.jpg",
+   "times-square-shop-0-07.jpg",
+   "times-square-shop-0-08.jpg",
+   "times-square-shop-0-09.jpg",
+   "times-square-shop-0-10.jpg",
+   "times-square-shop-0-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-shop-0-00.jpg",
+    [
+     -44.72,
+     2.12,
+     46.77
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-01.jpg",
+    [
+     -44.7,
+     2.12,
+     46.73
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-02.jpg",
+    [
+     -44.67,
+     2.12,
+     46.69
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-03.jpg",
+    [
+     -44.65,
+     2.12,
+     46.65
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-04.jpg",
+    [
+     -44.63,
+     2.12,
+     46.6
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-05.jpg",
+    [
+     -44.61,
+     2.12,
+     46.56
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-06.jpg",
+    [
+     -43.62,
+     2.1,
+     45.16
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-07.jpg",
+    [
+     -43.6,
+     2.1,
+     45.13
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-08.jpg",
+    [
+     -43.58,
+     2.1,
+     45.09
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-09.jpg",
+    [
+     -43.56,
+     2.1,
+     45.05
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-10.jpg",
+    [
+     -43.55,
+     2.1,
+     45.01
+    ],
+    null
+   ],
+   [
+    "times-square-shop-0-11.jpg",
+    [
+     -43.54,
+     2.1,
+     44.96
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 865,
+   "buffers": 465,
+   "most": 1347,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film shop-1",
+  "engine": "chrome",
+  "shots": [
+   "times-square-shop-1-00.jpg",
+   "times-square-shop-1-01.jpg",
+   "times-square-shop-1-02.jpg",
+   "times-square-shop-1-03.jpg",
+   "times-square-shop-1-04.jpg",
+   "times-square-shop-1-05.jpg",
+   "times-square-shop-1-06.jpg",
+   "times-square-shop-1-07.jpg",
+   "times-square-shop-1-08.jpg",
+   "times-square-shop-1-09.jpg",
+   "times-square-shop-1-10.jpg",
+   "times-square-shop-1-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-shop-1-00.jpg",
+    [
+     -29.71,
+     1.94,
+     19.73
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-01.jpg",
+    [
+     -29.68,
+     1.94,
+     19.69
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-02.jpg",
+    [
+     -29.65,
+     1.94,
+     19.66
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-03.jpg",
+    [
+     -29.62,
+     1.94,
+     19.63
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-04.jpg",
+    [
+     -29.59,
+     1.94,
+     19.59
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-05.jpg",
+    [
+     -29.56,
+     1.94,
+     19.54
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-06.jpg",
+    [
+     -28.45,
+     1.93,
+     17.14
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-07.jpg",
+    [
+     -28.44,
+     1.93,
+     17.08
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-08.jpg",
+    [
+     -28.43,
+     1.92,
+     17.02
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-09.jpg",
+    [
+     -28.42,
+     1.92,
+     16.95
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-10.jpg",
+    [
+     -28.39,
+     1.92,
+     16.92
+    ],
+    null
+   ],
+   [
+    "times-square-shop-1-11.jpg",
+    [
+     -28.35,
+     1.92,
+     16.88
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 866,
+   "buffers": 460,
+   "most": 1374,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film shop-3",
+  "engine": "chrome",
+  "shots": [
+   "times-square-shop-3-00.jpg",
+   "times-square-shop-3-01.jpg",
+   "times-square-shop-3-02.jpg",
+   "times-square-shop-3-03.jpg",
+   "times-square-shop-3-04.jpg",
+   "times-square-shop-3-05.jpg",
+   "times-square-shop-3-06.jpg",
+   "times-square-shop-3-07.jpg",
+   "times-square-shop-3-08.jpg",
+   "times-square-shop-3-09.jpg",
+   "times-square-shop-3-10.jpg",
+   "times-square-shop-3-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-shop-3-00.jpg",
+    [
+     16.7,
+     1.77,
+     -2.31
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-01.jpg",
+    [
+     16.67,
+     1.77,
+     -2.3
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-02.jpg",
+    [
+     16.65,
+     1.77,
+     -2.28
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-03.jpg",
+    [
+     16.64,
+     1.77,
+     -2.26
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-04.jpg",
+    [
+     16.62,
+     1.77,
+     -2.23
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-05.jpg",
+    [
+     16.61,
+     1.77,
+     -2.2
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-06.jpg",
+    [
+     15.57,
+     1.76,
+     -0.09
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-07.jpg",
+    [
+     15.53,
+     1.76,
+     -0.07
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-08.jpg",
+    [
+     15.5,
+     1.76,
+     -0.06
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-09.jpg",
+    [
+     15.47,
+     1.76,
+     -0.04
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-10.jpg",
+    [
+     15.44,
+     1.76,
+     -0.01
+    ],
+    null
+   ],
+   [
+    "times-square-shop-3-11.jpg",
+    [
+     15.41,
+     1.76,
+     0.01
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 866,
+   "buffers": 501,
+   "most": 1487,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film shop-4",
+  "engine": "chrome",
+  "shots": [
+   "times-square-shop-4-00.jpg",
+   "times-square-shop-4-01.jpg",
+   "times-square-shop-4-02.jpg",
+   "times-square-shop-4-03.jpg",
+   "times-square-shop-4-04.jpg",
+   "times-square-shop-4-05.jpg",
+   "times-square-shop-4-06.jpg",
+   "times-square-shop-4-07.jpg",
+   "times-square-shop-4-08.jpg",
+   "times-square-shop-4-09.jpg",
+   "times-square-shop-4-10.jpg",
+   "times-square-shop-4-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-shop-4-00.jpg",
+    [
+     -60.43,
+     2.15,
+     76.5
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-01.jpg",
+    [
+     -60.43,
+     2.15,
+     76.53
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-02.jpg",
+    [
+     -60.43,
+     2.15,
+     76.55
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-03.jpg",
+    [
+     -60.44,
+     2.15,
+     76.58
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-04.jpg",
+    [
+     -60.44,
+     2.15,
+     76.61
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-05.jpg",
+    [
+     -60.44,
+     2.15,
+     76.64
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-06.jpg",
+    [
+     -61.42,
+     2.23,
+     78.48
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-07.jpg",
+    [
+     -61.42,
+     2.24,
+     78.51
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-08.jpg",
+    [
+     -61.42,
+     2.24,
+     78.55
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-09.jpg",
+    [
+     -61.43,
+     2.24,
+     78.58
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-10.jpg",
+    [
+     -61.43,
+     2.24,
+     78.62
+    ],
+    null
+   ],
+   [
+    "times-square-shop-4-11.jpg",
+    [
+     -61.44,
+     2.25,
+     78.66
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 866,
+   "buffers": 465,
+   "most": 1333,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film shop-5",
+  "engine": "chrome",
+  "shots": [
+   "times-square-shop-5-00.jpg",
+   "times-square-shop-5-01.jpg",
+   "times-square-shop-5-02.jpg",
+   "times-square-shop-5-03.jpg",
+   "times-square-shop-5-04.jpg",
+   "times-square-shop-5-05.jpg",
+   "times-square-shop-5-06.jpg",
+   "times-square-shop-5-07.jpg",
+   "times-square-shop-5-08.jpg",
+   "times-square-shop-5-09.jpg",
+   "times-square-shop-5-10.jpg",
+   "times-square-shop-5-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-shop-5-00.jpg",
+    [
+     -82.57,
+     0.65,
+     -89.97
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-01.jpg",
+    [
+     -82.57,
+     0.65,
+     -90
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-02.jpg",
+    [
+     -82.57,
+     0.65,
+     -90.03
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-03.jpg",
+    [
+     -82.57,
+     0.65,
+     -90.06
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-04.jpg",
+    [
+     -82.56,
+     0.65,
+     -90.08
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-05.jpg",
+    [
+     -82.56,
+     0.65,
+     -90.12
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-06.jpg",
+    [
+     -81.61,
+     0.66,
+     -92.06
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-07.jpg",
+    [
+     -81.61,
+     0.66,
+     -92.12
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-08.jpg",
+    [
+     -81.59,
+     0.66,
+     -92.17
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-09.jpg",
+    [
+     -81.6,
+     0.66,
+     -92.22
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-10.jpg",
+    [
+     -81.59,
+     0.66,
+     -92.27
+    ],
+    null
+   ],
+   [
+    "times-square-shop-5-11.jpg",
+    [
+     -81.58,
+     0.66,
+     -92.32
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 866,
+   "buffers": 478,
+   "most": 1345,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
