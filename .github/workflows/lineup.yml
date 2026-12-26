@@ -23,6 +23,7 @@ jobs:
         working-directory: viewer
       - run: npm install -g --no-audit --no-fund playwright-core@1.63.0 && playwright-core install webkit
       - run: node site/tools/network.mjs net
-      - run: CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" HOUSES=9000 NET=net/lineup/near.onnx node tests/lineup.mjs
+      # (a stuck one is ended after five minutes, so that its lines can be read)
+      - run: perl -e 'alarm 300; exec @ARGV' env CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" HOUSES=9000 NET=net/lineup/near.onnx node tests/lineup.mjs
       - if: always()
-        run: BROWSER=webkit HOUSES=9000 NET=net/lineup/near.onnx node tests/lineup.mjs
+        run: perl -e 'alarm 300; exec @ARGV' env BROWSER=webkit HOUSES=9000 NET=net/lineup/near.onnx node tests/lineup.mjs
