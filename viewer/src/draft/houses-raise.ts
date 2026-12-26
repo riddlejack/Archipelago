@@ -12,7 +12,7 @@ import { campanile, inlaid, leaned, type Marble } from './marble';
 import { dressed, zigzag, type Gothic } from './cathedral';
 import { raiseWest, type West } from './westfront';
 import { HOOD, belfry as steeple, type Belfry } from './belfries';
-import { extra, floorsOf, hallwall, overhang, openchapel, towerwall } from './moots';
+import { botteghe, extra, floorsOf, hallwall, overhang, openchapel, towerwall } from './moots';
 import { pale } from './moots-heads';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
@@ -56,6 +56,8 @@ export interface House {
   capitol?: Capitol;
   /** its dome is of tiles */
   clay?: boolean;
+  /** in a hill town of stone, whose shops have no fronts of glass (moots.ts, `botteghe`) */
+  stony?: boolean;
   /** no window, door or shop: a column, or a temple of the ancients */
   blind?: boolean;
   /** no walls: a roof on posts */
@@ -196,7 +198,7 @@ export function raise(M: Mesh, h: House): boolean {
     return g.floors > 0 && g.first - g.ground > 2.35 && g.first - g.ground < 4.6 ? out_ : 0;
   });
   // the town halls of Siena stand on a foot of another stone (moots.ts)
-  const footed = h.fort?.is === 'body' && (h.fort.way === 'siena' || !!h.fort.hall?.foot) && near && !h.hung && h.eave > 9.6;
+  const footed = (h.fort?.plain ? !!h.fort.hall?.foot : h.fort?.is === 'body' && (h.fort.way === 'siena' || !!h.fort.hall?.foot)) && near && !h.hung && h.eave > 9.6;
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
   const terraces = new Set<number>(), west = near && !(h.marble && edges.length > 9) ? (h.gothic ? h.gothic.door ?? -1 : westward(h, roof?.peak)) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
@@ -234,7 +236,7 @@ export function raise(M: Mesh, h: House): boolean {
         M.upright(mx, mz, bx, bz, from, peak[1], wallTop, kind, row, peak[0]);
       } else M.upright(ax, az, bx, bz, from, wallTop, wallTop, kind, row);
     };
-    if (h.fort?.plain && near) { towerwall(M, h, e, wallTop); continue; }
+    if ((h.fort?.plain || h.fort?.bells) && near) { towerwall(M, h, e, wallTop, footed ? 'over' : ''); continue; }
     if (h.fort?.is === 'body' && near) { hallwall(M, h, e, wallTop, footed ? 'over' : ''); continue; }
     if (h.span && !party) { put(BLANK, 0, h.foot); arcade(M, h.span.of, e, wallTop); continue; }
     // (where it stands far over the roof next door it is told of as a wall, for the pipes and small windows that such walls have: trimmings-lay.ts, `flank`)
@@ -302,6 +304,13 @@ export function raise(M: Mesh, h: House): boolean {
       M.upright(x, z, x + e.dx * W, z + e.dz * W, h.foot, g.first - 0.1, g.first - 0.1, WALL, M.row(W, { ...level, floors: 0 }, m, all, low === 1 ? -3 : Math.min(m - 1, Math.max(0, way)), 0, 0, shop, x, z, e.dx, e.dz));
       put(WALL, M.row(e.L, low === 1 ? g : { ...g, ground: walk.beam }, n, all, -2, dress, 0, shop, ax, az, e.dx, e.dz), h.foot);
       walkway(M, e, g, walk.deep, walk.beam, units || Math.round(e.L / 4), h.walk!.arched, u0, u1);
+    } else if (low === 1 && h.stony && !mask && !line && close && g.first - g.ground < 6) {
+      // its shops are behind the arches of the old workshops, and their names on small boards over them
+      if (seen0) put(BLANK, 0, h.foot, 0, seen0);
+      if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
+      const least = Math.min(g.first, Math.max(e.ga, e.gb) + 2.6), first = Math.max(least, g.first - 0.1);
+      botteghe(M, h, e, seen0, seen1, units, first, wallTop);
+      put(WALL, M.row(seenL, { ...g, ground: g.ground }, n, FRONT + 4 + loft_ + 32 * units, -2, dress & 23, 0, shop, ax + e.dx * seen0, az + e.dz * seen0, e.dx, e.dz), first, seen0, seen1);
     } else if (jut[i] && n) {
       const deep = jut[i], [u0, u1] = jetty(M, e, g, deep, h.foot, jut[(i + edges.length - 1) % edges.length], jut[(i + 1) % edges.length], off < 130), W = u1 - u0, x = ax + e.dz * deep + e.dx * u0, z = az - e.dx * deep + e.dz * u0, m = Math.max(1, Math.round((n * W) / e.L));
       // the wall under it has the door and the shops; the one over it only windows
@@ -400,17 +409,17 @@ export function raise(M: Mesh, h: House): boolean {
   if (h.fort && near) for (const clock of [false, true]) {
     M.begin();
     const c = pale(M, h, top, h.fort.hall, h.fort.bells, h.fort.is === 'tower' && h.fort.toothed && !h.fort.plain ? headOf(h.fort) : undefined, h.ground + h.fort.tip, clock);
-    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; } if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
+    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; if (c.accent) q[12 + i] = c.accent[i]; } if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
   }
   if (!footed) return stands;
   // (its foot is of another stone, and a house here is of one: so it is a house of its own)
   const q = Float32Array.from(f), told = h.fort?.hall?.foot, low = told ? h.ground + told.to : floorsOf(h.ground, top - overhang(h)).first;
   for (const [i, v] of (told?.wall ?? [0.56, 0.505, 0.42]).entries()) { q[i] = q[44 + i] = v; q[8 + i] = v * 1.12; q[16 + i] = 0.045; }
-  const rock = told ? h.fort?.rock : undefined; // (Siena's is of sawn travertine)
+  const rock = told && !h.fort?.hall?.smooth ? h.fort?.rock : undefined; // (Siena's is of sawn travertine)
   q[3] = rock ? 24 : 19; for (const i of [0, 1, 2, 3]) q[56 + i] = rock?.[i] ?? 0;
   q[33] = low; q[48] = 0.3;
   M.begin();
-  for (const e of edges) hallwall(M, h, e, top + upstand, 'foot');
+  for (const e of edges) if (h.fort?.plain) towerwall(M, h, e, low, 'foot'); else hallwall(M, h, e, top + upstand, 'foot');
   return M.end(q, h.base, low);
 }
 

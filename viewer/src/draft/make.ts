@@ -7,7 +7,7 @@ import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
 import { cleared, handmade, instead, roadway, stood } from './made';
-import { known, recall } from './moots-known';
+import { SHOWN, known, recall } from './moots-known';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -751,6 +751,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (nobody meets a famous square past a waste bin, nor may anybody leave a scooter on it)
   const halls = known(frame).flatMap((k) => k.spots.map(([x, z]) => [Math.round(x), Math.round(z), 75] as [number, number, number]));
   if (halls.length && way.doc.things) way.doc.things = way.doc.things.filter((t) => t[0] !== 'bin' || !views.some((v) => Math.hypot(t[1] - v.x, t[3] - v.z) < 16));
+  if (halls.length && views[0]) views[0].shows = SHOWN.map(([la, lo, w]): [number, number, number] => [...frame.plan(la, lo).map((v) => +v.toFixed(1)) as [number, number], w]).filter(([x, z]) => Math.hypot(x - views[0].x, z - views[0].z) < 110);
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)
