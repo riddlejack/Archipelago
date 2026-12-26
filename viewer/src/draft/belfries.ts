@@ -223,7 +223,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
 }
 
 /** What it ends in: a steep cap, a curved hood of slate, or a cage of ribs that the sky shows through. */
-function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
+export function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
   const m = ring.length / 2, tip = top + h.rise, at = (i: number, t: number, k = 1 - t): [number, number, number] => [h.x + (ring[(i % m) * 2] - h.x) * k, top + h.rise * t, h.z + (ring[(i % m) * 2 + 1] - h.z) * k];
   const face = (a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], kind: number): void => {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0] || c[0] - a[0], d[1] - a[1], d[2] - a[2] || c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];

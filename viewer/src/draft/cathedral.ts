@@ -109,17 +109,34 @@ export function gothic(all: House[], great: House[], lat: number, lon: number, r
   if (!westfront(all, mine, great, roses)) fronted(mine, roses);
 }
 
-/** A traceried window: lights side by side under one arch, a circle over them. `p` as in `lancet`. */
+/** A traceried window: slim upright lights in pairs, each pair under an arch of its own, and in the head circles over them. `p` as in `lancet`. */
 export function traceried(M: Mesh, p: (u: number, o: number) => Pt, mid: number, half: number, y0: number, y1: number, fine: boolean): void {
-  lancet(M, p, mid, half, y0, y1, false, false);
-  const n = half > 2.2 ? 4 : half > 1.5 ? 3 : half > 0.75 ? 2 : 1, spring = y1 - 1.73 * half, [ux, uz] = ((): Pt => { const a = p(0, 0), b = p(1, 0); return [b[0] - a[0], b[1] - a[1]]; })();
-  for (let i = 1; i < n; i++) { const c = p(mid - half + (2 * half * i) / n, 0.07); M.box(c[0], c[1], ux, uz, 0.08, 0.07, y0, spring + (n === 2 ? 0.1 : 0.25) * half, TRIM); }
-  if (y1 - y0 > 9 * 1.2) for (let y = y0 + 4.2; y < spring - 2; y += 4.2) { const c = p(mid, 0.05); M.box(c[0], c[1], ux, uz, half, 0.045, y, y + 0.16, TRIM); }
-  if (n > 1) { // the circle, on the heads of the lights
-    const r = half * 0.42, y = spring + half * 0.72, m = fine ? 14 : 8, at = (q: number, t: number, o: number): [number, number, number] => { const c = p(mid + q * Math.cos(t), o); return [c[0], y + q * Math.sin(t), c[1]]; };
-    for (let i = 0; i < m; i++) { const s = (i * 2 * Math.PI) / m, t = ((i + 1) * 2 * Math.PI) / m; M.flat4([at(r * 0.78, s, 0.13), at(r, s, 0.13), at(r, t, 0.13), at(r * 0.78, t, 0.13)], -uz, 0, ux, TRIM); }
-    if (fine) for (let i = 0; i < 4; i++) { const t = (i * Math.PI) / 2 + Math.PI / 4, a = at(0, t, 0.12), b = at(r * 0.85, t, 0.12), w = 0.05; M.flat4([[a[0] - ux * w, a[1], a[2] - uz * w], [a[0] + ux * w, a[1], a[2] + uz * w], [b[0] + ux * w, b[1], b[2] + uz * w], [b[0] - ux * w, b[1], b[2] - uz * w]], -uz, 0, ux, TRIM); }
-  }
+  const spring = y1 - 1.73 * half, [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1], n = half > 3 ? 8 : half > 1.3 ? 4 : half > 0.75 ? 2 : 1;
+  const g = (u: number, y: number, o: number): [number, number, number] => { const c = p(mid + u, o); return [c[0], y, c[1]]; };
+  /** a pointed arch over an opening 2w wide, as a band of stone `t` broad; `k` pieces to a side */
+  const band = (c: number, w: number, foot: number, t: number, o: number, k: number): void => {
+    for (const s of [-1, 1]) for (let i = 0; i < k; i++) {
+      const q = (e: number, d: number): [number, number] => { const v = (e / k) * (Math.PI / 3); return [c + s * ((2 * w + d) * Math.cos(v) - w), foot + (2 * w + d) * Math.sin(v)]; }, [A, B, C, D] = [q(i, 0), q(i, t), q(i + 1, t), q(i + 1, 0)];
+      const Q = [g(A[0], A[1], o), g(B[0], B[1], o), g(C[0], C[1], o), g(D[0], D[1], o)]; M.flat4(s > 0 ? [Q[0], Q[1], Q[2], Q[3]] : [Q[1], Q[0], Q[3], Q[2]], -uz, 0, ux, TRIM);
+    }
+  };
+  const ring = (c: number, y: number, r0: number, r1: number, o: number, m: number): void => { for (let i = 0; i < m; i++) { const q = (r: number, e: number): [number, number, number] => g(c + r * Math.cos((e * 2 * Math.PI) / m), y + r * Math.sin((e * 2 * Math.PI) / m), o); M.flat4([q(r0, i), q(r1, i), q(r1, i + 1), q(r0, i + 1)], -uz, 0, ux, TRIM); } };
+  const k = fine ? (half > 1.3 ? 8 : 5) : 3, over = (u: number): number => spring + Math.sqrt(Math.max(0, 4 * half * half - (half + Math.abs(u)) ** 2)), m = 2 * k;
+  for (let i = 0; i < m; i++) { const u = -half * Math.cos((i * Math.PI) / m), v = -half * Math.cos(((i + 1) * Math.PI) / m), A = p(mid + u, 0.02), B = p(mid + v, 0.02); M.upright(A[0], A[1], B[0], B[1], y0, over(u), over(v), M.glass); }
+  const rim = Math.min(0.42, half * 0.3); band(0, half, spring, rim, 0.24, k);
+  for (const s of [-1, 1]) { const c = p(mid + s * (half + rim / 2), 0.1); M.box(c[0], c[1], ux, uz, rim / 2, 0.14, y0 - 0.1, spring + 0.02, TRIM); }
+  const sill = p(mid, 0.14); M.box(sill[0], sill[1], ux, uz, half + rim + 0.08, 0.22, y0 - 0.34, y0, TRIM);
+  if (n < 2) return;
+  const w = half / n, thin = Math.min(0.09, w * 0.16), low = spring - (n > 2 ? half * 0.35 : 0);
+  for (let i = 1; i < n; i++) { const c = p(mid - half + 2 * w * i, 0.08), t = i % 2 ? thin : thin * 1.6; M.box(c[0], c[1], ux, uz, t, i % 2 ? 0.06 : 0.09, y0, i * 2 === n ? spring : low, TRIM); }
+  const t = thin * 1.5, few = fine ? 4 : 2;
+  if (n === 2) { for (const s of [-1, 1]) band(s * w, w, spring - w * 0.4, t, 0.12, few); ring(0, spring + half * 0.82, half * 0.26, half * 0.36, 0.13, fine ? 12 : 8); return; }
+  for (let i = 0; i < n; i++) band(-half + w * (2 * i + 1), w, low - w * 0.3, t, 0.12, few);
+  const pairs = n / 2, W = half / pairs; for (let i = 0; i < pairs; i++) { const c = -half + W * (2 * i + 1); band(c, W, low, t * 1.4, 0.14, few + 1); if (fine) ring(c, low + W * 0.98, W * 0.26, W * 0.36, 0.14, 10); }
+  if (n > 4) for (const s of [-1, 1]) { band(s * half * 0.5, half / 2, low + W * 0.6, t * 1.7, 0.16, few + 2); if (fine) ring(s * half * 0.5, low + half * 0.72, half * 0.15, half * 0.2, 0.15, 14); }
+  const R = half * (n > 4 ? 0.33 : 0.36), y = spring + half * 0.78; ring(0, y, R * 0.86, R, 0.17, fine ? 20 : 10); // the great circle, and six smaller ones within it
+  if (fine) for (let i = 0; i < 6; i++) { const e = (i * Math.PI) / 3 + Math.PI / 6; ring(R * 0.55 * Math.cos(e), y + R * 0.55 * Math.sin(e), R * 0.2, R * 0.28, 0.15, 8); }
+  if (y1 - y0 > 11 * half) for (let v = y0 + 5.5 * half; v < low - 3 * half; v += 5.5 * half) { const c = p(mid, 0.07); M.box(c[0], c[1], ux, uz, half, 0.07, v, v + 0.24, TRIM); } // (only in the very tall ones a bar of stone across)
 }
 
 /** A rose window: a wheel of twelve or sixteen lights. */

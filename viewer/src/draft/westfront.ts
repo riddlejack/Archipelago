@@ -4,6 +4,7 @@
 import { ACCENT, BLANK, TRIM, type Mesh, type Pt } from './houses-mesh';
 import { lancet, pinnacle } from './belfries';
 import { cross, top, traceried, wheel } from './cathedral';
+import { ringed } from './twins';
 import type { House } from './houses-raise';
 
 /** Where it stands: a point of its axis on the ground, the way along it (left to right as one looks at it), and how far out from that point each part of it lies. */
@@ -68,6 +69,20 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
   for (const u of flank) { const r = Math.min(door * 0.72, half * 0.42); west.doors.push({ u, out: out(u - r * 1.6, u + r * 1.6, base + 9) + 0.15, half: r, peak: gable * 0.8 }); }
   for (const h of mine) if (h.gothic && Math.hypot(h.x - front.x, h.z - front.z) < 70) h.gothic.shun = west.doors.map((d) => ({ x: west.x + dx * d.u + ax * d.out, z: west.z + dz * d.u + az * d.out, dx, dz, r: d.half * 1.6 + 0.8 }));
   [nave.facts[16], nave.facts[17], nave.facts[18]] = [0.026, 0.017, 0.01]; // (doors of old oak)
+  // two towers that end in open spires are raised from one drawing, and whatever the map cut them into goes
+  const spired = [-1, 1].map((k) => great.filter((o) => o.belfry?.open === 'stone' && (side(o.x, o.z) - mid) * k > 4 && Math.abs(side(o.x, o.z) - mid) < 32 && Math.abs(far(o.x, o.z) - at) < 30)[0]);
+  if (spired[0] && spired[1]) {
+    const off = Math.abs(side(spired[0].x, spired[0].z) - side(spired[1].x, spired[1].z)) / 2, deep = (far(spired[0].x, spired[0].z) + far(spired[1].x, spired[1].z)) / 2, wide = Math.min(Math.sqrt(Math.max(...spired.flatMap((t) => all.filter((h) => h.use === 'church' && h.area < 900 && Math.hypot(h.x - t.x, h.z - t.z) < 4).map((h) => h.area)))) / 1.68, off - 3), tip = Math.max(...spired.map((t) => top(t) + t.rise)), gone = new Set<House>();
+    spired.forEach((t, i) => {
+      const k = (i ? 1 : -1) * off, x = west.x + dx * k + ax * deep, z = west.z + dz * k + az * deep;
+      for (const h of all) if (h !== t && h !== nave && Math.abs(side(h.x, h.z) - mid - k) < wide * 1.12 && Math.abs(far(h.x, h.z) - deep) < wide * 1.12 && h.area < 5 * wide * wide) gone.add(h);
+      t.twin = { x, z, ax, az, half: wide, base, tip }; t.gothic = undefined;
+    });
+    west.doors.forEach((d) => { if (d.u) { d.out = deep + wide * 0.84 + 0.15; d.u = Math.sign(d.u) * off; d.half = Math.min(d.half, wide * 0.3); } });
+    west.gap!.out = Math.max(west.gap!.out, deep + wide * 0.84 - 1.5); if (front !== nave) gone.add(front);
+    for (const h of all) if (h.use === 'church' && !h.twin && h !== nave && top(h) < base + 30 && Math.abs(side(h.x, h.z) - mid) < off + wide && Math.abs(far(h.x, h.z) - deep) < 60 && span(h, far)[1] > deep + wide * 0.4) gone.add(h); // (porches and buttresses drawn in one piece round both)
+    all.splice(0, all.length, ...all.filter((h) => !gone.has(h)));
+  }
   nave.west = west;
   return true;
 }
@@ -76,12 +91,12 @@ type P = (u: number, o: number) => Pt;
 const curve = (w: number, s: number): number => Math.sqrt(Math.max(0, 4 * w * w - (w + Math.abs(s)) ** 2)); // a pointed arch over an opening 2w wide
 
 /** The coping of a gable's edge from one point of a front to another, `u` growing: its face, its top, its underside, and leaves that curl up along it. */
-function coping(M: Mesh, p: P, u0: number, y0: number, u1: number, y1: number, o: number, thick: number, leaves: number): void {
+export function coping(M: Mesh, p: P, u0: number, y0: number, u1: number, y1: number, o: number, thick: number, leaves: number, deep = 0.6): void {
   const [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1], l = Math.hypot(u1 - u0, y1 - y0) || 1, sx = -(y1 - y0) / l, sy = (u1 - u0) / l, g = (u: number, y: number, d: number): [number, number, number] => { const c = p(u, d); return [c[0], y, c[1]]; };
   const lo = -thick * 0.7, hi = thick * 0.5;
   M.flat4([g(u0, y0 + lo, o), g(u1, y1 + lo, o), g(u1, y1 + hi, o), g(u0, y0 + hi, o)], -uz, 0, ux, TRIM);
-  M.flat4([g(u0, y0 + hi, o), g(u1, y1 + hi, o), g(u1, y1 + hi, o - 0.6), g(u0, y0 + hi, o - 0.6)], ux * sx, sy, uz * sx, TRIM);
-  M.flat4([g(u0, y0 + lo, o - 0.6), g(u1, y1 + lo, o - 0.6), g(u1, y1 + lo, o), g(u0, y0 + lo, o)], -ux * sx, -sy, -uz * sx, TRIM);
+  M.flat4([g(u0, y0 + hi, o), g(u1, y1 + hi, o), g(u1, y1 + hi, o - deep), g(u0, y0 + hi, o - deep)], ux * sx, sy, uz * sx, TRIM);
+  M.flat4([g(u0, y0 + lo, o - deep), g(u1, y1 + lo, o - deep), g(u1, y1 + lo, o), g(u0, y0 + lo, o)], -ux * sx, -sy, -uz * sx, TRIM);
   for (let i = 0; i < leaves; i++) { const k = (i + 0.5) / leaves, y = y0 + (y1 - y0) * k + hi - 0.05, c = p(u0 + (u1 - u0) * k + sx * 0.12, o - 0.25); M.turned(c[0], c[1], [[0.1, y], [0.24, y + 0.3], [0.17, y + 0.5], [0, y + 0.56]], 5, TRIM); }
 }
 
@@ -124,6 +139,7 @@ function portal(M: Mesh, p: P, u: number, half: number, ground: number, peak: nu
   coping(M, p, u - whole, crown(whole), u, peak, deep + 0.12, 0.5, leaves); coping(M, p, u, peak, u + whole, crown(whole), deep + 0.12, 0.5, leaves);
   const eye = spring + curve(W, 0) + (peak - spring - curve(W, 0)) * 0.36, r = Math.min(half * 0.42, (peak - eye) * 0.36);
   if (r > 0.35) wheel(M, (x, d) => p(x, d + deep), u, eye, r, false);
+  if (fine && half > 1.4) { const f = crown(whole), g = (peak - f) * 0.86; coping(M, p, u - whole * 0.8, f + (peak - f) * 0.06, u, f + g, deep + 0.05, 0.2, 0, 0.1); coping(M, p, u, f + g, u + whole * 0.8, f + (peak - f) * 0.06, deep + 0.05, 0.2, 0, 0.1); }
   const t = p(u, deep - 0.2); cross(M, t[0], t[1], ux, uz, peak, Math.min(1.3, half * 0.34));
   for (const k of [-1, 1]) { const q = p(u + k * whole, deep - 0.35); M.box(q[0], q[1], ux, uz, 0.42, 0.42, ground - 0.5, spring + half * 0.7, BLANK, TRIM); pinnacle(M, q[0], q[1], ux, uz, 0.36, spring + half * 0.7, half * 1.5); }
 }
@@ -155,6 +171,10 @@ export function raiseWest(M: Mesh, w: West): void {
   const t = w.gap.gable, m = p(0, 0), n = Math.max(6, Math.round(t / 1.1));
   M.upright(a[0], a[1], m[0], m[1], y1, y1, y1 + t, BLANK); M.upright(m[0], m[1], b[0], b[1], y1, y1 + t, y1, BLANK);
   coping(M, p, -half, y1, 0, y1 + t, 0.22, 0.6, w.fine ? n : 0); coping(M, p, 0, y1 + t, half, y1, 0.22, 0.6, w.fine ? n : 0);
-  wheel(M, q, half, y1 + t * 0.36, Math.min(half * 0.24, t * 0.2), false);
+  if (w.fine) { // blind tracery all over it: a smaller gable within the gable, circles, slender shafts at its foot
+    coping(M, p, -half * 0.72, y1 + 0.5, 0, y1 + t * 0.76, 0.1, 0.3, 0, 0.1); coping(M, p, 0, y1 + t * 0.76, half * 0.72, y1 + 0.5, 0.1, 0.3, 0, 0.1);
+    for (const [u, v, R] of [[0, 0.47, 0.14], [-0.3, 0.2, 0.1], [0.3, 0.2, 0.1]] as const) ringed(M, p, half * u, y1 + t * v, half * 1.4 * R, 0.12);
+  }
+  wheel(M, q, half, y1 + t * 0.2, Math.min(half * 0.2, t * 0.15), false);
   cross(M, p(0, -0.1)[0], p(0, -0.1)[1], w.dx, w.dz, y1 + t, 1.4);
 }
