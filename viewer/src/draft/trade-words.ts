@@ -188,9 +188,13 @@ export function worded(cc: string, t: string, r: number): string | null {
 
 /** Names that a map's own translator has been at: "Chemist Dr. Rellecati" is a Farmacia, over a door in Rome. Only a trade before a name, where they speak something else, and in our letters. */
 const TURNED: [RegExp, string][] = [[/^(chemist|pharmacy|drugstore) (?=\S)/i, 'pharmacy'], [/^bakery (?=\S)/i, 'bakery'], [/^butcher('?s)? (?=\S)/i, 'butcher'], [/^(hairdresser|barber)('?s)? (?=\S)/i, 'hair'], [/^(grocery|grocer'?s) (?=\S)/i, 'grocery'], [/^(ironmonger|hardware store) (?=\S)/i, 'hardware'], [/^restaurant (?=da )/i, 'restaurant']];
+const PLAIN = /^(?:(?:the|a|and|&|of|for|my|your|our|old|new|best|good|great|main|street|road|corner|square|town|city|center|centre|royal|king'?s?|queen'?s?|little|big|local|fresh|happy|house|home|family|traditional|men'?s|women'?s|lady|ladies|gentlemen'?s|gentleman|barbers?|barbershop|hair|beauty|salon|shop|store|gifts?|souvenirs?|shoes?|clothes|clothing|fashion|books?|bookshop|bakery|bread|butcher|coffee|tea|kitchen|food|grocery|pharmacy|jewell?ery|flowers?|toys?|phone|repair|wine|beer)(?: |$))+$/i;
 export function untranslated(cc: string, name: string): string {
   if (!/^(IT|ES|FR|PT|BR|DE|AT|CH|NL|BE|PL|CZ|MX|AR|CL|CO|PE)$/.test(cc)) return name;
   if (cc === 'IT') name = name.replace(/^charcuterie (?=\S)/i, 'Salumeria ');
+  // ("Main Street Barber" in Kraków, twice over one door: a board of nothing but plain English says to somebody who has just arrived that they are not there)
+  const here = name.includes(' ') && PLAIN.test(name) ? worded(cc, name.toLowerCase().replace(/ /g, '_'), 0) : null;
+  if (here) return here;
   const is = TURNED.find(([w]) => w.test(name)), own = is && worded(cc, is[1], 0);
   return own ? name.replace(is[0], `${own} `) : name;
 }

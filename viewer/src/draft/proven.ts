@@ -37,6 +37,8 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [43.46775, 11.04315, 55, 12], // The towers over the palace's square, San Gimignano (chosen by eye)
   [50.08694, 14.42102, 54, 8], // Over the Old Town Square to the Týn church, Prague (chosen by eye)
   [43.72259, 10.39522, 63, 12], // Over the lawn to the cathedral and the leaning tower, Pisa (chosen by eye)
+  [46.94745, 7.44887, 94.5], // Münstergasse to the minster, Bern
+  [51.20986, 3.22461, 174.4], // Vlamingstraat to the belfry, Bruges
   [49.37563, 10.17969, 163], // Untere Schmiedgasse, Rothenburg (chosen by eye)
   [40.62864, 14.48973, 250, -5], // Over the beach and the church to the town and the sea, Positano (chosen by eye)
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago
