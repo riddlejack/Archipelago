@@ -21,6 +21,7 @@ for (const d of ['kits', 'lib', 'places']) await cp(join(arg('data'), d), join(s
 if (await stat(join(arg('data'), 'half')).catch(() => null)) await cp(join(arg('data'), 'half'), join(site, 'data', 'half'), { recursive: true }); // the library's pictures for phones and slow lines
 if (await stat(join(arg('data'), 'lineup')).catch(() => null)) await cp(join(arg('data'), 'lineup'), join(site, 'data', 'lineup'), { recursive: true }); // the network that helps to line up a photo (tools/network.mjs)
 if (await stat(join(arg('data'), 'street')).catch(() => null)) await cp(join(arg('data'), 'street'), join(site, 'data', 'street'), { recursive: true }); // what a town's streets are told by in a photo (locate/browser.py)
+if (await stat(join(arg('data'), 'sight')).catch(() => null)) await cp(join(arg('data'), 'sight'), join(site, 'data', 'sight'), { recursive: true }); // famous sights, known from thousands of people's photos (viewer/src/sight/)
 if (await stat(join(arg('data'), 'cost')).catch(() => null)) await cp(join(arg('data'), 'cost'), join(site, 'data', 'cost'), { recursive: true }); // what a place costs, as measured (src/cost.ts)
 else { await mkdir(join(site, 'data', 'cost')); await writeFile(join(site, 'data', 'cost', 'cost.json'), '{"rows":[]}'); } // nothing measured: the page asks all the same, and says nothing of it
 if (await stat(join(arg('data'), 'skies')).catch(() => null)) await cp(join(arg('data'), 'skies'), join(site, 'data', 'skies'), { recursive: true }); // which satellite pictures are clear (tools/skies.mjs)

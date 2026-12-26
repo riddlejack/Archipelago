@@ -9,6 +9,8 @@ import type { Guess, Lined, Placed, Reading, Scene } from './types';
 export interface Steps { depth?: (p: Picture) => Promise<{ near: Float32Array; w: number; h: number } | null>; shows?: (p: Picture) => Promise<Reading['shows']>; onStep?: (name: string, done: number, now?: Placed) => void; stopped?: () => boolean; rest?: () => Promise<void>; /** false leaves the last step out */ settle?: boolean; plan?: typeof PLAN }
 /** How many views are climbed from, how far apart they are, and for both climbs how many cameras a round and how many rounds. */
 const PLAN = { starts: 24, metres: 9, first: [8, 7], second: [6, 12, 12] };
+/** The same where the spot and the direction are known about: half as many to follow, and a few that look elsewhere, in case what is known is wrong. */
+const NEAR = { starts: 12, metres: 6, first: [8, 6], second: [5, 11, 10] }, ELSEWHERE = 4;
 /** By how much the best view has to beat every view from another spot or in another direction before the page may say that it fits: of 21 photos whose cameras are known the 10 that did were all right,
  *  and of the rest one in two was not (2026-12-26). */
 const CLEAR = 0.35;
@@ -41,9 +43,10 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
   try {
     const f = new Finder(draw, scene, photo, read, guess), placed = (v: View): Placed => ({ position: [v[0], v[1], v[2]], yaw: ((v[3] % 360) + 360) % 360, pitch: v[4], roll: v[5], vfov: f.vfov(v) }); tick('tilt');
     const go = async <T>(g: Generator<number, T>, name: string): Promise<T> => { for (;;) { const s = g.next(); if (s.done) { tick(name); return s.value; } by.onStep?.(name, s.value); await rest(); if (by.stopped?.()) throw new DOMException('stopped', 'AbortError'); } };
-    const seen = await go(f.closer(await go(f.around(f.spots()), 'around'), 12, f.step), 'around'), { starts, metres, first, second } = by.plan ?? PLAN;
+    const seen = await go(f.closer(await go(f.around(f.spots()), 'around'), 12, f.step), 'around'), { starts, metres, first, second } = by.plan ?? (guess.bearing != null && guess.error <= 40 ? NEAR : PLAN);
     // The first look compares coarse all-round pictures. The likeliest two hundred are drawn once more, each through its own lens, before a few are followed further.
-    const alike = (v: View[]) => f.looks(v, 4).map(whole), order = (a: Found[]) => a.sort((p, q) => q.score - p.score), picks = apart(order(await go(f.again(apart(seen, 200, f.step * 0.9, 8), alike), 'again')), starts, Math.min(metres, Math.max(5, guess.error / 2)), 10);
+    const alike = (v: View[]) => f.looks(v, 4).map(whole), order = (a: Found[]) => a.sort((p, q) => q.score - p.score), told = guess.bearing != null, free = (a: Found[]) => order(a.map((o) => ({ view: o.view, score: o.score + f.known(o.view) }))).filter((o) => turned(o.view[3], guess.bearing!) > 25);
+    const again = order(await go(f.again([...apart(seen, 200, f.step * 0.9, f.narrow ? 2 : 8), ...(told ? apart(free(seen), 40, f.step * 0.9, 8) : [])], alike), 'again')), space = Math.min(metres, Math.max(5, guess.error / 2)), picks = [...apart(again, starts, space, 10), ...(told ? apart(free(again), ELSEWHERE, space, 20) : [])];
     if (!picks.length) throw new Error('nothing to stand on there');
     by.onStep?.('around', 1, placed(picks[0].view));
     const wide = Math.min(9, Math.max(3, guess.error / 2));
@@ -59,16 +62,17 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
     // SLIDE meters off on each side: what is better there is taken, and how much worse it gets tells how far off the spot may be.
     const found = order(sharp)[0], round = f.aside(found.view, SLIDE), slid = !round.length ? [] : await go(f.climb(round, 8, [SLIDE * 0.15, 0.8, 0.5, 0.03], (v) => both(2)(v).map((s, i) => s - (Math.hypot(v[i][0] - found.view[0], v[i][2] - found.view[2]) < SLIDE * 0.75 ? 5 : 0))), 'slide');
     const drop = Math.abs(found.score - Math.max(...slid.map((l) => l.score), -9)), loose = Math.round(Math.min(60, SLIDE * Math.sqrt(DROP / Math.max(drop, 0.01))));
-    const views = [...sharp, ...slid].map((s) => s.view), looks = f.looks(views), shape = looks.map((l) => l[0]), told = looks.map((l) => l[1]), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + 3 * line[i] - (line[i] < 0.12 ? 0.5 : 0)), rank = sum.map((_, i) => whole(looks[i]) + 3 * line[i] - f.lens(views[i])), top = sum.map((_, i) => i).sort((a, b) => rank[b] - rank[a]), a = top[0], tells = f.tells(views[a]);
+    const views = [...sharp, ...slid].map((s) => s.view), looks = f.looks(views), shape = looks.map((l) => l[0]), clears = looks.map((l) => l[1]), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + 3 * line[i] - (line[i] < 0.12 ? 0.5 : 0)), bare = sum.map((_, i) => whole(looks[i]) + 3 * line[i] - f.lens(views[i])), rank = bare.map((q, i) => q + f.lens(views[i]) - f.known(views[i])), top = sum.map((_, i) => i).sort((a, b) => rank[b] - rank[a]), a = top[0], tells = f.tells(views[a]);
     const rivals = apart(climbed, 10, 20, 15).map((o) => o.view).filter((v) => Math.hypot(v[0] - views[a][0], v[2] - views[a][2]) > 35 || turned(v[3], views[a][3]) > 20), beside = rivals.length ? f.looks(rivals) : [], along = rivals.length ? f.along(rivals, 2) : [];
-    const clear = rank[a] - Math.max(-9, ...rivals.map((v, i) => whole(beside[i]) + 3 * along[i] - f.lens(v)), ...views.map((v, i) => (Math.hypot(v[0] - views[a][0], v[2] - views[a][2]) > 35 || turned(v[3], views[a][3]) > 20 ? rank[i] : -9)));
+    // how far ahead it is by the photo alone, whatever was known beforehand
+    const clear = bare[a] - Math.max(-9, ...rivals.map((v, i) => whole(beside[i]) + 3 * along[i] - f.lens(v)), ...views.map((v, i) => (Math.hypot(v[0] - views[a][0], v[2] - views[a][2]) > 35 || turned(v[3], views[a][3]) > 20 ? bare[i] : -9)));
     tick('judge');
     // how much of what scored well looks the same way: the direction is often sure when the spot is not
     const votes = [...other.map((o) => [o.score - other[0].score, o.view[3]]), ...rank.slice(0, sharp.length).map((q, i) => [q - rank[a], views[i][3]])].map(([d, yaw]) => [Math.exp(d / 0.15), yaw]), agree = votes.reduce((t, [q, yaw]) => t + (turned(yaw, views[a][3]) < 10 ? q : 0), 0) / votes.reduce((t, [q]) => t + q, 0);
     // on fifty photos of Chicago 18 of 19 with a sum over 2.6 whose rivals all looked the same way were right, and no sum alone could tell. Lines alone never
     // make a 'yes': no right one had a shape under 1.77, and among white blocks one at 1.61 stood 35 m off
     const enough = tells.skyline > 0.015 || tells.inside > 1.5;
-    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clear > CLEAR && loose < VAGUE ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
+    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clears[a] > 0.2 && clear > CLEAR && loose < VAGUE ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
     // The last step: the houses get the roofs that the photo shows, and the lines are laid on its own.
     let pose = placed(views[a]), houses: Lined['houses'] = [], bend = 0, off: Lined['off'] = null;
     if (sure !== 'no' && read.shows && by.settle !== false) {
@@ -80,6 +84,6 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
       off = Number.isNaN(first) ? null : [first, good ? last : plain]; draw.bend(new Map()); tick('settle');
     }
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
-    return { pose, bend, houses, off, sure, match: line[a], shape: shape[a], told: told[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
+    return { pose, bend, houses, off, sure, match: line[a], shape: shape[a], told: clears[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
 }

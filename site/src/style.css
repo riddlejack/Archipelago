@@ -56,7 +56,7 @@ body:not([data-at="globe"]) #name, body[data-near] #name { opacity: 0; visibilit
 ::placeholder { color: var(--dim); opacity: 1; }
 .enter, .main { background: var(--go); color: #fff; font-weight: 650; font-size: 18px; padding: 0 24px; }
 .enter:active, .main:active { background: var(--ink); }
-body:not([data-photo]):not([data-near]) .finder:not([data-full]) .enter { background: var(--ink); } /* (one green button at a time) */
+body:not([data-near]) .finder:not([data-full]) .enter { background: var(--ink); } /* (one green button at a time) */
 .finder { position: relative; }
 #found:empty { display: none; }
 .below { position: absolute; z-index: 2; left: 0; right: 0; top: 100%; margin-top: -2px; }
@@ -106,7 +106,7 @@ body[data-photo] .frame { height: auto; }
 .put:active { background: var(--ink); }
 body[data-photo] .put { display: none; }
 /* a phone's keyboard takes half of the window: the field goes up for the list to have room */
-@media (pointer: coarse) { body:not([data-photo]):has(.finder input:focus) .photo { display: none; } body[data-photo]:has(.finder input:focus) .frame img { max-height: 110px; } body[data-photo]:has(.finder input:focus) .lying :is(p, label) { display: none; } }
+@media (pointer: coarse) { body:not([data-photo]):has(.finder input:focus) .photo { display: none; } body[data-photo]:has(.finder input:focus) .frame img { max-height: 110px; } body[data-photo]:has(.finder input:focus) .lying :is(p, label, .main) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sheet-over { animation: none; transform: translateX(-50%); } .sheet-over > div { animation: none; transform: translateX(50%); } }
 .lying:empty { display: none; }
 .lying { margin-bottom: 14px; font-size: 17px; line-height: 1.42; }
