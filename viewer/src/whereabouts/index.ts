@@ -4,7 +4,8 @@
 //   const { spots, sure } = await findSpot({ picture, places: [{ lat, lon, radius: 25, chance: 0.6 }, …], skyline: (await readPhoto(picture, net)).skyline });
 //
 // `sure` is 'yes' where one spot fits far better than every other in all the places, 'maybe' where it is ahead by a little (show the spots and let the person
-// choose), 'no' where nothing stands out: flat country, a street, a forest. Then the spots are only the best of nothing.
+// choose), 'no' where nothing stands out: flat country, a street, a forest. Then the spots are only the best of nothing. Places that come
+// with `near` are held to it: a 'maybe' then only makes the likeliest place more exact, so on 'no' keep that place and on the others take the first spot.
 import Finder from './finder?worker';
 import type { Ask, Word } from './finder';
 import type { Place, Spot as Whole } from './search';
@@ -21,6 +22,8 @@ export interface FindSpot {
   picture: Picture; places: Place[];
   /** degrees across the photo's long side, where its file says so */
   across?: number | null;
+  /** or what somebody thinks who looked at the photo: it may be a third off. Without it photos through a long lens (under some 25 degrees) are not found. */
+  about?: number | null;
   /** the lowest row of the sky in each column of the photo, NaN where there is none (lineup's readPhoto); without it the edge is looked for here, which trees and clouds mislead sooner */
   skyline?: ArrayLike<number> | null;
   /** where the sky ends at far land (hills, coast, islands), and not at trees, roofs, wires or clouds, as somebody who looked at the photo says: from and to, shares of its
@@ -47,7 +50,7 @@ function sized(line: ArrayLike<number>, w: number, k: number): Float32Array {
   return Float32Array.from({ length: w }, (_, x) => line[Math.min(line.length - 1, Math.floor(((x + 0.5) * line.length) / w))] * k);
 }
 
-export function findSpot({ picture, places, across, skyline, land, line, data, signal, onStep, card }: FindSpot): Promise<Answer> {
+export function findSpot({ picture, places, across, about, skyline, land, line, data, signal, onStep, card }: FindSpot): Promise<Answer> {
   return new Promise((yes, no) => {
     const stopped = () => new DOMException('stopped', 'AbortError');
     if (signal?.aborted) { no(stopped()); return; }
@@ -61,6 +64,6 @@ export function findSpot({ picture, places, across, skyline, land, line, data, s
       if ('error' in d) { no(new Error(d.error)); return; }
       yes({ sure: d.found.sure, took: d.took, card: d.card, read: d.read, spots: d.found.spots.map(({ fit, score, ...s }, i) => ({ ...s, ridge: d.ridges[i], eye: fit.eye, vfov: (2 * Math.atan(tall / fit.focal) * 180) / Math.PI, bearingError: across ? 3 : 5, vfovError: across ? 1 : 5 })) });
     };
-    w.postMessage({ photo, places, land, line, data, card, lens: across ? 1 / Math.tan((across * Math.PI) / 360) : undefined, skyline: skyline ? sized(skyline, photo.w, photo.w / skyline.length) : null } satisfies Ask);
+    w.postMessage({ photo, places, guess: about && !across ? 1 / Math.tan((about * Math.PI) / 360) : undefined, land, line, data, card, lens: across ? 1 / Math.tan((across * Math.PI) / 360) : undefined, skyline: skyline ? sized(skyline, photo.w, photo.w / skyline.length) : null } satisfies Ask);
   });
 }

@@ -4,7 +4,7 @@
 import { type View, lens, matrix, rotation, vfov } from './camera';
 import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from './draw';
 import { FFT } from './fft';
-import { type Picture, type Upright, blur, distances, edges, gray, resize, slopes, tilt, upright } from './reading';
+import { FAR, type Picture, type Upright, blur, distances, edges, goes, gray, resize, slopes, tilt, upright } from './reading';
 import { Judge, SLACK, spread } from './score';
 import type { Guess, Reading, Scene } from './types';
 
@@ -19,10 +19,14 @@ const form = (q: number) => Math.log(q + 0.004);
 /** The same for a distance as the card writes it. */
 const formed = metres.map((d) => form(1 / d)), nothing = form(0);
 
+/** How much it counts beside the shapes whether what the photo shows (house, tree, water, road, sky) goes with the world. */
+export const SHOWN = 3;
+/** What a view loses at the rim of where it was told to look: leaving the likeliest spot has to be earned. */
+const STRAY = 0.12;
 export interface Found { view: View; score: number }
-interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number; /** rows it reaches into */ rows: number[] }
+interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number; /** rows it reaches into */ rows: number[]; /** for sky, a house and far ground, how much better each point goes with it than with ground close by; and that itself, summed */ goes: Float64Array[][]; plain: number }
 /** The photo at the size of the climb. */
-export interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array }
+export interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array; /** 1 on its own steps in depth and along its skyline */ own: Uint8Array; /** how well each pixel goes with sky, a house, ground close by and far ground */ goes: Float32Array[] | null }
 /** The photo's lines by direction, for the last steps. */
 export interface Fine { w: number; h: number; k: number; far: Float32Array[]; /** how far the nearest border of the sky is, and the nearest step in depth */ sky: Float32Array | null; steps: Float32Array | null }
 
@@ -32,7 +36,7 @@ export class Finder {
   constructor(readonly draw: Draw, readonly scene: Scene, readonly photo: Picture, readonly read: Reading, readonly guess: Guess, onCard = true) {
     const given = guess.vfov == null ? null : [guess.vfov].flat(), long = Math.max(photo.w, photo.h), wide = (v: number) => (2 * Math.atan(long / 2 / lens(photo.h, v))) / RAD;
     const fovs = given ? given.flatMap((v) => [wide(v) * 0.92, wide(v), wide(v) * 1.08]) : [28, 36, 46, 58, 72];
-    this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.fs = given ? given.map((v) => lens(photo.h, v)) : this.up.f;
+    this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.up.level = read.level; this.fs = given ? given.map((v) => lens(photo.h, v)) : this.up.f;
     // which pixel of the four faces every point of the all-round picture lies in, and how much longer its ray is than its distance along the view
     this.lookup = new Int32Array(NX * NY); this.stretch = new Float32Array(NX * NY);
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
@@ -97,9 +101,9 @@ export class Finder {
   }
   /** The photo's near and far laid level, as it would lie in an all-round picture. */
   private pattern(f: number): Pattern | null {
-    const { photo, read, up } = this, [pitch, roll] = tilt(up, f), r = rotation(0, pitch, roll), half = Math.min(75, Math.atan(Math.hypot(photo.w, photo.h) / 2 / f) / RAD + 10), wide = 2 * Math.round(half / DEG), n = NX * NY;
-    const near = SCALES.map(() => new Float64Array(n)), mask = new Float64Array(n), sky = new Float64Array(n), kx = read.w / photo.w, ky = read.h / photo.h;
-    let count = 0, skies = 0;
+    const { photo, read, up } = this, [pitch, roll] = tilt(up, f, photo.h), r = rotation(0, pitch, roll), half = Math.min(75, Math.atan(Math.hypot(photo.w, photo.h) / 2 / f) / RAD + 10), wide = 2 * Math.round(half / DEG), n = NX * NY;
+    const near = SCALES.map(() => new Float64Array(n)), mask = new Float64Array(n), sky = new Float64Array(n), like = read.shows ? goes(read.shows, read.w, read.h) : null, fits = like ? [0, 1, 3].map(() => new Float64Array(n)) : [], kx = read.w / photo.w, ky = read.h / photo.h;
+    let count = 0, skies = 0, plain = 0;
     for (let j = 0; j < NY; j++) for (let i = 0; i < wide; i++) {
       const a = ((i + 0.5) * DEG - (wide * DEG) / 2) * RAD, e = (UP - (j + 0.5) * ROW) * RAD, x = Math.sin(a) * Math.cos(e), y = Math.sin(e), z = -Math.cos(a) * Math.cos(e);
       const d = -(x * r[2] + y * r[5] + z * r[8]);
@@ -108,6 +112,7 @@ export class Finder {
       if (u < 0 || v < 0 || u >= photo.w || v >= photo.h) continue;
       const o = j * NX + i, k = Math.floor(v * ky) * read.w + Math.floor(u * kx);
       mask[o] = 1; count++; if (read.sky[k]) { sky[o] = 1; skies++; }
+      if (like) { plain += like[2][k]; [0, 1, 3].forEach((q, t) => { fits[t][o] = like[q][k] - like[2][k]; }); }
       if (read.near) for (let s = 0; s < near.length; s++) near[s][o] = form(read.near[k] * d * SCALES[s]);
     }
     if (count < 300) return null;
@@ -115,7 +120,7 @@ export class Finder {
     if (read.near) for (const a of near) norms.push(own(a));
     const useful = skies > 0.01 * count && skies < 0.99 * count, skyNorm = useful ? own(sky) : 0;
     const turn = (a: Float64Array): Float64Array[] => { const re = a.slice(), im = new Float64Array(n); for (let j = 0; j < NY; j++) this.fft.run(re, im, j * NX); return [re, im]; };
-    return { f, pitch, roll, from: wide / 2, near: read.near ? near.map(turn) : [], mask: turn(mask), sky: useful ? turn(sky) : null, count, norms, skyNorm, wide, rows: Array.from({ length: NY }, (_, j) => j).filter((j) => mask.subarray(j * NX, (j + 1) * NX).some((v) => v > 0)) };
+    return { f, pitch, roll, from: wide / 2, near: read.near ? near.map(turn) : [], mask: turn(mask), sky: useful ? turn(sky) : null, goes: fits.map(turn), plain, count, norms, skyNorm, wide, rows: Array.from({ length: NY }, (_, j) => j).filter((j) => mask.subarray(j * NX, (j + 1) * NX).some((v) => v > 0)) };
   }
   private face(t: number, spot: [number, number, number], x: number, y: number): Tile { const r = rotation(t * 90, 0, 0); return { x, y, w: FACE, h: TALL, matrix: matrix(...spot, r, [-1, 1, BOTTOM, TOP]), eye: spot, back: [r[2], r[5], r[8]], f: FACE / 2, fine: 3 }; }
   /** The first look round is from spots many steps apart. A second goes round the most promising of them, half and a quarter as far apart. */
@@ -132,9 +137,9 @@ export class Finder {
   }
   /** Every spot looked round from; the best few hundred views in order. */
   *around(spots: [number, number, number][]): Generator<number, Found[]> {
-    const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [], { bearing, bearingError = 25 } = this.guess;
+    const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [];
     const per = Math.max(1, Math.floor(this.draw.widest / 2 / TALL)), wide = FACE * 4, across = Math.max(1, Math.floor(this.draw.widest / 2 / wide)), batch = per * across;
-    const re = new Float64Array(n), im = new Float64Array(n), re2 = new Float64Array(n), im2 = new Float64Array(n);
+    const re = new Float64Array(n), im = new Float64Array(n), re2 = new Float64Array(n), im2 = new Float64Array(n), re3 = new Float64Array(n), im3 = new Float64Array(n), afar = ((Math.log2(FAR) - LOW) / SPAN) * 65535;
     const pace = new Pace(2, batch); let from = 0;
     while (from < spots.length) {
       const some = spots.slice(from, from + pace.most), W = wide * Math.min(across, some.length), H = TALL * Math.ceil(some.length / across), tiles: Tile[] = [];
@@ -142,17 +147,18 @@ export class Finder {
       const t0 = performance.now(), px = this.draw.tiles(tiles, W, H, 14); this.drawn += tiles.length; pace.took(some.length, performance.now() - t0);
       for (let s = 0; s < some.length; s++) {
         const x0 = (s % across) * wide, y0 = Math.floor(s / across) * TALL;
+        const far = STRAY * Math.min(1, this.outside(some[s][0], some[s][2])) ** 2;
         // two real pictures in one transform: near and far as the real part, its square as the other; the sky by itself
-        re2.fill(0); im2.fill(0);
+        re2.fill(0); im2.fill(0); re3.fill(0); im3.fill(0);
         for (let k = 0; k < n; k++) {
           const l = this.lookup[k], o = l < 0 ? -1 : (((l / wide) | 0) + y0) * W * 4 + ((l % wide) + x0) * 4, kind = o < 0 ? SKY : px[o + 3];
-          const v = kind === SKY ? nothing : formed[Math.min(65535, (px[o] * 256 + px[o + 1] + this.stretch[k]) | 0)];
-          re[k] = v; im[k] = v * v; re2[k] = kind === SKY ? 1 : 0;
+          const c = kind === SKY ? 0 : Math.min(65535, (px[o] * 256 + px[o + 1] + this.stretch[k]) | 0), v = kind === SKY ? nothing : formed[c];
+          re[k] = v; im[k] = v * v; re2[k] = kind === SKY ? 1 : 0; if (kind === HOUSE) re3[k] = 1; else if (c > afar) im3[k] = 1;
         }
-        for (let j = 0; j < NY; j++) { this.fft.run(re, im, j * NX); this.fft.run(re2, im2, j * NX); }
-        for (const p of pats) for (const f of this.slide(p, re, im, re2, im2)) {
-          const yaw = ((f.at + p.from) * DEG) % 360, off = bearing == null ? 0 : Math.abs(((yaw - bearing + 540) % 360) - 180) / bearingError;
-          out.push({ score: f.score - 0.1 * Math.max(0, off - 1) ** 2, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
+        for (let j = 0; j < NY; j++) { this.fft.run(re, im, j * NX); this.fft.run(re2, im2, j * NX); if (this.read.shows) this.fft.run(re3, im3, j * NX); }
+        for (const p of pats) for (const f of this.slide(p, re, im, re2, im2, re3, im3)) {
+          const yaw = ((f.at + p.from) * DEG) % 360, away = this.turned(yaw);
+          out.push({ score: f.score - far - away, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
         }
       }
       from += some.length; yield from / spots.length;
@@ -160,8 +166,8 @@ export class Finder {
     return out.sort((a, b) => b.score - a.score);
   }
   /** One photo slid round one all-round picture: how alike they are at each bearing, and the three best. */
-  private slide(p: Pattern, re: Float64Array, im: Float64Array, sr: Float64Array, si: Float64Array): { at: number; score: number }[] {
-    const N = NX, parts = p.near.length, sums = Array.from({ length: parts + 4 }, () => [new Float64Array(N), new Float64Array(N)]);
+  private slide(p: Pattern, re: Float64Array, im: Float64Array, sr: Float64Array, si: Float64Array, hr: Float64Array, hi: Float64Array): { at: number; score: number }[] {
+    const N = NX, parts = p.near.length, sums = Array.from({ length: parts + 5 }, () => [new Float64Array(N), new Float64Array(N)]);
     const join = (a: Float64Array[], j: number, k: number, xr: number, xi: number, into: Float64Array[]) => { const o = j * N + k, c = a[0][o], d = a[1][o]; into[0][k] += c * xr + d * xi; into[1][k] += c * xi - d * xr; };
     // the sums are real numbers, so the upper half of their waves mirrors the lower
     for (const j of p.rows) for (let k = 0; k <= N / 2; k++) {
@@ -169,6 +175,7 @@ export class Finder {
       for (let s = 0; s < parts; s++) join(p.near[s], j, k, gr, gi, sums[s]);
       if (parts) { join(p.mask, j, k, gr, gi, sums[parts]); join(p.mask, j, k, qr, qi, sums[parts + 1]); }
       if (p.sky) { join(p.sky, j, k, sr[o], si[o], sums[parts + 2]); join(p.mask, j, k, sr[o], si[o], sums[parts + 3]); }
+      if (p.goes.length) { join(p.goes[0], j, k, sr[o], si[o], sums[parts + 4]); join(p.goes[1], j, k, (hr[o] + hr[m]) / 2, (hi[o] - hi[m]) / 2, sums[parts + 4]); join(p.goes[2], j, k, (hi[o] + hi[m]) / 2, (hr[m] - hr[o]) / 2, sums[parts + 4]); }
     }
     for (const s of sums) { for (let k = 1; k < N / 2; k++) { s[0][N - k] = s[0][k]; s[1][N - k] = -s[1][k]; } this.fft.run(s[0], s[1], 0, true); }
     const v = new Float64Array(N), spread = (sum: number, squares: number) => Math.sqrt(Math.max(1e-6, squares - (sum * sum) / p.count));
@@ -176,7 +183,7 @@ export class Finder {
       let c = 0, s = 0;
       if (parts) { c = -1; const g = spread(sums[parts][0][b] / N, sums[parts + 1][0][b] / N); for (let q = 0; q < parts; q++) c = Math.max(c, sums[q][0][b] / N / (p.norms[q] * g)); }
       if (p.sky) { const t = sums[parts + 3][0][b] / N; s = sums[parts + 2][0][b] / N / (p.skyNorm * Math.max(1, spread(t, t))); }
-      v[b] = (c + 0.8 * s) * (1 - 1.5 / Math.sqrt(p.count));
+      v[b] = (c + 0.8 * s) * (1 - 1.5 / Math.sqrt(p.count)) + (p.goes.length ? (SHOWN * (sums[parts + 4][0][b] / N + p.plain)) / p.count : 0);
     }
     const best: { at: number; score: number }[] = [];
     for (let t = 0; t < 3; t++) { let at = 0; for (let b = 1; b < N; b++) if (v[b] > v[at]) at = b; if (v[at] < -4) break; best.push({ at, score: v[at] }); for (let q = -9; q <= 9; q++) v[(at + q + N) % N] = -9; }
@@ -192,7 +199,9 @@ export class Finder {
     const s = slopes(from, W, H).size, on = new Uint8Array(W * H);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (s[y * W + x] > (read.near ? 0.5 : 1.5)) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) on[(y + a) * W + x + b] = 1;
     if (read.near) steps = distances(on, W, H, 16);
-    return { w, h, k, near, sky: skies, skies: count, steps, lines };
+    const own = new Uint8Array(w * h);
+    for (let y = 1, b = w + 1; y < h; y++, b++) for (let x = 1; x < w; x++, b++) own[b] = (steps && steps[y * 2 * W + x * 2] < 0.6) || skies[b] !== skies[b - 1] || skies[b] !== skies[b - w] ? 1 : 0;
+    return { w, h, k, near, sky: skies, skies: count, steps, lines, own, goes: read.shows ? goes(read.shows, w, h) : null };
   }
   private lined(size: number): Fine {
     const { photo } = this, k = size / Math.max(photo.w, photo.h), w = Math.round(photo.w * k), h = Math.round(photo.h * k), s = slopes(blur(gray(photo, w, h), w, h, 1), w, h), e = edges(s, w, h, 25, 70), ways = 8;
@@ -216,15 +225,18 @@ export class Finder {
     return { px, W, at: (i) => (Math.floor(i / across) * h * W + (i % across) * w) * 4 };
   }
   /** How alike photo and world are from each of these cameras: near and far, sky, and the steps in depth against the photo's edges. */
-  alike(views: View[], fine = 1.6): number[] {
+  alike(views: View[], fine = 1.6): number[] { return this.looks(views, fine).map(([shape]) => shape); }
+  /** The same, and what share of the photo's own steps in depth and skyline the world explains, 0 to 1: a drawing with little in it is like many photos, but leaves most of them untold. */
+  looks(views: View[], fine = 1.6): [shape: number, told: number, kinds: number][] {
+    const { own, goes } = this.small, afar = ((Math.log2(FAR) - LOW) / SPAN) * 65535 | 0;
     const { w, h, k, near, sky, skies, steps, lines } = this.small, jump = (0.12 / Math.LN2 / SPAN) * 65535, last = Math.round((Math.log2(3e4) - LOW) / SPAN * 65535);
-    if (this.judge) { const { tiles, W, H, across } = this.laid(views, fine, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.alike(views.length, across, jump, last); this.draw.busy += (performance.now() - begun) / 1000; return got; }
+    if (this.judge) { const { tiles, W, H, across } = this.laid(views, fine, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.alike(views.length, across, jump, last, afar); this.draw.busy += (performance.now() - begun) / 1000; return got; }
     const { px, W, at } = this.sheet(views, fine, k, w, h), n = w * h, form1 = new Float32Array(n), code = new Uint16Array(n);
     return views.map((_, i) => {
-      const o = at(i); let s1 = 0, s2 = 0, ns = 0, both = 0;
+      const o = at(i); let s1 = 0, s2 = 0, ns = 0, both = 0, kinds = 0;
       for (let y = 0; y < h; y++) for (let x = 0, a = o + (h - 1 - y) * W * 4, b = y * w; x < w; x++, a += 4, b++) {
         const none = px[a + 3] === SKY, c = none ? last : Math.min(last, px[a] * 256 + px[a + 1]), v = none ? nothing : formed[c];
-        code[b] = c; form1[b] = v; s1 += v; s2 += v * v; if (none) { ns++; both += sky[b]; }
+        code[b] = c; form1[b] = v; s1 += v; s2 += v * v; if (none) { ns++; both += sky[b]; } if (goes) kinds += goes[none ? 0 : px[a + 3] === HOUSE ? 1 : c > afar ? 3 : 2][b];
       }
       let c = near ? -1 : 0;
       const g = spread(s1, s2, n);
@@ -233,7 +245,9 @@ export class Finder {
       let count = 0, d1 = 0, d2 = 0;
       for (let y = 1; y < h; y++) for (let x = 1, b = y * w + 1; x < w; x++, b++) if (Math.abs(code[b] - code[b - w]) > jump || Math.abs(code[b] - code[b - 1]) > jump) { const q = y * 2 * w * 2 + x * 2; count++; d2 += lines[q]; if (steps) d1 += steps[q]; }
       const e = count < 30 ? -1 : steps ? 1 - (d1 / count / 16 + d2 / count / 6) : 1 - d2 / count / 3;
-      return (near ? c + 0.8 * s : 1.5 * s) + 0.8 * e;
+      let told = 0, all = 0; const step = (b: number) => Math.abs(code[b] - code[b - w]) > jump || Math.abs(code[b] - code[b - 1]) > jump;
+      for (let y = 7; y < h - 6; y++) for (let x = 7, b = y * w + 7; x < w - 6; x++, b++) if (own[b]) { all++; if (step(b)) told++; else for (let r = 1; r <= 4; r++) if ([1, w, -1, -w, 1 + w, w - 1, -w - 1, 1 - w].some((q) => step(b + q * r))) { told += Math.exp(-r / 2.5); break; } }
+      return [(near ? c + 0.8 * s : 1.5 * s) + 0.8 * e, all > 20 ? told / all : 0.5, kinds / n];
     });
   }
   /** The last steps look at lines alone: does every outline and corner of the world have a line of the photo running along it? 0 to 1. */
@@ -278,17 +292,27 @@ export class Finder {
   }
   /** How far a camera strays from what is known beforehand. */
   private odd(v: View, from: View): number {
-    const [p, r, share] = tilt(this.up, v[6]), s = Math.min(share / 0.5, 1) * Math.min(this.up.count / 2000, 1), { bearing, bearingError = 25 } = this.guess;
+    const [p, r, s] = tilt(this.up, v[6], this.photo.h);
     let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2 + 0.1 * (Math.max(0, Math.abs(v[4]) - 28) / 10) ** 2; // few look up higher than that
-    if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.02) ** 2; } else t += 0.02 * Math.max(0, Math.abs(Math.log(v[6] / (0.95 * Math.max(this.photo.w, this.photo.h)))) - 0.5) ** 2;
-    if (bearing != null) t += 0.03 * Math.max(0, Math.abs(((v[3] - bearing + 540) % 360) - 180) / bearingError - 1) ** 2;
-    t += 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
+    if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.02) ** 2; } else t += this.lens(v);
+    t += this.turned(v[3]);
+    t += STRAY * Math.min(1, this.outside(v[0], v[2])) ** 2 + 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
     return t;
   }
+  /** What a view loses by looking elsewhere than it was told: little within the error, much beyond, but never so much that a wrong compass cannot be overruled. */
+  private turned(yaw: number): number { const { bearing, bearingError = 25 } = this.guess; return bearing == null ? 0 : Math.min(1.2, 0.08 * ((Math.abs((((yaw - bearing) % 360) + 540) % 360 - 180)) / bearingError) ** 2); }
+  /** Long lenses are rare, and through one a single wall is like many photos. */
+  lens(v: View): number { return this.guess.vfov != null ? 0 : 0.025 * (Math.log(v[6] / (0.85 * Math.max(this.photo.w, this.photo.h))) / 0.45) ** 2; }
   /** How far off that is, in the middle, what each of these cameras looks at, ground and sky aside. */
   private reaches(views: View[]): number[] {
     const w = 32, h = Math.max(8, Math.round((w * this.photo.h) / this.photo.w)), { px, W, at } = this.sheet(views, 4, w / this.photo.w, w, h);
     return views.map((_, i) => { const d: number[] = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = at(i) + (y * W + x) * 4; if (px[o + 3] !== SKY && px[o + 3] !== GROUND) d.push(metres[px[o] * 256 + px[o + 1]]); } d.sort((a, b) => a - b); return Math.max(25, Math.min(1500, d[d.length >> 1] ?? 200)); });
+  }
+  /** Views found by a coarser look, valued anew. */
+  *again(seen: Found[], value: (v: View[]) => number[]): Generator<number, Found[]> {
+    const out: Found[] = [], pace = new Pace(12, Math.floor((this.draw.widest / 512) ** 2 / 2) * 2);
+    while (out.length < seen.length) { const some = seen.slice(out.length, out.length + pace.most), t = performance.now(), got = value(some.map((s) => s.view)); some.forEach((s, i) => out.push({ view: s.view, score: got[i] - this.odd(s.view, s.view) })); pace.took(some.length, performance.now() - t); yield out.length / seen.length; }
+    return out;
   }
   /** Several climbs side by side, drawn together: each keeps a cloud of cameras that moves and shapes itself toward the better ones (CMA-ES). */
   *climb(from: View[], rounds: number, reach: number[], value: (v: View[]) => number[], weight = 1, size = 12): Generator<number, Found[]> {
@@ -308,6 +332,16 @@ export class Finder {
       yield (r + 1) / rounds;
     }
     return best;
+  }
+  /** Whether there is enough in a view to tell one place from another: how far its skyline is from a straight line, over the picture's height, and how many picture heights of corners, roofs
+   *  and steps in depth it shows. One level horizon fits any other (a 'yes' 380 m off, 2026-12-26). */
+  tells(v: View): { skyline: number; inside: number } {
+    const { k, w, h } = this.small, { px, W, at } = this.sheet([v], 2, k, w, h), o = at(0), kind = (x: number, y: number) => px[o + ((h - 1 - y) * W + x) * 4 + 3], code = (x: number, y: number) => { const q = o + ((h - 1 - y) * W + x) * 4; return px[q] * 256 + px[q + 1]; }, way = (x: number, y: number) => px[o + ((h - 1 - y) * W + x) * 4 + 2];
+    const X: number[] = [], Y: number[] = [], jump = (0.06 / Math.LN2 / SPAN) * 65535; let marks = 0;
+    for (let x = 0; x < w; x++) { let y = 0; while (y < h && kind(x, y) === SKY) y++; if (y > 0 && y < h) { X.push(x); Y.push(y); } }
+    for (let y = 1; y < h; y++) for (let x = 1; x < w; x++) { if (kind(x, y) === SKY || kind(x - 1, y) === SKY || kind(x, y - 1) === SKY) continue; const flat = kind(x, y) !== HOUSE && kind(x - 1, y) !== HOUSE && kind(x, y - 1) !== HOUSE ? 8 : 1; if (Math.abs(code(x, y) - code(x - 1, y)) > jump * flat || Math.abs(code(x, y) - code(x, y - 1)) > jump * flat || (kind(x, y) === HOUSE && kind(x - 1, y) === HOUSE && way(x, y) && way(x - 1, y) && way(x, y) !== way(x - 1, y))) marks++; }
+    const n = X.length, mx = X.reduce((a, b) => a + b, 0) / n, my = Y.reduce((a, b) => a + b, 0) / n; let xx = 0, xy = 0; X.forEach((x, i) => { xx += (x - mx) ** 2; xy += (x - mx) * (Y[i] - my); }); const b = xy / (xx || 1);
+    return { skyline: n < w * 0.2 ? 0 : Math.sqrt(Y.reduce((s, y, i) => s + (y - my - b * (X[i] - mx)) ** 2, 0) / n) / h, inside: marks / h };
   }
   /** The same picture from `by` meters further on, back, right and left, as well as turn, tilt and lens can make up for it; only where one can stand. */
   aside(v: View, by: number): View[] {

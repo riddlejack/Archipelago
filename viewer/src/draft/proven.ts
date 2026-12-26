@@ -33,12 +33,23 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [43.76984, 11.25529, 133, 16], // Over Piazza della Signoria to Palazzo Vecchio, Florence (chosen by eye)
   [43.77533, 11.25929, 221, 'Via dei Servi'], // Via dei Servi to the dome, Florence (chosen by eye)
   [40.84810, 14.25441, 246, 'Via Benedetto Croce'], // Spaccanapoli, Naples
-  [43.31865, 11.33115, 130, 17.5], // Over the Campo to its palace and tower, Siena (chosen by eye)
+  [43.31865, 11.33115, 130, 20], // Over the Campo to its palace and tower, Siena (chosen by eye)
   [43.40205, 10.85982, 238, 14], // Over Piazza dei Priori to its palace, Volterra (chosen by eye)
   [43.11205, 12.38892, 214, 13], // From before the cathedral to Palazzo dei Priori and down the Corso, Perugia (chosen by eye)
   [43.46775, 11.04315, 55, 12], // The towers over the palace's square, San Gimignano (chosen by eye)
   [50.08694, 14.42102, 54, 8], // Over the Old Town Square to the Týn church, Prague (chosen by eye)
   [43.72259, 10.39522, 63, 12], // Over the lawn to the cathedral and the leaning tower, Pisa (chosen by eye)
+  [50.06344, 19.94029, 206.5], // Floriańska to Saint Mary's, Kraków
+  [48.29588, 4.07341, 55], // Rue Émile Zola, Troyes
+  [48.29681, 4.07455, 227.9], // Rue Urbain IV, Troyes
+  [52.19348, -1.70762, 137.7], // Henley Street, Stratford
+  [43.84183, 10.50299, 10.4], // Via Beccheria, Lucca
+  [43.71880, 10.40214, 2.1], // Via Guglielmo Oberdan, Pisa
+  [-0.21863, -78.51138, 42.5], // García Moreno, Quito
+  [-2.89682, -79.00388, 11.6], // Luis Cordero, Cuenca
+  [52.16019, 4.49217, 270.6], // Haarlemmerstraat, Leiden
+  [46.94745, 7.44887, 94.5], // Münstergasse to the minster, Bern
+  [51.20986, 3.22461, 174.4], // Vlamingstraat to the belfry, Bruges
   [49.37563, 10.17969, 163], // Untere Schmiedgasse, Rothenburg (chosen by eye)
   [40.62864, 14.48973, 250, -5], // Over the beach and the church to the town and the sea, Positano (chosen by eye)
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago

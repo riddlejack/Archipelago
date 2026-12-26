@@ -58,3 +58,16 @@ def test_only_wikimedia_is_told_where_the_program_lives():
     assert "github.com" in net.agent(commons.API) and "github.com" in net.agent("https://upload.wikimedia.org/a.jpg")
     for u in ("https://example.org/wikimedia.org", "https://wikimedia.org.example.com/x", "https://overturemaps.org/a"):
         assert "github.com" not in net.agent(u)
+
+
+def test_a_busy_archive_is_asked_again_only_by_those_who_have_time(monkeypatch):
+    busy, fine = b'{"error": {"info": "too many requests"}}', b'{"query": {"geosearch": [{"lat": 48.81, "lon": 14.31, "type": "camera"}, {"lat": 1, "lon": 1, "type": "object"}, {"lat": 48.82, "lon": 14.32}]}}'
+    said = []
+    monkeypatch.setattr(commons.time, "sleep", lambda s: None)
+    monkeypatch.setattr(commons.net, "get", lambda *a, **k: said.append(1) or (fine if len(said) > 2 else busy))
+    with pytest.raises(commons.net.Unavailable):
+        commons.cameras(48.81, 14.31)
+    assert len(said) == 1
+    said.clear()
+    monkeypatch.setattr(commons, "patient", True)
+    assert commons.cameras(48.81, 14.31) == [[48.81, 14.31], [48.82, 14.32]] and len(said) == 3  # where people stood, not what they photographed

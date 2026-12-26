@@ -37,7 +37,7 @@ def code() -> str:
     h = hashlib.sha256()
     here = Path(__file__).resolve().parent
     for p in sorted([*here.glob("*.py"), *(here / "sources").glob("*.py")]):
-        if p.name not in ("sketch.py", "look.py", "plan.py", "scout.py", "place.py", "referee.py", "review.py", "see.py", "still.py", "export.py", "publish.py", "__main__.py"):
+        if p.name not in ("sketch.py", "look.py", "plan.py", "scout.py", "place.py", "referee.py", "review.py", "see.py", "visit.py", "still.py", "export.py", "publish.py", "__main__.py"):
             h.update(p.read_bytes())
     return h.hexdigest()[:16]
 
