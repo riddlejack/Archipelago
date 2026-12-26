@@ -292,10 +292,11 @@ def test_a_try_never_keeps_an_agent_waiting_for_long(tmp_path, monkeypatch, caps
     monkeypatch.setattr(place.subprocess, "Popen", lambda *q, **k: NS(pid=1))
     monkeypatch.setattr(look, "at_work", lambda note: note.is_file())
     monkeypatch.setattr(place, "time", NS(time=__import__("time").time, monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    monkeypatch.setattr(place, "BEGAN", 0.0)
     place.tried(NS(file=f, soft=True, photos=None, wait=570, at_it=False, stop=False), tmp_path)
-    assert now[0] <= 201 and "alone" in capsys.readouterr().out
+    assert now[0] <= place.WAIT + 1 and "alone" in capsys.readouterr().out
     place.tried(NS(file=f, soft=True, photos=None, wait=200, at_it=False, stop=False), tmp_path)  # once more in the same breath
-    assert now[0] <= 201
+    assert now[0] <= place.WAIT + 1
 
 
 def test_a_spot_tells_its_ground_and_the_corners_of_its_house():
@@ -373,18 +374,47 @@ def test_silences_of_one_step_add_up_and_a_new_step_begins_afresh(tmp_path, monk
     from photocopy import place
     now = [1000.0]
     monkeypatch.setattr(place, "time", NS(time=lambda: now[0], monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
-    place.patience(tmp_path, 120, lambda: True)
+    def ask(wish, going=lambda: True, loading=0.0):  # `loading`: what the program takes before it gets here
+        monkeypatch.setattr(place, "BEGAN", now[0])
+        now[0] += loading
+        place.patience(tmp_path, wish, going)
+    ask(120)
     assert now[0] == 1120
     now[0] += 1
-    place.patience(tmp_path, 200, lambda: True)  # in the same breath: what is left
-    assert 1199 <= now[0] <= 1202
+    ask(200, loading=9)  # in the same breath, on a busy machine: what is left
+    assert 1000 + place.WAIT <= now[0] <= 1002 + place.WAIT
     now[0] += 1
     t = now[0]
-    place.patience(tmp_path, 200, lambda: True)
+    ask(200)
     assert now[0] == t
     now[0] += 9
-    place.patience(tmp_path, 200, lambda: now[0] < t + 60)
+    ask(200, lambda: now[0] < t + 60)
     assert t + 60 <= now[0] < t + 62
+
+    def ended():  # `timeout 60` before the command, as agents like to write
+        if now[0] > t + 160:
+            raise SystemExit
+        return True
+    now[0] = t + 100
+    with pytest.raises(SystemExit):
+        ask(200, ended)
+    ask(200)
+    assert now[0] <= t + 101 + place.WAIT
+
+
+def test_a_house_that_a_thing_took_the_place_of_does_not_come_back(monkeypatch):
+    from photocopy import build, spans, touches
+    w, seen = NS(data=dict(footprints=[("a", 5, True)], footprint_keys=["a"], lots={"palace": "ground"})), []
+    monkeypatch.setattr(touches, "houses", lambda w: seen.append((w.data["footprint_keys"], len(w.data["footprints"]))))
+    for m, k in ((touches, "correct"), (touches, "green"), (build, "restand"), (spans, "raise_all")):
+        monkeypatch.setattr(m, k, lambda w: None)
+    look.lay(w, [])
+    assert seen == [(["a", "palace"], 2)]  # it can be found again, and told that it is gone
+
+
+def test_whoever_asks_is_told_how_often_they_have_been_round(tmp_path):
+    from photocopy import place
+    assert [place.round_(tmp_path, "see", m) for m in ("a", "a", "b", "c", "b")] == [1, 1, 2, 3, 3]
 
 
 def test_what_only_houses_and_trees_change_is_laid_over_the_world_that_is_there(monkeypatch):

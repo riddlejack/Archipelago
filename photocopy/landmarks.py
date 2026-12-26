@@ -169,6 +169,8 @@ def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
 
 def beneath(p: dict, bell: dict | None) -> dict:
     """What the hall of a building p is like whose clock tower is `bell`: built with it, a few tall floors of the same stone under a steep roof. Bruges' had fronts of glass."""
+    if p.get("class") == "townhall" and spired(p):  # (Brussels' was a palace with columns, and its spire hung in the air above it)
+        return dict(castle=True, range=True, roof_shape="hipped")
     if bell is None or civic(p):
         return {}
     return dict(castle=True, range=True, height=float(np.clip(p.get("height") or 0, 15.5, 19)), num_floors=None, roof_shape=p.get("roof_shape") if p.get("roof_shape") not in (None, "flat") else "hipped",
@@ -178,12 +180,41 @@ def beneath(p: dict, bell: dict | None) -> dict:
 TOWN_HALL = re.compile(r"^(oud |het )?stadhuis\b|^(altes? |neues )?rathaus\b|^(ancien )?h[oô]tel de ville\b|\b(old )?town hall$|^(stará |staré )?radnice\b|^ratusz\b|^(stari )?(rotovž|magistrat)\b", re.I)
 
 
+def signed_halls(w) -> int:
+    """The map knows Delft's town hall as "civic", with no name, and has its name on a pin inside it: whoever asked for the market place was never shown it. The outline takes the name.
+    Brussels' has not even a pin; but a civic house of an old town under a slender belfry is its town hall."""
+    near, n, cc = w.data.get("near") or {}, 0, (getattr(w, "place", None) or {}).get("cc") or ""
+    pins = [f for f in near.get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in (None, "government_office", "city_hall", "town_hall") and TOWN_HALL.search(f.name or "")]
+    high = {}
+    for q in near.get("building_part", []) if cc and cc not in NEW else []:
+        if (q.props.get("height") or 0) > 45 and q.geom.area < 260 and q.props.get("roof_shape") in ("pyramidal", "cone", "dome", "onion", "hipped") and "glass" not in (q.props.get("facade_material"), q.props.get("roof_material")):
+            high[q.props.get("building_id")] = True
+    for f in near.get("building", []):
+        if f.name or f.props.get("class") not in ("civic", "townhall", "government") or not 250 < f.geom.area < 9000:
+            continue
+        pin = next((q for q in pins if f.geom.contains(q.geom)), None)
+        if pin is None and f.props.get("id") not in high:
+            continue
+        f.props |= {"names": pin.props["names"] if pin else {"primary": "Town hall"}, "class": "townhall", "subtype": "civic"}
+        n += 1
+    return n
+
+
+def spired(p: dict) -> bool:
+    """A slender tower with a pointed roof that rises far above houses, drawn among the parts of the building p."""
+    return any((q.get("height") or 0) > 45 and g.area < 260 and q.get("roof_shape") in ("pyramidal", "cone") for q, g in p.get("parts") or [])
+
+
 def town_halls(w, raw) -> int:
     """A town hall that only its name gives away is one all the same: Bruges' was a brick house of seven floors. In the Low Countries one that stands by the old church is
     older than any brick house round it: a few tall floors of pale stone under a steep roof."""
     cc, n = w.place.get("cc") or "", 0
     holy = [g for p, g, near, *_ in raw if near and p.get("class") in ("church", "cathedral", "chapel") and g.area > 250]
     for i, (p, g, near, *rest) in enumerate(raw):
+        if near and cc not in NEW and p.get("class") == "townhall" and spired(p):
+            stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c3b698" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
+            raw[i] = ({**p, **stone, "parts": [({**({"castle": True} if (q.get("height") or 0) > 20 else {}), **stone, **q}, h) for q, h in p["parts"]]}, g, near, *rest)
+            n += 1
         if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue
         q = {**p, "class": "townhall", "subtype": "civic"}
@@ -383,6 +414,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not domed and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
+        if k == "palace" and c == "townhall" and cc not in NEW and spired(p):
+            k = None  # older than columns: a hall under a belfry is put up part by part
         if k == "palace" and p.get("facade_material") in fa.LATELY and OFFICES.search(p.get("name") or ""):
             k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
         if k == "palace" and own == "palace" and cc == "IT" and A < 6000 and not p.get("parts") and w.place.get("locality") not in ("Venice", "Venezia") and fa.TOWN_PALACE.match(p.get("name") or ""):

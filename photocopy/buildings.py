@@ -2042,6 +2042,7 @@ def raise_all(w, log) -> None:
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
+    steps = getattr(w, "fact", lambda name: None)("house.stoops")
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None), where)
@@ -2265,6 +2266,7 @@ def raise_all(w, log) -> None:
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
+            fam = fam if steps is None else replace(fam, stoop=float(steps.value))
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)

@@ -348,6 +348,18 @@ function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: num
   }
 }
 
+/** What the rain falls into: a grate in such a line of flat stones every ten to fifteen metres. */
+export function grates(p: number[], from: number, n: number, seed: number): number[] {
+  const out: number[] = [], long = p[(from + n - 1) * POINT + 6];
+  if (p[from * POINT + 4] > 0.45) return out; // (a walk beside it)
+  for (let s = 3 + seed * 6, i = 0; s < long - 2; s += 10 + ((seed * 7.3 + out.length * 0.618) % 1) * 5) {
+    while (i < n - 2 && p[(from + i + 1) * POINT + 6] < s) i++;
+    const o = (from + i) * POINT, t = (s - p[o + 6]) / (p[o + POINT + 6] - p[o + 6]), at = (k: number): number => p[o + k] + (p[o + POINT + k] - p[o + k]) * t, w = at(4) / 2;
+    out.push(+(at(0) + at(2) * w).toFixed(2), +(at(1) + at(3) * w).toFixed(2), +at(2).toFixed(3), +at(3).toFixed(3));
+  }
+  return out;
+}
+
 /** Between kerbs, a carriageway the map calls paved with stones. */
 /** `tarred`: how far a spot lies inside the tar of a street that crosses one's way there. A lane's setts end where they come to that. */
 export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (x: number, z: number, dx: number, dz: number) => number, cast = false): void {
@@ -444,7 +456,7 @@ const GREEN = new Set(['grass', 'garden', 'park', 'flowerbed', 'fountain', 'wate
 /** What a map means by it. (Paving stones are blocks of concrete in most countries, round the Adriatic slabs of trachyte or limestone, and in an old town the stone it is all laid in.) */
 /** Where an old street of Europe is told to be of concrete, those are the slabs of artificial stone it was laid anew with, cut like the town's own (Dijon): seen from the pavement they are that. */
 const RELAID = /^(FR|IT|ES|PT|DE|AT|CH|BE|NL|LU|CZ|PL|HU|SI|SK|HR|GR|MT|GB|IE|DK|SE|NO|FI|EE|LV|LT)$/;
-const laidIn = (said: string, h: Habit, cc: string): number => (h.one && LAID[said] === CONCRETE && RELAID.test(cc) ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? STONE : h.setts === COBBLES && /^(cobble|pebble)stone$/.test(said) ? COBBLES : said !== 'paving_stones' ? (LAID[said] === SETTS ? h.hewn ?? SETTS : LAID[said]) : h.setts === COBBLES ? h.hewn ?? SETTS : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
+const laidIn = (said: string, h: Habit, cc: string): number => (h.one && LAID[said] === CONCRETE && RELAID.test(cc) ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? STONE : h.setts === COBBLES && /^(cobble|pebble)stone$/.test(said) ? COBBLES : said !== 'paving_stones' ? (LAID[said] === SETTS ? h.hewn ?? SETTS : LAID[said]) : h.setts === COBBLES ? h.hewn ?? SETTS : h.told && h.foot.some((q) => q[0] === STONE) ? STONE : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
 const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'compacted', 'fine_gravel', 'unpaved', 'ground']);
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
