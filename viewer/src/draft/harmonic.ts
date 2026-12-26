@@ -22,7 +22,7 @@ export function fronts(lat: number, lon: number): (Kind & { x: number; z: number
 }
 
 /** A row of pointed arches on slender columns from `a` to `b`, with somebody of stone in each if `kings`. */
-function row(M: Mesh, p: P, a: number, b: number, y0: number, y1: number, each: number, o: number, thick: number, kings: number, fine: boolean): void {
+export function row(M: Mesh, p: P, a: number, b: number, y0: number, y1: number, each: number, o: number, thick: number, kings: number, fine: boolean): void {
   const n = Math.max(1, Math.round((b - a) / each)), W = (b - a) / n, half = W / 2 - thick, spring = y1 - 0.35 - 1.73 * half * 0.92, [c, d] = [p(0, 0), p(1, 0)], ux = d[0] - c[0], uz = d[1] - c[1], k = fine ? 4 : 2;
   const g = (u: number, y: number, q: number): [number, number, number] => { const e = p(u, q); return [e[0], y, e[1]]; }, over = (s: number): number => spring + 0.92 * Math.sqrt(Math.max(0, 4 * half * half - (half + Math.abs(s)) ** 2));
   for (let i = 0; i <= n; i++) { const e = p(a + W * i, o); M.turned(e[0], e[1], [[thick * 1.7, y0], [thick * 1.7, y0 + 0.2], [thick, y0 + 0.32], [thick * 0.94, spring - 0.25], [thick * 1.9, spring - 0.02], [thick * 1.9, spring + 0.1]], fine ? 7 : 4, TRIM); }

@@ -21,7 +21,7 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; up: string[]; seed: number; lot: Lot }
   const cells = new Cells<Front>(16), fronts: Front[] = [], out: Shop[] = [], of = new Map<string, Front[]>();
   made.forEach((h, i) => {
-    if (h.far > 1 || h.hung || h.open || h.use === 'church' || h.use === 'mosque' || h.use === 'temple' || h.use === 'civic' || h.use === 'shed' || owner[i].from > 0.5) return;
+    if (h.far > 1 || h.hung || h.open || h.light || h.use === 'church' || h.use === 'mosque' || h.use === 'temple' || h.use === 'civic' || h.use === 'shed' || owner[i].from > 0.5) return;
     h.edges.forEach((e, j) => {
       if (e.face !== FRONT || e.wet || e.beside > h.ground + 3 || e.L < 2.8) return;
       const f: Front = { h, e, have: [], up: [], seed: (owner[i].seed + j * 977) | 0, lot: owner[i] }, id = owner[i].s.id, mine = of.get(id);

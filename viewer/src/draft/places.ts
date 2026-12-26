@@ -96,7 +96,7 @@ interface Claim {
   street: string[] | null; number: string; house: House | null; /** how it came by its house */ by: 'address' | 'second' | 'dot'; above: boolean; s: Shape | null; /** the ways it says it is open, or not */ open: boolean; /** hearsay: most such shops have long gone */ faint: boolean;
 }
 /** What is known of the houses' doors, and by which map. */
-export interface Told { /** the same shapes, in their places */ places: Shape[]; /** those of the public houses, by name */ names: CalledDoc[]; /** whether the map knows this town's shops well enough that a house without one has none */ known: boolean; count: { given: number; kept: number; second: number; address: number } }
+export interface Told { /** what is no business and has no door on a street, but is seen for miles: lighthouses, as dots */ lights: Shape[]; /** the same shapes, in their places */ places: Shape[]; /** those of the public houses, by name */ names: CalledDoc[]; /** whether the map knows this town's shops well enough that a house without one has none */ known: boolean; count: { given: number; kept: number; second: number; address: number } }
 
 const far = (x: number, z: number, ax: number, az: number, bx: number, bz: number): [number, number] => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return [Math.hypot(x - ax - dx * t, z - az - dz * t), t]; };
 
@@ -273,5 +273,6 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const [x, z, yaw] = before(n.house, n.x, n.z, null);
     called.push({ n: n.name, k: /worship|church|mosque|temple|synagogue|shrine|chapel|cathedral/.test(n.word) ? 'worship' : /school|college|university|kindergarten|education/.test(n.word) ? 'school' : 'civic', x: +x.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(4) });
   }
-  return { places: out, names: called, known: shops > 14, count: { given: given.length, kept: out.length, second: filled, address: claims.filter((c) => c.by === 'address').length } };
+  const lights = given.filter((s) => s.kind === 1 && s.p[0] && s.props.basic_category === 'lighthouse' && Number(s.props.confidence ?? 0) > 0.45 && !/closed/.test(String(s.props.operating_status ?? '')));
+  return { lights, places: out, names: called, known: shops > 14, count: { given: given.length, kept: out.length, second: filled, address: claims.filter((c) => c.by === 'address').length } };
 }
