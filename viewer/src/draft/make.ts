@@ -3,6 +3,9 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { unhoused } from './bridges';
+import { bastions } from './ramparts';
+import { summits } from './summits';
+import { Decks } from '../decks';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
@@ -547,7 +550,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   map.building = unhoused(map);
-  map.ruin = doubtful(map);
+  map.bastion = bastions(map, kit.cc, lat);
+  map.ruin = doubtful(map, frame);
   // (a line that is slow with it is waited for a little: without it the map's slabs hang where the tower stands)
   const hand = await Promise.race([fetched.handmade, new Promise<Awaited<typeof fetched.handmade>>((f) => setTimeout(f, 4000, []))]);
   map.stood = cleared(hand, map);
@@ -559,6 +563,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
   if (kit.cc !== 'US') for (const land of H.lands.slice(0, 2)) unspanned(land, segments); // (the survey of the United States must take every bridge out: what stands there is a bank with walls)
+  if (H.native > 8) summits(H.lands, [...base, ...mid], H.up);
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   // (somebody typed 120 floors for a house of twelve: a tower that nobody has a name for, thinner than any that stands, is a slip of the hand)
@@ -736,7 +741,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
   const frame_ = framing(plot, way.screens, s, stones), lookouts = way.views(), green = await growing, rocks = mountains(plot, land, green.trunks, H.up), choice = chosen(lookouts, green.trunks, plot, frame_, busy, rocks);
   await trod;
-  const outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls, rocks), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls);
+  const up = new Decks(way.doc), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls, rocks, (x, z) => up.height(x, z)), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls);
   const built = await raised, B = built.doc.buildings, beds = way.hedges ? (files[way.hedges.file] as Float32Array).slice() : null; // (the page has them as they were)
   const { views: streets, lively } = choice([...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)

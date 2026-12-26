@@ -154,7 +154,9 @@ function lots(plot: Plot): Lot[] {
     if (s.kind !== 3 || s.props.is_underground === true || !s.p.length) return null;
     const p0 = s.p[0], ax = p0[0], az = p0[1];
     if (Math.hypot(ax, az) > plot.reach + 200 && !s.props['@far']) return null;
-    const away = Math.hypot(ax, az), tol = away < NEAR ? 0.14 : 0.45, rings = [plain(p0, tol)];
+    const away = Math.hypot(ax, az), height = n0(s.props.height) - n0(s.props.min_height), slim = part && height > 2.5 && p0.length > 10 && Math.abs(turn(p0)) / 2 < Math.min(24, height ** 2 / 7);
+    // (a column stays round, and so do the ends of the walls between the columns: the Brandenburg Gate stood on planks)
+    const tol = away < NEAR ? (slim ? 0.03 : 0.14) : 0.45, rings = [plain(p0, tol)];
     if (rings[0].length < 6) return null;
     let area = turn(rings[0]), cx = 0, cz = 0;
     // (twice its area. A column is a part of its own: without them what they carry hung in the air at the Parthenon)
@@ -190,6 +192,8 @@ function lots(plot: Plot): Lot[] {
       for (const q of posts.length > 11 && ANTIQUE.test(plot.kit.cc) ? [whole, ...got] : posts) q.blind = true;
       const h = got.filter((q) => q.told).map((q) => q.told);
       // (a gate or a temple told column by column, with less on top of the columns than they are high: all of it is cut stone. The Brandenburg Gate stood there as a block of flats)
+      // (a tile of the map has room for four corners of a column and no more: each is turned round again)
+      if (whole.far < 2) for (const q of posts) if (q.area < 4.5 && q.around ** 2 < 19 * q.area) { const r = Math.sqrt(q.area / Math.PI) * 1.12; q.rings = [Array.from({ length: 24 }, (_, i) => (i & 1 ? q.z - r * Math.sin(((i >> 1) / 12) * 2 * Math.PI) : q.x + r * Math.cos(((i >> 1) / 12) * 2 * Math.PI)))]; }
       const over = got.find((q) => q.from > 2.5 && q.area > 0.6 * whole.area && low.length > 3 && Math.abs(q.from - Math.max(...low.map((o) => o.told))) < 0.8);
       if (over && cover < 0.75 && low.every((q) => q.told) && Math.max(...h) - over.from < 0.9 * over.from) { for (const q of got) { q.blind = q.hewn = true; q.told ||= q.from + 1; q.roof ??= 'flat'; } out.push(...got); continue; }
       if (got.length && h.length) {
