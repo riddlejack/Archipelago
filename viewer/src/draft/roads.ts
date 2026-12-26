@@ -94,8 +94,8 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (const o of plot.shore?.brooks ?? []) for (let i = 0, k = o.length - 2; i < o.length; k = i, i += 2) houses.edges.put([o[k], o[k + 1], o[i], o[i + 1]], Math.min(o[k], o[i]), Math.min(o[k + 1], o[i + 1]), Math.max(o[k], o[i]), Math.max(o[k + 1], o[i + 1]));
   await turn(); // (whatever has come in meanwhile goes on to who waits for it)
   const all = climbable(ashore(mapped, plot), plot.ground);
-  // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
-  if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
+  // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed, and neither is a road that cars drive on: Vermont's lay under loose stones as big as heads)
+  for (const r of all) if (!r.rail && (plot.living !== 'country' || CARRIAGE.has(r.cls)) && madeOf(r) === GRAVEL) {
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 15));
     if (Array.from({ length: n + 1 }, (_, i) => l.at((l.length * i) / n)).some(([x, z]) => [15, 40, 70].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((a) => wet(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d))))) r.said = new Set(['dirt', ...r.said]);
   }
