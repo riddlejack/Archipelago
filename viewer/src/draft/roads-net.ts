@@ -526,6 +526,7 @@ function pinches(p: ConstructorParameters<typeof Line>[0], houses: Houses): [num
 function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<string, number>, city: boolean): number {
   const lane = r.country && ['residential', 'unclassified', 'living_street'].includes(r.cls);
   let w = own > 0 ? Math.min(own, 40) : WIDTH[r.cls] ?? 4;
+  if (r.cls === 'track') return Math.min(w, 6); // (a wider one is the strip of land kept for it)
   if (!CARRIAGE.has(r.cls)) return w;
   const usual: Record<string, number> = { ...open, trunk: (open.primary ?? 7) + 0.5 };
   if (!own) {
