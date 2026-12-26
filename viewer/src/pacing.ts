@@ -309,6 +309,15 @@ export class Whole {
  *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.) */
 export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.35, ((turn * takes) / 2000) / 0.045); }
 
+/** How much larger a picture has to be, each way, to be shown turned by so much (radians, sideways and upward; `kx`, `ky`: the lens, one over the tangent of half its angle) with nothing missing,
+ *  and how far it may be turned then: a sixth more is the most. It is more than the angle on the side one turns to; and as everything there is nearer to the plane of the lens, it is farther from the
+ *  middle above and below too: the corners had seven hundredths missing where only the sides had been thought of (2026-12-26). */
+export function margin(across: number, up: number, kx: number, ky: number): { x: number; y: number; sideways: number; upward: number } {
+  const bears = (k: number): number => 0.16 / k / (1 + 1.16 / (k * k)), sideways = Math.min(bears(kx), across), upward = Math.min(bears(ky), up);
+  const needs = (a: number, k: number, b: number, l: number): number => (1 + a * k) / (1 - a / k) / (1 - b / l);
+  return { x: needs(sideways, kx, upward, ky), y: needs(upward, ky, sideways, kx), sideways, upward };
+}
+
 /** A world is drawn from where the camera will be when it is whole (App.foresee), as far ahead as it is thought to take. A slow computer's worlds are not alike: where one is done sooner, the
  *  camera has yet a metre or two to go. Shown from behind its own place a picture has a rim missing all round (GitHub's Mac, a ride at Skógafoss, 2026-12-25: the lower third a blur); shown
  *  from before it none. So none is made whole before its time, and the last picture serves meanwhile. `lead`: metres the camera has yet to go to where the world is drawn from, `speed`: metres a

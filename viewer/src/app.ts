@@ -67,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Tardy, Tenth, Whole, cardTime, due, strain, type Look } from './pacing';
+import { cardTime, due, type Look, margin, Pacer, strain, Tardy, Tenth, Whole } from './pacing';
 import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
@@ -922,8 +922,16 @@ export class App {
     this.street.ridden = r ? { ...r.at } : null;
     g.on.set(0, 0, 0);
     if ((!till && !now) || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
-    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (now ? frames * 0.5 : frames * 1.5 - 0.5) * g.beat));
+    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length();
     if (by.length() > most) by.setLength(most);
+    // A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
+    // Naperville, 2026-12-25). It takes a few of the pixels while one turns or goes, and none where one stands. `?margin=off`
+    const p = c.projectionMatrix.elements, wide = this.q.get('margin') !== 'off', swing = 0.65 * Math.min(0.6, (frames + 1) * g.beat), across = Math.abs(g.w.y), up = Math.hypot(g.w.x, g.w.z);
+    const go = by.lengthSq() > 1e-4, m = margin(across * swing, up * swing, p[0], p[5]), { sideways, upward } = m, rim = (n: number): number => (wide && (go || n > 1.002) ? Math.min(1.25, n + 0.012) : 1), x = rim(m.x), y = rim(m.y);
+    // (and ahead of where the camera will be when it is shown, no farther than that: the side one turns from was missing instead, a twenty-fifth of the picture with somebody in it mirrored, on GitHub's
+    // Mac, whose worlds take a third of a second, 2026-12-26)
+    const ahead = Math.min(frames * 0.5 * g.beat, (sideways + 0.004) / Math.max(1e-3, across), (upward + 0.004) / Math.max(1e-3, up));
+    const turn = Math.min(0.35, w * Math.min(0.5, (now ? 0 : (frames - 0.5) * g.beat) + ahead));
     if (by.lengthSq() > 1e-6) {
       if (!r && by.y < 0) by.y = Math.min(0, Math.max(by.y, this.terrain.height(c.position.x + by.x, c.position.z + by.z) + 1.2 - c.position.y));
       c.position.add(by);
@@ -931,13 +939,8 @@ export class App {
       if (this.street.ridden) { const m = this.street.ridden; m.x += by.x; m.y += by.y; m.z += by.z; m.yaw += Math.max(-0.35, Math.min(0.35, g.turn * till)); }
     }
     if (turn > 1e-4) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(g.w.clone().divideScalar(w), turn));
-    // `now`: it is shown at once. A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
-    // Naperville, 2026-12-25). It takes a few of the pixels while one turns or goes, and none where one stands. `?margin=off`
-    if (this.q.get('margin') !== 'off') {
-      const p = c.projectionMatrix.elements, swing = 0.65 * Math.min(0.6, (frames + 1) * g.beat), rim = (rate: number, k: number): number => (rate * swing > 0.002 || by.lengthSq() > 1e-4 ? 1 + Math.min(0.16, 0.015 + rate * swing * (k + 1 / k)) : 1);
-      const x = rim(Math.abs(g.w.y), p[0]), y = rim(Math.hypot(g.w.x, g.w.z), p[5]);
-      if (x > 1 || y > 1) { c.fov = (Math.atan(Math.tan((c.fov * Math.PI) / 360) * y) * 360) / Math.PI; c.aspect *= x / y; c.updateProjectionMatrix(); }
-    }
+    // (`now`: it is shown at once)
+    if (x > 1 || y > 1) { c.fov = (Math.atan(Math.tan((c.fov * Math.PI) / 360) * y) * 360) / Math.PI; c.aspect *= x / y; c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
   }
   /** the world that is shown: when it was, and the seconds since the one before */

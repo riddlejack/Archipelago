@@ -2,7 +2,7 @@
 //   node --experimental-strip-types tests/pacing.mjs [show]
 import assert from 'node:assert/strict';
 import { Skyline } from '../viewer/src/skyline.ts';
-import { Pacer, Tardy, Whole, due, strain } from '../viewer/src/pacing.ts';
+import { Pacer, Tardy, Whole, due, margin, strain } from '../viewer/src/pacing.ts';
 
 const PX = 1440 * 810, show = process.argv.includes('show');
 /** A screen of so many hertz. A world takes the page `page` ms and the card `fixed` + `each` a million pixels, in as many pieces as asked for, uneven by `noise`; a frame by itself `own`
@@ -172,6 +172,21 @@ is('and flies on it high above the town', strain(130, 0, 300, 250) < 0.6, 'high'
   g.among(1); go(3);
   is('the time to the next world is the one it takes', apart > 0 && apart < 60, [apart, said]);
   is('and is not forgotten where every frame has the whole world', g.every === 1 && g.apiece === apart, [g.apiece, apart]);
+}
+// The margin of a picture that is shown turned: every corner of the window lies in it
+{
+  let most = 0, turned = 9;
+  for (const [across, up] of [[0.03, 0], [0.5, 0], [0, 0.04], [0, 0.5], [0.05, 0.02], [0.5, 0.5]]) for (const [kx, ky] of [[1.22, 2.17], [2.4, 1.35], [1.8, 1.8]]) {
+    const m = margin(across, up, kx, ky);
+    turned = Math.min(turned, across ? m.sideways / Math.min(across, 0.05) : 9, up ? m.upward / Math.min(up, 0.05) : 9);
+    for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [0, 1]]) for (const s of [1, -1]) {
+      // (a corner's way in space, turned sideways, then upward, and where that is in the larger picture)
+      const x = i / kx, y = j / ky, a = m.sideways * s, b = m.upward * s, X = x * Math.cos(a) + Math.sin(a), Z = Math.cos(a) - x * Math.sin(a), Y = y * Math.cos(b) + Z * Math.sin(b), W = Z * Math.cos(b) - y * Math.sin(b);
+      most = Math.max(most, Math.abs((X / W) * kx) / m.x - 1, Math.abs((Y / W) * ky) / m.y - 1);
+    }
+  }
+  is('no corner is missing by more than half a hundredth', most < 0.01, most);
+  is('and it may be turned by three degrees at least', turned > 0.99, turned);
 }
 // How near things are to whoever flies outside the middle of a town, by the block
 {
