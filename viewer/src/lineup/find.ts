@@ -311,7 +311,19 @@ export class Finder {
   private turned(yaw: number): number { const { bearing, bearingError = 25 } = this.guess; return bearing == null ? 0 : Math.min(1.2, 0.08 * ((Math.abs((((yaw - bearing) % 360) + 540) % 360 - 180)) / bearingError) ** 2); }
   /** What a view loses by all that it was told: the lens, the direction, the spot. */
   known(v: View): number { return this.lens(v) + this.turned(v[3]) + this.strays(v); }
-  private strays(v: ArrayLike<number>): number { const o = this.outside(v[0], v[2]); return (this.guess.bearing == null ? STRAY : HELD) * Math.min(1.5, o) ** 2; }
+  private strays(v: ArrayLike<number>): number {
+    const { x, z, bearing } = this.guess, o = this.outside(v[0], v[2]); if (this.tied) return 0.3 * (Math.hypot(v[0] - x, v[2] - z) / this.tied) ** 2;
+    return bearing == null ? STRAY * Math.min(1.5, o) ** 2 : HELD * (1 - Math.exp(-((o / 0.5) ** 2)) + 0.4 * Math.max(0, o - 1)); // most lie well within the error told
+  }
+  /** While this is set, a camera has to stay about so many meters from the spot that was given. */
+  tied: number | null = null;
+  /** The given spot itself, looked at with some turns and lenses. */
+  given(): View[] {
+    const { x, z, bearing } = this.guess, y = this.nearest(x, z, -1e6), out: View[] = []; if (Number.isNaN(y)) return out;
+    const l = this.about ?? 0.75 * Math.max(this.photo.w, this.photo.h);
+    for (const turn of [0, -9, 9, -18, 18]) for (const k of [0.85, 1.18]) { const f = l * k, [p, r] = tilt(this.up, f, this.photo.h); out.push([x, y, z, bearing! + turn, p, r, f]); }
+    return out;
+  }
   /** whether the lens sees less than the coarse all-round pictures can tell apart */
   get narrow(): boolean { return this.fs.every((l) => Math.max(this.photo.w, this.photo.h) / l < 0.3); }
   /** Long lenses are rare, and through one a single wall is like many photos. */

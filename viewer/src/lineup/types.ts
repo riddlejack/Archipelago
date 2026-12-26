@@ -30,7 +30,8 @@ export interface Guess {
   eye?: number;
 }
 export interface Placed { position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number }
-export interface Lined {
+/** A camera, and what the photo says of the houses in front of it. */
+export interface Settled {
   pose: Placed;
   /** the lens's bend: a point r half-diagonals from the middle lies r * (1 + bend * r * r) from it in the photo; 0 where it was not looked for */
   bend: number;
@@ -40,6 +41,8 @@ export interface Lined {
   off: [before: number, after: number] | null;
   /** what share of the world's outlines has a line of the photo within 1.5 pixels, the photo taken as 1024 long: before the last step, and at the end. null where that step was left out */
   lies: [before: number, after: number] | null;
+}
+export interface Lined extends Settled {
   /** 'yes': the page may say that it fits. 'maybe': show it and let the person decide. 'no': it is only the best of nothing. */
   sure: 'yes' | 'maybe' | 'no';
   /** how well the edges of photo and world lie on each other, 0 to 1 */
@@ -54,6 +57,8 @@ export interface Lined {
   agree: number;
   /** so many meters the spot may be off though the picture fits, 60 at most: large where all that is seen stands far away. The direction is right all the same */
   loose: number;
+  /** where the spot was known to 40 m and the direction roughly, and the answer is not sure: the best turn, tilt and lens from that spot, a few meters at most away from it. `sum` over 2 is good, `told` as above */
+  held: (Settled & { sum: number; told: number }) | null;
   /** other cameras worth offering, best first */
   others: Placed[];
   /** whether the depth network took part */
