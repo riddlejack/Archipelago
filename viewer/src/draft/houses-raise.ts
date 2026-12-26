@@ -64,6 +64,8 @@ export interface House {
   dormers?: [number, boolean];
   /** how many carpenters' houses there show the street a gable, where that is not as usual */
   fronted?: number;
+  /** its eaves run along the street, and no gable stands there */
+  eaved?: boolean;
   /** a church of a country where they built with pointed arches */
   pointed?: boolean;
   /** the way the front runs, left to right */
@@ -398,14 +400,14 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   for (const r of h.rings) { const m = r.length / 2; for (let i = 0; i < m; i++) { next[o + i] = o + (i + 1) % m; prev[o + (i + 1) % m] = o + i; } o += m; }
   // (no roof hangs farther over than 1.1 m, nor so low that somebody on the ground under it would have to stoop: in Wengen one came down to a walker's head)
   const clear = (e: Edge): number => Math.max(0.15, (top - Math.max(e.ga, e.gb) - 2.5) / steep);
-  const eaves = near && shape !== 'mansard' ? Math.min(Math.max(k.eaves, 0), /^(half timbered|alsatian|franconian)/.test(k.family) ? 0.3 /* (a hand of tile past the wall: with the overhang of the floors counted in, the gables of Rothenburg had the eaves of chalets) */ : 1.1) : 0, ends = new Map<number, NonNullable<ReturnType<typeof gable>>>(), over = (i: number): number => (ends.has(i) ? 0 : edges[i].beside > top - 2.2 || edges[i].room < 0.6 ? (near && peak.has(i) && edges[i].beside < top - 0.35 ? Math.min(0.09, eaves) : 0) /* (a gable over a lower roof next door still has its edge) */ : Math.min(eaves, edges[i].room - 0.25, peak.has(i) ? Infinity : clear(edges[i])));
+  const eaves = near && shape !== 'mansard' ? Math.min(Math.max(k.eaves, 0), /^(half timbered|alsatian|franconian)/.test(k.family) ? 0.3 /* (a hand of tile past the wall: with the overhang of the floors counted in, the gables of Rothenburg had the eaves of chalets) */ : 1.1) : 0, ends = new Map<number, NonNullable<ReturnType<typeof gable>>>(), air = (e: Edge): number => (h.hung ? e.room : e.beside > -1e8 ? 0 : Math.max(e.room, e.gap * 0.42)) /* (what hangs over up there is in nobody's way: only the house across the lane sets it a limit. Florence had no eaves at all where people walk from wall to wall) */, over = (i: number): number => (ends.has(i) ? 0 : edges[i].beside > top - 2.2 || air(edges[i]) < 0.6 ? (near && peak.has(i) && edges[i].beside < top - 0.35 ? Math.min(0.09, eaves) : 0) /* (a gable over a lower roof next door still has its edge) */ : Math.min(eaves, air(edges[i]) - 0.25, peak.has(i) ? Infinity : clear(edges[i])));
   // gables: an edge whose slope runs up to a single point can stand up straight to it instead
   const peak = new Map<number, [number, number]>(), apex = new Map<number, [number, number, number, number, number]>();
   if (shape === 'gabled') {
     const fit: [number, number][] = [], ring0 = h.rings[0].length / 2;
     for (let i = 0; i < ring0; i++) {
       const e = edges[i], a = edges[prev[i]], b = edges[next[i]], face = sk.faces[i];
-      if (hall && e.L > 15 && e.face === FRONT) continue;
+      if (hall && (e.L > 15 || h.eaved) && e.face === FRONT) continue;
       if (e.L < 2 || a.dx * e.dz - a.dz * e.dx < 0.85 || e.dx * b.dz - e.dz * b.dx < 0.85) { if (!(a.dx * e.dz - a.dz * e.dx < -0.85 && e.dx * b.dz - e.dz * b.dx < -0.85) || e.L < 2) continue; }
       const c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz;
       // a square's four slopes nearly meet; its slope is a gable's if its own top is short

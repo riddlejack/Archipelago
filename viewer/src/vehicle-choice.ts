@@ -104,7 +104,7 @@ export class Choice {
       l = from.map(([n, d]) => {
         const age = year - Math.max(d.year, Math.min(year, d.till ?? 0));
         // (where most cars are old, as in Havana, those of our grandfathers are still about)
-        return [n, d.share * (age < -3 ? 0 : age > 38 && old > 0.6 ? (age > 60 ? 5 : 1.2) : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
+        return [n, d.share * (age < (d.till ? 0 : -3) ? 0 : age > 38 && old > 0.6 ? (age > 60 ? 5 : 1.2) : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
       });
       if (!l.some(([, w]) => w > 0)) { if (!any) continue; l = [[from.reduce((a, b) => (a[1].year < b[1].year ? a : b))[0], 1]]; }
       break;
@@ -128,10 +128,13 @@ export class Choice {
       // where there is but one design of a kind, half of them are of another kind as long, or a street of 1995 is a row of one estate car
       if (this.designs(kind).length < 2 && KERB.has(kind) && r() < 0.5) design = this.kindred(kind, r) ?? design;
       this.seen.set(seed, (k = { design, wheel, second: which?.[2] ? hex(which[2]) : -1 }));
+      this.own(k);
       if (this.seen.size > 4000) this.seen.clear();
     }
     return k;
   }
+
+  private own(k: Look): Look { const s = this.index[k.design]?.second; if (s && k.second < 0) k.second = hex(s); return k; }
 
   /** The looks of cars that stand: one whose like stands within sight of it already draws again, a few times over, since chance alone puts
    *  twins side by side far more often than anybody believes. A cab or a bus stays what it is. */
@@ -139,7 +142,7 @@ export class Choice {
     const cells = new Map<string, { x: number; z: number; design: string }[]>(), cell = (x: number, z: number): string => `${Math.floor(x / sight)},${Math.floor(z / sight)}`;
     return list.map((c) => {
       const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cells.get(cell(c.x + i * sight, c.z + j * sight)) ?? [])).filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < sight);
-      const look = this.look(c.kind, c.seed), from = this.designs(c.kind), like = (d: string): number => near.reduce((n, o) => n + (o.design === d ? 1 : 0), 0);
+      const look = this.look(c.kind, c.seed), first = look.design, from = this.designs(c.kind), like = (d: string): number => near.reduce((n, o) => n + (o.design === d ? 1 : 0), 0);
       if (from.length > 1 && !HEAVY.has(c.kind) && c.kind !== 'taxi') {
         const r = dice(c.seed, 0x3c6ef372);
         for (let i = 0; i < 6 && like(look.design); i++) { const d = draw(from, r()); if (like(d) < like(look.design)) look.design = d; }
@@ -150,6 +153,8 @@ export class Choice {
         for (let i = 0; i < 8 && like(look.design); i++) { const d = this.kindred(c.kind, r); if (d && like(d) < like(look.design)) look.design = d; }
       }
       const at = cell(c.x, c.z);
+      if (look.design !== first && this.index[first]?.second) look.second = -1;
+      this.own(look);
       if (!cells.has(at)) cells.set(at, []);
       cells.get(at)!.push({ x: c.x, z: c.z, design: look.design });
       return look;

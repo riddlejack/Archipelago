@@ -169,6 +169,8 @@ def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
 
 def beneath(p: dict, bell: dict | None) -> dict:
     """What the hall of a building p is like whose clock tower is `bell`: built with it, a few tall floors of the same stone under a steep roof. Bruges' had fronts of glass."""
+    if p.get("class") == "townhall" and spired(p):  # (Brussels' was a palace with columns, and its spire hung in the air above it)
+        return dict(castle=True, range=True, roof_shape="hipped")
     if bell is None or civic(p):
         return {}
     return dict(castle=True, range=True, height=float(np.clip(p.get("height") or 0, 15.5, 19)), num_floors=None, roof_shape=p.get("roof_shape") if p.get("roof_shape") not in (None, "flat") else "hipped",
@@ -198,12 +200,9 @@ def signed_halls(w) -> int:
     return n
 
 
-def under_the_bell(p: dict, sub: list, cc: str) -> list:
-    """The parts of a hall with a belfry: the great one of which nobody wrote down a height is the hall itself, tall floors under a steep roof (Brussels' was a flat box)."""
-    if (bell := next((q for q, g in sub if clocked(p, q, g, cc)), None)) is None or cc in NEW:
-        return sub
-    bare = lambda q, g: g.area > 200 and not (q.get("height") or q.get("num_floors") or q.get("min_height") or q.get("roof_shape"))
-    return [({**q, **beneath(dict(q, subtype=None, **{"class": None}), bell)} if bare(q, g) else q, g) for q, g in sub]
+def spired(p: dict) -> bool:
+    """A slender tower with a pointed roof that rises far above houses, drawn among the parts of the building p."""
+    return any((q.get("height") or 0) > 45 and g.area < 260 and q.get("roof_shape") in ("pyramidal", "cone") for q, g in p.get("parts") or [])
 
 
 def town_halls(w, raw) -> int:
@@ -212,6 +211,10 @@ def town_halls(w, raw) -> int:
     cc, n = w.place.get("cc") or "", 0
     holy = [g for p, g, near, *_ in raw if near and p.get("class") in ("church", "cathedral", "chapel") and g.area > 250]
     for i, (p, g, near, *rest) in enumerate(raw):
+        if near and cc not in NEW and p.get("class") == "townhall" and spired(p):
+            stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c3b698" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
+            raw[i] = ({**p, **stone, "parts": [({**({"castle": True} if (q.get("height") or 0) > 20 else {}), **stone, **q}, h) for q, h in p["parts"]]}, g, near, *rest)
+            n += 1
         if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue
         q = {**p, "class": "townhall", "subtype": "civic"}
@@ -411,6 +414,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not domed and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
+        if k == "palace" and c == "townhall" and cc not in NEW and spired(p):
+            k = None  # older than columns: a hall under a belfry is put up part by part
         if k == "palace" and p.get("facade_material") in fa.LATELY and OFFICES.search(p.get("name") or ""):
             k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
         if k == "palace" and own == "palace" and cc == "IT" and A < 6000 and not p.get("parts") and w.place.get("locality") not in ("Venice", "Venezia") and fa.TOWN_PALACE.match(p.get("name") or ""):

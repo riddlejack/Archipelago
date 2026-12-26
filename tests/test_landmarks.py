@@ -505,7 +505,10 @@ def test_an_old_town_s_civic_house_under_a_belfry_is_its_town_hall():
     assert landmarks.signed_halls(SimpleNamespace(place={"cc": "BE"}, data={"near": {"building": [hall], "building_part": [spire]}})) == 1 and hall.props["class"] == "townhall" and hall.name
     young = make()
     assert landmarks.signed_halls(SimpleNamespace(place={"cc": "US"}, data={"near": {"building": [young], "building_part": [spire]}})) == 0 and young.name is None
-    shaft, body = ({"height": 37.0}, shapely.box(18, 0, 27, 9)), ({"id": "b"}, shapely.box(0, 0, 45, 32))
-    said = landmarks.under_the_bell(hall.props, [shaft, body], "BE")
-    assert said[0] == shaft and said[1][0]["castle"] and said[1][0]["height"] > 15 and said[1][0]["roof_shape"] == "hipped"
-    assert landmarks.under_the_bell(hall.props, [body], "BE") == [body]
+    shaft, body, top = ({"height": 37.0}, shapely.box(18, 0, 27, 9)), ({"id": "b"}, shapely.box(0, 0, 45, 32)), (spire.props, spire.geom)
+    raw = [({**hall.props, "parts": [shaft, body, top]}, hall.geom, True)]
+    assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), raw) == 1
+    said = raw[0][0]
+    assert all(q["facade_material"] == "stone" for q, _ in said["parts"]) and [bool(q.get("castle")) for q, _ in said["parts"]] == [True, False, True] and landmarks.beneath(said, None)["roof_shape"] == "hipped"
+    raw = [({**hall.props, "parts": [shaft, body]}, hall.geom, True)]
+    assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), raw) == 0
