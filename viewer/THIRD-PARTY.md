@@ -40,3 +40,8 @@ made of it. Not in this repository: `site/tools/network.mjs` fetches it.
 
 https://github.com/mit-han-lab/efficientvit (Cai et al. 2023), Apache License 2.0, weights from https://huggingface.co/han-cai/efficientvit-seg (`efficientvit_seg_b1_ade20k.pt`).
 Changed: turned into ONNX, its 150 answers added up to five (sky, houses, trees and hills, road and grass, water), its numbers kept in 16 bits. In this repository as `site/nets/kinds.onnx`.
+
+## GeoCalib, lens and tilt of a photo
+
+https://github.com/cvg/GeoCalib (Veicht, Sarlin, Lindenberger, Pollefeys 2024, ETH Zurich), Apache License 2.0, as turned into ONNX by https://huggingface.co/mprib/geocalib-fields-onnx.
+Changed: its numbers packed to eight bits. In this repository in two pieces as `site/nets/lens.onnx.0` and `site/nets/lens.onnx.1`.

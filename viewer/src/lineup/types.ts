@@ -1,3 +1,4 @@
+import type { Lensed } from './lens';
 // What goes into the finding of a photo's exact camera, and what comes out.
 
 /** Heights on a square grid: point (i, j) lies at x0 + i * step east and z0 + j * step south. NaN where there is nothing. */
@@ -59,6 +60,8 @@ export interface Lined extends Settled {
   loose: number;
   /** where the spot was known to 40 m and the direction roughly, and the answer is not sure: the best turn, tilt and lens from that spot, a few meters at most away from it. `sum` over 2 is good, `told` as above */
   held: (Settled & { sum: number; told: number }) | null;
+  /** the numbers behind `sure` */
+  signs: Record<string, number>;
   /** other cameras worth offering, best first */
   others: Placed[];
   /** whether the depth network took part */
@@ -74,6 +77,8 @@ export interface Reading {
   sky: Uint8Array;
   /** what every pixel shows, on its own grid: how likely it is KINDS in turn (they need not add up to 1: people, cars and the like are none of them); null without that network */
   shows?: { w: number; h: number; map: Float32Array; /** how much of that to believe, 1 if not said */ trust?: number } | null;
+  /** what the lens can be and the tilt that goes with each, with the third network */
+  lens?: Lensed | null;
   /** the horizon as the near ground tells it, with the network */
   level?: { share: number; row: number; slope: number } | null;
   /** the lowest row of the open sky in each column of the photo's own pixels, NaN where there is none */
