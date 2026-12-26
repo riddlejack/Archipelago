@@ -79,7 +79,7 @@ function measure(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, { of, own, s
 /** What the pavements and the ground learn from the yards: where in `Kerbs.p` a pavement goes on level, for it meets some of them, and the classes as they are then. */
 export interface Trim { level: Uint32Array<ArrayBuffer>; of: Uint8Array<ArrayBuffer> }
 /** What is left over at the yards' edge is ground like that beside it. The yards themselves are laid by `rest`, from the ground as it was before. */
-function trim(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, habit: Pick<Habit, 'one'> & { cast: boolean }, y: Yard, { walk, yard, all, cell, level }: ReturnType<typeof measure>): Trim {
+function trim(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, habit: Pick<Habit, 'one' | 'setts' | 'brick'>, y: Yard, { walk, yard, all, cell, level }: ReturnType<typeof measure>): Trim {
   const { own, solid, n } = y, of = y.of.slice() as Uint8Array<ArrayBuffer>, meets: number[] = [];
   // a pavement goes on level where it meets some of this
   for (const [first, many] of k.runs) for (let o = first * POINT; o < (first + many) * POINT; o += POINT) if (k.p[o + 10] > 0.05 && k.p[o + 7] < 0.5) {
@@ -91,13 +91,13 @@ function trim(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, habit: Pick<Hab
     for (let d = 1, q: number | undefined; d < 6 && q === undefined; d++) { q = [o - d, o + d, o - d * n, o + d * n].find((e) => SOFT.has(of[e])); if (q !== undefined) of[o] = all[o] < 0.5 ? of[q] : 0; } // (under the slabs' own edge bare soil, for no grass comes up through them)
   }
   // under all that an old town has no slabs of concrete, which would show in every gap
-  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = habit.cast ? ASPHALT : COBBLE; } // (where blocks are cast it is old tar; Holland's are bricks, and its squares showed black tears)
+  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = habit.setts === BLOCKS && !habit.brick ? ASPHALT : COBBLE; } // (where blocks are cast it is old tar)
   return { level: new Uint32Array(meets), of };
 }
 
 /** The yards as squares, to go after the `base` corners there are. `lanes`: the streets without a pavement; `luck`: a number for the quarter a spot lies in, for what lies side by side was mostly laid alike.
  *  The longest single step of a draft, and nothing in it hangs on anything but this: a job for somebody else (helper.ts). */
-export function rest(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, lanes: Lane[], habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint'> & { cast: boolean }, base: number, y: Yard, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number, squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] = [], /** hears long before the rest what `trim` finds */ told?: (t: Trim) => void): { at: Float32Array; index: Uint32Array } | null {
+export function rest(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, lanes: Lane[], habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint' | 'setts' | 'brick'>, base: number, y: Yard, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number, squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] = [], /** hears long before the rest what `trim` finds */ told?: (t: Trim) => void): { at: Float32Array; index: Uint32Array } | null {
   const { half, n, own } = y, m = measure(k, y), { cells, walk, yard, all, edge, cell, smooth, level } = m, at: number[] = [], index: number[] = [];
   told?.(trim(k, habit, y, m));
   const stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];

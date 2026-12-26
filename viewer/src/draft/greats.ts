@@ -1,10 +1,11 @@
 // WHAT A TOWN IS KNOWN BY. A dome or a tower at the end of a street tells in one second where one is, and so does the front of a great house seen over the square before
 // it. The map tells which house that is by the number of languages that have a name for it; the streets that lead to it and the squares are on it too.
 import type { ViewDoc } from '../load';
+import { lie, tipOf } from './capitols';
 import { within, type Plot, type Shape } from './plot';
 
 /** `tips`: where it is tallest, and how tall it is there */
-interface Great { x: number; z: number; high: number; wide: number; fame: number; name: string; tips: [x: number, z: number, high: number][]; ids: Set<string> }
+interface Great { x: number; z: number; high: number; wide: number; fame: number; name: string; tips: [x: number, z: number, high: number][]; ids: Set<string>; /** a capitol: its outline (capitols.ts) */ seat?: ArrayLike<number> }
 interface Wall { x: number; z: number; r: number; p: ArrayLike<number>; top: number; id: string }
 type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>;
 type Found = ViewDoc & { worth: number };
@@ -29,12 +30,14 @@ function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
     if (s.kind !== 3 || !s.p.length || s.props.is_underground === true) continue;
     const p = s.p[0], id = String(s.props.id ?? s.id);
     if (Math.hypot(p[0], p[1]) > 900) continue;
-    const [x, z, r] = middle(p), mine = (parts.get(id) ?? []).filter((q) => q.p[0]), tall = (q: Shape): number => n0(q.props.height) || n0(q.props.num_floors) * 3.4, told = Math.max(tall(s), ...mine.map(tall));
+    const [x, z, r] = middle(p), mine = (parts.get(id) ?? []).filter((q) => q.p[0]), name = String(s.props['@name'] ?? ''), dome = tipOf(plot, name, x, z), tall = (q: Shape): number => n0(q.props.height) || n0(q.props.num_floors) * 3.4, told = Math.max(tall(s), ...mine.map(tall));
     walls.push({ x, z, r, p, top: Math.max(6, Math.min(told || (plot.old && r > 5 ? 14 : 9), 40)) /* (an old town's houses have four floors and a roof where nobody has counted: Cologne's spires were to be seen over them on paper only) */, id });
+    // (the map has Atlanta's at 29 metres, and only one language for it; it is drawn with its dome, and what the town is known by)
+    if (dome && r > 20) { greats.push({ x, z, high: dome, wide: r, fame: 16, name, tips: [[x, z, dome]], ids: new Set([id]), seat: p }); continue; }
     const kind = [s.props.class, s.props.subtype].map((v) => String(v ?? '')), fame = Math.max(tongues(s), ...mine.map(tongues)), grand = kind.some((k) => GRAND.test(k));
     if (r < 9 || (grand ? fame < 2 && r < 22 : fame < 5)) continue;
     const high = told || Math.min(30, 8 + r * 0.6), tips = mine.filter((q) => tall(q) > 0.6 * high).map((q): [number, number, number] => { const [a, b] = middle(q.p[0]); return [a, b, tall(q)]; });
-    greats.push({ x, z, high, wide: r, fame: fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name: String(s.props['@name'] ?? ''), tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
+    greats.push({ x, z, high, wide: r, fame: fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
   }
   return { greats, walls };
 }
@@ -159,6 +162,24 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         if (best && worth <= best.worth) continue;
         best = { ...v, y: +y.toFixed(2), name: g.name ? `Over the square to ${g.name}` : 'Over the square', great: spot(g, 16), score: +worth.toFixed(2), worth };
       }
+    }
+  }
+  // ---- up the walk to a capitol's front: its dome in the middle, a wing on either hand
+  // (after the avenue that ends in it, where there is one: Austin's Congress Avenue says more than the lawn)
+  for (const g of greats) {
+    if (!g.seat || (best && best.name.startsWith('Along ') && best.worth >= 2 && g.name && spot(g, 8)[0] === best.great?.[0])) continue;
+    const { way, long, deep } = lie(g.seat), by = walls.filter((w) => Math.hypot(w.x - g.x, w.z - g.z) < 3 * g.high + w.r), foot = plot.ground(g.x, g.z);
+    for (const [ox, oz, off] of [[-way[1], way[0], deep], [way[1], -way[0], deep], ...(deep > 0.85 * long ? [[way[0], way[1], long], [-way[0], -way[1], long]] : [])]) for (let d = Math.max(1.45 * g.high, 0.5 * off + 40); d < 2.7 * g.high; d += 7) for (const aside of [0, 5, -5]) {
+      const x = g.x + ox * d - oz * aside, z = g.z + oz * d + ox * aside;
+      if (Math.max(Math.abs(x), Math.abs(z)) > 470 || by.some((w) => Math.hypot(w.x - x, w.z - z) < w.r + 4 && within([w.p], x, z))) continue;
+      const y = plot.ground(x, z) + 1.62, up = rise(plot, g, x, z, y), l = Math.hypot(g.x - x, g.z - z), ux = (g.x - x) / l, uz = (g.z - z) / l;
+      let worth = fame(g) * Math.min(1, up / 24) * (up > 33 ? 0.8 : 1), seen = 0;
+      if (best && worth <= best.worth) continue;
+      for (const a of [-0.3, 0, 0.3]) for (const [h, k] of [[0.25, 0.13333], [0.8, 0.2]]) seen += free(x, z, y, g.x - uz * a * long, g.z + ux * a * long, foot + g.high * h, g, by) ? k : 0;
+      const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux, uz), pitch: tilt(up, 3) };
+      worth *= seen ** 1.5 * leaves(x, z, ux, uz, d - 0.5 * off, 0.2, (foot + 0.4 * g.high - y) / l) * Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.8 : 1);
+      if (best && worth <= best.worth) continue;
+      best = { ...v, y: +y.toFixed(2), name: `Before the ${g.name.replace(/^the /i, '')}`, great: spot(g, 16), score: +worth.toFixed(2), worth };
     }
   }
   if (!best) return null;

@@ -62,9 +62,9 @@ const NUMBER = '[-+]?\\d{1,3}[.]\\d+', PAIR = new RegExp(`(${NUMBER})\\s*°?\\s*
 export function guesses(answer: string): Guess[] | 'ask' | null {
   const out: Guess[] = [];
   if (answer.includes(NAMED)) return null; // (the second question, pasted by mistake)
-  for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\bPLACE\s)/)) {
+  for (const raw of answer.replace(/[\u2212\u2013]/g, '-').split(/\n|(?=\b(?:PLACE|LINE|ACROSS|HIGH)\s)/)) {
     const line = raw.replace(/[*`_]/g, ''), p = PAIR.exec(line);
-    if (!p || line.includes('12.34567, -98.76543')) continue;
+    if (!p || line.includes('12.34567, -98.76543') || /^\s*(LINE|ACROSS|HIGH)\b/i.test(line)) continue; // (points of the far land's edge look like places)
     const lat = +p[1] * (p[2]?.toUpperCase() === 'S' && +p[1] > 0 ? -1 : 1), lon = +p[3] * (p[4]?.toUpperCase() === 'W' && +p[3] > 0 ? -1 : 1);
     if (Math.abs(lat) > 85 || Math.abs(lon) > 180) continue;
     let rest = line.slice(p.index + p[0].length);
@@ -73,7 +73,7 @@ export function guesses(answer: string): Guess[] | 'ask' | null {
     const share = take(/(\d+(?:[.]\d+)?)\s*(?:%|percent)/i), far = take(/(\d+(?:[.]\d+)?)\s*(km|kilomet\w*|m|met\w*)\b/i) ?? take(/^[\s|,;:(]*(\d+(?:[.]\d+)?)(?=\s*(?:[|,;)]|$))/), radius = far ? +far[1] / (/^m/i.test(far[2] ?? '') ? 1000 : 1) : 5;
     const name = rest.replace(/^[\s|,;:()\u2014-]+|[\s|,;:(\u2014-]+$/g, '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').slice(0, 80);
     if (out.some((g) => Math.hypot(g.lat - lat, g.lon - lon) < 1e-4)) continue;
-    out.push({ lat, lon, radius: Math.min(500, Math.max(0.02, radius)), chance: share ? Math.min(1, +share[1] / 100) : 0, name, ...(within <= 90 ? { bearing: +way![1] % 360, within: Math.max(10, within) } : {}) });
+    out.push({ lat, lon, radius: Math.min(500, Math.max(0.005, radius)), chance: share ? Math.min(1, +share[1] / 100) : 0, name, ...(within <= 90 ? { bearing: +way![1] % 360, within: Math.max(10, within) } : {}) });
   }
   if (out.length) return out.slice(0, 5).map((g, i, all) => ({ ...g, chance: g.chance || 0.5 / all.length / (i + 1) }));
   return !answer.includes(EXAMPLE) && /\bask me\b/i.test(answer) ? 'ask' : null; // (the question itself, pasted by mistake, is no answer)

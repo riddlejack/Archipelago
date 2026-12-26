@@ -315,7 +315,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
-          if (stone !== TAR && stone !== COBBLES && flag >= 0) gutter(bands, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
+          if (stone !== TAR && stone !== COBBLES && flag >= 0) gutter(bands, h, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
@@ -326,12 +326,13 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
 
 /** Where the rain runs off such a street: a line of flat stones down its middle, or in a broad one two of them, a few steps from the houses on either hand. They keep
  * straight, and stop where another street comes in. `flag`: the stone they are of. */
-function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
+function gutter(out: Kerbs, h: Habit, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
   const mid = [0, 1].map((k) => median(sides[k].slice(a, b))), all = mid[0] + mid[1];
   if (all < 2.6 || all > 17) return;
   const shade = (tint[0] + tint[1] + tint[2]) / 3, pale = shade > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325].map((v) => v * (shade > 0.16 ? 0.62 : 0.5)) /* (among Rome's black setts so pale a line looks like a driver's dash) */, lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
-  // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter)
-  const walks = all > 7.4 ? lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: stone === flag ? SETTS : flag, hue: tint.map((v) => Math.min(0.46, v * (stone === flag ? 0.8 : 1.22) + 0.015)) }; }).filter((q) => q.W > 0.9) : [];
+  // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter.
+  //  Where slabs are the town's stone it is the lane that is of setts, north of the Alps; Italy and France lay theirs alike from wall to wall. Holland has bricks on either hand too, grayer ones)
+  const walks = all <= 7.4 ? [] : stone === flag ? (h.carts ? [{ t: (lines[0] + lines[1]) / 2, W: lines[1] - lines[0] - w, laid: SETTS, hue: h.sett ?? tint.map((v) => v * 0.78) }] : []) : lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: h.brick ? BLOCKS : flag, hue: h.brick ? [0.172, 0.139, 0.12] : tint.map((v) => Math.min(0.46, v * 1.22 + 0.015)) }; }).filter((q) => q.W > 0.9);
   for (const { t, W, laid, hue } of [...walks, ...lines.map((t) => ({ t, W: w, laid: flag, hue: walks.length ? [0.2, 0.197, 0.19] : pale }))]) for (let i = a; i < b;) {
     const fits = (k: number): boolean => t - W / 2 > -sides[0][k] + 0.5 && t + W / 2 < sides[1][k] - 0.5 && !meets(at[k][0], at[k][1]);
     if (!fits(i)) { i++; continue; }
