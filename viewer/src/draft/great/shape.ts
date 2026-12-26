@@ -23,8 +23,8 @@ export function tidy(r: readonly P2[], tol = 0.12): P2[] {
 /** A tooth on the outline: a buttress, a pier, a turret. Where on the wall it stood (middle of its foot), which way it points, its width and depth. */
 export interface Tooth { x: number; z: number; nx: number; nz: number; wide: number; deep: number }
 /** Takes the teeth off an outline (seen from above, x to z) and says where they were: small things that stand out from a wall which goes on behind them. */
-export function shave(ring: readonly P2[], wide = 4.2, deep = 5): { ring: P2[]; teeth: Tooth[] } {
-  let q = [...ring]; const teeth: Tooth[] = [], sign = Math.sign(area(q)) || 1;
+export function shave(ring: readonly P2[], wide = 4.2, deep = 5, inward = false): { ring: P2[]; teeth: Tooth[] } {
+  let q = [...ring]; const teeth: Tooth[] = [], sign = (Math.sign(area(q)) || 1) * (inward ? -1 : 1);
   for (let again = true, turns = 0; again && turns < 200 && q.length > 6; turns++) {
     again = false; const n = q.length;
     let best: { i: number; k: number; t: Tooth; cost: number } | null = null;
@@ -95,7 +95,7 @@ export function read(site: Site, way: 'east' | 'street' | number): Shape {
   let L = way === 'street' && slim > 1.15 ? look[look[0].long > look[1].long ? 1 : 0] : score(0) >= score(1) ? look[0] : look[1];
   if (typeof way === 'number') { const m = ((way - 90) * Math.PI) / 180; const c = (l: (typeof look)[0]): number => Math.abs(Math.cos(l.a - m)); L = c(look[0]) > c(look[1]) ? look[0] : look[1]; }
   // which end is the front: of a church the one across from its apse, and the axis goes through that apse, whatever cloisters lean on it
-  let flip = false, sure = false; const { ring: bare, teeth } = shave(ring);
+  let flip = false, sure = false; const { ring: toothless, teeth } = shave(ring), bare = way === 'east' ? shave(toothless, Math.min(5.5, Math.sqrt(A) * 0.09), 7, true).ring : toothless; // (a slot between two piers of a front is no way in: the wall behind it is the church's)
   if (way === 'east') {
     const best = [...apses(bare), ...apses(tidy(bare, Math.sqrt(A) * 0.022))].map((p) => { const k = Math.abs(p.ax * look[0].ax + p.az * look[0].az) > 0.7 ? 0 : 1, l = look[k], d = p.ax * l.ax + p.az * l.az, t = p.z * l.ax - p.x * l.az; return { p, k, d, t, v: p.r / Math.sqrt(A) * 6 + p.ax * 0.8 + (l.long / look[1 - k].long - 1) * 0.7 - (Math.abs(t - l.mid) / (l.t1 - l.t0)) * 2.2 * l.even ** 3 }; }).filter((q) => Math.abs(q.d) > 0.94 && q.p.r > Math.sqrt(A) * (look[q.k].long < look[1 - q.k].long * 0.85 ? 0.13 : 0.055)).sort((a, b) => b.v - a.v)[0];
     if (best && best.v > -0.4) { L = look[best.k]; const e = (m: number): number => Math.abs(m - L.mid); if (e(best.t) > 1.2) L = { ...L, mid: best.t }; flip = best.d < 0; sure = true; }

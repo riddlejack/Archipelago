@@ -9,7 +9,7 @@ import { Decks } from '../decks';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
-import { FIRST, follow as filled, greats, seated } from './great/find';
+import { FIRST, follow as filled, greats, learn, seated } from './great/find';
 import { listed } from './great/known';
 import { type Made as Standing, cleared, handmade, instead, roadway, stood } from './made';
 import { SHOWN, known, recall } from './moots-known';
@@ -598,7 +598,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const housedBy = await housing;
   map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
   // ---- its great buildings, by rule, beside the rest
-  const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]), grand = greats(map, list, frame, kit.cc, REACH, free_), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l) => (l.length ? o.lend('great', l.map(({ site, fine }) => ({ site, fine }))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
+  const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]), grand = greats(map, list, frame, kit.cc, REACH, free_), learned = learn(grand, list), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l, i) => (l.length ? (i ? Promise.resolve() : learned).then(() => o.lend('great', l.map(({ site, fine }) => ({ site, fine })))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
