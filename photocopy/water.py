@@ -8,6 +8,7 @@ colour is what the satellite saw. Nobody measured the beds, and the receipt says
 
 from __future__ import annotations
 
+import functools
 import math
 from datetime import timezone
 
@@ -390,7 +391,7 @@ def _masoned(q, town=False) -> bool:
 
 def _bodies(w):
     """What the map calls water: standing and running polygons, and the sea."""
-    out, ocean, seen = [], None, set()
+    out, seas, seen = [], [], set()
     g = w.grids[2]
     box = shapely.box(-g.half, -g.half, g.half, g.half)
     pools = lambda f: f.props.get("class") in ("swimming_pool", "pool")
@@ -408,7 +409,7 @@ def _bodies(w):
             if named or (f.props.get("is_salt") and f.geom.area > 5e6):
                 lies = _lies(w, f.geom)  # (the ground of a sea may be its bed)
                 if lies < 12 and (named or lies > -12):
-                    ocean = f.geom if ocean is None else ocean.union(f.geom)
+                    seas.append(f.geom)  # (joined at once, below: one by one, a sea of a thousand islands was cut anew by every bay)
                     continue
                 if named:  # an arm of a lake up in the hills is a "bay" too, and lies in the lake's own outline
                     continue
@@ -432,6 +433,7 @@ def _bodies(w):
     out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    ocean = (seas[0] if len(seas) == 1 else shapely.union_all(seas)) if seas else None
     if ocean is not None:
         ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
     return _joined(_of_the_river(out), lines), ocean
@@ -457,6 +459,8 @@ def _of_the_river(out: list) -> list:
 def _lies(w, geom) -> float:
     """Metres over the sea of the ground that an outline has within our reach, as a rule."""
     g = w.grids[2]
+    if shapely.get_num_coordinates(geom) > 5000:  # (what an outline does within a cell says nothing here, and each of a million corners is walked)
+        geom = geom.simplify(g.cell / 4, preserve_topology=False)
     m = surface.rasterize([(geom, 1)], g, all_touched=True) > 0
     if not m.any():
         return 0.0
@@ -537,10 +541,10 @@ def _tidal(w, out: list, ocean):
 def _seamed(shapes: list, wide: float = 3.0):
     """One outline of several, without the slit between two that were drawn along each other. (Every other shore stays where it is: made broader all round, the water took its quays and ate up narrow piers.)"""
     whole, r = shapely.union_all(shapes), wide / 2 + .1
-    slits = []
+    slits, sound = [], functools.cache(lambda j: shapely.make_valid(shapes[j]))
     for i, a in enumerate(shapes[1:], 1):
         about = a.buffer(2 * wide)
-        by = [q for q in (shapely.make_valid(b).intersection(about) for j, b in enumerate(shapes) if j != i and b.dwithin(a, wide)) if not q.is_empty and q.intersection(a).area < .5 * a.area]
+        by = [q for q in (sound(j).intersection(about) for j, b in enumerate(shapes) if j != i and b.dwithin(a, wide)) if not q.is_empty and q.intersection(a).area < .5 * a.area]
         if by:
             here = whole.intersection(about)
             slit = here.buffer(r, join_style="mitre").buffer(-r, join_style="mitre").difference(here)

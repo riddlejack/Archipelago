@@ -416,7 +416,7 @@ def build_one(j: Job):
             house = Mesh()
             house.lie, house.hour, house.bricks = lie, j.hour, M
             stand(replace(j, family=only), house, blocks, rng)
-            return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None, []) if M.T else None
+            return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None) if M.T else None
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     elif j.near and M.T and j.family.skin in (fa.ASHLAR, fa.RUBBLE, fa.BRICK, fa.DRYSTONE) and "eastern" not in j.tags:  # the ledges of an old church or a castle have left their marks on it
@@ -424,7 +424,7 @@ def build_one(j: Job):
         soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items, j.tags.get("towers"), M.__dict__.get("coats") or []
+    return *M.arrays(), *done, M.items, j.tags.get("towers"), j.tags.get("stones"), M.__dict__.get("coats")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -892,7 +892,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     else:
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     if style.get("gevel"):
-        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), f.name == "canal house" and style["chance"][5] < .85)
+        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0))
     else:
         for a in range(len(ts) - 1):
             M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
@@ -1435,16 +1435,19 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     nv = nt = nr = 0
     things: list[tuple] = []
     told: dict = {}
-    coats: list[tuple] = []
+    coats: list[tuple] = []  # and of any other (coats.py)
+    stones: dict = {}  # storeys of another stone (flanks.storeys)
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat, items, towers, worn = r
+        P, N, U, K, R, T, rows, top, seen, flat, items, towers, *more = r
+        if more and more[0]:
+            stones[key] = more[0]
+        coats += [(len(out["facts"]), c[:6], c[6]) for c in (more[1] if len(more) > 1 else None) or []]
         if towers and j.near and j.laser is None:
             told[key] = towers
         i = len(out["facts"])
         things += items
-        coats += [(i, c[:6], c[6]) for c in worn]
         rng = np.random.default_rng(j.seed + 1)
         rows[:, 0] = i
         pitched = bool((K == PITCHED).any())
@@ -1462,7 +1465,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, coats=coats)
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, stones=stones, coats=coats)
 
 
 def _twice(parts: dict, whole: list) -> set:
@@ -1682,7 +1685,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                     made[q["facade_material"]] = made.get(q["facade_material"], 0) + g.area
             most = p.get("facade_material") or max(made, key=made.get, default=None)
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
-                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14 and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
+                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > (max(14, .06 * poly.area) if k[0] == "r" else 14) and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
                     p[k] = max(t)[1]
             if p.get("what") == "church" and not p.get("roof_color") and _slate(p.get("facade_color")):  # nobody builds a church of blue-gray stone: that is its roof's, told of a part that is mostly roof (Utrecht's Dom)
                 p["roof_color"] = p.pop("facade_color")

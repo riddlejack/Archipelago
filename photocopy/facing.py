@@ -138,6 +138,11 @@ def dress(w, doc: dict, out) -> int:
             worn[k, tuple(c)] = fit
             if fit:
                 much[fit[0]] = much.get(fit[0], 0) + .3 * seen[i]
+    # and a tower's upper storeys may be of cut stone on a shaft of brick
+    upper = {i: suited("ashlar", faces[i], cc, OLD) for i, s in enumerate(m["spans"]) if s[0] in (m.get("stones") or {})}
+    for i, fit in upper.items():
+        if fit:
+            much[fit[0]] = much.get(fit[0], 0) + .4 * seen[i]
     total = sum(much.values()) or 1
     held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST * total][:MOST]
     all_ = kinds()
@@ -185,6 +190,9 @@ def dress(w, doc: dict, out) -> int:
     laid = {i: [at[k][0], *(at[k][1][q] for q in ("metres", "depth", "level")), *((grits[0], grits[1]["metres"]) if grits else (0, 1))]
             for i, (_, fit) in bare.items() if (k := next((k for k in fit if k in at), None))}
     F, T = flanks.split(m, F, T, {i: c for i, (c, _) in bare.items()}, laid)
+    grits = at.get(GRIT.get("ashlar", "grit-stone") or "")
+    F, T = flanks.storeys(m, F, T, {i: [at[k][0], *(at[k][1][q] for q in ("metres", "depth", "level")), *((grits[0], grits[1]["metres"]) if grits else (0, 1))]
+                                    for i, fit in upper.items() if (k := next((k for k in fit if k in at), None))})
     F, T = coats.split(m, F, T, lambda skin, c: next(([at[k][0], *(at[k][1][q] for q in ("metres", "depth", "level")), *((g[0], g[1]["metres"]) if (g := at.get(GRIT.get(SKINS.get(int(skin)), "grit-stone") or "")) else (0, 1))]
                                                       for k in (*worn.get((int(skin), tuple(c)), ()), like.get(SKINS.get(int(skin)))) if k in at), None))
     m["facts"] = np.hstack([F, T])

@@ -30,7 +30,12 @@ Run `make PHOTO`. If the photo carries a location, that is settled. If it stops 
 
 1. Look at the photo. Read signs, name peaks and buildings, note which side of the road people drive on.
 2. If you can name the place, look its coordinates up. Aim for the spot the camera stood, not the thing it looks at. Within 15 metres is good; pass `--accuracy 60` if you are less sure.
-3. If you cannot, ask the person one question: "Where were you standing? A maps link or a street corner is enough." `--at` takes a pasted maps link.
+3. If you know only the area and there are hills, islands or a coast against the sky, let the land say where: name up to five places it may be, each with an honest radius in kilometres and a chance, and trace the far land's edge by eye (shares of the photo's width and height).
+
+       node tools/spot/spot.mjs PHOTO --place 47.1,12.7,15,60 --place 46.6,8.0,30,20 --about 67 --line "0,.31 .06,.29 .1,.33; .6,.30 .7,.27"
+
+   It finds the spot, often within a few hundred metres, and draws the land's line over the photo: open that picture and believe it only if the red line follows the hills dip for dip. Then `make PHOTO --at LAT,LON --accuracy 300 --bearing DEGREES`. (Needs `npm ci` in `viewer/` once.)
+4. If you still cannot say, ask the person one question: "Where were you standing? A maps link or a street corner is enough." `--at` takes a pasted maps link.
 
 Messaging apps strip locations and shrink photos. If there is no location, ask whether they have the original.
 

@@ -47,5 +47,5 @@ def split(m: dict, F: np.ndarray, T: np.ndarray, material) -> tuple[np.ndarray, 
     if not more:
         return F, T
     m["building"] = b
-    m["flanks"] = np.concatenate([np.asarray(m["flanks"], int) if len(F) > len(m["spans"]) else np.zeros(0, int), back]).astype(int)
+    m["flanks"] = np.concatenate([np.asarray(m.get("flanks", ()), int)[:len(F) - len(m["spans"])], back]).astype(int)
     return np.vstack([F, more]), np.vstack([T, mats])

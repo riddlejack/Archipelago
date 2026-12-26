@@ -13,7 +13,7 @@ import { draft, forget, from, ready, Rest, type Step, type Told } from './draft'
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
-import { guesses as places_, QUESTION } from './reveal/guesses';
+import { eyed, guesses as places_, QUESTION } from './reveal/guesses';
 import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
@@ -291,7 +291,7 @@ function asks(s: Shot): void {
     if (all === 'ask') { back(); lying.querySelector('p')!.prepend('Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this? '); return; }
     if (!all) { aside.textContent = field.value.trim() ? 'There is no place in that. It needs the lines that begin with PLACE.' : ''; return; }
     if (now) home();
-    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all })); // (the same photo, not a copy: the page lets go of the picture of any other)
+    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all, eyed: eyed(field.value) })); // (the same photo, not a copy: the page lets go of the picture of any other)
   };
   const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
   lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
@@ -399,7 +399,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
-    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = undefined; waits(photo); },
+    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = undefined; waits(photo); },
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,
   }) : null;

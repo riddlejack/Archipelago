@@ -1,6 +1,6 @@
 // What people's AIs answer to "where was this taken" (site/src/reveal/guesses.ts): are the places read out of it?
 //   node --experimental-strip-types --no-warnings tests/guesses.mjs
-import { guesses, QUESTION } from '../site/src/reveal/guesses.ts';
+import { eyed, guesses, QUESTION } from '../site/src/reveal/guesses.ts';
 const tests = [
   ['as asked', 'It is the bridge.\n\nPLACE 41.88880, -87.62420 | 0.1 km | 70 % | Michigan Avenue Bridge, Chicago, USA\nPLACE -33.85, 151.21 | 12 km | 20 % | Sydney', [[41.8888, -87.6242, 0.1, 0.7, 'Michigan Avenue Bridge, Chicago, USA'], [-33.85, 151.21, 12, 0.2, 'Sydney']]],
   ['all in one line, as some apps paste it', 'PLACE 41.88880, -87.62420 | 0.1 km | 70 % | Chicago PLACE 48.85, 2.35 | 3 km | 5 % | Paris', [[41.8888, -87.6242, 0.1, 0.7, 'Chicago'], [48.85, 2.35, 3, 0.05, 'Paris']]],
@@ -18,4 +18,7 @@ for (const [what, text, want] of tests) {
   if (!good) bad++;
   console.log(good ? 'good' : 'BAD ', what, good ? '' : JSON.stringify(got));
 }
+const e = eyed('PLACE 1.5, 2.5 | 1 km | 50 % | x\n**ACROSS 24**\nLINE 0,31 4,33.5; 60,30 64%, 29% 70,28\nThat is all.'), fine = JSON.stringify(e) === JSON.stringify({ across: 24, line: [[[0, 0.31], [0.04, 0.335]], [[0.6, 0.3], [0.64, 0.29], [0.7, 0.28]]] }), none = eyed('PLACE 1.5, 2.5 | 1 km | 50 % | x\nLINE none');
+console.log(fine ? 'good' : 'BAD ', 'the far land, traced', fine ? '' : JSON.stringify(e));
+if (!fine || none.line.length || none.across !== null) bad++;
 process.exit(bad ? 1 : 0);

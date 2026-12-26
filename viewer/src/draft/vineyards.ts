@@ -20,7 +20,7 @@ const falls = (plot: Plot): boolean => DOWN.test(plot.kit.cc) || (plot.kit.cc ==
 const bareIn = (plot: Plot): boolean => { const m = plot.frame.lat > 0 ? plot.kit.month : ((plot.kit.month + 5) % 12) + 1; return m > 10 || m < 4; };
 /** the grapes, from the time they colour to the harvest: white ones in the north, blue ones elsewhere */
 const ripe = (plot: Plot): [number, number, number] | null => { const m = plot.frame.lat > 0 ? plot.kit.month : ((plot.kit.month + 5) % 12) + 1; return m < 8 || m > 10 ? null : Math.abs(plot.frame.lat) > 47.2 ? [0.235, 0.260, 0.070] : [0.034, 0.028, 0.062]; };
-const LEAF: [number, number, number] = [0.068, 0.112, 0.033], WOOD: [number, number, number] = [0.115, 0.092, 0.072];
+const LEAF: [number, number, number] = [0.075, 0.105, 0.047], WOOD: [number, number, number] = [0.115, 0.092, 0.072];
 
 const area = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a / 2; };
 

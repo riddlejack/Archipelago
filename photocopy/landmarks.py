@@ -74,6 +74,8 @@ class Look:
     statues: bool = False
     grand: bool = False  # so large that it is dressed as a palace
     laid: bool = False  # its family's walls are already what the map says of them
+    storey: tuple = ()  # the stones of a tower's upper storeys, where they are not of what its shaft is of
+    dark: bool = False  # its clocks are black, their hands and hours gilt
     known: dict = field(default_factory=dict)  # what is on record of this one church (COUNTS)
 
 
@@ -1046,9 +1048,10 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
     if where in ("germany", "east_europe", "low"):
         brick = where == "low" and not (cc in ("BE", "LU") and area > 500 and (lon or 4) > 3.5) or where != "low" and lat > 52.5 and u < .7  # (Brabant and the Meuse built their great churches of pale sandstone: Brussels, Antwerp, Ghent; Flanders by the sea and Holland of brick)
         cath = where == "east_europe" and (u < .55 or latin)
-        f = replace(F, walls=("#8d4a38", "#9b5743", "#7d4436") if brick else ("#e9dcb8", "#efe6d0", "#e6c9a0", "#ece8dd") if cath else ("#c2b69f", "#b5a78c", "#cbbfa6"), skin=fa.BRICK if brick else fa.STUCCO if cath else fa.ASHLAR, trim=("#e4dccb", "#d8cdb6"), roof=("#8e5238", "#7d4634") if u < .5 and where != "low" else ("#4b4e54", "#55585c"), roof_skin=fa.TILE if u < .5 and where != "low" else fa.SLATE,
-                    accent=("#6f9a86", "#5f8a76", "#4b4e54") if where != "low" else ("#565a62", "#4b4e54", "#5f6368"))  # (the old churches of the Low Countries lie under slate and lead; a spire of theirs is green only where somebody says that it is of copper)
-        return Look("church", cap="baroque" if cath else pick("broach", "needle", "spire") if not brick else pick("broach", "spire"), slim=2.3 if cath else 3.4, stem=1.3, tower="twin" if big and u < .5 else "front", pitch=1.35, arch=2 if cath else 3, buttress=not cath, strips=cath, clock=True, sheet=cath or u > .6, aisles=big, rose=big and not cath, tall=1.1, order=cath and big, high=.58, spot=(lat, lon, cc)), f
+        dutch = brick and cc == "NL"  # gray-brown clay, sandstone from Bentheim on top of it, slate and lead: neither red walls nor green copper (Delft)
+        f = replace(F, walls=("#97806d", "#8e7664", "#a08975") if dutch else ("#8d4a38", "#9b5743", "#7d4436") if brick else ("#e9dcb8", "#efe6d0", "#e6c9a0", "#ece8dd") if cath else ("#c2b69f", "#b5a78c", "#cbbfa6"), skin=fa.BRICK if brick else fa.STUCCO if cath else fa.ASHLAR, trim=("#e4dccb", "#d8cdb6"), roof=("#8e5238", "#7d4634") if (tiled := u < .5 and not (dutch and big)) else ("#4b4e54", "#55585c"), roof_skin=fa.TILE if tiled else fa.SLATE,
+                    accent=("#6a6e73", "#5f6368", "#73777b") if where == "low" else ("#6f9a86", "#5f8a76", "#4b4e54"))
+        return Look("church", cap="baroque" if cath else pick("broach", "needle", "spire") if not brick else pick("broach", "spire"), slim=2.3 if cath else 3.4, stem=1.3, tower="twin" if big and u < .5 else "front", pitch=1.35, arch=2 if cath else 3, buttress=not cath, strips=cath, clock=True, sheet=cath or u > .6, aisles=big, rose=big and not cath, tall=1.1, order=cath and big, high=.58, spot=(lat, lon, cc), storey=("#c6bfad", "#4d4a46") if dutch else (), dark=dutch), f
     if where == "france":
         f = replace(F, walls=("#d6c9ad", "#cbbd9f", "#c2b08c"), trim=("#ddd1b8", "#d2c4a6"), roof=("#5b5f66", "#4b4e54") if lat > 46 else ("#a4603f", "#b0704c"), roof_skin=fa.SLATE if lat > 46 else fa.TILE)
         return Look("church", cap="flat" if big and u < .5 else "broach" if lat > 46 else "pyramid", slim=2.6 if lat > 46 else .8, stem=1.2, tower="twin" if big else pick("front", "beside", "back"), pitch=1.25 if lat > 46 else .55, arch=3 if big or u > .5 else 2, buttress=True, pins=big, aisles=big, rose=big or u > .7, bells=2, crown=False, cock=True, tall=1.15 if big else 1.0, hood=True), f
