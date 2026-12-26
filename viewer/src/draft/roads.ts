@@ -11,7 +11,7 @@ import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wi
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
-import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, fromOrbit, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, trodden, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
@@ -399,6 +399,13 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array, lay: LayYards): { kerbs: Promise<Files>; yards: Promise<Files> } => {
     // (where streets of stone come to one of tar the corners between them belong to neither: they are laid like the yards, or a coarse gray wedge would lie there)
+    const town = plot.seen && sq.at.length ? fromOrbit(open, sq.at, own, solid, HALF, N, plot.seen) : null;
+    // (a town buys its stone from one quarry: its lanes and yards too, if they were to be of the country's usual one)
+    if (town) {
+      for (const r of K.runs.slice(first)) if (H.tint.some((t) => t[0] === r[3] && t[1] === r[4] && t[2] === r[5])) for (let b = 0; b < 3; b++) r[3 + b] = town[b];
+      H.tint = [town];
+    }
+    if (sq.index.length) (files['p_squares.gzb'] as Float32Array).set(sq.at);
     let tarred = sheet;
     if (stoneOf.size && plot.living !== 'country') {
       const tar = (q: Way): boolean => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), by = new Field(low.filter((q) => !tar(q) && done.has(q)), []).sheet(HALF, N), own_ = new Field(low.filter(tar), []).sheet(HALF, N);

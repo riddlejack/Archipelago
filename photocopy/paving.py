@@ -1755,12 +1755,12 @@ def from_orbit(w, found: list) -> None:
     n = sat.shape[0]
     for q in getattr(p := shapely.union_all([shapely.make_valid(q).buffer(.4) for q in found]), "geoms", [p]):
         core = q.buffer(-5)
-        if core.area < 250:
+        if core.area < 400:
             continue
         on = surface.rasterize([(core, 1)], replace(g, n=n)) > 0
         c = sat[on].astype(float)
-        c = c[(c[:, 1] < 1.04 * c[:, 0]) & (c.sum(1) > .12)]
-        if len(c) * (2 * g.half / n) ** 2 < max(200, .4 * core.area):
+        c = c[(c[:, 1] < 1.04 * c[:, 0]) & (c.sum(1) > .2)]
+        if len(c) * (2 * g.half / n) ** 2 < max(400, .4 * core.area):
             continue
         light = c.sum(1)
         w.data["seen_stone"].append((q, tuple(float(v) for v in np.clip(np.median(c[light >= np.median(light)], 0), .04, .55))))
