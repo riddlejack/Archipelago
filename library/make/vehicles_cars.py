@@ -378,7 +378,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.165, bonne
         if garnish and k.lod > FAR:  # over the plate, with its lamps under it
             pts = [(x, yp + .098, -_deep(b, abs(x), yp + .098, -1) - .004) for x in np.linspace(-.30, .30, 5 if k.lod == NEAR else 3)]
             out.append((M.batch_boolean([M.batch_hull([box(.004, .024, .016, at=p) for p in q]) for q in zip(pts, pts[1:])], ADD), garnish, True, 1))
-        if box2 and year > 1985 and k.lod == NEAR and not rear and tail:  # the wiper on the back window
+        if box2 and max(year, more.get("till") or 0) > 1985 and k.lod == NEAR and not rear and tail:  # the wiper on the back window
             y0 = line(zr) + .075
             pts = [(x, y, -_deep(b, abs(x), y, -1) - .012) for x, y in ((.0, y0), (.20, y0 + .02), (.42, y0 + .015))]
             out += [(tube(pts, .007, 5), "plastic", True, NEAR), (box(.05, .035, .03, .008, at=(0, y0 - .01, pts[0][2] + .004), seg=6), "plastic", True, NEAR)]
@@ -476,7 +476,7 @@ def minivan():
 
 def square():
     """A saloon of the late eighties."""
-    return car("sedan", 1989, zf=2.30, zr=-2.38, axle=(1.34, -1.32), r=.31, tw=.195, half=.865, sill=.19, bonnet=(.745, .835, .895), cowl=(.98, .90), screen=(.30, 1.315), peak=(-.35, 1.395), glass=((-.95, 1.365), (-1.50, 1.02)), boot=.995,
+    return car("sedan", 1981, till=1991, zf=2.30, zr=-2.38, axle=(1.34, -1.32), r=.31, tw=.195, half=.865, sill=.19, bonnet=(.745, .835, .895), cowl=(.98, .90), screen=(.30, 1.315), peak=(-.35, 1.395), glass=((-.95, 1.365), (-1.50, 1.02)), boot=.995,
                belt=((.6, .90), (-1.2, .925)), face=(face_square, .70), tail=(tail_block, .82, dict(h=.17, u0=.40, u1=1.14)), pillars=(-.25, -1.00), tuck=(.34, .30), crown=.03, plan=(.07, .13, 6), rplan=(.06, .11, 6),
                nose=[(.18, 2.17), (.24, 2.25), (.36, 2.30), (.54, 2.30), (.575, 2.255), (.72, 2.235), (.78, 2.19), (.86, 2.02)], rump=[(.20, -2.24), (.28, -2.34), (.36, -2.38), (.55, -2.38), (.60, -2.32), (.75, -2.30), (.94, -2.28), (.985, -2.25)],
                bumper=(.33, .565), creases=[([(-2.3, .80), (2.1, .70)], .010, .03, .10, [(-2.3, .8), (2.1, .8)])], wheels=("w_steel", "w_cover"), share=1.0, modern=False, k_end=.025, k_corner=.08, soft=.4, lamp_u=.70)
