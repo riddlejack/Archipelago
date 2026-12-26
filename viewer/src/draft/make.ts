@@ -24,6 +24,7 @@ import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
 import { RINGS, byNow, dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
+import { arks } from './arks';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
@@ -565,6 +566,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   beaches(plot);
+  arks(plot);
   embank(plot);
   // ---- the hour: an afternoon of the kit's own month, the sun some way down
   const noon = noonOf(kit.month, lon);

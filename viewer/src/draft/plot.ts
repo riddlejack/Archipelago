@@ -54,7 +54,7 @@ export interface Garage { x: number; z: number; nx: number; nz: number; half: nu
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
 /** Water of the near square, on its cells. `level` counts only where `wet` does. */
-export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[]; /** the banks of rivers that are but lines on the map */ brooks?: Float64Array[]; /** where boats lie, and how long they are */ moored?: [number, number, number][]; /** what of the ground is a pier or a mole that stands in the water */ piers?: Uint8Array }
+export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[]; /** the banks of rivers that are but lines on the map */ brooks?: Float64Array[]; /** where boats lie, and how long they are */ moored?: [number, number, number][]; /** houses that float there (arks.ts) */ arks?: { x: number; z: number; u: number; v: number; far: number; wide: number; level: number }[]; /** what of the ground is a pier or a mole that stands in the water */ piers?: Uint8Array }
 /** A wall along the water: points of the bank, the way inland at each, the water's level and the ground's behind it. */
 export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[]; /** how much higher the pavement behind it lies than the ground */ up?: number[]; /** and how far behind it that begins; 0 where it doesn't */ to?: number[] }
 
