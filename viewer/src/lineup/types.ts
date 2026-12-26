@@ -5,7 +5,7 @@ export interface Grid { x0: number; z0: number; step: number; w: number; h: numb
 /** A house as an outline (x, z, x, z … in meters east and south, not closed) with the heights of its foot and its roof. */
 export interface House { ring: ArrayLike<number>; foot: number; roof: number }
 /** Triangles in meters: east, up, south. What is no house and stands nearer than a few steps from the eye is looked past. */
-export interface Solid { position: Float32Array; index: Uint32Array; kind?: 'house' | 'ground' | 'other' }
+export interface Solid { position: Float32Array; index: Uint32Array; kind?: 'house' | 'ground' | 'other'; /** for every triangle the number of the house it belongs to, under a million; only houses that are told apart can be lined up one by one */ part?: Uint32Array }
 export interface Scene {
   houses?: House[];
   solids?: Solid[];
@@ -36,6 +36,10 @@ export interface Lined {
   match: number;
   /** how alike their shapes are (near and far, sky, outlines), about 2 where it fits */
   shape: number;
+  /** what share of the photo's own steps in depth and skyline the world explains, 0 to 1 */
+  told: number;
+  /** by how much it beats every view from elsewhere or in another direction: under 0.35 there is a rival */
+  clear: number;
   /** how much of what scored well looks the same way, 0 to 1: near 1 the direction may be right even where the spot is not */
   agree: number;
   /** so many meters the spot may be off though the picture fits, 60 at most: large where all that is seen stands far away. The direction is right all the same */
@@ -53,6 +57,10 @@ export interface Reading {
   near: Float32Array | null;
   /** 1 where there is sky */
   sky: Uint8Array;
+  /** what every pixel shows, on its own grid: how likely it is KINDS in turn (they need not add up to 1: people, cars and the like are none of them); null without that network */
+  shows?: { w: number; h: number; map: Float32Array } | null;
+  /** the horizon as the near ground tells it, with the network */
+  level?: { share: number; row: number; slope: number } | null;
   /** the lowest row of the open sky in each column of the photo's own pixels, NaN where there is none */
   skyline: Float32Array;
 }

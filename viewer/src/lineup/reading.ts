@@ -62,7 +62,7 @@ export function distances(on: Uint8Array, w: number, h: number, most: number): F
 }
 
 /** Tilt and roll for several lenses, told from the edges that ought to be upright: under the right tilt they all point at one spot in the sky. */
-export interface Upright { f: number[]; pitch: number[]; roll: number[]; /** share of the near-upright edges that agree */ share: number[]; count: number }
+export interface Upright { f: number[]; pitch: number[]; roll: number[]; /** share of the near-upright edges that agree */ share: number[]; count: number; /** where the near ground, drawn on, would end */ level?: Level | null }
 export function upright(p: Picture, fovs: number[]): Upright {
   const k = 480 / Math.max(p.w, p.h), w = Math.round(p.w * k), h = Math.round(p.h * k), g = blur(gray(p, w, h), w, h, 1), s = slopes(g, w, h);
   const xx = new Float32Array(w * h), xy = new Float32Array(w * h), yy = new Float32Array(w * h);
@@ -85,19 +85,48 @@ export function upright(p: Picture, fovs: number[]): Upright {
       return t;
     };
     let best = [-1, 0, 0];
-    for (let a = -20; a <= 46; a += 2) for (let b = -10; b <= 10; b += 2) { const v = agree(a, b, 2.4); if (v > best[0]) best = [v, a, b]; }
+    for (let a = -20; a <= 46; a += 2) for (let b = -10; b <= 10; b += 2) { const v = agree(a, b, 2.4) * Math.exp(-0.5 * (((a - 5) / 18) ** 2 + (b / 7) ** 2)); if (v > best[0]) best = [v, a, b]; } // few hold a camera steeper or more askew than that
     for (const step of [1, 0.5, 0.25]) { best[0] = -1; const [, a, b] = best; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const v = agree(a + i * step, b + j * step, 1.6); if (v > best[0]) best = [v, a + i * step, b + j * step]; } }
     out.f.push(f); out.pitch.push(best[1]); out.roll.push(best[2]); out.share.push(best[0] / Math.max(1, pick.length));
   }
   return out;
 }
-/** The same for a lens between those tried. */
-export function tilt(u: Upright, f: number): [pitch: number, roll: number, share: number] {
+/** The near ground as the network sees it: one over the distance falls evenly up the picture and is nothing at the horizon. So the horizon is known where no house and no line tells
+ *  what is upright: on beaches, lakes and hills. Told against 95 photos whose cameras are known from each other: with a share over 0.3 the pitch is right to about 1 degree, under 0.15 it tells nothing. */
+export interface Level { /** how much of the lower picture lies in that plane */ share: number; /** the horizon under the picture's middle, over the picture's height */ row: number; /** how much it falls to the right, as a slope */ slope: number }
+export function horizon(near: Float32Array, w: number, h: number): Level | null {
+  const X: number[] = [], Y: number[] = [], V: number[] = [], long = Math.max(w, h); let all = 0;
+  for (let y = Math.ceil(h * 0.45); y < h; y += 3) for (let x = 0; x < w; x += 3) { all++; const v = near[y * w + x]; if (v > 0.03) { X.push(x / w - 0.5); Y.push(y / h - 0.5); V.push(v); } }
+  const n = V.length; if (n < 150) return null;
+  let seed = 7, best: number[] | null = null, top = 0; const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return Math.floor((seed / 4294967296) * n); };
+  const solve = (m: number[], b: number[]): number[] | null => { // three by three, by minors
+    const [a, c, d, e, f, g, k, l, o] = m, D = a * (f * o - g * l) - c * (e * o - g * k) + d * (e * l - f * k); if (Math.abs(D) < 1e-12) return null;
+    return [(b[0] * (f * o - g * l) - c * (b[1] * o - g * b[2]) + d * (b[1] * l - f * b[2])) / D, (a * (b[1] * o - g * b[2]) - b[0] * (e * o - g * k) + d * (e * b[2] - b[1] * k)) / D, (a * (f * b[2] - b[1] * l) - c * (e * b[2] - b[1] * k) + b[0] * (e * l - f * k)) / D];
+  };
+  for (let t = 0; t < 300; t++) {
+    const i = next(), j = next(), k = next(), p = solve([X[i], Y[i], 1, X[j], Y[j], 1, X[k], Y[k], 1], [V[i], V[j], V[k]]);
+    if (!p || p[1] < 0.15 || Math.abs(p[0]) > 0.5 * p[1]) continue;
+    let c = 0; for (let q = 0; q < n; q++) if (Math.abs(p[0] * X[q] + p[1] * Y[q] + p[2] - V[q]) < 0.04 * (0.1 + V[q])) c++;
+    c *= Math.exp(-0.5 * (((Math.atan(((-p[2] / p[1]) * h) / (0.85 * long)) / RAD) - 3) / 11) ** 2);
+    if (c > top) { top = c; best = p; }
+  }
+  if (!best) return null;
+  for (let t = 0; t < 4; t++) {
+    const m = new Array(9).fill(0), b = [0, 0, 0]; let c = 0;
+    for (let q = 0; q < n; q++) { const s = 0.1 + V[q], [x, y] = [X[q], Y[q]]; if (Math.abs(best[0] * x + best[1] * y + best[2] - V[q]) > 0.05 * s) continue; const o = 1 / (s * s), r = [x, y, 1]; c++; for (let i = 0; i < 3; i++) { b[i] += o * r[i] * V[q]; for (let j = 0; j < 3; j++) m[i * 3 + j] += o * r[i] * r[j]; } }
+    const p = c < 50 ? null : solve(m, b); if (!p || p[1] < 0.1) break; best = p;
+  }
+  return { share: top / all, row: -best[2] / best[1], slope: ((best[0] / best[1]) * h) / w };
+}
+/** Pitch and roll for a lens between those tried, and how far they can be trusted, 0 to 1: from upright edges, or from the ground's horizon where there are none. */
+export function tilt(u: Upright, f: number, h: number): [pitch: number, roll: number, trust: number] {
   let i = 0;
   while (i < u.f.length - 2 && f > u.f[i + 1]) i++; // (they are in order, longest view last)
-  if (u.f.length < 2) return [u.pitch[0], u.roll[0], u.share[0]];
-  const t = Math.max(0, Math.min(1, Math.log(f / u.f[i]) / Math.log(u.f[i + 1] / u.f[i]))), g = (a: number[]) => a[i] * (1 - t) + a[i + 1] * t;
-  return [g(u.pitch), g(u.roll), g(u.share)];
+  const t = u.f.length < 2 ? 0 : Math.max(0, Math.min(1, Math.log(f / u.f[i]) / Math.log(u.f[i + 1] / u.f[i]))), g = (a: number[]) => a[i] * (1 - t) + (a[i + 1] ?? a[i]) * t;
+  const lines = Math.min(g(u.share) / 0.5, 1) * Math.min(u.count / 2000, 1), l = u.level, flat = l ? Math.max(0, Math.min(1, (l.share - 0.15) / 0.2)) * 0.8 : 0;
+  const a = [g(u.pitch), g(u.roll)], b = l ? [Math.atan((l.row * h) / f) / RAD, Math.atan(l.slope) / RAD] : a, near = Math.abs(a[0] - b[0]) < 4;
+  const p = lines + flat < 1e-3 ? 0 : near ? lines / (lines + flat) : lines >= flat ? 1 : 0, own = Math.max(lines, flat), keep = own / (own + 0.1); // where nothing tells, level and upright
+  return [(a[0] * p + b[0] * (1 - p)) * keep, (a[1] * p + b[1] * (1 - p)) * keep, near ? Math.min(1, lines + flat) : own];
 }
 
 /** Sky without a network: what hangs together from the top edge down without crossing an edge, and is bright or blue. */
@@ -123,11 +152,21 @@ export function skyline(sky: Uint8Array, w: number, h: number, W: number, H: num
   for (let x = 0; x < W; x++) out[x] = row[Math.min(w - 1, Math.floor((x * w) / W))];
   return out;
 }
+/** What the second network tells apart, in the order its maps lie: sky; houses; trees and hills; road, grass and sand; water. */
+export const KINDS = 5;
+/** How often a pixel shows each of those where the world has sky, a house, ground close by, ground beyond FAR meters: counted on the true views of 22 photos, and evened out a little. */
+export const LIKELY = [[0.86, 0.06, 0.07, 0.005, 0.005], [0.06, 0.72, 0.17, 0.04, 0.01], [0.01, 0.14, 0.16, 0.42, 0.27], [0.14, 0.17, 0.54, 0.05, 0.1]], FAR = 600;
+/** For each of those four, how well every pixel of the photo goes with it (a logarithm, 0 at best); on a grid of w by h. */
+export function goes(shows: NonNullable<Reading['shows']>, w: number, h: number): Float32Array[] {
+  const n = shows.w * shows.h, maps = Array.from({ length: KINDS }, (_, k) => resize(shows.map.slice(k * n, (k + 1) * n), shows.w, shows.h, w, h));
+  return LIKELY.map((p) => { const out = new Float32Array(w * h); for (let i = 0; i < out.length; i++) { let s = 0, all = 0; for (let k = 0; k < KINDS; k++) { s += p[k] * maps[k][i]; all += maps[k][i]; } out[i] = Math.log(0.97 * s + 0.03 + 0.35 * Math.max(0, 1 - all)); } return out; });
+}
 /** Everything above in one, from the network's depth if there is any. */
-export function reading(p: Picture, depth: { near: Float32Array; w: number; h: number } | null): Reading {
-  if (!depth) { const s = plainSky(p); return { ...s, near: null, skyline: skyline(s.sky, s.w, s.h, p.w, p.h) }; }
+export function reading(p: Picture, depth: { near: Float32Array; w: number; h: number } | null, shows: Reading['shows'] = null): Reading {
+  const open = shows && resize(shows.map.subarray(0, shows.w * shows.h), shows.w, shows.h, depth?.w ?? shows.w, depth?.h ?? shows.h);
+  if (!depth) { const s = open ? { sky: Uint8Array.from(open, (v) => (v > 0.5 ? 1 : 0)), w: shows!.w, h: shows!.h } : plainSky(p); return { ...s, near: null, shows, skyline: skyline(s.sky, s.w, s.h, p.w, p.h) }; }
   const { w, h } = depth, sorted = Float32Array.from(depth.near).sort(), top = sorted[Math.floor(sorted.length * 0.99)] || 1, near = depth.near.map((v) => v / top), sky = new Uint8Array(w * h);
-  for (let i = 0; i < sky.length; i++) sky[i] = near[i] < 0.012 ? 1 : 0;
-  return { w, h, near, sky, skyline: skyline(sky, w, h, p.w, p.h) };
+  for (let i = 0; i < sky.length; i++) sky[i] = open ? (open[i] > 0.5 ? 1 : 0) : near[i] < 0.012 ? 1 : 0; // (far mountains are sky to the depth network)
+  return { w, h, near, sky, skyline: skyline(sky, w, h, p.w, p.h), level: horizon(near, w, h), shows };
 }
 export { lens };
