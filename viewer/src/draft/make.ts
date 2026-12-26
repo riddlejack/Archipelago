@@ -5,6 +5,7 @@ import type { CrushDoc } from '../crush';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
+import { known, recall } from './moots-known';
 import { cleared, handmade, instead, roadway, stood } from './made';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
@@ -26,6 +27,7 @@ import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
 import { RINGS, byNow, dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
+import { arks } from './arks';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
@@ -410,8 +412,9 @@ function tamed(kit: Kit, how: Living, built: number): Kit['doc']['life'] {
   // (by the spot itself too: the pastures of a region end where its towns begin)
   const kind = how !== 'country' ? how : built > 0.06 && kit.kind !== 'city' ? 'suburb' : kit.kind;
   if (kind !== 'city' && kind !== 'suburb') return kit.doc.life;
-  const least = kind === 'city' ? 0.6 : 1.25;
-  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < least || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
+  // deer do come to the lawns of an American suburb; elsewhere a town by day has its squirrels, cats, dogs and monkeys, and a fallow deer on the grass by Pisa's cathedral is a mistake
+  const lawns = kind === 'suburb' && LAWNED.test(kit.cc) ? 1.25 : 0.3;
+  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < lawns || /\bdog$|macaque/.test(s.name) || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
 }
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
@@ -565,6 +568,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
+  if (kit.cc === 'IT') map.building = recall(map.building, frame);
   const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   plot.roadway = roadway(hand, plot.ground);
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
@@ -585,6 +589,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   beaches(plot);
+  arks(plot);
   embank(plot);
   // ---- the hour: an afternoon of the kit's own month, the sun some way down
   const noon = noonOf(kit.month, lon);
@@ -739,10 +744,13 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (views[0] && BUSTLE.test(kit.cc)) views[0].clear = 12; // (a street that lives on its stalls and sellers has them nearer by)
   if (beds) low(beds, way.hedges!.kinds, views);
   way.greet(views);
+  // (nobody meets a famous square past a waste bin, nor may anybody leave a scooter on it)
+  const halls = known(frame).flatMap((k) => k.spots.map(([x, z]) => [Math.round(x), Math.round(z), 75] as [number, number, number]));
+  if (halls.length && way.doc.things) way.doc.things = way.doc.things.filter((t) => t[0] !== 'bin' || !views.some((v) => Math.hypot(t[1] - v.x, t[3] - v.z) < 16));
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)
-  const first_ = { ...hour(), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy } : undefined } as Partial<WorldDoc>;
+  const first_ = { ...hour(), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy, ...(halls.length ? { clear: halls } : {}) } : undefined } as Partial<WorldDoc>;
   piece({}, first_);
   if (beds) files[way.hedges!.file] = beds;
 

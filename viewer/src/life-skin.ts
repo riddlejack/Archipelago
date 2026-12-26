@@ -375,7 +375,9 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.M
     const cr = cos(roll).toVar(), sr = sin(roll).toVar(), set = (q: N) => { const b = vec3(q.x, q.y.mul(cr).sub(q.z.mul(sr)), q.z.mul(cr).add(q.y.mul(sr))).toVar(); return vec3(b.x.mul(head.x).sub(b.z.mul(head.y)), b.y, b.x.mul(head.y).add(b.z.mul(head.x))); };
     v.nor.assign(set(n));
     const col = load(2, vi).toVar();
-    v.col.assign(vec4(col.rgb.mul(fract(seed.mul(7.31)).mul(0.12).add(0.94)), seed));
+    // small and high against the sky a bird is a dark shape: with a belly as light as the cloud behind it, a swallow fell into a head, a bar and a tail
+    const off = vec3(at.x, y, at.y).sub(cameraPosition).toVar(), apart = max(length(off), 0.1).toVar(), specks = oneMinus(smoothstep(16, 44, S.div(apart.mul(pixel)))).mul(smoothstep(0.06, 0.2, off.y.div(apart))).mul(flies);
+    v.col.assign(vec4(col.rgb.mul(fract(seed.mul(7.31)).mul(0.12).add(0.94)).mul(mix(float(1), float(0.45), specks)), seed));
     v.pos.assign(vec4(rest.xyz, part));
     v.mark.assign(vec4(col.a, wing.max(step(299, col.a)).mul(flies), 0, 0)); // y: an open wing or tail
     v.occ.assign(mix(nr.w, nr.w.max(0.95), flies)); // nothing hides the ground's light from a belly in the air

@@ -2,6 +2,7 @@
 // built as the coast does it: gondolas in Venice, dark sloops in Holland, narrowboats on English canals, double-ended ones in the South
 // (photocopy/harbour.py has the same for surveyed towns).
 import { dice, type Plot, type Quay } from './plot';
+import { ark } from './arks';
 import type { Quad } from './quays';
 
 const PLATE = 3, METAL = 5, PANE = 7, WOOD = 8, PLASTER = 11, HALF = 512, N = 1024;
@@ -23,6 +24,7 @@ function habit(plot: Plot): { kinds: [Kind, number][]; share: number; poles: boo
   const { lat, lon } = plot.frame, cc = plot.kit.cc ?? '';
   if (lat > 45.2 && lat < 45.6 && lon > 12.1 && lon < 12.6) return { kinds: [['gondola', 4], ['launch', 3], ['south', 2]], share: 0.55, poles: true };
   if (cc === 'NL' || cc === 'BE') return { kinds: [['sloop', 5], ['launch', 1], ['north', 1]], share: 0.55, poles: false };
+  if (cc === 'DK') return { kinds: [['north', 5], ['launch', 2]], share: 0.5, poles: false };
   if (cc === 'GB') return { kinds: [['narrow', 3], ['north', 3], ['launch', 2]], share: 0.3, poles: false };
   return SOUTH.test(cc) ? { kinds: [['south', 4], ['launch', 3]], share: 0.38, poles: false } : { kinds: [['launch', 3], ['north', 3]], share: 0.32, poles: false };
 }
@@ -31,18 +33,22 @@ const SIZE: Record<Kind, [number, number, number]> = { gondola: [10.8, 10.9, 0.1
 /** Lays them along the quays; hands back how many. */
 export function boats(plot: Plot, draw: Quad, under: (x: number, z: number) => boolean): number {
   const S = plot.shore;
-  if (!S?.walls.length || plot.living === 'country') return 0;
+  if (!S) return 0;
+  if (!S.walls.length || plot.living === 'country') { for (const a of S.arks ?? []) ark(plot, draw, a); return S.arks?.length ?? 0; }
   // (a small river has no harbor: only where canals are what a town lives by do boats lie on narrow water)
-  const wide = plot.frame.lat > 45.2 && plot.frame.lat < 45.6 && plot.frame.lon > 12.1 && plot.frame.lon < 12.6 || /^(NL|BE|GB)$/.test(plot.kit.cc ?? '') ? [] : [12, 24, 36];
+  const wide = plot.frame.lat > 45.2 && plot.frame.lat < 45.6 && plot.frame.lon > 12.1 && plot.frame.lon < 12.6 || /^(NL|BE|GB|DK)$/.test(plot.kit.cc ?? '') ? [] : [12, 24, 36];
   const h = habit(plot), all = h.kinds.reduce((a, k) => a + k[1], 0), [ex, ez] = plot.frame.corner, had: [number, number, number][] = [];
   const wet = (x: number, z: number): boolean => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i >= 0 && j >= 0 && i < N && j < N && S.wet[j * N + i] === 1; };
   let n = 0;
-  const along = (w: Quay): void => {
+  for (const a of S.arks ?? []) { ark(plot, draw, a); had.push([a.x, a.z, a.far * 2 + 4]); }
+  const along = (w: Quay, from: number, to: number): void => {
     const far = [0];
     for (let i = 1; i < w.p.length; i++) far.push(far[i - 1] + Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1]));
     const at = (s: number): { x: number; z: number; u: number; v: number; low: number } => { let i = 0; while (i < far.length - 2 && far[i + 1] < s) i++; const t = Math.min(1, Math.max(0, (s - far[i]) / (far[i + 1] - far[i] || 1))), m = (a: number, b: number): number => a + (b - a) * t, u = m(w.n[i][0], w.n[i + 1][0]), v = m(w.n[i][1], w.n[i + 1][1]), l = Math.hypot(u, v) || 1; return { x: m(w.p[i][0], w.p[i + 1][0]), z: m(w.p[i][1], w.p[i + 1][1]), u: u / l, v: v / l, low: m(w.low[i], w.low[i + 1]) }; };
     for (let s = 4; s < far[far.length - 1] - 4 && n < 130;) {
-      const q = at(s), lot = (k: string): number => dice(Math.round(q.x - ex), Math.round(q.z - ez), k), g = (dice(Math.round((q.x - ex) / 38), Math.round((q.z - ez) / 38), 'moor') + lot('moor')) / 2; // (they keep company)
+      const q = at(s), away = Math.hypot(q.x, q.z);
+      if (away < from || away >= to) { s += 3; continue; }
+      const lot = (k: string): number => dice(Math.round(q.x - ex), Math.round(q.z - ez), k), g = (dice(Math.round((q.x - ex) / 38), Math.round((q.z - ez) / 38), 'moor') + lot('moor')) / 2; // (they keep company)
       let pick = lot('kind') * all, kind: Kind = h.kinds[0][0];
       for (const [k, f] of h.kinds) { kind = k; pick -= f; if (pick < 0) break; }
       const [a, b, slim] = SIZE[kind], L = a + (b - a) * lot('long'), B = L * slim * (0.94 + 0.12 * lot('broad')), c = at(s + L / 2), off = 0.55 + B / 2, x = c.x - c.u * off, z = c.z - c.v * off, dx = c.v, dz = -c.u;
@@ -56,9 +62,10 @@ export function boats(plot: Plot, draw: Quad, under: (x: number, z: number) => b
       s += L + 1 + 3 * lot('gap');
     }
   };
-  // (those by the spot first: there are only so many)
+  // (those by the spot first: there are only so many, and one canal is long enough for all of them)
   const by = new Map(S.walls.map((w) => [w, Math.min(...w.p.map((q) => Math.hypot(q[0], q[1])))]));
-  for (const w of [...S.walls].sort((a, b) => by.get(a)! - by.get(b)!)) along(w);
+  const walls = [...S.walls].sort((a, b) => by.get(a)! - by.get(b)!);
+  for (const [from, to] of [[0, 160], [160, 300], [300, 1e4]]) for (const w of walls) if (by.get(w)! < to) along(w, from, to);
   S.moored = had;
   return n;
 }
@@ -75,11 +82,11 @@ const DRY = -1e4;
 interface Boat { x: number; y: number; z: number; c: [number, number]; L: number; B: number; kind: Kind; lot: (k: string) => number }
 function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
   const set = PAINT[kind][Math.floor(lot('paint') * PAINT[kind].length)], [hull, wale, wood] = set.map(tone), gondola = kind === 'gondola', narrow = kind === 'narrow', ends = gondola || (kind === 'south' && lot('ends') < 0.7);
-  const H = gondola ? 0.5 : narrow ? 0.75 : kind === 'launch' ? L * 0.15 : L * 0.125, draft = gondola ? 0.15 : 0.3, off = Math.hypot(x, z) > 220, n = off ? 13 : 17, // (one across the basin is seen small)
-    T = Array.from({ length: n }, (_, i) => i / (n - 1)); // stern to bow
-  const half = T.map((t) => (B / 2) * Math.max(0.02, ends ? Math.sin(Math.PI * t) ** (gondola ? 0.8 : 0.62) : narrow ? Math.min(1, (0.55 + t * 9) , ((1 - t) * 12) ** 0.6) : t < 0.45 ? 0.82 + 0.18 * Math.sin((Math.PI * t) / 0.9) : Math.max(0, Math.cos((Math.PI * (t - 0.45)) / 1.1)) ** 0.7));
+  const H = gondola ? 0.5 : narrow ? 0.75 : kind === 'launch' ? L * 0.15 : L * 0.125, draft = gondola ? 0.15 : 0.3, off = Math.hypot(x, z) > 220, round = kind === 'sloop', even = off ? 13 : 17, // (one across the basin is seen small)
+    T = [...(round ? [0, 0.006, 0.02, 0.04] : [0]), ...Array.from({ length: even - 1 }, (_, i) => (i + 1) / (even - 1))], n = T.length; // stern to bow
+  const half = T.map((t) => (B / 2) * Math.max(0.02, ends ? Math.sin(Math.PI * t) ** (gondola ? 0.8 : 0.62) : narrow ? Math.min(1, (0.55 + t * 9) , ((1 - t) * 12) ** 0.6) : t < 0.45 ? (0.82 + 0.18 * Math.sin((Math.PI * t) / 0.9)) * (round ? Math.sqrt(1 - (1 - Math.min(1, t / 0.15)) ** 2) /* (a Dutch sloop is round behind) */ : t < 0.2 ? 0.86 + 0.14 * Math.sin((Math.PI * t) / 0.4) : 1) : Math.max(0, Math.cos((Math.PI * (t - 0.45)) / 1.1)) ** 0.7));
   const sheer = T.map((t) => (gondola ? H + 0.95 * Math.max(0, (t - 0.72) / 0.28) ** 2.2 + 0.75 * Math.max(0, (0.26 - t) / 0.26) ** 2 : narrow ? H + 0.15 * Math.max(0, (t - 0.85) / 0.15) : H + L * (0.03 * (2 * t - 1) ** 2 + 0.035 * Math.max(2 * t - 1, 0) ** 2)));
-  const keel = T.map((t) => -draft + (gondola ? 0.75 * Math.max(0, (t - 0.78) / 0.22) ** 2 + 0.6 * Math.max(0, (0.22 - t) / 0.22) ** 2 : L * 0.1 * Math.max(0, (t - 0.82) / 0.18) ** 2 + (ends ? L * 0.09 * Math.max(0, (0.16 - t) / 0.16) ** 2 : 0)));
+  const keel = T.map((t) => -draft + (gondola ? 0.75 * Math.max(0, (t - 0.78) / 0.22) ** 2 + 0.6 * Math.max(0, (0.22 - t) / 0.22) ** 2 : L * 0.1 * Math.max(0, (t - 0.82) / 0.18) ** 2 + (ends || round ? L * (round ? 0.055 : 0.09) * Math.max(0, (0.16 - t) / 0.16) ** 2 : 0)));
   const run = T.map((t) => (t - 0.5) * L), roll = (lot('roll') - 0.5) * 0.05, at = (a: number, q: number, up: number): number[] => [x + c[0] * a - c[1] * q, y + up + q * roll, z + c[1] * a + c[0] * q];
   /** A smooth skin over rows of points. */
   const skin = (P: number[][][], stuff: number, col: number[], out: number): void => {
@@ -92,11 +99,12 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
   const V = off ? [0, 0.4, 1] : [0, 0.25, 0.5, 0.75, 1], flare = V.map((v) => (narrow ? Math.min(1, 0.8 + v) : Math.sin((v * Math.PI) / 2) ** 0.8));
   for (const s of [1, -1]) {
     skin(T.map((_, i) => V.map((v, j) => at(run[i], s * half[i] * flare[j], keel[i] + (sheer[i] - keel[i]) * v))), PLATE, hull, s);
-    skin(T.map((_, i) => V.map((v, j) => at(run[i], s * Math.max(0, half[i] * flare[j] - 0.04), keel[i] + (sheer[i] - keel[i]) * v + 0.02))), gondola ? PLATE : WOOD, wood, -s);
+    skin(T.map((_, i) => V.map((v, j) => at(run[i] * 0.985, s * Math.max(0, half[i] * flare[j] - 0.04), keel[i] + (sheer[i] - keel[i]) * v + 0.02))), gondola ? PLATE : WOOD, wood, -s);
     skin(T.map((_, i) => [at(run[i], s * (half[i] + 0.012), sheer[i] - 0.13), at(run[i], s * (half[i] + 0.02), sheer[i] + 0.004)]), PLATE, wale, s);
     skin(T.map((_, i) => [at(run[i], s * (half[i] + 0.045), sheer[i] + 0.012), at(run[i], s * Math.max(0, half[i] - 0.07), sheer[i] + 0.012)]), gondola ? PLATE : WOOD, gondola ? hull : wood, s);
   }
-  const wide = (a: number): number => { const f = Math.min(n - 1.001, Math.max(0, (a / L + 0.5) * (n - 1))), i = Math.floor(f); return half[i] + (half[i + 1] - half[i]) * (f - i); }, edge = (a: number): number => { const f = Math.min(n - 1.001, Math.max(0, (a / L + 0.5) * (n - 1))), i = Math.floor(f); return sheer[i] + (sheer[i + 1] - sheer[i]) * (f - i); };
+  /** How broad it is, and how high its side stands, so far from its middle. */
+  const read = (of: number[]) => (a: number): number => { const t = Math.min(1, Math.max(0, a / L + 0.5)); let i = 0; while (i < n - 2 && T[i + 1] < t) i++; return of[i] + (of[i + 1] - of[i]) * ((t - T[i]) / (T[i + 1] - T[i])); }, wide = read(half), edge = read(sheer);
   const flat = (a: number, b: number, q: number, r: number, up: number, stuff: number, col: number[]): void => draw([at(a, q, up), at(a, r, up), at(b, r, up), at(b, q, up)].reverse(), DRY, stuff, col, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
   /** Four sides and a lid: `lean` how much narrower it is on top. */
   const box = (a: number, b: number, q: number, lo: number, hi: number, lean: number, stuff: number, col: number[], lid: number[], glass = false): void => {
@@ -104,7 +112,17 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, f = [at(u[i][0], u[i][1], lo), at(o[i][0], o[i][1], hi), at(o[j][0], o[j][1], hi), at(u[j][0], u[j][1], lo)], m = at((u[i][0] + u[j][0]) / 2, (u[i][1] + u[j][1]) / 2, 0), k = at((a + b) / 2, 0, 0), l = Math.hypot(m[0] - k[0], m[2] - k[2]) || 1, w = [(m[0] - k[0]) / l, 0, (m[2] - k[2]) / l]; draw(f, DRY, glass ? PANE : stuff, col, 0, f.map(() => w)); }
     draw(o.map(([s, t]) => at(s, t, hi)).reverse(), DRY, stuff, lid, 0, o.map(() => [0, 1, 0]));
   };
-  if (!ends) { const q = half[0]; draw([at(run[0], -q * 0.8, keel[0]), at(run[0], -q, sheer[0]), at(run[0], q, sheer[0]), at(run[0], q * 0.8, keel[0])], DRY, PLATE, narrow ? hull : wale, 0, [0, 1, 2, 3].map(() => [-c[0], 0, -c[1]])); }
+  if (round) { // a rudder hung behind it, its head over the edge
+    const R = [[-L / 2 - 0.02, -draft - 0.05], [-L / 2 - 0.3, -draft], [-L / 2 - 0.24, sheer[0] * 0.55], [-L / 2 - 0.06, sheer[0] + 0.1]];
+    for (const e of [1, -1]) draw((e > 0 ? R : [...R].reverse()).map(([a, h]) => at(a, e * 0.018, h)), DRY, WOOD, wood, 0, R.map(() => [-c[1] * e, 0, c[0] * e]));
+  } else if (!ends) { // the flat board behind, as deep and as curved as the sides that end on it
+    for (let j = 0; j + 1 < V.length; j++) for (const e of [1, -1]) {
+      const y = (v: number): number => keel[0] + (sheer[0] - keel[0]) * v, q = half[0] * flare[j], o = half[0] * flare[j + 1], a = run[0] + (e < 0 ? 0.03 : 0), f = [at(a, -q, y(V[j])), at(a, -o, y(V[j + 1])), at(a, o, y(V[j + 1])), at(a, q, y(V[j]))];
+      draw(e > 0 ? f : f.reverse(), DRY, e > 0 ? PLATE : WOOD, e > 0 ? hull : wood, 0, f.map(() => [-c[0] * e, 0, -c[1] * e]));
+    }
+    draw([at(run[0] - 0.012, -half[0], sheer[0] - 0.13), at(run[0] - 0.012, -half[0], sheer[0] + 0.004), at(run[0] - 0.012, half[0], sheer[0] + 0.004), at(run[0] - 0.012, half[0], sheer[0] - 0.13)], DRY, PLATE, wale, 0, [0, 1, 2, 3].map(() => [-c[0], 0, -c[1]]));
+    flat(run[0] - 0.02, run[0] + 0.07, -half[0], half[0], sheer[0] + 0.012, WOOD, wood);
+  }
   if (gondola) {
     // decked at both ends, a red or black seat amidships, and the comb of steel at the bow
     for (const [a, b] of [[0, Math.round(n * 0.3)], [Math.round(n * 0.6), n - 1]]) for (let i = a; i < b; i++) draw([at(run[i], -half[i], sheer[i]), at(run[i], half[i], sheer[i]), at(run[i + 1], half[i + 1], sheer[i + 1]), at(run[i + 1], -half[i + 1], sheer[i + 1])], DRY, PLATE, hull, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
@@ -131,15 +149,19 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
     return;
   }
   if (lot('cover') < (kind === 'sloop' ? 0.6 : 0.4)) { // a tarpaulin over all of it, high along the middle and tied down at the sides
-    skin(T.map((t, i) => [-1.02, -1, -0.6, -0.25, 0, 0.25, 0.6, 1, 1.02].map((q) => at(run[i], q * (half[i] + 0.05), sheer[i] + 0.03 - (Math.abs(q) > 1 ? 0.13 : 0) + L * 0.065 * Math.sqrt(Math.sin(Math.PI * Math.min(0.96, Math.max(0.04, t)))) * (1 - Math.min(1, Math.abs(q)) ** 1.6)))), PLASTER, tone(COVERS[Math.floor(lot('cloth') * COVERS.length)]), -1);
+    const Q = [-1.02, -1, -0.6, -0.25, 0, 0.25, 0.6, 1, 1.02], cloth = tone(COVERS[Math.floor(lot('cloth') * COVERS.length)]), over = T.map((t, i) => Q.map((q) => at(run[i], q * (half[i] + 0.05), sheer[i] + 0.03 - (Math.abs(q) > 1 ? 0.13 : 0) + L * 0.065 * Math.sqrt(Math.sin(Math.PI * Math.min(0.988, Math.max(round || ends ? 0.012 : 0.04, t)))) * (1 - Math.min(1, Math.abs(q)) ** 1.6))));
+    skin(over, PLASTER, cloth, -1);
+    if (!round && !ends) for (let k = 1; k + 2 < Q.length; k++) draw([Q[k], Q[k + 1]].map((q) => at(run[0], q * half[0], sheer[0])).concat([over[0][k + 1], over[0][k]]).reverse(), DRY, PLASTER, cloth, 0, [0, 1, 2, 3].map(() => [-c[0], 0, -c[1]])); // (and down over the board behind)
     return;
   }
-  flat(-L * 0.42, L * 0.3, -B * 0.36, B * 0.36, 0.02, WOOD, wood);
+  // its floor, as broad as the hull leaves it at that height
+  const room = T.map((_, i) => { const v = Math.min(1, Math.max(0, (0.02 - keel[i]) / (sheer[i] - keel[i]))); return Math.max(0, half[i] * Math.sin((v * Math.PI) / 2) ** 0.8 - 0.05); });
+  for (let i = 0; i + 1 < n; i++) if (T[i] >= 0.03 && T[i + 1] <= 0.86) draw([at(run[i], -room[i], 0.02), at(run[i], room[i], 0.02), at(run[i + 1], room[i + 1], 0.02), at(run[i + 1], -room[i + 1], 0.02)].reverse(), DRY, WOOD, wood, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
   if (kind === 'launch') { // decked in front, a screen, and seats behind it
     for (let i = Math.floor(n * 0.6); i < n - 1; i++) draw([at(run[i], -half[i], sheer[i] + 0.02), at(run[i], half[i], sheer[i] + 0.02), at(run[i + 1], half[i + 1], sheer[i + 1] + 0.02), at(run[i + 1], -half[i + 1], sheer[i + 1] + 0.02)], DRY, PLATE, tone('#e6e4dc'), 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
     const a = L * 0.12, q = wide(a) * 0.86, up = edge(a);
     if (lot('cabin') < 0.4) { box(-L * 0.1, L * 0.2, q, up - 0.15, up + 0.42, 0.06, PLASTER, tone('#e6e4dc'), tone('#e6e4dc')); box(-L * 0.09, L * 0.17, q * 0.93, up + 0.42, up + 0.76, 0.12, PANE, tone('#2b343a'), tone('#2b343a')); box(-L * 0.11, L * 0.15, q * 0.9, up + 0.76, up + 0.83, 0.03, PLASTER, tone('#e2e0d8'), tone('#e2e0d8')); }
     else { draw([at(a, -q, up), at(a - 0.35, -q * 0.9, up + 0.48), at(a - 0.35, q * 0.9, up + 0.48), at(a, q, up)], DRY, PANE, tone('#2b343a'), 0, [0, 1, 2, 3].map(() => [c[0] * 0.8, 0.6, c[1] * 0.8])); box(-L * 0.12, -L * 0.03, q * 0.8, 0.02, up - 0.02, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); box(-L * 0.38, -L * 0.28, q * 0.8, 0.02, up - 0.06, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); }
   } else for (const u of [-0.3, -0.05, 0.18]) { const a = u * L, q = wide(a) * 0.93, up = edge(a) - 0.18; box(a - 0.12, a + 0.12, q, up - 0.05, up, 0, WOOD, wood, wood); } // thwarts
-  if (lot('motor') < 0.7) box(-L / 2 - 0.34, -L / 2 - 0.02, 0.15, -0.3, edge(-L / 2) + 0.38, 0.12, PLATE, tone(lot('make') < 0.6 ? '#22262a' : '#e4e4df'), tone('#22262a'));
+  if (!round && lot('motor') < 0.7) box(-L / 2 - 0.34, -L / 2 - 0.02, 0.15, -0.3, edge(-L / 2) + 0.38, 0.12, PLATE, tone(lot('make') < 0.6 ? '#22262a' : '#e4e4df'), tone('#22262a'));
 }
