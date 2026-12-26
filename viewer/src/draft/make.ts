@@ -423,7 +423,13 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   // (and the family car of South Asia is a small hatchback: the long van of an American family, dark as most are, stood for a hearse in Nashik; and what carries goods there is a van the size of a car, no American pickup. Whose rickshaws are yellow and black: Maharashtra, Goa, Kerala)
   const called = (k: Kit): Kit => {
     const t = k.doc.traffic, us = how === 'suburb' && /^(US|CA)$/.test(k.cc), south = /^(IN|PK|BD|NP|LK)$/.test(k.cc);
-    if (!t?.bodies || (!us && !south)) return k;
+    if (!t?.bodies) return k;
+    // (the pickups and the great black SUVs there are to draw are America's: two in front made Melbourne and Buenos Aires look like Texas. Elsewhere people drive the small ones)
+    if (!south && !/^(US|CA|MX|AE|SA|QA|KW|BH|OM)$/.test(k.cc)) {
+      const slim = (b: typeof t.bodies): typeof t.bodies => { const { pickup = 0, suv = 0, ...rest } = b as Record<string, number>; return { ...rest, pickup: 0.12 * pickup, suv: 0.2 * suv, suv_small: (rest.suv_small ?? 0) + 0.8 * suv + 0.3 * pickup, hatch: (rest.hatch ?? 0) + 0.58 * pickup } as typeof t.bodies; };
+      return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: slim(t.bodies), bodies_open: slim(t.bodies_open) } } };
+    }
+    if (!us && !south) return k;
     const less = (b: typeof t.bodies): typeof t.bodies => { const { taxi = 0, minivan = 0, pickup = 0, ...rest } = b as Record<string, number>; return (us ? { ...rest, minivan, pickup } : { ...rest, taxi, hatch: (rest.hatch ?? 0) + minivan, rickshaw: (rest.rickshaw ?? 0) * 1.5 /* (seldom out of sight in a town's middle) */, keivan: (rest.keivan ?? 0) + pickup }) as typeof t.bodies; };
     return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open), ...(us && t.colours ? { colours: { ...t.colours, yellow: 0 } } : {}) /* (a yellow saloon at the curb is taken for a cab) */, ...(/^IN-(MH|GA|KL)$/.test(k.rc) && t.livery ? { livery: { ...t.livery, rickshaw: [[1, 'black', 'yellow']] } } : {}) } } };
   };

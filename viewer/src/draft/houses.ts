@@ -876,6 +876,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     let off = 0;
     if (l.part) { const was = grounds.get(l.group); if (was === undefined) grounds.set(l.group, ground); else if (l.from >= 1 || Math.abs(was - ground) < 0.8) ground = was; else off = was - ground; }
     // height, to where the walls end
+    // (an outline that hangs over a cliff has its lowest corner at the cliff's foot: a villa on Positano's headland stood thirteen floors high out of the sea. The survey's squares know nothing of the ledge it stands on)
+    if (!l.part && l.area < 900 && ground - lo > 11 && ground - lo > 1.1 * (l.told || 7)) return;
     const kh = bodyOf(k), gh = k.facts[31] > 1 ? k.facts[31] : k.storey;
     let eave: number;
     if (l.told) {
