@@ -367,7 +367,7 @@ function asks(s: Shot, /** the place it named before, to be held against a map o
   // (behind the preview's door nobody's AI could fetch them: the same files from the repository then)
   let asked = question(/\.workers\.dev$/.test(location.hostname) ? 'https://raw.githubusercontent.com/riddlejack/Archipelago/main/tools/spot/' : new URL('spot/', location.href).href, town);
   if (named) void closer(named, s.eyed, AbortSignal.timeout(30000)).then(({ picture, words }) => {
-    asked = onMap(words);
+    asked = onMap(words, named.hand ? Math.round(named.radius * 10) * 100 : undefined);
     // (a drawn map can also be dragged into the chat, or saved)
     const name = 'map.png', url = URL.createObjectURL(picture), save = () => { el('a', { href: url, download: name }).click(); map.textContent = 'Saved as map.png'; };
     map.replaceWith(el('img', { class: 'map', src: url, alt: 'The map for your AI' }), map);
@@ -504,7 +504,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     begin: photo.placed || !roomy ? undefined : (at) => (me.begun ??= new Begun(at.lat, at.lon, stop.signal, (how) => guessed(me, at, how), (f) => { if (f) void forget(f); })),
     elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = photo.second = undefined; waits(photo, false); },
-    closer: photo.guesses && photo.guesses[0].radius > NEAR && photo.guesses[0].radius <= 10 ? () => { const [g] = photo.guesses!; home(); waits(photo); asks(photo, g); } : undefined,
+    closer: photo.guesses && photo.guesses[0].radius > NEAR && photo.guesses[0].radius <= 10 ? (at) => { const g: Guess = at ? { lat: at.lat, lon: at.lon, radius: at.km, chance: 1, hand: true, name: goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '' } : photo.guesses![0]; home(); waits(photo); asks(photo, g); } : undefined,
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,
   }) : null;

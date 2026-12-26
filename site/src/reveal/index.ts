@@ -13,6 +13,7 @@ import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, said, type Hint } from './hills';
+import { live, there } from './look';
 import { vouched } from './proof';
 import { lifted, UP } from './tops';
 import { Plan } from './plan';
@@ -40,7 +41,7 @@ const WIDE = 300, wide = (s: Shot): boolean => !ROUND && !(s.placed && (s.near |
 const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
 /** The globe of the page, as far as this needs it: held fast while a place is being made, and let go for as long as somebody moves the map about under the cone. */
-export interface Ground { pin(on: boolean): void; glide(p: Spot): void; readonly view: Spot }
+export interface Ground { pin(on: boolean): void; glide(p: Spot): void; readonly view: Spot & { /** pixels a meter */ px: number; w: number; h: number } }
 export interface Ask {
   shot: Shot;
   /** where the photo says it was taken, or the place that was typed for it */
@@ -62,8 +63,8 @@ export interface Ask {
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
   elsewhere?: () => void;
-  /** the visitor's AI only named the place: it is shown a map of it, and asked for the very spot */
-  closer?: () => void;
+  /** the visitor's AI only named the place: it is shown a map of it, or of where the visitor has moved it, and asked for the very spot */
+  closer?: (at?: { lat: number; lon: number; km: number }) => void;
   /** the place is only looked at from here, not walked in: the button asks for a photo of the visitor's own instead */
   own?: () => void;
 }
@@ -252,6 +253,26 @@ export class Reveal {
     this.hint = better;
     if (better.spots[0].name) this.ask.called?.(better.spots[0].name);
     return better.sure === 'yes' ? null : this.tried(image, better, signal);
+  }
+  /** Where the map has been moved to by hand, and how much of it is seen from its middle, kilometers; undefined where it lies as the page laid it. */
+  private moved(): { lat: number; lon: number; km: number } | undefined {
+    const { lat, lon, px, w, h } = this.ask.globe.view, km = Math.min(1, Math.max(0.3, Math.min(w, h) / 2 / px / 1000)), s = this.hint?.spots[Math.max(0, this.guess)] ?? this.ask.spot;
+    return this.doing === 'spot' && Math.hypot(lat - s.lat, (lon - s.lon) * Math.cos(lat * D)) * 111195 > 20 ? { lat, lon, km } : undefined;
+  }
+  /** The visitor knows better about where it was: their AI looks at the map right there, by itself where there is a line to it (look.ts). */
+  private shows(): void { const at = this.moved(); if (live && this.doing === 'spot') void this.here(at ?? { ...this.ask.globe.view, km: 0.3 }); else this.ask.closer?.(at); }
+  private async here(at: { lat: number; lon: number; km: number }): Promise<void> {
+    const { shot, signal } = this.ask, stop = AbortSignal.any([signal, this.stop.signal, this.hand.signal]);
+    this.relook = true;
+    this.does('spot');
+    const hand = this.watched(stop), got = await there(shot.url, at, at.km, stop).catch((e: unknown) => { if (!stop.aborted) console.warn('no look there', e); return null; });
+    this.relook = false;
+    if (stop.aborted || this.doing !== 'spot') return;
+    if (got) { shot.guesses = got.all; shot.eyed = got.eyed; this.hint = { ...said(got.all), sure: got.both ? 'yes' : 'maybe' }; this.guess = -1; }
+    // (a hand that has gone on moving the map meanwhile isn't pulled away: what was found lies one press off)
+    if (got && !hand.signal.aborted) this.show(0); else this.does('spot');
+    hand.abort();
+    if (!got) this.says('Your AI doesn\u2019t recognize anything there. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.');
   }
   /** the copy that is begun already, at the likeliest spot */
   private begun: Begun | null = null;
@@ -495,7 +516,7 @@ export class Reveal {
       this.says(trial ? `Your photo is being held against the buildings at ${trial[1] > 1 ? `${trial[1]} places. This is number ${trial[0] + 1}` : 'this place'}. ${this.relook ? 'Your AI is looking again, now with maps. ' : ''}If you know better, move the map.` : this.relook ? 'Your AI is looking again, now with three maps of the place beside your photo. If you know better, move the map.' : famous ? 'Many people have photographed it, and from their open photos the page knows where you stood.' : lines ? 'Your photo\u2019s lines were compared with the buildings here. If you know better, move the map and turn the cone.' : told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
       if (trial) this.more.append(); else if (far && guess < 0) this.more.append(word(hill ? 'Show me where the hills fit' : 'Show me a street like it', () => this.show(0)));
       else if (more > 1) this.more.append(word('Next guess', () => this.show((this.guess + 1) % more)));
-      if (!trial && this.ask.closer) this.more.append(word('Show my AI a map', this.ask.closer));
+      if (!trial && !this.relook && (live ? !this.looking : this.ask.closer)) this.more.append(word(live ? 'Let my AI look here' : 'Show my AI a map', () => this.shows()));
       if (by) this.more.append(el('span', { class: 'like' }, 'Like ', /^https:\/\//.test(by.page) ? el('a', { class: 'word', href: by.page, target: '_blank', rel: 'noopener' }, `a photo by ${by.author}`) : `a photo by ${by.author}`, `, ${by.license}`));
       this.go.textContent = 'Look from here';
       this.go.onclick = () => this.chosen();
@@ -509,7 +530,7 @@ export class Reveal {
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
-      if (maybe && this.ask.closer) this.more.append(word('Show my AI a map', this.ask.closer));
+      if (maybe && this.ask.closer) this.more.append(word('Show my AI a map', () => this.shows()));
       if (maybe && this.unsure && this.start) this.more.append(word('Start from the map', () => this.restart()));
       const high = word('I was up high', () => this.climb());
       if (seeking === 'done' && !maybe && this.touched && this.back.length && this.parts.ready && (patient || !this.sheet?.slow)) this.more.append(word('Find it from here', () => void this.snap()));

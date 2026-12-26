@@ -3,7 +3,7 @@
 // held against its guesses afterwards, so that it gives several and is honest about how far off each may be. What it says only chooses where to look.
 
 /** A place a photo may be from: `radius` in kilometers, `chance` 0 to 1; `bearing`: which way the camera looked there, degrees from north, `within` so many. */
-export interface Guess { lat: number; lon: number; radius: number; chance: number; name: string; bearing?: number; within?: number; /** two looks were asked and don't both say so */ once?: boolean }
+export interface Guess { lat: number; lon: number; radius: number; chance: number; name: string; bearing?: number; within?: number; /** two looks were asked and don't both say so */ once?: boolean; /** not an AI's: the visitor has moved the map there */ hand?: true }
 
 const EXAMPLE = 'PLACE 12.34567, -98.76543 | 0.3 km | 60 % | facing 135 +- 20 | name of the spot, town, country';
 const WIDE = 'ACROSS 67', HIGH = 'HIGH 1.6', LAND = 'LINE 0,31 4,33.5 8,34; 60,30 64,29';
@@ -40,7 +40,7 @@ End your answer with one line for each place, just like this:
 ${ANSWER}`;
 const NAMED = 'Named on the map:';
 /** The second one, that goes with a map the page has drawn (closer.ts). */
-export const again = (words: string): string => `Here is a map round the place you named, north up. Red lines are latitudes, blue ones longitudes; houses carry their heights, and an orange cone, if there is one, is the view you had in mind.
+export const again = (words: string, /** the visitor has moved the map: so many meters round its middle */ told?: number): string => `Here is a map${told ? '' : ' round the place you named'}, north up.${told ? ` I remember now: I took it within ${told} m of the middle of this map.` : ''} Red lines are latitudes, blue ones longitudes; houses carry their heights, and an orange cone, if there is one, is the view you had in mind.
 
 Hold my photo against it. What is seen from left to right, near and far? Which street, corner, quay or path sees these things in this order? Work out from two things on the map which way the camera looked. Read the spot where the CAMERA stood off the grid to five decimals, and say honestly how far off you may still be: 0.01 to 0.03 km only if you can name something in the photo that would look different one street or corner farther on. If you can't tell better than before, give the same spot and radius again. If the photo can't have been taken on this map, name the place you now believe in.
 
