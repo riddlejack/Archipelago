@@ -155,7 +155,7 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux, uz), pitch: tilt(up, 3) };
         // (a square behind the station has the same spires over it, and nothing of a town round it: Cologne's Breslauer Platz)
         const doors = shops.filter(([X, Z]) => { const f = (X - x) * ux + (Z - z) * uz; return f > 0 && f < 90 && Math.abs((X - x) * uz - (Z - z) * ux) < 12 + 0.9 * f; }).length;
-        worth *= Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.7 : 1) * (0.55 + 0.45 * Math.min(1, doors / 8));
+        worth *= Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.7 : 1) * (0.4 + 0.6 * Math.min(1, doors / 8));
         if (best && worth <= best.worth) continue;
         best = { ...v, y: +y.toFixed(2), name: g.name ? `Over the square to ${g.name}` : 'Over the square', great: spot(g, 16), score: +worth.toFixed(2), worth };
       }
