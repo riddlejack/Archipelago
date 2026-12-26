@@ -561,7 +561,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const shelf = cover(fu, x0.sub(0.12), x1.add(0.12), du).mul(cover(fv, v0.sub(0.12), v0, dv)).mul(max(step(0.5, sur), bareSill));
         const outer = max(ring, max(lintel, shelf)).mul(inGrid).mul(keep).toVar();
         // over a plain arched opening in brick, two rings of bricks on edge: level courses can't carry themselves across a gap
-        const hoop = bareSill.mul(step(0.5, arch)).mul(step(arch, 2.5)).mul(oneMinus(vaulted.mul(step(7.5, mod(said, 16))))).mul(inGrid).mul(keep).toVar();
+        const hoop = bareSill.mul(max(step(0.5, arch), old)) /* (in an old center the flat ones have theirs too, as in Delft: a course of bricks on end) */.mul(step(arch, 2.5)).mul(oneMinus(vaulted.mul(step(7.5, mod(said, 16))))).mul(inGrid).mul(keep).toVar();
         If(hoop.greaterThan(0.5), () => {
           const half = ww.mul(0.5), dx = fu.sub(x0.add(x1).mul(0.5)).toVar(), dy = fv.sub(v1.sub(half)).toVar(), turned = step(1.5, arch);
           const over2 = mix(fv.sub(v1.sub(crown(fu))), length(vec2(dx, dy)).sub(half), turned).toVar(), row2 = floor(over2.div(0.115)).toVar();
@@ -955,11 +955,13 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const nameless = step(0.2, fract(sort.add(0.05))).mul(oneMinus(lobby)).toVar(), broad = step(0.5, shares.y.sub(shares.x)).mul(step(7.2, w_)).mul(oneMinus(lobby)).max(nameless).toVar();
             walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
-            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), mix(pw.mul(0.16).clamp(0.2, 0.55), pw.mul(0.24).clamp(0.25, 0.85), old), w_.sub(mix(float(2.9), float(2.4), old)).mul(0.5).clamp(0.25, mix(float(1.5), float(2.2), old)))).add(0.2).toVar();
-            headY.assign(mix(headY, min(headY, 2.95), walledF.mul(old))); // (half the ground floor of an old house is wall, and its openings end where a mason can reach. Siena)
+            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), mix(pw.mul(0.16).clamp(0.2, 0.55), pw.mul(0.13).clamp(0.2, 0.5), old), w_.sub(mix(float(2.9), float(3.1), old)).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
+            headY.assign(mix(headY, min(headY, 2.95), walledF.mul(old))); // (the openings of an old house end where a mason can reach. Siena)
             const cellM = floor(mid.div(pw)).clamp(0, cells.sub(1)).mul(pw).toVar();
             mid.assign(mix(mid, cellM.add(mid.sub(cellM).clamp(pierF.add(0.62), max(pw.sub(pierF).sub(0.62), pierF.add(0.63)))), walledF));
             const sxP = sx.sub(floor(sx.div(pw)).clamp(0, cells.sub(1)).mul(pw)).toVar(), span = cover(sxP, pierF, pw.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
+            // (nobody leaves a bare hole in the plaster: a frame of wood in the shop's paint goes round it, or a border of stone, and what stands under the glass is of the same)
+            const framed = cover(sxP, pierF.sub(0.16), pw.sub(pierF).add(0.16), du).mul(cover(yg, float(-2), headY.add(0.16), dv)).mul(walledF).mul(old).toVar(), paintedF = step(h1(sr.add(77)), 0.6).mul(oneMinus(nameless));
             const dr = cover(gq, mid.sub(0.52), mid.add(0.52), du).toVar(), plate = cover(yq, riser, headY.sub(0.06), dv).mul(oneMinus(dr)).add(dr.mul(max(max(cover(yq, float(0.12), float(2.2), dv), openF), cover(yq, float(2.36), headY.sub(0.06), dv)))).toVar();
             const cellW = w_.div(mix(max(floor(w_.div(1.7)), 1), floor(w_.div(2).sub(0.05)).add(1), old)); // (no pane in an old center is broader than two metres)
             const mull = max(line(abs(fract(gq.div(cellW)).sub(0.5)).sub(0.5).mul(cellW), 0.03, du).mul(oneMinus(step(abs(gq.sub(mid)), 0.53).mul(step(yq, 2.3)))), max(line(abs(gq.sub(mid)).sub(0.54), 0.045, du), line(yq.sub(2.3), 0.035, dv))).mul(oneMinus(openF)).toVar();
@@ -975,6 +977,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             // where the foot of the house is painted, the brush went over the piers between the shops too (Chefchaouen)
             const dadoS = floor(f7.z.div(10)).mul(0.1), footed = step(yg, dadoS.add(sin(u.mul(1.7).add(seed)).mul(0.03))).mul(step(0.05, dadoS)).mul(oneMinus(step(6, dadoS))).toVar();
             const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(bricked /* (the very wall that goes on over the shop: laid anew here, the bricks of Siena were twice as big round every window) */, trimC.mul(s.tint), footed), max(walledF, openF.mul(0.8))).toVar();
+            skinC.assign(mix(skinC, mix(trimC.mul(s.tint).mul(0.92), hue.mul(1.1).add(0.006), paintedF), framed));
             // the room behind the glass, seen by carrying the ray on: things in the window, tables or racks in the middle of
             // the floor, then shelves along the walls and at the back, under a ceiling with its lamps
             const day = float(sky.day), go = vec2(V.x, V.y).div(max(V.z, 0.06)).toVar(), kindIs = (k: number): N => step(abs(sort.sub(k)), 0.5).mul(oneMinus(lobby)), eat = step(sort, 2.5).mul(oneMinus(lobby)).toVar(), cloth4 = kindIs(4).toVar(), grocer = kindIs(3).toVar();

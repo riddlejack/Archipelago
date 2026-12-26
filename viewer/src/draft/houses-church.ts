@@ -23,7 +23,7 @@ export function westward(h: House, peaks: { has(i: number): boolean } | null | u
   return best >= 0 && (h.area > 90 || h.edges[best].dz > 0.5) && most > 1.6 ? best : -1;
 }
 /** How many windows the shader lays in that wall: none in a narrow one, else one to either side of the middle. */
-export const beside = (e: Edge): number => (e.L > 12 ? 2 : 0);
+export const beside = (e: Edge): number => (e.L > 24 ? 2 : 0);
 
 /** An opening's outline from its left foot over its arch to its right foot, all with as many points. */
 function arch(w: number, spring: number, pointed: boolean): P2[] {
@@ -75,7 +75,7 @@ export function churchfront(M: Mesh, h: House, i: number, top: (u: number) => nu
 
   if (h.gothic) return; // (what stands over it is cathedral.ts's)
   // ---- over it a rose where there is room for one, else a tall window
-  const over = foot + spring + W * rise + 0.7, room = Math.min(crown - 0.9, L > 6 ? crown - 0.9 : H + 0.4) - over, R = Math.min(room * 0.46, L * (beside(e) ? 0.13 : 0.24), 3.6);
+  const over = foot + spring + W * rise + 0.7, room = Math.min(crown - 0.9, L > 6 ? crown - 0.9 : H + 0.4) - over, R = Math.min(room * 0.46, L * (beside(e) ? 0.13 : L > 13 ? 0.19 : 0.24), 3.6);
   if (R > 0.85 && (L > 9 || roll(h.seed, 121) < 0.5)) {
     const round = (r: number): P2[] => Array.from({ length: 25 }, (_, k) => [-r * Math.cos((k * Math.PI) / 12), r * Math.sin((k * Math.PI) / 12)] as const), y = over + Math.min(room * 0.5, R * 1.35), outer = round(R * 1.2);
     fill(round(R).slice(0, 24), mid, y, 0.025, IRON);
@@ -96,8 +96,8 @@ export function churchfront(M: Mesh, h: House, i: number, top: (u: number) => nu
   const band = over - 0.35;
   // (not across the tall windows beside the door. Dijon)
   if (H > 9 && band < H - 2) for (const [u, v] of beside(e) ? [[0, L / 4 - 1.1], [L / 4 + 1.1, (3 * L) / 4 - 1.1], [(3 * L) / 4 + 1.1, L]] : [[0, L]]) if (v - u > 0.6) { const p = at(u, 0, 0), q = at(v, 0, 0); M.ledge([p[0], p[2]], [q[0], q[2]], y0 + band, y0 + band + 0.24, 0.16); }
-  if (L > 7.5 && proud > 0.6 && H > 6) for (const s of [0, 1]) {
-    const w = Math.min(0.75, L * 0.05), u = s ? L - w : w, d = 0.3 + 0.35 * proud, y = Math.max(H * 0.55, Math.min(band, H * 0.8)), low = Math.min(e.ga, e.gb) - 0.4;
+  if (L > 7.5 && proud > 0.6 && H > 6) for (const s of L > 13 && !beside(e) ? [0, 0.25, 0.75, 1] : [0, 1]) { // (and one at either side of the nave, where the aisles begin)
+    const w = Math.min(0.75, L * 0.05), u = Math.min(L - w, Math.max(w, s * L)), d = 0.3 + 0.35 * proud, y = Math.max(H * 0.55, Math.min(band, H * 0.8)), low = Math.min(e.ga, e.gb) - 0.4;
     const post = (o: number, to: number, from: number): void => { const c = at(u, 0, o / 2); M.box(c[0], c[2], e.dx, e.dz, w, o / 2, from, y0 + to, TRIM); };
     post(d, y * 0.62, low); post(d * 0.62, y + (H - y) * 0.55, low);
   }
