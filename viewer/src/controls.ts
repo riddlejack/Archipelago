@@ -644,6 +644,7 @@ export class Rig {
       const shut = (x: number, z: number): boolean => {
         const n = Math.hypot(x, z), k = (wide ? 0.6 : 0.4) / n + dt;
         if (bad(px + x * k, pz + z * k)) return true;
+        if (!inCar && this.taken(px + (x / n) * 1.2, pz + (z / n) * 1.2, here)) return true; // (nearer to a car, and one looks down on its hood)
         if (wide && [0.87, -0.87].some((a) => { const c = Math.cos(a), s = Math.sin(a); return bad(px + (x * c - z * s) * k, pz + (x * s + z * c) * k); })) return true;
         return (away ? [0, 0.87, -0.87] : [0]).some((a) => { const c = Math.cos(a), s = Math.sin(a); return crag(px + ((x * c - z * s) / n) * 2.5, pz + ((x * s + z * c) / n) * 2.5); });
       };

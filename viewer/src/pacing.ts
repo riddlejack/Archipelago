@@ -74,39 +74,61 @@ export class Pacer {
   private readonly lo: number;
   private readonly hi: number;
 
-  constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; this.all = new Whole(ratio, lo, hi, SOFT); }
+  constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; this.all = new Whole(ratio, lo, hi); }
 
-  /** No more frames to a world than this. One: somebody goes so fast that a picture shown from anywhere but where it was drawn comes apart. Then fewer frames, and all of them whole. */
+  /** No more frames to a world than this. One: somebody goes so near to things that a picture shown from anywhere but where it was drawn comes apart; every frame has the whole world, as without
+   *  pieces. Two or three: somebody flies fast, and it holds for so long and no longer (`fits`). */
   most = Infinity;
-  /** Somebody goes among things, or stands again (App.fast). What a world costs is known, so there is no waiting for a spell of late frames, or of soft ones: each of the two has the number of
-   *  pixels it had last time. True when the world is to be drawn from another number of them. */
-  among(on: boolean): boolean {
-    if (on === (this.most === 1)) return false;
-    const { ratio } = this;
-    this.most = on ? 1 : Infinity;
+  /** What a world costs is known, so there is no waiting for a spell of late frames, or of soft ones, when that changes (App.fast): each way of going has the number of pixels it had last time.
+   *  True when the world is to be drawn from another number of them. */
+  among(most: number): boolean {
+    if (most === this.most) return false;
+    const { ratio, every, cost, all } = this, was = this.way, way = most === 1 ? 1 : most < 9 ? 2 : 0;
+    this.most = most;
+    if (way === was) return false;
+    if (was !== 1) this.had[was] = { ratio, every, cost };
+    this.way = way;
     this.each.length = this.cards.length = this.works = this.spell = 0;
     this.skip = 1;
-    if (on) {
-      this.apart = { ratio, every: this.every, cost: this.cost };
-      if (!this.gone && this.cost) {
-        const k = (Math.max(this.step * 0.3, this.step * FULL) / (this.cost * this.care) - FIXED) / (1 - FIXED);
-        this.all.ratio = Math.max(this.lo, Math.min(this.hi, this.hi > 1.4 ? PLAIN[0] : this.hi, Math.max(k > 0 ? ratio * Math.sqrt(k) : 0, SOFT)));
-      } else if (!this.gone) this.all.ratio = ratio;
+    if (way === 1) {
+      if (!this.gone) all.ratio = this.had[0]?.cost ? Math.max(this.lo, Math.min(this.hi, this.hi > 1.4 ? PLAIN[0] : this.hi, Math.max(this.bears(Math.max(this.step * 0.3, this.step * FULL)), SOFT))) : ratio;
       this.gone = true;
-      this.all.again();
-      this.ratio = this.all.ratio;
+      all.again();
+      this.ratio = all.ratio;
       this.every = 1;
-    } else if (this.apart?.cost) ({ ratio: this.ratio, every: this.every, cost: this.cost } = this.apart);
+      return this.ratio !== ratio;
+    }
+    const h = this.had[way], from = this.had[0];
+    if (h?.cost) ({ ratio: this.ratio, every: this.every, cost: this.cost } = h);
+    else if (way === 2 && from?.cost) {
+      this.ratio = Math.max(this.lo, Math.min(this.hi, this.bears(most * this.room)));
+      this.cost = from.cost * (FIXED + (1 - FIXED) * (this.ratio / from.ratio) ** 2);
+    }
+    if (way === 2) this.every = most;
     return this.ratio !== ratio;
   }
-  /** who finds the pixels where every frame has the whole world, whether that has been so before, and how it was apart */
+  /** Whether a world in so many frames is as sharp as a whole one in every frame would be, or nearly: else there is nothing to be had from it but a blur that moves smoothly. */
+  fits(most: number): boolean {
+    if (this.listening || !this.had[0]?.cost && !(this.way === 0 && this.cost)) return false;
+    return this.bears(most * this.room) > Math.max(SOFT, this.gone && this.all.cost ? this.all.ratio : 0) * (this.way === 2 ? 0.8 : 0.9);
+  }
+  /** the pixels a side for which a world takes no more than so many ms of the card */
+  private bears(budget: number): number {
+    const { ratio, cost } = this.way === 1 || (this.way === 2 && !this.cost) ? this.had[0]! : this, k = (budget / (cost * this.care) - FIXED) / (1 - FIXED);
+    return k > 0 ? ratio * Math.sqrt(k) : 0;
+  }
+  /** what one frame has to give to a world */
+  private get room(): number { return Math.max(this.step * 0.3, this.step * FULL - this.show); }
+  /** 0: as many frames to a world as the card needs, 1: one, 2: a few */
+  private way = 0;
+  private readonly had: ({ ratio: number; every: number; cost: number } | undefined)[] = [];
+  /** who finds the pixels where every frame has the whole world, and whether that has been so before */
   private readonly all: Whole;
   private gone = false;
-  private apart: { ratio: number; every: number; cost: number } | null = null;
   /** ms from one world to the next as planned */
   get world(): number { return this.every * this.beat; }
-  /** ms that a world drawn over several frames takes, or would take where each frame has a whole one: as it was the last time, not what the card says it cost, which is more. 80 before the first */
-  get apiece(): number { return this.most !== 1 ? (this.cost ? this.world : 80) : this.apart?.cost ? this.apart.every * this.beat : 80; }
+  /** ms that a world takes where it may have as many frames as the card needs, or would take: as it was the last time, not what the card says it cost, which is more. 80 before the first */
+  get apiece(): number { const h = this.way ? this.had[0] : this; return h?.cost ? h.every * this.beat : 80; }
 
   /** Frames that only show the last picture, before any plan is made: how fast this screen is. Where the world is drawn all the time and is too much for a frame, a
    *  screen of 120 a second looks like one of 60. */
@@ -126,7 +148,7 @@ export class Pacer {
   /** Asked between two worlds: whether to let this frame go by with nothing new in it. A handful in a row, to hear what a frame takes that has nothing to do with the world:
    *  with another program on the card that is most of it, and it is not to be counted once for every piece. */
   hush(): boolean {
-    if (this.now < this.ask) return false;
+    if (this.now < this.ask || this.way === 2) return false; // (a handful of frames is too long for who flies fast)
     if (this.quiet++ < HUSH) return true;
     this.quiet = 0;
     this.ask = this.now + (this.every > 3 || this.ratio < 1 ? 3 : 12);
@@ -145,7 +167,7 @@ export class Pacer {
       all.look = this.look === 'balanced' ? 'auto' : this.look;
       all.frame(dt, work);
       this.every = 1; this.ratio = all.ratio;
-      this.short = all.ratio <= Math.max(this.lo, SOFT) * 1.03 && all.cost ? Math.max(1, all.cost / (2 * LOOKS.balanced)) : 1;
+      this.short = all.ratio <= Math.max(this.lo, LEAST) * 1.03 && all.cost ? Math.max(1, all.cost / (2 * LOOKS.balanced)) : 1;
       return this.ratio !== ratio;
     }
     if (this.listening) {
@@ -192,11 +214,12 @@ export class Pacer {
   }
 
   private plan(ms: number): boolean {
-    const { ratio, every, hi, step: beat } = this, lo = this.now < this.bare.until ? Math.max(this.lo, Math.min(this.hi, SOFT)) : this.lo, cost = this.cost * this.care, room = Math.max(beat * 0.3, beat * FULL - this.show), plain = hi > 1.4 ? PLAIN[0] : Math.min(hi, PLAIN[1]);
+    const { ratio, every, hi, step: beat } = this, lo = this.now < this.bare.until ? Math.max(this.lo, Math.min(this.hi, SOFT)) : this.lo, cost = this.cost * this.care, room = this.room, plain = hi > 1.4 ? PLAIN[0] : Math.min(hi, PLAIN[1]);
     const at = (r: number): number => cost * (FIXED + (1 - FIXED) * (r / ratio) ** 2), most = (budget: number): number => { const k = (budget / cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
-    const frames = (x: number): number => Math.max(1, Math.round(x / beat - 0.1)), want = Math.max(frames(LOOKS[this.look]), this.least);
+    const frames = (x: number): number => Math.max(1, Math.round(x / beat - 0.1)), want = Math.min(this.most, Math.max(frames(LOOKS[this.look]), this.least));
     let r = most(want * room);
-    if (r < plain) r = Math.min(plain, most(2 * want * room));
+    if (this.way === 2) r = Math.max(SOFT, r);
+    else if (r < plain) r = Math.min(plain, most(2 * want * room));
     if (r < SOFT) r = Math.min(SOFT, most(3 * want * room));
     r = Math.max(lo, Math.min(hi, r));
     // (another size is not for a trifle; and up it goes in steps, for what the pixels cost is only guessed)
@@ -205,6 +228,7 @@ export class Pacer {
     const k = need / room;
     // (one frame less only where that is sure to do)
     this.every = Math.min(frames(SLOWEST), Math.ceil(every * 1.6), Math.max(1, Math.ceil(k - 0.03) < every ? Math.ceil(k + 0.12) : Math.ceil(k - 0.03)));
+    this.every = Math.min(this.every, this.most);
     if (this.every > every && this.ratio === ratio && need / every < room * 1.03) this.every = every;
     this.short = this.ratio <= lo * 1.03 ? Math.max(1, (this.every * beat) / (2 * LOOKS.balanced)) : 1;
     if (this.every === every && this.ratio === ratio) return false;
@@ -232,13 +256,17 @@ export class Whole {
   private brisk = 0;
   private brisks = 0;
   private truly = 1;
+  /** how often that was asked. (The first answer counts whole: what the card said while a place opened was believed for ten seconds, and arriving at Tower Bridge on Jack's MacBook the picture went
+   *  from 1.37 pixels a side down to 0.76 and up again by an eighth every two seconds, though eighty and more frames a second came all along. 2026-12-26) */
+  private told = 0;
+  /** the last step up: from how many pixels, and what a frame cost with them */
+  private rose: { ratio: number; cost: number } | null = null;
+  private still = FIXED;
   /** `sharp`: thirty frames a second will do. `smooth`: any number of pixels will. Else not so few that all is a blur, for the little that the last of them cost */
   look: Look | 'auto' = 'auto';
   private readonly lo: number;
   private readonly hi: number;
-  private readonly least: number;
-  /** `least`: no fewer pixels than this but for who asks for `smooth` */
-  constructor(ratio: number, lo: number, hi: number, least = LEAST) { this.least = least; this.ratio = ratio; this.lo = lo; this.hi = hi; }
+  constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; }
 
   card(ms: number): void { if (ms < 400) this.cards.push(ms); }
   /** What was heard last was of something else. */
@@ -263,18 +291,25 @@ export class Whole {
     // Nor can the card be longer at a frame than there is from one to the next. On a quicker screen that says what it truly took. (Jack's MacBook had eighty a second where sixty
     // would do, 2026-12-25: a fifth more pixels to be had.)
     const said = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
-    if (each) this.truly += (Math.max(0.6, Math.min(1, each / said)) - this.truly) * 0.15;
+    if (each) this.truly += (Math.max(0.6, Math.min(1, each / said)) - this.truly) * Math.max(0.15, 1 / ++this.told);
     const cost = said * this.truly;
     this.cost += (cost - this.cost) * (this.cost ? 0.5 : 1);
+    if (this.rose) {
+      // (what does not go with the pixels, by what the last step up truly cost)
+      const { ratio: r0, cost: c0 } = this.rose, by = (cost - c0) / (this.ratio ** 2 - r0 ** 2);
+      this.still += (Math.max(FIXED, Math.min(0.7, 1 - (by * this.ratio ** 2) / cost)) - this.still) * 0.6;
+      this.rose = null; this.cost = cost;
+    }
     // late though the card had time: it hands its frames over later than it says. (Not where it is the page that takes so long)
     if (late > SOME && page < 11 && this.cost < 17 * beats) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
-    const { ratio, hi } = this, lo = this.look === 'smooth' ? this.lo : Math.max(this.lo, Math.min(this.hi, this.least)), room = (1000 / 60) * beats * FULL / this.care, most = (budget: number): number => { const k = (budget / this.cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
+    const { ratio, hi } = this, lo = this.look === 'smooth' ? this.lo : Math.max(this.lo, Math.min(this.hi, LEAST)), room = (1000 / 60) * beats * FULL / this.care, most = (budget: number): number => { const of = budget > this.cost ? this.still : FIXED, k = (budget / this.cost - of) / (1 - of); return k > 0 ? ratio * Math.sqrt(k) : 0; };
     let r = most(room);
     // (where sixty a second are out of reach they are not worth every last pixel)
     if (r < SOFT) r = Math.min(SOFT, Math.max(r, most(room * 2)));
     r = Math.max(lo, Math.min(hi, r));
     if (Math.abs(r / ratio - 1) < 0.1 && !(r === hi && ratio !== hi)) return false;
     this.ratio = Math.max(ratio * 0.65, Math.min(r, ratio * 1.4));
+    this.rose = this.ratio > ratio * 1.05 ? { ratio, cost: this.cost } : null;
     this.cost *= FIXED + (1 - FIXED) * (this.ratio / ratio) ** 2;
     this.skip = 1;
     return true;
@@ -284,8 +319,21 @@ export class Whole {
 /** How much of what a picture shown from elsewhere can bear is asked of it: over 1 it is seen to come apart, and the world is to be drawn whole in each frame, however few there are and
  *  however coarse. `speed` and `turn`: metres and turns (radians) a second; `takes`: ms from one world to the next; `clear`: metres to what is near. Things that are near go apart by the way the
  *  camera has gone, over how far off they are; and turning, one side of the picture comes in empty: a twenty-fifth of its width is the most that nobody sees. (GitHub's Mac, 2026-12-25: a
- *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.) */
-export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.35, ((turn * takes) / 2000) / 0.045); }
+ *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.)
+ *  A fifteenth of the way to what is near is as far as its edge can go without being seen to fray, and `clear` is half that way: 0.13 (0.35 and 0.2 until films of 2026-12-26). */
+export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.13, ((turn * takes) / 2000) / 0.045); }
+/** The same for who goes by, `across` radians a second, before somebody who may stand still: what they uncover nobody has seen, and a street's breadth of it between two worlds was shreds beside a
+ *  cyclist (Times Square on GitHub's Mac, a world every eighth of a second, 2026-12-26). At 1 it is a seventeenth of a radian: a car at 25 km/h five metres off, where a world takes 40 ms. */
+export function bustle(across: number, takes: number): number { return (across * takes) / 1000 / 0.06; }
+
+/** How much larger a picture has to be, each way, to be shown turned by so much (radians, sideways and upward; `kx`, `ky`: the lens, one over the tangent of half its angle) with nothing missing,
+ *  and how far it may be turned then: a sixth more is the most. It is more than the angle on the side one turns to; and as everything there is nearer to the plane of the lens, it is farther from the
+ *  middle above and below too: the corners had seven hundredths missing where only the sides had been thought of (2026-12-26). */
+export function margin(across: number, up: number, kx: number, ky: number): { x: number; y: number; sideways: number; upward: number } {
+  const bears = (k: number): number => 0.16 / k / (1 + 1.16 / (k * k)), sideways = Math.min(bears(kx), across), upward = Math.min(bears(ky), up);
+  const needs = (a: number, k: number, b: number, l: number): number => (1 + a * k) / (1 - a / k) / (1 - b / l);
+  return { x: needs(sideways, kx, upward, ky), y: needs(upward, ky, sideways, kx), sideways, upward };
+}
 
 /** A world is drawn from where the camera will be when it is whole (App.foresee), as far ahead as it is thought to take. A slow computer's worlds are not alike: where one is done sooner, the
  *  camera has yet a metre or two to go. Shown from behind its own place a picture has a rim missing all round (GitHub's Mac, a ride at Skógafoss, 2026-12-25: the lower third a blur); shown

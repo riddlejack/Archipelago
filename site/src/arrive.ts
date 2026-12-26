@@ -71,12 +71,12 @@ const LANDS: Record<string, string> = {
   island: 'Martha\'s Vineyard|Edgartown|41.389|-70.5133;Bali|Ubud|-8.4961|115.2622;Maui|Paia|20.9025|-156.3727;Oʻahu|Waikiki|21.2793|-157.8294;Kauai|Hanalei|22.203|-159.4957;Hawaii|Hilo|19.7074|-155.0816;' +
     'Santorini|Oia|36.4622|25.3757;Corsica|Ajaccio|41.9264|8.7376;Java|Yogyakarta|-7.8014|110.3647;Hokkaido|Sapporo|43.0619|141.3543;Crete|Chania|35.5121|24.0191;' +
     'Skye|Portree|57.413|-6.1944;Tenerife|La Orotava|28.3899|-16.5236;Hong Kong Island|Central|22.283|114.1545;Long Island|Montauk|41.0347|-71.9443;' +
-    'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;Mont-Saint-Michel|the causeway|48.6315|-1.5085;',
+    'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;Mont-Saint-Michel|the causeway|48.63158|-1.50831;',
   archipelago: 'Hawaiian Islands|Waikiki|21.2793|-157.8294;Lofoten|Reine|67.9325|13.0888;Madeira|Funchal|32.6497|-16.9087;Galápagos Islands|Puerto Ayora|-0.7472|-90.3134;' +
     'Canary Islands|Las Palmas|28.1289|-15.4349;',
   city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;' +
     'New York|Times Square|40.7577|-73.9857;San Francisco|Lombard Street|37.8021|-122.4187;Chicago|the river|41.8885|-87.6249;Sydney|the Opera House|-33.8568|151.2153;' +
-    'Budapest|Batthyány tér|47.5066|19.04;Copenhagen|Nyhavn|55.6799|12.5885;Agra|the Taj Mahal|27.1735|78.0422;Miami|Ocean Drive|25.7806|-80.1303;Tokyo|Shibuya Crossing|35.6595|139.7005;',
+    'Budapest|Batthyány tér|47.5066|19.04;Copenhagen|Nyhavn|55.6799|12.5885;Agra|the Taj Mahal|27.1735|78.0422;Las Vegas|the Strip|36.1147|-115.1728;Miami|Ocean Drive|25.7806|-80.1303;Tokyo|Shibuya Crossing|35.6595|139.7005;',
   // a park, a peak, a lake: where people stand who look at it
   'national park': 'Yosemite National Park|Tunnel View|37.7156|-119.677;Yellowstone National Park|Artist Point|44.7202|-110.48;Grand Canyon National Park|Mather Point|36.0618|-112.108;' +
     'Zion National Park|Canyon Overlook|37.2134|-112.941;Arches National Park|Park Avenue|38.6243|-109.6;Bryce Canyon National Park|Inspiration Point|37.6155|-112.171;' +
@@ -95,16 +95,16 @@ const LANDS: Record<string, string> = {
     'Mount Vesuvius|Naples|40.8308|14.2493;',
   hamlet: 'Lake Louise||51.4173|-116.216;',
   rock: 'Uluru|Sunset viewing area|-25.3242|131.01;',
-  mountains: 'Snowdonia|Llanberis|53.1247|-4.1353;Black Forest|Triberg|48.1309|8.2329;Alps|Lauterbrunnen|46.5935|7.9091;Himalayas|Kala Patthar|27.9957|86.8285;' +
+  mountains: 'Snowdonia|Llynnau Mymbyr|53.099|-3.928;Black Forest|Triberg|48.1309|8.2329;Alps|Lauterbrunnen|46.5935|7.9091;Himalayas|Kala Patthar|27.9957|86.8285;' +
     'Torres del Paine|Salto Grande|-51.072|-72.997;',
   reef: 'Great Barrier Reef|Green Island|-16.7605|145.972;',
   peninsula: 'Cape Cod|Provincetown|42.0518|-70.1862;',
   lake: 'Lake Como|Varenna|46.0108|9.2837;Loch Ness|Urquhart Castle|57.324|-4.4419;Lake Tahoe|Emerald Bay|38.9544|-120.11;',
   cliff: 'Table Mountain|Signal Hill|-33.9175|18.403;',
   // and a sight that nobody has finished by hand: where its pictures are taken from
-  bridge: 'Golden Gate Bridge|Battery Spencer|37.8276|-122.4817;Charles Bridge|Smetanovo nábřeží|50.0857|14.4132;Rialto Bridge|Riva del Vin|45.4375|12.335;Ponte Vecchio|Lungarno Acciaiuoli|43.76895|11.2515;Millau Viaduct|the Tarn valley|44.0855|3.04;Pont du Gard|the river bank|43.9467|4.5371;',
+  bridge: 'Golden Gate Bridge|Battery Spencer|37.8276|-122.4817;Charles Bridge|Smetanovo nábřeží|50.0857|14.4132;Rialto Bridge|Riva del Vin|45.43788|12.33531;Ponte Vecchio|Lungarno Acciaiuoli|43.76895|11.2515;Millau Viaduct|the Tarn valley|44.0855|3.04;Pont du Gard|the river bank|43.9467|4.5371;',
   wall: 'Alhambra|San Nicolás|37.18108|-3.5927;',
-  castle: 'Edinburgh Castle|Grassmarket|55.94735|-3.1956;Prague Castle|Smetanovo nábřeží|50.0857|14.4132;Neuschwanstein Castle|Marienbrücke|47.55475|10.749;Windsor Castle|the Long Walk|51.4765|-0.6062;',
+  castle: 'Edinburgh Castle|the Vennel|55.9462|-3.1974;Prague Castle|Smetanovo nábřeží|50.0857|14.4132;Neuschwanstein Castle|Marienbrücke|47.55496|10.74941;Windsor Castle|the Long Walk|51.4765|-0.6052;',
   'ancient site': 'Machu Picchu|the guardhouse|-13.1655|-72.5448;',
   tower: 'CN Tower|Toronto Islands|43.625|-79.38;',
   building: 'Burj Khalifa|Business Bay|25.187|55.2745;Palace of Versailles|Place d\'Armes|48.80375|2.1255;Potala Palace|Potala Square|29.6536|91.1172;Himeji Castle|Sannomaru Square|34.8363|134.6927;Osaka Castle|before the moat|34.6856|135.5262;Gateway of India|the square|18.9227|72.8335;',
@@ -136,7 +136,7 @@ export async function landing(p: Pick<Place, 'lat' | 'lon'> & { name?: string; w
 }
 
 /** What people type, and no map has as one thing: name, where, latitude and longitude. */
-const UNNAMED = ('Dolomites|Italy|46.6435|11.7152;Big Sur|California, United States|36.3714|-121.902;Napa Valley|California, United States|38.2975|-122.284;' +
+const UNNAMED = ('Dolomites|Italy|46.6435|11.7152;Big Sur|California, United States|36.3726|-121.9028;Napa Valley|California, United States|38.2975|-122.284;' +
     'Cotswolds|England, United Kingdom|51.8834|-1.7569;Amalfi Coast|Campania, Italy|40.6287|14.4855;Silicon Valley|California, United States|37.4448|-122.162;' +
     'The Hamptons|New York, United States|40.9635|-72.1848;New England|United States|42.3588|-71.0578;Patagonia|Argentina|-49.3314|-72.8863;Provence|France|43.9111|5.2001;' +
     'Scandinavia|Sweden|59.3251|18.0711;French Riviera|France|43.695|7.271;Loire Valley|France|47.6161|1.517;Costa Brava|Spain|41.8892|3.1923;').split(';').filter(Boolean).map((row): Place => {

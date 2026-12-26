@@ -85,9 +85,10 @@ function clearest(plot: Plot, on: Grounds, wet: Uint8Array | null | undefined, t
     }
     return sum / 5;
   };
-  const own = over(v.x, v.z);
+  // (in the water or under a roof nobody stands at all: the Forth Bridge was seen from below the waves, Windsor from inside a cottage)
+  const lost = (wide && !!wet![at(v.x, v.z, wide)]) || roof(v.x, v.z), own = lost ? 90 : over(v.x, v.z);
   let best = { x: v.x, z: v.z }, least = own - 3;
-  if (own > 3) for (let r = 4; r <= 48; r += 4) for (let k = 0, m = Math.round(r * 1.6); k < m; k++) {
+  if (own > 3) for (let r = 4; r <= (lost ? 160 : 48); r += 4) for (let k = 0, m = Math.round(r * 1.6); k < m; k++) {
     const x = v.x + r * Math.sin((k / m) * 2 * Math.PI), z = v.z + r * Math.cos((k / m) * 2 * Math.PI);
     if (Math.max(Math.abs(x), Math.abs(z)) > 508) continue;
     const c = on.classes[0][at(x, z, n)];
@@ -98,9 +99,9 @@ function clearest(plot: Plot, on: Grounds, wet: Uint8Array | null | undefined, t
   return best;
 }
 /** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands; `walls`: how badly what stands near by spoils a view. */
-export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>, lookout?: boolean) => number, rocks: ReturnType<typeof mountains> = null): { view: ViewDoc; sea: number } | null {
-  const known = lookout(plot.frame);
-  if (known) { Object.assign(known, clearest(plot, on, wet[0], trees, known)); return { sea: 0, view: { name: `Looking ${NAMES[Math.round(known.yaw / 45) % 8]}`, x: +known.x.toFixed(2), z: +known.z.toFixed(2), y: +(plot.ground(known.x, known.z) + EYE).toFixed(2), yaw: known.yaw, pitch: known.pitch, score: 30, ...(known.lens ? { lens: known.lens } : {}) } }; }
+export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>, lookout?: boolean) => number, rocks: ReturnType<typeof mountains> = null, deck: (x: number, z: number) => number | null = () => null): { view: ViewDoc; sea: number } | null {
+  const known = lookout(plot.frame), up = known && deck(known.x, known.z); // (who stands on a bridge stands on its deck: under the Marienbrücke is a gorge)
+  if (known) { if (up === null) Object.assign(known, clearest(plot, on, wet[0], trees, known)); return { sea: 0, view: { name: `Looking ${NAMES[Math.round(known.yaw / 45) % 8]}`, x: +known.x.toFixed(2), z: +known.z.toFixed(2), y: +((up ?? plot.ground(known.x, known.z)) + EYE).toFixed(2), yaw: known.yaw, pitch: known.pitch, score: 30, ...(known.lens ? { lens: known.lens } : {}) } }; }
   // (the kit's own kind is that of its region: what stands here says how much of a town this is)
   const kind = on.built > 0.2 ? 'city' : on.built > 0.07 ? 'town' : on.built > 0.008 ? 'country' : 'wild', H = RINGS[0].half, M = RINGS[1].half, reach = Math.max(rocks ? 480 : 0 /* (a few minutes up the slope the great mountain stands over the roofs) */, { wild: 500, country: 450, town: 260, city: 160 }[kind]);
   const n0 = Math.round(Math.sqrt(on.classes[0].length)), n1 = Math.round(Math.sqrt(on.classes[1].length)), tall = kind === 'city' ? 15 : 8;

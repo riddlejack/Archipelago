@@ -7,7 +7,7 @@ export interface Told extends Points { world: Float64Array }
 /** `turn` is right, down, ahead in the world, row by row; `focal` by a long side of 640. */
 export interface Camera { turn: Float64Array; at: Float64Array; focal: number }
 export interface Shared { /** x, y in turn, from the photo's middle */ xy: Float64Array; world: Float64Array; /** the photo's point of each */ of: Int32Array; n: number }
-export interface Found extends Camera { /** points it explains */ points: number; /** the same before it was known where to look */ first: number; /** metres it could be off by chance */ loose: number; /** how much of the photo's width and height they span */ span: number }
+export interface Found extends Camera { /** points it explains */ points: number; /** the same before it was known where to look */ first: number; /** how much of that another camera explains too, 0 to 1: what is built looks alike from two sides */ rival: number; /** metres it could be off by chance */ loose: number; /** how much of the photo's width and height they span */ span: number }
 
 const NEAR = 5;
 export const middleOf = (v: number[]): number => v.sort((a, b) => a - b)[v.length >> 1];
@@ -178,14 +178,13 @@ function look(c: Camera, mine: Points, w: number, h: number, theirs: Told[], m: 
   return { of: Int32Array.from(of), world: Float64Array.from(world), xy: Float64Array.from(of.flatMap((i) => [mine.xy[2 * i] - w / 2, mine.xy[2 * i + 1] - h / 2])), n: of.length };
 }
 
-export function cameraOf(mine: Points, w: number, h: number, theirs: Told[], looks: number): Found | null {
-  let s = shared(mine, w, h, theirs, looks);
-  const g = guess(s);
-  if (!g) return null;
+/** From a first guess to the camera: settled, then more points looked up where they should be, and those again. */
+function cameraFrom(from: Camera, all: Shared, mine: Points, w: number, h: number, theirs: Told[], looks: number): Found & { use: number[]; worth: number } | null {
+  let s = all;
   const within = (c: Camera, near: number): number[] => Array.from({ length: s.n }, (_, i) => i).filter((i) => off(c, s, i) < near * near);
-  let c: Camera & { loose: number } = { ...g.camera, loose: Infinity }, use = within(c, NEAR);
+  let c: Camera & { loose: number } = { ...from, loose: Infinity }, use = within(c, NEAR);
   for (let k = 0; k < 3; k++) { c = settle(c, s, use); const n = within(c, 3); if (n.length < 8) return null; use = n; }
-  const first = new Set(use.map((i) => s.of[i])).size, start = c, deep = middleOf(use.map((i) => [0, 1, 2].reduce((v, k) => v + c.turn[6 + k] * (s.world[3 * i + k] - c.at[k]), 0)));
+  const agreed = use, first = new Set(use.map((i) => s.of[i])).size, start = c, deep = middleOf(use.map((i) => [0, 1, 2].reduce((v, k) => v + c.turn[6 + k] * (s.world[3 * i + k] - c.at[k]), 0)));
   // A long lens from afar and a short one from near show a flat front almost alike, and the points found so far were picked by the lens first guessed. So other lenses get their
   // turn, each from as far off as keeps the size of things, and the one that explains most wins.
   let best: { c: Camera & { loose: number }; s: Shared; use: number[]; worth: number } | null = null;
@@ -203,7 +202,19 @@ export function cameraOf(mine: Points, w: number, h: number, theirs: Told[], loo
   }
   if (!best) return null;
   ({ c, s, use } = best);
-  if (use.length < 8) return null;
   const span = (k: number, all: number): number => { const v = use.map((i) => s.xy[2 * i + k]).sort((a, b) => a - b); return (v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)]) / all; };
-  return { ...c, points: use.length, first, span: Math.min(span(0, w), span(1, h)) };
+  return { ...c, points: use.length, first, rival: 0, span: Math.min(span(0, w), span(1, h)), use: agreed, worth: best.worth };
+}
+
+export function cameraOf(mine: Points, w: number, h: number, theirs: Told[], looks: number): Found | null {
+  const s = shared(mine, w, h, theirs, looks), g = guess(s), a = g && cameraFrom(g.camera, s, mine, w, h, theirs, looks);
+  if (!a) return null;
+  // Much that is built looks the same from two sides. So what the camera leaves unexplained is asked for another one, and if that comes near it, both are worked out.
+  const taken = new Set(a.use), left = Array.from({ length: s.n }, (_, i) => i).filter((i) => !taken.has(i) && off(a, s, i) > 400);
+  const other = left.length < 12 ? null : guess({ n: left.length, of: Int32Array.from(left.map((i) => s.of[i])), xy: Float64Array.from(left.flatMap((i) => [s.xy[2 * i], s.xy[2 * i + 1]])), world: Float64Array.from(left.flatMap((i) => [0, 1, 2].map((k) => s.world[3 * i + k]))) });
+  if (!other || other.points < a.first / 3) return a;
+  const b = cameraFrom(other.camera, s, mine, w, h, theirs, looks);
+  if (!b || Math.hypot(...[0, 1, 2].map((k) => a.at[k] - b.at[k])) < 3 * Math.max(2, Math.min(a.loose, 10))) return a;
+  const [best, less] = b.worth > a.worth ? [b, a] : [a, b];
+  return { ...best, rival: less.worth / best.worth };
 }

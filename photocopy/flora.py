@@ -271,6 +271,8 @@ def at(lat: float, lon: float) -> Place:
             homes = below + [(n, (0.0, 1.0, line - 700, line - 300)) for n, _ in homes]
     if home.name == "Scandinavian coastal conifer forests" and lat > 65:  # (Lofoten: the spruce stays behind south of it, and birch scrub and willow of the fells come down to the sea)
         homes = [(n, (.45, .45, 0, 1)) for n, _ in homes] + [("fell", (.75, .75, 0, 1))]
+    if homes and in_lee(lat, lon):
+        homes = [("quechua", (1.0, 1.0, 0, 1))]
     return Place(region, km, tuple(homes), lat, lon, natives.lands(round(lat, 2), round(lon, 2)))
 
 
@@ -307,6 +309,27 @@ def last_trees(p: Place) -> float:
     """The same for a rule: below the sea where none grow at all; and where the map knows only the meadows on top (Cusco, Lhasa), what holds for such mountains."""
     line = treeline(p)
     return line if line > 0 or p.region.biome == 11 else 3900.
+
+
+# Between the two ranges of the Andes lie valleys in the lee of both: fields, dry grass, pepper trees and planted eucalyptus, where the map of ecoregions has one belt of cloud
+# forest from the wet slope outside right over them (Cusco's hills stood in jungle with palms). A valley is a point of it and how many kilometres about it are dry. Those of the wet
+# slope nearby stay what they are: Machu Picchu, Mindo, Baños.
+LEE = """0.35,-78.12 20; -0.20,-78.48 22; -0.93,-78.62 25; -1.67,-78.66 24; -2.90,-79.00 25; -4.00,-79.20 12; 1.21,-77.28 14; 4.75,-74.12 34; 5.55,-73.40 34; -7.16,-78.50 28; -9.53,-77.55 38; -9.93,-76.24 16;
+-11.42,-75.69 14; -12.00,-75.25 32; -12.79,-74.97 25; -13.16,-74.22 36; -13.65,-72.90 24; -13.65,-73.38 22; -13.52,-71.97 24; -13.32,-72.10 14; -13.26,-72.26 9; -13.42,-71.85 16; -13.70,-71.55 22; -14.27,-71.23 26;
+-15.64,-71.60 32; -16.62,-68.05 20; -17.39,-66.16 38; -17.98,-65.40 30; -19.05,-65.26 42; -21.53,-64.73 24"""
+
+
+@functools.lru_cache(1)
+def _lee() -> np.ndarray:
+    return np.array([[float(v) for v in re.split("[, ]+", q.strip())] for q in LEE.split(";")])
+
+
+def in_lee(lat: float, lon: float) -> bool:
+    """In one of the dry valleys between the ranges of the Andes."""
+    if not (-24 < lat < 7 and -80 < lon < -63):
+        return False
+    V = _lee()
+    return bool((np.hypot((V[:, 0] - lat) * 111.2, (V[:, 1] - lon) * 111.2 * np.cos(np.radians(lat))) < V[:, 2]).any())
 
 
 SHORE = {"aucoast", "tasmania", "nzsouth", "nznorth", "nztussock", "patagonia", "valdivia", "subantarctic"}

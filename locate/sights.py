@@ -1,7 +1,7 @@
 """The files that let a web page tell a photo's very camera at the world's much photographed sights (viewer/src/sight):
 
     python -m locate.sights lay WORK [--first N]     lays sights on the map, the most photographed first
-    python -m locate.sights read WORK [--photos 25]               fetches the chosen photos and works out their points: about a second a photo and core
+    python -m locate.sights read WORK [--photos 50]               fetches the chosen photos and works out their points: about a second a photo and core
     python -m locate.sights write WORK STREET OUT                 writes the files; STREET is a folder of locate.browser, whose networks the page uses
 
 The photos and their cameras are MegaScenes' (Tung et al. 2024, CC BY 4.0): two million pictures from Wikimedia Commons, each under its own open license, solved
@@ -319,6 +319,17 @@ def read(work: Path, photos: int) -> None:
                 print(f.stem, n, "photos", flush=True)
 
 
+def astray(photo: dict, origin: list) -> bool:
+    """Whether its photographer says it was taken from the other side of what it shows: bridges and palaces look alike from both, and that also fooled whoever solved them."""
+    if not photo.get("gps") or len(photo["world"]) < 20:
+        return False
+    lat, lon = photo["gps"]
+    seen, at = np.median(photo["world"][:, :2], 0), np.array(photo["at"][:2])
+    said = np.array([(lon - origin[1]) * math.cos(math.radians(origin[0])), lat - origin[0]]) * EARTH - seen
+    far, told = np.linalg.norm(at - seen), np.linalg.norm(said)
+    return bool(far > 40 and 0.4 * far < told < 2.5 * far and said @ (at - seen) < -0.5 * far * told)
+
+
 def shifted(fix: dict, photo: dict) -> dict:
     """A photo of a sight whose walls were laid over the house maps: turned (degrees), scaled and moved with it."""
     c, s = math.cos(math.radians(fix["turn"])), math.sin(math.radians(fix["turn"]))
@@ -341,7 +352,7 @@ def write(work: Path, street: Path, out: Path, maps: Path | None = None) -> tupl
     prints, sights = [], []
     for path in sorted((work / "read").glob("*.pkl"), key=lambda f: int(f.stem)):
         s, blob, whose = pickle.loads(path.read_bytes()), b"", []
-        photos = [p for p in s["photos"] if not p["test"] and len(p["xy"]) >= 60]
+        photos = [p for p in s["photos"] if not p["test"] and len(p["xy"]) >= 60 and not astray(p, s["origin"])]
         if len(photos) < 5:
             continue
         fix = json.loads(f.read_text()) if maps and (f := maps / f"{path.stem}.json").exists() else {}
@@ -376,7 +387,7 @@ def main() -> None:
     a.add_argument("street", type=Path, nargs="?")
     a.add_argument("out", type=Path, nargs="?")
     a.add_argument("--first", type=int, default=1000, help="how many sights to look at")
-    a.add_argument("--photos", type=int, default=25, help="photos kept of each")
+    a.add_argument("--photos", type=int, default=50, help="photos kept of each")
     a.add_argument("--maps", type=Path, help="folder of NUMBER.json (x, y, z, turn, scale, good): how a sight has to move to lie on the house maps")
     o = a.parse_args()
     o.work.mkdir(parents=True, exist_ok=True)

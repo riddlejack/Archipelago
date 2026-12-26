@@ -8,7 +8,7 @@ import { beside, churchfront, westward, aisle, bays as aisles } from './houses-c
 import { porticoed, rotunda, type Capitol } from './capitols';
 import { beacon, type Light } from './lighthouse';
 import { raiseCross, spain, type Cross, type Spain } from './spain';
-import { arcades as walks, venice, type Venice } from './venice';
+import { arcades as walks, venice, type Venice, arcaded } from './venice';
 import { embattled, headOf, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { campanile, inlaid, leaned, type Marble } from './marble';
@@ -16,8 +16,10 @@ import { dressed, zigzag, type Gothic } from './cathedral';
 import { raiseWest, type West } from './westfront';
 import { raiseTwin, type Twin } from './twins';
 import { raiseFront, type Front } from './harmonic';
-import { HOOD, belfry as steeple, type Belfry } from './belfries';
-import { extra, floorsOf, hallwall, overhang, openchapel, towerwall } from './moots';
+import { HOOD, belfry as known, type Belfry } from './belfries';
+import { steeple, type Crown } from './steeples';
+import { rampart, wardtower, type Ward } from './wardtowers';
+import { botteghe, extra, floorsOf, hallwall, overhang, openchapel, towerwall } from './moots';
 import { pale } from './moots-heads';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
@@ -59,12 +61,16 @@ export interface House {
   front?: Front;
   /** the map draws its towers: it gets none that nobody recorded */
   towered?: boolean;
+  /** what its tower ends in, where the map knows of none (steeples.ts) */
+  crown?: Crown;
   /** an old palace with battlements, or its tower (palaces.ts) */
   fort?: Fort;
   /** a piece of a capitol: its walls, or the dome over them (capitols.ts) */
   capitol?: Capitol;
   /** a lighthouse: the tower over it, or all of it (lighthouse.ts) */
   light?: Light;
+  /** a tower of the town's old wall (wardtowers.ts) */
+  ward?: Ward;
   /** of Saint Mark's square (venice.ts) */
   venice?: Venice;
   /** a cathedral of Spain, or a wing of one (spain.ts) */
@@ -73,6 +79,8 @@ export interface House {
   cross?: Cross;
   /** its dome is of tiles */
   clay?: boolean;
+  /** in a hill town of stone, whose shops have no fronts of glass (moots.ts, `botteghe`) */
+  stony?: boolean;
   /** no window, door or shop: a column, or a temple of the ancients */
   blind?: boolean;
   /** no walls: a roof on posts */
@@ -163,7 +171,8 @@ export function raise(M: Mesh, h: House): boolean {
   if (h.spain) { const tip = spain(M, h, h.spain); f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); }
   if (h.venice) { const tip = venice(M, h, h.venice); if (tip !== null) { f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); } }
   if (h.light?.alone) { f[33] = beacon(M, h, h.light, h.foot); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
-  if (h.belfry) { steeple(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
+  if (h.ward && !h.ward.wall) { const tip = wardtower(M, h, h.ward, (n) => roll(h.seed, n)); f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); }
+  if (h.belfry) { known(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
   if (h.open) {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
     M.level(rings, top + 0.35);
@@ -218,7 +227,7 @@ export function raise(M: Mesh, h: House): boolean {
     return g.floors > 0 && g.first - g.ground > 2.35 && g.first - g.ground < 4.6 ? out_ : 0;
   });
   // the town halls of Siena stand on a foot of another stone (moots.ts)
-  const footed = h.fort?.is === 'body' && (h.fort.way === 'siena' || !!h.fort.hall?.foot) && near && !h.hung && h.eave > 9.6;
+  const footed = (h.fort?.plain ? !!h.fort.hall?.foot : h.fort?.is === 'body' && (h.fort.way === 'siena' || !!h.fort.hall?.foot)) && near && !h.hung && h.eave > 9.6;
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
   const terraces = new Set<number>(), west = near && !(h.marble && (edges.length > 9 || h.marble.arm)) ? (h.gothic ? h.gothic.door ?? -1 : westward(h, roof?.peak)) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
@@ -257,7 +266,7 @@ export function raise(M: Mesh, h: House): boolean {
         M.upright(mx, mz, bx, bz, from, peak[1], wallTop, kind, row, peak[0]);
       } else M.upright(ax, az, bx, bz, from, wallTop, wallTop, kind, row);
     };
-    if (h.fort?.plain && near) { towerwall(M, h, e, wallTop); continue; }
+    if ((h.fort?.plain || h.fort?.bells) && near) { towerwall(M, h, e, wallTop, footed ? 'over' : ''); continue; }
     if (h.fort?.is === 'body' && near) { hallwall(M, h, e, wallTop, footed ? 'over' : ''); continue; }
     if (h.span && !party) { put(BLANK, 0, h.foot); arcade(M, h.span.of, e, wallTop); continue; }
     // (where it stands far over the roof next door it is told of as a wall, for the pipes and small windows that such walls have: trimmings-lay.ts, `flank`)
@@ -280,7 +289,7 @@ export function raise(M: Mesh, h: House): boolean {
     const piers = i !== west && near && !h.marble && !h.gothic && !h.towered ? aisles(h, e, wallTop - h.ground) : 0;
     if (piers) n = 0;
     if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || (h.marble.how === 'arcaded' && edges.length > 9))) n = 0;
-    if ((h.gothic && near) || h.blind) n = 0;
+    if ((h.gothic && near) || h.blind || arcaded(h, e)) n = 0;
     if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
@@ -325,6 +334,13 @@ export function raise(M: Mesh, h: House): boolean {
       M.upright(x, z, x + e.dx * W, z + e.dz * W, h.foot, g.first - 0.1, g.first - 0.1, WALL, M.row(W, { ...level, floors: 0 }, m, all, low === 1 ? -3 : Math.min(m - 1, Math.max(0, way)), 0, 0, shop, x, z, e.dx, e.dz));
       put(WALL, M.row(e.L, low === 1 ? g : { ...g, ground: walk.beam }, n, all, -2, dress, 0, shop, ax, az, e.dx, e.dz), h.foot);
       walkway(M, e, g, walk.deep, walk.beam, units || Math.round(e.L / 4), h.walk!.arched, u0, u1);
+    } else if (low === 1 && h.stony && !mask && !line && close && g.first - g.ground < 6) {
+      // its shops are behind the arches of the old workshops, and their names on small boards over them
+      if (seen0) put(BLANK, 0, h.foot, 0, seen0);
+      if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
+      const least = Math.min(g.first, Math.max(e.ga, e.gb) + 2.6), first = Math.max(least, g.first - 0.1);
+      botteghe(M, h, e, seen0, seen1, units, first, wallTop);
+      put(WALL, M.row(seenL, { ...g, ground: g.ground }, n, FRONT + 4 + loft_ + 32 * units, -2, dress & 23, 0, shop, ax + e.dx * seen0, az + e.dz * seen0, e.dx, e.dz), first, seen0, seen1);
     } else if (jut[i] && n) {
       const deep = jut[i], [u0, u1] = jetty(M, e, g, deep, h.foot, jut[(i + edges.length - 1) % edges.length], jut[(i + 1) % edges.length], off < 130), W = u1 - u0, x = ax + e.dz * deep + e.dx * u0, z = az - e.dx * deep + e.dz * u0, m = Math.max(1, Math.round((n * W) / e.L));
       // the wall under it has the door and the shops; the one over it only windows
@@ -410,6 +426,7 @@ export function raise(M: Mesh, h: House): boolean {
   }
   if (h.capitol) porticoed(M, h, h.capitol, top);
   if (h.light) beacon(M, h, h.light, top);
+  if (h.ward) rampart(M, h);
   if (h.venice) walks(M, h, h.venice);
   if (h.fort) peak = embattled(M, h, h.fort, top);
   if (near) {
@@ -425,17 +442,17 @@ export function raise(M: Mesh, h: House): boolean {
   if (h.fort && near) for (const clock of [false, true]) {
     M.begin();
     const c = pale(M, h, top, h.fort.hall, h.fort.bells, h.fort.is === 'tower' && h.fort.toothed && !h.fort.plain ? headOf(h.fort) : undefined, h.ground + h.fort.tip, clock);
-    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; } if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
+    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; if (c.accent) q[12 + i] = c.accent[i]; } if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
   }
   if (!footed) return stands;
   // (its foot is of another stone, and a house here is of one: so it is a house of its own)
   const q = Float32Array.from(f), told = h.fort?.hall?.foot, low = told ? h.ground + told.to : floorsOf(h.ground, top - overhang(h)).first;
   for (const [i, v] of (told?.wall ?? [0.56, 0.505, 0.42]).entries()) { q[i] = q[44 + i] = v; q[8 + i] = v * 1.12; q[16 + i] = 0.045; }
-  const rock = told ? h.fort?.rock : undefined; // (Siena's is of sawn travertine)
+  const rock = told && !h.fort?.hall?.smooth ? h.fort?.rock : undefined; // (Siena's is of sawn travertine)
   q[3] = rock ? 24 : 19; for (const i of [0, 1, 2, 3]) q[56 + i] = rock?.[i] ?? 0;
   q[33] = low; q[48] = 0.3;
   M.begin();
-  for (const e of edges) hallwall(M, h, e, top + upstand, 'foot');
+  for (const e of edges) if (h.fort?.plain) towerwall(M, h, e, low, 'foot'); else hallwall(M, h, e, top + upstand, 'foot');
   return M.end(q, h.base, low);
 }
 
@@ -850,6 +867,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   if (h.dome && inside(h.rings[0], h.x, h.z)) cupola(M, h, h.dome, top, peak);
   if (front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
   const y = Math.max(peak + w * 2.2, h.ground + h.eave * 1.45), bell = y - w * 1.9;
+  if (!h.hooded) { steeple(M, h, x, z, front.dx, front.dz, w, peak, y, k0(h), (n) => roll(h.seed, n)); return; }
   M.box(x, z, front.dx, front.dz, w, w, h.foot, bell, BLANK, TRIM);
   M.box(x, z, front.dx, front.dz, w + 0.15, w + 0.15, bell, bell + 0.25, TRIM);
   M.box(x, z, front.dx, front.dz, w * 0.96, w * 0.96, bell + 0.25, y, BLANK, TRIM);
@@ -859,8 +877,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   }
   M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
   const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
-  if (h.hooded) { const q = (w + 0.15) * Math.SQRT2, up = w * (3.4 + 1.2 * roll(h.seed, 53)); M.turned(x, z, HOOD.map(([r, v]) => [r * q, y + 0.3 + v * up] as Pt), 4, PITCHED, t); M.box(x, z, front.dx, front.dz, 0.05, 0.05, y + up, y + up + 1.7, IRON); M.box(x, z, front.dx, front.dz, 0.4, 0.05, y + up + 1.05, y + up + 1.15, IRON); return; }
-  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4.6 + 1.4 * roll(h.seed, 53) : 1.1)]], 4, PITCHED, t);
+  const q = (w + 0.15) * Math.SQRT2, up = w * (3.4 + 1.2 * roll(h.seed, 53)); M.turned(x, z, HOOD.map(([r, v]) => [r * q, y + 0.3 + v * up] as Pt), 4, PITCHED, t); M.box(x, z, front.dx, front.dz, 0.05, 0.05, y + up, y + up + 1.7, IRON); M.box(x, z, front.dx, front.dz, 0.4, 0.05, y + up + 1.05, y + up + 1.15, IRON);
 }
 /** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
 function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number, peak: number): void {

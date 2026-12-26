@@ -116,3 +116,19 @@ def test_holland_walks_on_bricks_but_not_where_none_were_seen():
     paving.squares.lay(w, [], [(market, paving.BLOCKS)], paving._stone(w)[1], .12, edge=(.2, .2, .2))
     P = w.data["squares"][0]
     assert np.allclose(own(market), (paving.BLOCKS, .18, .11, .09), atol=1e-3)
+
+
+def test_an_old_town_of_italy_is_floored_with_its_own_flags():
+    """Venice lay in fans of small cubes, as Rome and Milan do: its squares are of gray trachyte, Lecce's of pale limestone, those under Etna of lava."""
+    from types import SimpleNamespace as NS
+    at = lambda lat, lon: paving.habit(NS(place={"cc": "IT"}, data={"near": {}}, frame=NS(lat=lat, lon=lon)))
+    venice, lecce, catania, rome = at(45.434, 12.339), at(40.352, 18.17), at(37.5027, 15.0873), at(41.8986, 12.4769)
+    assert all(h.hewn == h.setts == paving.STONE and h.foot == ((paving.STONE, 1),) for h in (venice, lecce, catania))
+    assert catania.tint[0][0] < .12 < venice.tint[0][0] < .25 < lecce.tint[0][0]
+    assert rome.hewn == paving.SETTS and paving.said_to_be("sett", venice) == paving.STONE
+
+
+def test_dubrovnik_is_paved_with_the_limestone_it_stands_on():
+    from types import SimpleNamespace as NS
+    at = lambda cc, lat, lon: paving.habit(NS(place={"cc": cc}, data={"near": {}}, frame=NS(lat=lat, lon=lon))).tint
+    assert at("HR", 42.6407, 18.1105) == ((.43, .405, .36),) and at("HR", 45.55, 18.69) != ((.43, .405, .36),)  # (Osijek lies in the plain)

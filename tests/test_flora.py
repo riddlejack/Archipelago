@@ -194,6 +194,18 @@ def test_nobody_to_ask_is_no_trouble():
     assert out_at_sea.homes and flora.choose(out_at_sea, 0, 6, MIXED)
 
 
+def test_the_valleys_between_the_andes_are_dry():
+    """The map of ecoregions has them in cloud forest: Cusco stood in a jungle with palms, and Machu Picchu, a day's walk on, does."""
+    named = lambda lat, lon, elev, part="land": {t.latin for t, _ in flora.trees(flora.at(lat, lon), elev)[part]}
+    for lat, lon, elev in ((-13.516, -71.979, 3400), (-13.305, -72.115, 2870), (-.22, -78.51, 2820), (4.6, -74.08, 2640), (-9.53, -77.53, 3050), (-19.05, -65.26, 2800)):
+        assert set(flora.zones(flora.at(lat, lon), elev)) == {"quechua"}
+        assert "Eucalyptus globulus" in named(lat, lon, elev) and "Podocarpus oleifolius" not in named(lat, lon, elev)
+        assert not {t for t in named(lat, lon, elev, "town") if t.split()[0] in ("Syagrus", "Phoenix", "Ficus")}
+    assert "neocloud" in flora.zones(flora.at(-13.163, -72.545), 2430)
+    assert "atacama" in flora.zones(flora.at(-16.399, -71.537), 2330)
+    assert "Phoenix canariensis" not in named(-15.84, -70.028, 3830, "town")
+
+
 def _tables():
     """(species, flora, common name) of every plant, wild tree and ruling grass."""
     yield from ((q.latin, f, q.name) for q in flora.catalogue() for f in q.floras)
@@ -219,6 +231,8 @@ def test_no_species_stands_in_a_flora_that_kew_has_it_nowhere_in():
             for f, _ in flora._homes()[regions[r - 1].name]:
                 lands[f].add(names[v - 1][0])
                 lands[flora.floras()[f].high].add(names[v - 1][0])
+    for lat, lon, _ in flora._lee():  # (no ecoregion has the dry valleys of the Andes)
+        lands["quechua"] |= {*natives.lands(round(lat, 2), round(lon, 2))}
     wrong = {(latin, f) for latin, f, name in _tables() if not name.startswith("planted ") and not (known[latin][1] | known[latin][2]) & lands[f]}
     assert not wrong
 

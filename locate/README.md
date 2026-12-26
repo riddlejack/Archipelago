@@ -24,7 +24,7 @@ The first run fetches three ready-made networks from their makers (1 GB): MegaLo
 
 ## The very camera, at sights
 
-`python -m locate.sights` (`lay`, `read`, `write`) makes a second set of files for the page, from MegaScenes: Wikimedia Commons photos that were solved against each other. `findSight` in `viewer/src/street` then gives a photo's whole camera (spot, direction, lens) with no town given, or nothing. On 432 photos by photographers who were left out, at sights in the files, it was sure of 252: 46 of 100 within 1 m of the set's own camera, 78 within 5 m, five over 30 m off. The set solved those photos together with the indexed ones, so this is no independent truth, and they are the easy kind. A sight as a whole lies on the map to a few metres, by its photographers' own tags; `write --maps FOLDER` moves those that somebody has laid over the house maps.
+`python -m locate.sights` (`lay`, `read`, `write`) makes a second set of files for the page, from MegaScenes: Wikimedia Commons photos that were solved against each other. `findSight` in `viewer/src/street` then gives a photo's whole camera (spot, direction, lens) with no town given, or nothing. With 455 sights of about 50 photos each, on 300 photos by photographers who were left out, at sights in the files, it was sure of 202: 47 of 100 within 1 m of the set's own camera, 79 within 5 m, 94 within 20 m. With the photo's own sight hidden it was sure of none of 200. The set solved those photos together with the indexed ones, so this is no independent truth, and they are the easy kind. A sight as a whole lies on the map to a few metres, by its photographers' own tags; `write --maps FOLDER` moves those that somebody has laid over the house maps.
 
 ## An index
 
