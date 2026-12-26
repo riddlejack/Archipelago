@@ -5,19 +5,21 @@ import { Pacer, Tardy, Whole, due, strain } from '../viewer/src/pacing.ts';
 
 const PX = 1440 * 810, show = process.argv.includes('show');
 /** A screen of so many hertz. A world takes the page `page` ms and the card `fixed` + `each` a million pixels, in as many pieces as asked for, uneven by `noise`; a frame by itself `own`
- *  ms of the page and `last` of the card. `others`: what another program takes of the card, 0 to 1, in turns of `turn` ms. From `at` seconds on, others. */
-function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, goes = null, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced', most = Infinity }) {
+ *  ms of the page and `last` of the card, whose answer is late by `over` ms. `others`: what another program takes of the card, 0 to 1, in turns of `turn` ms. From `at` seconds on, others. */
+function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, goes = null, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced', most = Infinity, over = 0, sleepy = 0 }) {
   let r = seed;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Pacer(start, lo, hi), slot = 1000 / hz, log = [];
-  g.look = look; g.most = most;
-  let t = 0, owed = 0, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
+  g.look = look; if (most === 1) g.among(true);
+  let t = 0, owed = 0, busy = 1, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each, others }), k = g.every, near = () => 1 - noise + rand() * noise * 2;
     if (goes && t > 8 && !g.listening && g.among(goes(t))) steps++;
     const only = g.listening || (left <= 1 && g.hush());
     let card = last + (only ? 0 : 1) * ((n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) / k) * near();
     if (n.others) card = card / (1 - n.others) + (rand() < 0.5 ? turn * rand() : 0);
-    g.card(card, only);
+    // (a card that is not kept busy goes slower, down to `1 - sleepy` of its pace)
+    if (sleepy) { card /= 1 - sleepy * (1 - busy); busy += (Math.min(1, card / slot) - busy) * 0.1; }
+    g.card(card + over, only);
     let ms = Math.max(own + Math.min(5, n.page / k) * near(), card) + (rand() < hitch ? 40 : 0);
     owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * 0.3);
     t += ms / 1000;
@@ -68,8 +70,14 @@ is('nor while riding', e.ratio > 0.6, e);
 // who walks a while, stands a while: six seconds each
 e = live('MacBook, 120 Hz, now walking, now standing', { hz: 120, page: 6, fixed: 8, each: 16, seconds: 68, goes: (t) => t % 12 < 6 });
 is('walking and standing are each as sharp as they were the last time, at once', e.fps > 72 && e.ratio > 0.9 && e.steps < 16, e);
-e = live('a card with too many pixels to draw', { page: 8, fixed: 20, each: 160, last: 3, seconds: 70, most: 1 });
+e = live('a card with too many pixels to draw', { page: 8, fixed: 20, each: 500, last: 3, seconds: 70 });
 is('but it is where the pixels are what costs', e.ratio < 0.5, e);
+
+// Jack's MacBook, a flight over Chicago, 2026-12-26: 72 a second at 0.92 with the whole world in every frame. A card with time to spare goes to sleep, and its answer is late
+for (const [sleepy, over] of [[0, 0], [0.4, 1], [0.6, 2]]) for (const seed of [3, 7, 11]) {
+  e = live(`MacBook over Chicago, asleep by ${sleepy}, ${over} ms late, ${seed}`, { hz: 120, page: 6, fixed: 5, each: 9, sleepy, over, seed, start: 0.8 });
+  is('what is drawn over several frames is sharper than what is drawn in each, and more often', e.ratio > 1.15 && e.fps > 105 && e.world > 14, e);
+}
 
 /** The world whole in every frame: page and card at the same time, the card's answer late by `over` ms. */
 function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1, slack = 0.3, look = 'auto' }) {
@@ -146,4 +154,13 @@ is('a quick computer turns and rides at the camera\'s own pace', strain(0, 1.5, 
 is('a slow one looks about, and walks, at it too', strain(0, 0.15, 350, 3) < 0.7 && strain(1.4, 0.1, 250, 3) < 0.6, 'slow');
 is('but does not whirl round on it, ride on it, or fly on it between towers', strain(0, 1, 250, 3) > 1 && strain(5.5, 0, 250, 3) > 1 && strain(76, 0, 100, 10) > 1, 'whole');
 is('and flies on it high above the town', strain(130, 0, 300, 250) < 0.6, 'high');
+// A card that says it takes half as long again as it does: what one is taken to go meanwhile is by the worlds there are, not by that; and it is known also while every frame has the whole world
+{
+  const g = new Pacer(1, 0.5, 2), go = (s) => { for (let i = 0; i < s * 120; i++) { g.hush(); g.card(8.4); g.frame(1 / 120, 2); } };
+  g.beat = 1000 / 120; go(20);
+  const apart = g.apiece, said = g.cost;
+  g.among(true); go(3);
+  is('the time to the next world is the one it takes', apart > 0 && apart < 60, [apart, said]);
+  is('and is not forgotten where every frame has the whole world', g.every === 1 && g.apiece === apart, [g.apiece, apart]);
+}
 console.log(`pacing: ${good} of ${all}`);
