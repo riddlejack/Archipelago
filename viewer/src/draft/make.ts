@@ -474,7 +474,17 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const half_ = Promise.any([fetched.roofs, fetched.segments, fetched.base, fetched.mid]).then(() => { if (performance.now() - t0 > 1200) return new Promise<never>(() => undefined); return undefined; });
   void Promise.all([rows, Promise.race([surveys, half_])]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
-  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
+  // (the paper is out long before the copy knows its houses, but what is known of their heights by then goes into it: a photo can't be laid on a street that is a floor high.
+  // On a copy of what the map says, for the houses themselves are gone through later and in another order)
+  const stated = async (): Promise<Shape[]> => {
+    const [all, row] = await Promise.all([roofs, rows]), own = all.map((s) => ({ ...s, props: { ...s.props } })), close = own.filter((b) => b.layer === 'building' && b.kind === 3 && b.p[0] && Math.hypot(b.p[0][0], b.p[0][1]) < 400);
+    if (row.cc === 'CZ') uncounted(own);
+    if (close.filter((b) => !Number(b.props.height) && !Number(b.props.num_floors)).length < 0.3 * close.length) return own;
+    const seen = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 1500, null))]);
+    if (seen) measured(own, seen);
+    return own;
+  };
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: stated(), far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;

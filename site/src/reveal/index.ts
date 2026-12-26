@@ -205,10 +205,10 @@ export class Reveal {
       // (where it is as good as told, one is taken there; a hand on the map holds it back)
       const { by, sure, spots: [s] } = this.hint;
       if (sure !== 'yes' && by !== 'lines' && !(by === 'ai' && s.error <= CLOSE)) return;
-      const way = this.cone?.yaw;
+      const hand = this.watched(stop);
       await wait(calm || by === 'lines' ? 600 : 2000);
-      const at = globe.view;
-      if (!stop.aborted && this.doing === 'spot' && !this.guess && this.cone?.yaw === way && Math.hypot(at.lat - s.lat, at.lon - s.lon) < 2e-4) this.chosen();
+      if (!stop.aborted && !hand.signal.aborted && this.doing === 'spot' && !this.guess) this.chosen(s);
+      hand.abort();
     } catch (e) { if (!stop.aborted) console.warn('no hint', e); this.looking = false; }
   }
   /** which of how many places the photo is being held against, while it is */
@@ -216,12 +216,17 @@ export class Reveal {
   /** The spots that may be right, held against the buildings there; undefined where a hand has taken the map meanwhile, null where nothing fits. */
   private async tried(image: HTMLImageElement, h: Hint, signal: AbortSignal) {
     if (!patient && cardless()) return null;
-    const { globe, shot } = this.ask, hand = new AbortController(), stop = AbortSignal.any([signal, hand.signal]), took = (e: Event): void => { if (!this.foot.contains(e.target as Node)) hand.abort(); };
-    for (const k of ['pointerdown', 'wheel', 'keydown']) addEventListener(k, took, { capture: true, passive: true, signal: stop });
+    const { globe, shot } = this.ask, hand = this.watched(signal), stop = AbortSignal.any([signal, hand.signal]);
     try {
       const f = await tries(image, h.spots, this.lenses, shot.bearing, stop, (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
       return hand.signal.aborted ? undefined : f;
-    } finally { this.trial = null; }
+    } finally { this.trial = null; hand.abort(); }
+  }
+  /** Aborted as soon as a hand is on the map or the cone. */
+  private watched(signal: AbortSignal): AbortController {
+    const hand = new AbortController(), took = (e: Event): void => { if (!this.foot.contains(e.target as Node)) hand.abort(); };
+    for (const k of ['pointerdown', 'wheel', 'keydown']) addEventListener(k, took, { capture: true, passive: true, signal: AbortSignal.any([signal, hand.signal]) });
+    return hand;
   }
   private show(i: number): void {
     const s = this.hint!.spots[(this.guess = i)];
@@ -230,8 +235,9 @@ export class Reveal {
     if (s.bearing !== undefined) this.cone!.turn(s.bearing);
     this.does('spot');
   }
-  private chosen(): void {
-    const { globe } = this.ask, c = this.cone!, { lat, lon } = globe.view, s = this.hint?.spots[this.guess];
+  /** `at`: the spot the map is still gliding to */
+  private chosen(at?: Spot): void {
+    const { globe } = this.ask, c = this.cone!, { lat, lon } = at ?? globe.view, s = this.hint?.spots[this.guess];
     this.hand.abort();
     this.hand = new AbortController();
     // (as it was found, or nearly: then its lens holds as well, and how far off it may be)
