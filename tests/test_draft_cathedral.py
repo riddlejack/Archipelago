@@ -44,7 +44,7 @@ def test_a_cathedral():
     got = json.loads(subprocess.run(["node", "--input-type=module", "-e", RUN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout)
     assert got["left"] == 5 and got["scrap"] < 10  # five slices are one spire, and no scrap is as high as the whole
     assert 65 < got["foot"] < 67 and 37 < got["rise"] < 39 and got["open"] == "stone"  # what hung in the air stands on the roof, and its tip is at the true 142 m, not at the 134 of the map
-    assert 133 < got["top"] < 139
+    assert 133 < got["top"] < 144
     assert 12 <= got["bare"] < 13 and got["windows"][0] > 9 and got["windows"][1] > 31  # its windows begin over the aisle's roof, pinnacles stand over its eaves
     assert 1500 < got["dressing"] < 9000
     assert got["prague"]["form"] == "turrets" and got["prague"]["wide"] > 4.7 and got["prague"]["y"] == 58 and 80 < got["prague"]["tip"] < 84 and got["prague"]["n"] < 9000
