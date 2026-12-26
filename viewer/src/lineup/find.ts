@@ -25,8 +25,6 @@ export const SHOWN = 3;
 const STRAY = 0.12;
 /** The same where the direction is known as well: whoever knows that has seen the spot on a map. */
 const HELD = 0.25;
-/** A spot told to so many meters is settled, and with it about which way the camera looked: only the turn and the lens are asked. */
-export const SETTLED = 5;
 export interface Found { view: View; score: number }
 interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number; /** rows it reaches into */ rows: number[]; /** for sky, a house and far ground, how much better each point goes with it than with ground close by; and that itself, summed */ goes: Float64Array[][]; plain: number }
 /** The photo at the size of the climb. */
@@ -311,7 +309,7 @@ export class Finder {
     return t;
   }
   /** What a view loses by looking elsewhere than it was told: little within the error, much beyond, but never so much that a wrong compass cannot be overruled. */
-  private turned(yaw: number): number { const { bearing, bearingError = 25 } = this.guess; return bearing == null ? 0 : Math.min(this.guess.error > SETTLED ? 1.2 : 9, 0.08 * ((Math.abs((((yaw - bearing) % 360) + 540) % 360 - 180)) / bearingError) ** 2); }
+  private turned(yaw: number): number { const { bearing, bearingError = 25 } = this.guess; return bearing == null ? 0 : Math.min(1.2, 0.08 * ((Math.abs((((yaw - bearing) % 360) + 540) % 360 - 180)) / bearingError) ** 2); }
   /** What a view loses by all that it was told: the lens, the direction, the spot. */
   known(v: View): number { return this.lens(v) + this.turned(v[3]) + this.strays(v); }
   private strays(v: ArrayLike<number>): number { const o = this.outside(v[0], v[2]); return (this.guess.bearing == null ? STRAY : HELD) * Math.min(1.5, o) ** 2; }
