@@ -763,3 +763,16 @@ def test_a_pool_on_a_roof_does_not_become_the_whole_house():
     held, _ = water._dark(scan, lab, ground, 1.0, None, [1])
     assert (loose == 1).sum() > 2000 and np.array_equal(held == 1, lab == 1)
     assert (held[147:150, 30:170] == 2).all() and not (held[177:180] == 2).any()
+
+
+def test_a_notch_of_the_shore_below_the_sea_is_the_seas_and_a_polder_is_not():
+    g = Grid(50, 100, 0, 0)
+    x, z = np.meshgrid(np.arange(100) - 49.5, np.arange(100) - 49.5)
+    sea, h = x < 0, np.where(x < 0, -3., 2.).astype(np.float32)
+    notch, polder, dug = (abs(z) < 1) & (x > 0) & (x < 3), (z > 15) & (x > 0), (abs(z + 20) < 2) & (x > 0) & (x < 3)
+    h[notch], h[polder], h[dug] = -1.2, -2, -1.2
+    w = SimpleNamespace(grids=[g], ground=[h], data=dict(wet={0: sea.copy()}, water_sea=[sea.copy()], water_wet=[np.zeros_like(sea)], water_level=[np.where(sea, 0., np.nan)],
+                                                         embanked=[(np.array([[0., 0, -25], [0, 0, -15]])[:, [0, 2]],)]))
+    water.lapped(w)
+    assert w.data["wet"][0][notch].all() and w.data["water_sea"][0][notch].all() and (w.data["water_level"][0][notch] == 0).all()
+    assert not w.data["wet"][0][polder | dug].any() and not w.data["wet"][0][(x > 3) & ~polder].any()

@@ -5,7 +5,7 @@ import type { House } from './houses-raise';
 const BRICK = 16, STONE = 19, CLAY = [0.33, 0.232, 0.176], PALE = [0.56, 0.53, 0.44], SOOT = [0.075, 0.07, 0.06];
 /** Latitude, longitude; the height each storey ends at, as shares of the whole; how wide, as shares of the shaft; which are black; how wide the spire's foot is; a collar of spikes. */
 interface Known { at: number[]; wide: number[]; black: number; spire: number; collar: boolean }
-const KNOWN: readonly (readonly [number, number, Known])[] = [[52.01217, 4.3602, { at: [0.45, 0.63, 0.785], wide: [1, 0.8, 0.64], black: 2, spire: 0.52, collar: true }]]; // Delft, Nieuwe Kerk
+const KNOWN: readonly (readonly [number, number, Known])[] = [[52.01217, 4.3602, { at: [0.45, 0.62, 0.752], wide: [1, 0.8, 0.64], black: 2, spire: 0.52, collar: true }]]; // Delft, Nieuwe Kerk
 
 const wide = (h: House): number => { let r = 0; for (const e of h.edges) r = Math.max(r, Math.abs((e.x - h.x) * e.dz - (e.z - h.z) * e.dx)); return r * 2; };
 function paint(h: House, c: readonly number[], skin: number): void {
@@ -42,7 +42,7 @@ export function storied(towers: House[], all: House[], cc: string, lat: number, 
     for (const h of all) if (known && h.hung && !pile.includes(h) && h.area < 8 && Math.hypot(h.x - foot.x, h.z - foot.z) < across) gone.add(h); // (the pinnacles the map draws: every stage gets its own)
     // the dial hangs on the highest storey that has room for it
     const tells = [...pile].reverse().find((h) => h.edges.length > 3 && wide(h) * (h.edges.length > 6 ? 0.41 : 1) > 2.6 && h.ground + h.eave - h.foot > 7);
-    if (tells?.belfry) { tells.belfry.dial = true; tells.belfry.airy = false; }
+    if (tells?.belfry) { tells.belfry.dial = true; tells.belfry.airy = !!known; }
     if (last.belfry && last.roof === 'pyramidal' && last.edges.length > 6 && last.rise > 1.6 * Math.sqrt(last.area)) last.belfry.inset = [known?.spire ?? 0.72, known?.collar ? 1 : 0];
   }
   if (gone.size) all.splice(0, all.length, ...all.filter((h) => !gone.has(h)));
