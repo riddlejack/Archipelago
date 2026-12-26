@@ -5,6 +5,7 @@ import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import type { Grid, Guess, House, Lined, Placed, Scene } from '../../../viewer/src/lineup';
 import type { Then } from '../../../viewer/src/lineup/years';
 import { DATA } from '../places';
+import type { Sheet } from './sheet';
 import type { Camera } from './view';
 
 const NET = new URL('lineup/near.onnx', DATA).href;
@@ -42,6 +43,11 @@ export class Known {
     if (!this.sift) return null;
     const all = apart(b), old = new Set(this.sift(all).houses);
     return Uint8Array.from(all, (h) => +!old.has(h));
+  }
+  /** The houses that the finder bent to the photo, as the paper takes them. */
+  bent(all: Lined['houses']): Parameters<Sheet['bend']>[0] {
+    const { houses = [] } = this.scene;
+    return all.flatMap(({ part, x, z, roof }) => { const h = houses[part]; return h ? [{ x: h.ring[0], z: h.ring[1], foot: h.foot, corners: h.ring.length / 2, east: x, south: z, roof: h.roof + roof }] : []; });
   }
   /** houses close enough to tell a street by */
   near = 0;

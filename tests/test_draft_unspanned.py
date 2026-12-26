@@ -3,8 +3,14 @@ import json
 import pathlib
 import shutil
 import subprocess
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
+import shapely
+
+from photocopy import bridges
+from photocopy.raster import Grid
 
 VIEWER = pathlib.Path(__file__).parent.parent / "viewer"
 RUN = """
@@ -31,3 +37,26 @@ def test_a_deck_is_no_ground():
     out = json.loads(subprocess.run(["node", "--input-type=module", "-e", RUN, str(VIEWER)], cwd=VIEWER, capture_output=True, text=True, check=True).stdout)
     assert out["fin"][1] > 1200 and out["fin"][2] < .3  # gone, and the slope goes on under it
     assert [out[k][1] for k in ("street", "hill", "bank")] == [0, 0, 0]
+
+
+def finished(made, flags):
+    g, wide = Grid(150, 300), Grid(400, 100)
+    way = SimpleNamespace(geom=shapely.LineString([(0, -100), (0, 100)]), props=dict(subtype="road", road_flags=flags))
+    w = SimpleNamespace(grids=[g, wide], data={"near": {"segment": [way]}, "mid": {"segment": [way]}}, note=lambda *a: None)
+    w.ground = [np.asarray(made(*q.centres()), np.float32) for q in w.grids]
+    was = w.ground[0].copy()
+    return w, bridges.off_ground(w), was
+
+
+def test_nor_in_a_finished_place():
+    slope, bridge = lambda x: .1 * x, [dict(values=["is_bridge"], between=[.1, .9])]
+    fin = lambda x, z: slope(x) + 40 * (np.abs(x - 2) < 5)
+    w, much, was = finished(fin, bridge)
+    x, z = w.grids[0].centres()
+    under = (np.abs(z) < 60)
+    assert much > 1200 and np.abs(w.ground[0] - slope(x))[under].max() < .3
+    kept = w.data["decks_told"][0]
+    assert np.allclose(kept[np.isfinite(kept)], was[np.isfinite(kept)]) and np.isfinite(kept[under & (np.abs(x - 2) < 4)]).all()  # so high the deck lies
+    for made, flags in ((fin, None), (lambda x, z: slope(x) + 20 * np.exp(-x * x / 600), bridge), (lambda x, z: 12. * (x > 3), bridge), (lambda x, z: 6. * (np.abs(x) < 5), bridge)):
+        w, much, was = finished(made, flags)
+        assert not much and (w.ground[0] == was).all()

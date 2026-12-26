@@ -11,7 +11,7 @@ import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wi
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
-import { BLOCKS, COBBLES, LAID, POINT, RELAID, SETTS, STONE, TAR, bareStone, edgesAsk, fromOrbit, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, fromOrbit, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, trodden, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
@@ -37,7 +37,7 @@ const GAUGES: [RegExp, number][] = [[/^(IN|PK|BD|LK|AR|CL)$/, 1.676], [/^(ES|PT)
 /** The cells of a patch that others beside it do not belong to. */
 const edged = (of: Uint8Array, n: number): number[] => { const out: number[] = []; for (let c = n; c < n * (n - 1); c++) if (of[c] === 1 && (!of[c - 1] || !of[c + 1] || !of[c - n] || !of[c + n])) out.push(c); return out; };
 /** What it takes to lay the yards between the pavements and the houses (roads-rest.ts), all of it fit to be sent to another worker. */
-export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint'> & { cast: boolean }; base: number; yard: Yard; squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] }
+export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint' | 'setts' | 'brick'>; base: number; yard: Yard; squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] }
 export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk, told?: (t: Trim) => void): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
   rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares, told);
 type LayYards = (o: YardsAsk, told: (t: Trim) => void) => ReturnType<typeof yardsOf>;
@@ -420,7 +420,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     const yard: Yard = { of: classes, own, solid, wet: plot.shore?.walls.length ? plot.shore.wet : null, tar: tarred, half: HALF, n: N }, { rough, foot, one, tint } = H;
     let told!: (t: Trim) => void;
     const trimmed = new Promise<Trim>((f) => { told = f; });
-    const laying = lay({ p: Float64Array.from(K.p), runs: K.runs, lanes: low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)).map(laneOf), habit: { rough, foot, one, tint, cast: H.setts === BLOCKS && !RELAID.test(plot.kit.cc) }, base: sq.at.length / 9, yard, squares: open.map(({ stone, area, tint, way }) => ({ stone, area, tint, way })) }, told);
+    const laying = lay({ p: Float64Array.from(K.p), runs: K.runs, lanes: low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)).map(laneOf), habit: { rough, foot, one, tint, setts: H.setts, brick: H.brick }, base: sq.at.length / 9, yard, squares: open.map(({ stone, area, tint, way }) => ({ stone, area, tint, way })) }, told);
     const kerbs = Promise.race([trimmed, laying.then(() => trimmed)]).then(({ level, of }): Files => {
       for (const o of level) K.p[o] = 2;
       classes.set(of);

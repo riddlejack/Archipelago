@@ -69,7 +69,7 @@ type Rule = { value?: number; values?: string[]; between?: [number | null, numbe
  *  below ran up and down it, and the lower one ended on top. What falls away steeply on both sides under a bridge is no hill, and the ground goes on there as it
  *  does beside it. Says of how many points. */
 export function unspanned(land: Land, ways: Shape[]): number {
-  const { h, n, half, cell } = land, FIN = 17, FAR = 26, HIGH = 4, BANK = 5, spans: { p: ArrayLike<number>; a: number; b: number }[] = [], ends = new Map<string, number>();
+  const { h, n, half, cell } = land, FIN = 17, FAR = 26, HIGH = 4, BANK = 5, fall = Math.max(2, 1.5 * cell) /* (and steeper than hills are) */, spans: { p: ArrayLike<number>; a: number; b: number }[] = [], ends = new Map<string, number>();
   const at = (p: ArrayLike<number>, d: number): [number, number, number, number] => {
     let i = 2, long = 0;
     for (; ; i += 2, d -= long) { long = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (d <= long || i + 2 >= p.length) break; }
@@ -102,7 +102,7 @@ export function unspanned(land: Land, ways: Shape[]): number {
       const foot = (e: number): number => left + ((right - left) * (Math.min(east, Math.max(west, e)) - west)) / (east - west);
       for (let e = -4; e <= 4; e++) top = Math.max(top, h[spot(e)] - foot(e));
       if (top < HIGH) continue;
-      const edge = (e: 1 | -1): number => { for (let k = 0; k < FIN; k++) if (h[spot(k * e)] - h[spot((k + Math.max(2, 1.5 * cell)) * e)] > 0.45 * top) return k; return -1; };
+      const edge = (e: 1 | -1): number => { for (let k = 0; k < FIN; k++) if (h[spot(k * e)] - h[spot((k + fall) * e)] > Math.max(0.45 * top, 0.9 * fall)) return k; return -1; };
       const l = edge(-1), r = edge(1), out = Math.max(3, 1.5 * cell);
       if (l < 0 || r < 0) continue;
       left = side(-1, l + out, l + out + 6, 0.5); right = side(1, r + out, r + out + 6, 0.5); west = -l - out; east = r + out;

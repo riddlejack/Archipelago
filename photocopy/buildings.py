@@ -509,6 +509,8 @@ def _ridge_way(j: Job, rng) -> tuple[float, float] | None:
         gable = False
     elif not gable and deep > (2.6 if row else 1.5) * front:
         gable = True
+    if j.tags.get("guild") and front > 15:  # seven houses behind one front lie under one roof along the square (the Dukes of Brabant, Brussels)
+        gable = False
     return (-way[1], way[0]) if gable else (way[0], way[1])
 
 
@@ -601,6 +603,7 @@ def _street_front(j: Job, main: list[Block], E, info, f: fa.Family) -> Grid | No
 
 def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     """Raise walls to the blocks, and roof them."""
+    from . import clothhall
     f, near = j.family, j.near
     E = []
     for r in rings(j.poly):
@@ -703,6 +706,12 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 if j.tags.get("palazzo") and palazzi.looks(j, p, d, L):
                     out[-1] = f.eaves if near else 0.0
                     palazzi.front(M, j, p, d, L, foot, ys, ts, ground)
+                    continue
+                if f.name == "cloth hall" and near and clothhall.fits(j, L, ts, ys, foot):
+                    out[-1] = 0.0
+                    clothhall.front(j, M, p, q, d, L, foot, eave, ground, int(face) == FRONT and beside < foot + 4, max(ys) > eave + 2.5)
+                    for a in range(len(ts) - 1):  # (an eave that is not quite level, or the roof's end)
+                        M.upright(pts[a], pts[a + 1], eave - .02, ys[a], ys[a + 1], BLANK)
                     continue
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
                 if street:
@@ -1145,6 +1154,7 @@ def _slope(M, t, plane):
 
 def _above(j, M, blocks, main, rng):
     """All that stands on the roof, chimneys and dormers."""
+    from . import clothhall
     if j.tags.get("beneath"):  # a bridge's deck lies right over it
         return
     f = j.family
@@ -1193,7 +1203,7 @@ def _above(j, M, blocks, main, rng):
         put = []
         for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
-                _gabled(j, M, b, main, put)
+                clothhall.dormers(M, b) if f.name == "cloth hall" else _gabled(j, M, b, main, put)
     if j.tags.get("railway") and main:
         for c, r, turn in round_corners(j.poly):  # a turret's own roof: eight steep sides to a needle
             foot = [c + r * np.array([math.cos(turn + k * math.pi / 4), math.sin(turn + k * math.pi / 4)]) for k in range(8)]
