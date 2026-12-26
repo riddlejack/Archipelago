@@ -53,3 +53,6 @@ body[data-reveal] .maps { opacity: 1; top: auto; bottom: calc(var(--foot, 92px) 
   .reveal .spot { width: 128px; right: 8px; top: 8px; }
   .reveal .away { left: 8px; top: 8px; width: 46px; height: 44px; }
 }
+
+/* only the layers, for whoever measures how well they lie on each other (tools/photo.mjs) */
+.reveal[data-bare] > :not(canvas) { visibility: hidden; }
