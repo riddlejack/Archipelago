@@ -37,7 +37,7 @@ for (let o = 0; o < n * n; o++) { const x = (o % n) - 31.5, z = Math.floor(o / n
 const sunk = sink([{ p: strip, runs: true, pool: false, area: 150, level: NaN, thin: 2 }, { p: tub, runs: false, pool: true, area: 64, level: 12, thin: 99 }], land, was, on, stood, trod);
 const points = Float32Array.from([0, 10, 0, 0, 10, -20, 18, 12, 18]), papers = [{ level: null }, { level: 12 }];
 follow(points, [0, 0, 1], papers, sunk, n, half);
-console.log(JSON.stringify({ mouth: fall[at(32, 41)], up: fall[at(32, 36)], far_: fall[at(32, 5)], side: vale[at(35, 41)], under: points[1], beyond: points[4], pool: points[7], paper: papers[1].level, road: land.h[at(32, 32)], floor: land.h[at(50, 50)], brook: f[at(31, 32)], lower: h[at(33, 32)], upper: h[at(29, 32)], y, around: brim(back, hill(), half, n), low: hill()[at(38, 32)], high: hill()[at(25, 32)],
+console.log(JSON.stringify({ mouth: fall[at(32, 41)], up: fall[at(32, 36)], far_: fall[at(32, 5)], side: vale[at(35, 41)], hem: [fall[at(35, 41)], fall[at(32, 44)], fall[at(37, 40)]], under: points[1], beyond: points[4], pool: points[7], paper: papers[1].level, road: land.h[at(32, 32)], floor: land.h[at(50, 50)], brook: f[at(31, 32)], lower: h[at(33, 32)], upper: h[at(29, 32)], y, around: brim(back, hill(), half, n), low: hill()[at(38, 32)], high: hill()[at(25, 32)],
   west: cut[at(25, 32)], far: cut[at(20, 32)], was: hill()[at(20, 32)], bank: Array.from(lake.slice(at(8, 30), at(21, 30))).reverse(), drop: lake[at(41, 30)] }));
 """
 
@@ -51,6 +51,10 @@ def got(tmp_path_factory):
     r = subprocess.run(["node", at / "run.mjs", VIEWER, at], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
+
+
+def test_a_brooks_sheet_lies_as_low_past_its_banks_as_at_its_mouth(got):
+    assert all(q < 7.6 for q in got["hem"]), got["hem"]
 
 
 def test_a_brook_on_a_slope_lies_as_low_as_its_lower_bank(got):

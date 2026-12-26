@@ -1968,6 +1968,7 @@ def build(w: World, log=None) -> World:
     embank.trued(w)
     greatwall.raised(w)
     stairs.fronts(w)
+    water.lapped(w)
     _classes(w)
     things.gutters(w)
     stairs.planted(w)

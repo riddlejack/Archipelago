@@ -39,6 +39,14 @@ export function mouths(f: Float32Array, h: Float32Array, n: number, cell: number
     edge = next;
   }
   for (const [o, y] of most) f[o] = Math.min(f[o], y);
+  // (its sheet reaches a few steps past it, under the banks and out over the lake, and lies as low there: with the old level beside it the last meters stood up like the sides of a tent)
+  let rim = [...most.keys()];
+  const past = new Set(rim);
+  for (let t = 0; t < 6 && rim.length; t++) {
+    const next: number[] = [];
+    for (const o of rim) for (const k of [1, -1, n, -n]) { const q = o + k; if (inside(q) && !run(q) && !past.has(q)) { past.add(q); f[q] = Math.min(Number.isNaN(f[q]) ? Infinity : f[q], f[o]); next.push(q); } }
+    rim = next;
+  }
   // (and its banks with it)
   let side = [...most.keys()];
   const bank = new Map<number, number>(side.map((o) => [o, f[o] + 0.1]));

@@ -2131,6 +2131,8 @@ def raise_all(w, log) -> None:
     for key, t in stood:  # statues, fountains, town walls and towers that are no building
         if things.covered(w, t.poly, ((t.props.get("names") or {}).get("primary") or t.props.get("name")) if t.what in ("statue", "sculpture", "fountain", "obelisk", "column") else None):
             continue
+        if t.props.get("spouts") and things.buried(w, t.poly.centroid):
+            continue
         if said.get(key, {}).get("gone"):
             continue
         told_ = said.get(key, {}).get("told") or {}
