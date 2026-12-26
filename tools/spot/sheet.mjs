@@ -44,8 +44,10 @@ export async function heights(b, inflate) {
   return up;
 }
 /** `km`: from the middle to the edge. `marks`: [lat, lon, bearing, across], drawn as cones. `plain`: without cliffs, walls and single trees, seconds sooner. `get`: fetches an address, null where there is nothing. `inflate`: unpacks zlib's bytes.
+ *  `numbers`: so many places on it are numbered, for whoever wants to say "this corner in the photo is number 37" (`points`: number, place, what it is): peaks and named things, ends of land, rocks, crossings, bends, corners of houses.
+ *  `air`: { href, credit }, a picture of the same square from above: laid under it, with only the height lines, the paths and the names drawn over.
  *  Gives the picture, what is named on it (`named`, nearest first), whether cliffs and walls came in time (`whole`) and the ground's height at a place, meters above the sea. */
-export async function sheet({ lat, lon, km, marks = [], plain = false, get, inflate }) {
+export async function sheet({ lat, lon, km, marks = [], plain = false, numbers = 0, from = 1, air = null, get, inflate }) {
   const half = (km * 1000) / (40075016.686 * Math.cos(lat * RAD)), x0 = mx(lon) - half, y0 = my(lat) - half, scale = SIZE / (2 * half), z = km <= 4 ? 14 : km <= 9 ? 13 : 12, n = 2 ** z;
   const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111195, (a[1] - b[1]) * 111195 * Math.cos(lat * RAD));
 
@@ -158,6 +160,37 @@ export async function sheet({ lat, lon, km, marks = [], plain = false, get, infl
     if (put.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1])) continue;
     put.push(box); over.push(label(x, w.dot ? y - 7 : y, text, w.size, w.colour, w.dark));
   }
+  // Numbered places. The map knows to the metre where they are, which nobody reads off a grid
+  const points = [];
+  if (numbers) {
+    const cand = [], add = (p, what, rank, extra = {}) => { if (p[0] > 12 && p[1] > 12 && p[0] < SIZE - 12 && p[1] < SIZE - 12) cand.push({ p, what, rank, ...extra }); };
+    for (const w of words) if (w.dot) add(w.at, w.text, w.rank < 12 ? 0 : 1);
+    for (const f of all.mountain_peak ?? []) { const p = f.parts[0]?.[0]; if (p) add(p, `${f.tags.class ?? 'peak'} ${called(f.tags) ?? ''}`, called(f.tags) ? 0 : 3, { h: Number(f.tags.ele) || undefined }); }
+    /** where a line turns most, looked at over `arm` pixels to both sides: positive to the left */
+    const bends = (l, arm, least, shut) => {
+      const at = [0]; for (let i = 1; i < l.length; i++) at.push(at[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); const whole = at.at(-1), out = []; if (whole < arm * 1.5) return out;
+      let i = 0; const on = (d) => { if (shut) d = (d + whole) % whole; d = Math.max(0, Math.min(whole, d)); i = 0; let hi = at.length - 1; while (i < hi - 1) { const m = (i + hi) >> 1; if (at[m] <= d) i = m; else hi = m; } const t = (d - at[i]) / Math.max(1e-9, at[i + 1] - at[i]); return [l[i][0] + (l[i + 1][0] - l[i][0]) * t, l[i][1] + (l[i + 1][1] - l[i][1]) * t]; };
+      const turn = []; for (let d = shut ? 0 : arm / 2; d < whole - (shut ? 0 : arm / 2); d += 5) { const a = on(d - arm), b = on(d), c = on(d + arm), x = [b[0] - a[0], b[1] - a[1]], y = [c[0] - b[0], c[1] - b[1]]; turn.push({ p: b, t: Math.atan2(x[0] * y[1] - x[1] * y[0], x[0] * y[0] + x[1] * y[1]) }); }
+      turn.forEach((a, k) => { if (Math.abs(a.t) > least && turn.slice(Math.max(0, k - 6), k + 7).every((b) => Math.abs(b.t) <= Math.abs(a.t))) out.push(a); }); return out;
+    };
+    const size = (l) => l.reduce((a, p, i) => { const q = l[(i + 1) % l.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2, edge = (p) => p[0] < 4 || p[1] < 4 || p[0] > SIZE - 4 || p[1] > SIZE - 4;
+    for (const f of all.water ?? []) for (const l of f.parts) { if (l.length < 4) continue; const a = size(l), hole = a < 0; if (hole && -a < 2500) { add(l.reduce((s, p) => [s[0] + p[0] / l.length, s[1] + p[1] / l.length], [0, 0]), 'rock or islet', 1); continue; } if (Math.abs(a) < 900) continue; for (const b of bends(l, 45, 0.55, true)) add(b.p, b.t < 0 ? 'land runs out into the water' : 'water reaches into the land', b.t < 0 ? 1 : 3); }
+    const ways = (all.transportation ?? []).filter((f) => f.type === 2 && (road(f.tags) || /rail/.test(f.tags.class))), knots = new Map(), knot = (p, w, c) => { if (edge(p)) return; const k = `${Math.round(p[0] / 3)},${Math.round(p[1] / 3)}`, o = knots.get(k) ?? { p, w: 0, c: new Set() }; o.w += w; o.c.add(c); knots.set(k, o); };
+    for (const f of ways) for (const l of f.parts) l.forEach((p, i) => knot(p, i === 0 || i === l.length - 1 ? 1 : 2, f.tags.class));
+    const crossings = [...knots.values()].filter((k) => k.w > 2); for (const k of crossings) add(k.p, /path|track/.test([...k.c].join()) ? 'paths meet' : 'streets cross', km > 0.6 ? 3 : 4);
+    for (const f of ways) for (const l of f.parts) for (const b of bends(l, 30, 0.7, false)) add(b.p, /path|track/.test(f.tags.class) ? 'bend of a path' : f.tags.class === 'pier' ? 'pier' : 'bend of a road', 4);
+    for (const f of ways) if (f.tags.class === 'pier') for (const l of f.parts) for (const p of [l[0], l.at(-1)]) add(p, 'end of a pier', 2);
+    if (px > 0.35) for (const f of all.building ?? []) if (f.type === 3) for (const l of f.parts) {
+      const a = Math.abs(size(l)); if (l.length < 4 || a < 60) continue; const h = f.tags.render_height ?? 5; let best = null;
+      if (a < 700) { add(l.reduce((s, p) => [s[0] + p[0] / l.length, s[1] + p[1] / l.length], [0, 0]), `middle of a house${h > 9 ? `, ${Math.round(h)} m high` : ''}`, 5 - Math.min(1.5, h / 30)); continue; }
+      l.slice(0, -1).forEach((p, i, m) => { const q = m[(i + m.length - 1) % m.length], w = m[(i + 1) % m.length], x = [p[0] - q[0], p[1] - q[1]], y = [w[0] - p[0], w[1] - p[1]], t = Math.abs(Math.atan2(x[0] * y[1] - x[1] * y[0], x[0] * y[0] + x[1] * y[1])); if (t < 0.9) return; const c = crossings.reduce((s, k) => Math.min(s, Math.hypot(k.p[0] - p[0], k.p[1] - p[1])), 1e9); if (!best || c < best.c) best = { p, c }; if (h > 25 || (a > 6000 && Math.hypot(...x) > 40 && Math.hypot(...y) > 40)) add(p, `corner of a house, ${Math.round(h)} m high`, 4.5); });
+      if (best) add(best.p, `corner of a house${h > 9 ? `, ${Math.round(h)} m high` : ''}`, best.c < 60 ? 3.5 : 4.5);
+    }
+    for (const e of extra ?? []) if (e.type === 'way' && /cliff/.test(e.tags?.natural ?? '')) for (const g of [e.geometry?.[0], e.geometry?.at(-1)].filter(Boolean)) add([(mx(g.lon) - x0) * scale, (my(g.lat) - y0) * scale], 'end of a cliff', 4);
+    const near = (p) => 0.4 * Math.hypot(p[0] - SIZE / 2, p[1] - SIZE / 2) / SIZE;
+    for (const c of cand.sort((a, b) => a.rank + near(a.p) - b.rank - near(b.p))) { if (points.length >= numbers) break; if (points.some((q) => Math.hypot(q.p[0] - c.p[0], q.p[1] - c.p[1]) < (c.rank < 2 ? 16 : 34))) continue; points.push(c); }
+    points.sort((a, b) => Math.floor(a.p[1] / 150) - Math.floor(b.p[1] / 150) || a.p[0] - b.p[0]).forEach((c, i) => { c.n = i + from; [c.lat, c.lon] = at(c.p).map((v) => +v.toFixed(6)); });
+  }
   // the grid: lines at round hundredths, thousandths or half ones
   const step = [0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1].find((s) => (s * 111195 * px) > 105) ?? 0.2, digits = Math.max(2, Math.ceil(-Math.log10(step)));
   for (let v = Math.ceil(latAt(y0 + 2 * half) / step) * step; v < latAt(y0); v += step) { const y = (my(v) - y0) * scale; over.push(`<path d="M0 ${f1(y)}H${SIZE}" stroke="#c0202a" stroke-width=".8" opacity=".5"/>`, label(4, y - 4, v.toFixed(digits), 15, '#c0202a', false, 'start')); }
@@ -167,10 +200,11 @@ export async function sheet({ lat, lon, km, marks = [], plain = false, get, infl
     if (Number.isFinite(bearing)) over.push(`<path d="M${f1(x)} ${f1(y)}L${to(bearing - across / 2)}A${r} ${r} 0 0 1 ${to(bearing + across / 2)}Z" fill="#ff7a00" fill-opacity=".16" stroke="#ff7a00" stroke-width="2"/>`);
     over.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="8" fill="#ff7a00" stroke="#fff" stroke-width="2.5"/>`, label(x, y - 13, `${i + 1}`, 19, '#b34f00'));
   });
+  for (const c of points) over.push(`<circle cx="${f1(c.p[0])}" cy="${f1(c.p[1])}" r="3.6" fill="#e0007a" stroke="#fff" stroke-width="1.2"/>`, `<text x="${f1(c.p[0] + 5)}" y="${f1(c.p[1] - 5)}" font-size="17" font-weight="800" fill="#e0007a" stroke="#fff" stroke-width="4" paint-order="stroke">${c.n}</text>`);
   const bar = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((m) => m * px > 150) ?? 5000;
-  over.push(`<path d="M${SIZE - 30 - bar * px} 34h${f1(bar * px)}" stroke="#111" stroke-width="5"/>`, label(SIZE - 30 - (bar * px) / 2, 26, bar < 1000 ? `${bar} m` : `${bar / 1000} km`, 18, '#111'), label(SIZE - 20, SIZE - 26, '© OpenStreetMap contributors, OpenFreeMap', 13, '#444', false, 'end'));
+  over.push(`<path d="M${SIZE - 30 - bar * px} 34h${f1(bar * px)}" stroke="#111" stroke-width="5"/>`, label(SIZE - 30 - (bar * px) / 2, 26, bar < 1000 ? `${bar} m` : `${bar / 1000} km`, 18, '#111'), label(SIZE - 20, SIZE - 26, `${air ? `${air.credit}, ` : ''}© OpenStreetMap contributors, OpenFreeMap`, 13, '#444', false, 'end'));
   return {
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" style="background:#f4f1ea;font-family:system-ui,'DejaVu Sans',sans-serif;font-weight:600">${svg.join('')}${over.join('')}</svg>`,
-    named: named.sort((a, b) => a.dist - b.dist), whole: !!extra, up: (a, o) => upAt((mx(o) - x0) * scale, (my(a) - y0) * scale),
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" style="background:#f4f1ea;font-family:system-ui,'DejaVu Sans',sans-serif;font-weight:600">${air ? `<image href="${air.href}" width="${SIZE}" height="${SIZE}" preserveAspectRatio="none"/><g opacity=".6">${svg.filter((l) => /stroke="#a8743c"|stroke-dasharray/.test(l)).join('')}</g>` : svg.join('')}${over.join('')}</svg>`,
+    named: named.sort((a, b) => a.dist - b.dist), whole: !!extra, points: points.map(({ n, lat, lon, h, what }) => ({ n, lat, lon, ...(h ? { h } : {}), what: what.trim() })), up: (a, o) => upAt((mx(o) - x0) * scale, (my(a) - y0) * scale),
   };
 }
