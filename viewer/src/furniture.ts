@@ -333,7 +333,7 @@ export class Furniture {
       const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
       if (this.before(x, z)) return false;
-      this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
+      (kind === 'bicycle' ? this.cycle(hash(Math.round(x * 10), Math.round(z * 10))) : this.stock(kind, PARKED[kind])).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
       return true;
     };
@@ -359,6 +359,12 @@ export class Furniture {
     }
     return null;
   }
+  /** A parked bicycle of one kind or the other: upright ones with a low frame are most of them in the Low Countries, Denmark, northern Germany and Japan, and few in America. */
+  private cycle(h: number): ReturnType<Furniture['stock']> {
+    const upright = /^(NL|BE|DK|JP|CN)$/.test(this.cc) ? 0.75 : /^(DE|SE|FI|NO|AT|CH|IT)$/.test(this.cc) ? 0.45 : /^(US|CA|AU|NZ)$/.test(this.cc) ? 0.1 : 0.25;
+    return h < upright ? this.stock('roadster', P.roadster) : this.stock('bicycle', P.bicycle);
+  }
+
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(from: Spot, i: number): void {
     // (a rack is mapped to a metre or two, and by a wall: at Troyes the back wheels of all of them stood in the house)
@@ -372,7 +378,7 @@ export class Furniture {
     for (let j = 0; j < 6; j++) {
       if (hash(i * 7 + j, 62) > 0.25 + town * 0.35) continue;
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
-      this.stock('bicycle', P.bicycle).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
+      this.cycle(hash(i * 7 + j, 66)).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
     }
   }
 
@@ -597,7 +603,7 @@ export class Furniture {
     if (!o[0] || !o[1]) { this.bracketed(b.road, b.s, 1, id, 0); return; }
     const { x, z, dx, dz } = this.p, y = this.ground.height(x, z) + 6.35, end = (d: number): [number, number, number] => [x - dz * d, y + 0.2, z + dx * d];
     this.lamp('span', { x, z, yaw: at.yaw }, id, 0.1);
-    this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.006 });
+    this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.014 }); // (as thick as a finger: with a thinner one the lamps of Reykjavik floated in the sky)
     this.count.filled++;
   }
 
@@ -764,7 +770,11 @@ export class Furniture {
       // one gap in the line where a photo sees past it says that there is no line
       if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.overlooked(k.x, k.z))) continue;
       for (let i = 0; i <= n; i++) for (const d of east ? [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6] : [0, 1.5, -1.5, 3, -3]) {
-        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
+        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, id = r.id * 17 + i;
+        let k = this.kerb(r, s + d, way, out);
+        // (balconies hang out a good metre over a narrow pavement: a pole keeps clear of them, right at the kerb if need be. In São Paulo and Kampala one ran up through the floor of them)
+        const under = (q: Spot): boolean => [0.9, 1.4].some((o) => this.built.solid(q.x - Math.sin(q.yaw) * o, q.z - Math.cos(q.yaw) * o) || this.built.solid(q.x + Math.sin(q.yaw) * o, q.z + Math.cos(q.yaw) * o));
+        if (!rural && !east && under(k)) { k = this.kerb(r, s + d, way, 0.22); if (under(k)) continue; }
         // (in a lane without pavements, tarred from wall to wall, it stands against a wall)
         if (!this.open(k.x, k.z, r) && !(east && !rural && this.against(r, s + d, way, k)) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
         const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.34 ? 3 : u < 0.46 ? 1 : 0) : u < 0.18 ? 1 : 0;

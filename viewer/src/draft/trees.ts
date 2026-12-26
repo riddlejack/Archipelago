@@ -257,7 +257,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     return [near, u, v];
   };
   if (barred.length) for (let i = T.length - 1; i >= 0; i--) {
-    const t = T[i], foot = 0.4 + Math.min(0.5, t.h * 0.025), [d, u, v] = t.d < 420 * 420 ? aside(t.x, t.z) : [9, 0, 0];
+    const t = T[i], foot = 0.4 + Math.min(0.5, t.h * 0.025), [d, u, v] = t.d < 520 * 520 ? aside(t.x, t.z) : [9, 0, 0];
     if (d >= foot) continue;
     const x = t.x + u * (foot + 0.15 - d), z = t.z + v * (foot + 0.15 - d);
     if (aside(x, z)[0] >= foot && !tar(x, z) && clear(x, z, 1.2)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
