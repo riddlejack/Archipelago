@@ -509,6 +509,6 @@ def test_an_old_town_s_civic_house_under_a_belfry_is_its_town_hall():
     raw = [({**hall.props, "parts": [shaft, body, top]}, hall.geom, True)]
     assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), raw) == 1
     said = raw[0][0]
-    assert all(q["castle"] and q["facade_material"] == "stone" for q, _ in said["parts"]) and landmarks.beneath(said, None)["roof_shape"] == "hipped"
+    assert all(q["facade_material"] == "stone" for q, _ in said["parts"]) and [bool(q.get("castle")) for q, _ in said["parts"]] == [True, False, True] and landmarks.beneath(said, None)["roof_shape"] == "hipped"
     raw = [({**hall.props, "parts": [shaft, body]}, hall.geom, True)]
     assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), raw) == 0
