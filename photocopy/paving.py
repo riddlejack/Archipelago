@@ -81,7 +81,7 @@ HABITS: dict[str, Habit] = {
     "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8, setts=ROWS, hewn=ROWS), "BR": replace(LATIN, cobble=(.215, .178, .137), setts=ROWS, hewn=ROWS, walk=((SETTS, 4), (SMALL, 2), (CONCRETE, 1)), tint=((.36, .35, .33), (.28, .27, .25), (.25, .235, .215))),
     **dict.fromkeys("DE AT CH LI LU BE NL DK CZ SI SK HU PL".split(), CENTRE), "PL": replace(CENTRE, walk=((SLABS, 2), (SMALL, 2), (SETTS, 1))), **dict.fromkeys("SE NO FI IS EE LV LT RU UA BY MD RO BG RS BA MK XK KZ KG UZ TJ TM MN".split(), EAST), **dict.fromkeys("SE NO FI IS".split(), replace(EAST, walk=((SMALL, 4), (TAR, 2), (BLOCKS, 1)))),
     # Holland has no stone: lanes, quays and shopping streets are bricks on edge, purple red (measured in photos of the streets of Delft, Leiden and Haarlem: 96,86,86, 98,77,76, 100,86,84)
-    "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29), (.27, .15, .11)), setts=BLOCKS, brick=(.128, .09, .084), foot=((BLOCKS, 6), (SMALL, 1)), shared=.8),
+    "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29),), setts=BLOCKS, brick=(.144, .097, .083), foot=((BLOCKS, 6), (SMALL, 1)), shared=.8),
     **dict.fromkeys("IN PK BD LK NP BT MV AF".split(), SOUTH_ASIA), "MV": replace(SOUTH_ASIA, walk=((BLOCKS, 1),), tint=((.34, .33, .31), (.33, .22, .17)), painted=.5, wide=.6, foot=((BLOCKS, 1),), shared=1.0),
     **dict.fromkeys("SA AE QA KW BH OM YE IQ IR JO SY LB EG LY TN DZ MA PS IL".split(), GULF), "IR": replace(GULF, sett=(.27, .25, .215)), "IL": replace(GULF, painted=.3, kerb2=(.10, .20, .45)),
     **dict.fromkeys("TH VN LA KH MM MY SG ID PH BN TL TW".split(), SE_ASIA), "TH": replace(SE_ASIA, kerb2=(.45, .05, .04), painted=.45), "SG": replace(SE_ASIA, painted=0, walk=((CONCRETE, 1),)), "ID": replace(SE_ASIA, walk=((BLOCKS, 4), (SMALL, 1))), "VN": replace(SE_ASIA, walk=((SMALL, 4), (BLOCKS, 1)), tint=((.27, .25, .23), (.25, .15, .12), (.25, .24, .20))), "PH": replace(SE_ASIA, walk=((CONCRETE, 2), (BLOCKS, 1)), tint=((.25, .24, .225), (.22, .21, .195))), "MY": replace(SE_ASIA, walk=((BLOCKS, 2), (SMALL, 2))), "TW": replace(SE_ASIA, painted=.2, kerb2=(.45, .05, .04), middle=YELLOW, corners=True),
@@ -481,7 +481,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 road = plan.roads[int(np.bincount(i[q]).argmax())]
                 u = _seed(road)
                 painted = h.kerb2 is not None and (u * 7.3) % 1 < h.painted
-                runs.append([count, b - a, _pick(h.walk, (u * 3.7) % 1), *h.tint[int(u * 97) % len(h.tint)], *h.kerb, *(h.kerb2 if painted else h.kerb), h.band if painted else 0, round(u, 3), int(not h.poured)])
+                runs.append([count, b - a, (kind := _pick(h.walk, (u * 3.7) % 1)), *(h.brick if kind == BLOCKS and h.brick else h.tint[int(u * 97) % len(h.tint)]), *h.kerb, *(h.kerb2 if painted else h.kerb), h.band if painted else 0, round(u, 3), int(not h.poured)])
                 count += b - a
     return (np.concatenate(P).astype(np.float32), runs) if P else empty
 
@@ -763,6 +763,8 @@ def stones(w, plan: Plan) -> dict[int, tuple]:
         elif "paving_stones" in said(s):
             sure = all(r.get("sure") for r in s.props["road_surface"] if r.get("value") == "paving_stones")  # pavers, then, or flags, and no setts
             told[id(s)] = (SETTS, GREY) if redder and h.setts != COBBLES else (STONE if h.setts == COBBLES or h.foot[0][0] == STONE else BLOCKS, h.tint[0]) if sure and usual[0] in (SETTS, ROWS, COBBLES) else usual
+        elif h.brick and s.props["class"] in ("residential", "living_street", "unclassified", "pedestrian") and _seed(s) < h.shared:  # nobody said, and most such streets are (only through roads are tarred)
+            told[id(s)] = usual
     plan.stones = told
     return told
 
