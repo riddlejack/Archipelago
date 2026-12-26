@@ -826,7 +826,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   /** Does it stand at a street that has more than people on foot from its own yard? */
   const fronting = (l: Lot): boolean => { const o = l.rings[0]; let is = false; for (let q = 0; q < o.length && !is; q += 2) near.near(o[q], o[q + 1], 24, (w) => { is ||= w.half >= 2.5 && offLine(w, o[q], o[q + 1]) < w.half + 4; }); return is; };
   /** The water a spot lies under, if it does. */
-  const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
+  // (a street may be laid over a canal the map still knows: nobody steps out of a house there into water. Delft, Oude Langendijk)
+  const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] && plot.ground(x, z) < shore.level[j * 1024 + i] + 0.12 ? shore.level[j * 1024 + i] : null; };
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
   // (in the towns of hot lands what is broad and low is a shop or a hall of concrete under a flat roof: a gable of sheet iron over all its width would make a barn of it)
   const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && !(plot.old && flats < 0.3) && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
@@ -898,6 +899,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       if (little && !holy && (MOTLEY.test(k.family) || TIMBERS.test(k.family))) eave = Math.min(eave, gh + (l.area > 420 || roll(l.seed, 19) < 0.24 ? 2 : l.area < 55 ? (roll(l.seed, 19) < 0.6 ? 0 : 1) : 1) * k.storey + 0.35);
       if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
+    // (in a street of Leiden or Bruges two floors under a roof stand beside three and four, and no two cornices meet. The neighbors' mean made a wall of them)
+    if (/^(dutch town|flemish) house$/.test(k.family) && !l.told && !(l.floors > 0) && !l.part && l.area < 700) { const v = roll(l.seed, 101); eave = Math.min(eave + k.storey * 0.5, gh + (v < 0.3 ? 1 : v < 0.76 ? 2 : 3) * k.storey + 0.35) + (roll(l.seed, 102) - 0.5) * 0.9; }
     // (a guild built three floors under its gable, and some four)
     if (GUILD.test(k.family) && l.told < 9 && !(l.floors > 2) && l.area > 28 && !l.part) eave = Math.max(eave, gh + ((l.area > 600 || roll(l.seed, 96) < 0.6 ? 2 : 3) + (k.family === 'guild house' ? 0 : 1)) * k.storey + 0.35);
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)

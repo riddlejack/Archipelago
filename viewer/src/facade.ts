@@ -565,7 +565,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const shelf = cover(fu, x0.sub(0.12), x1.add(0.12), du).mul(cover(fv, v0.sub(0.12), v0, dv)).mul(max(step(0.5, sur), bareSill));
         const outer = max(ring, max(lintel, shelf)).mul(inGrid).mul(keep).toVar();
         // over a plain arched opening in brick, two rings of bricks on edge: level courses can't carry themselves across a gap
-        const hoop = bareSill.mul(step(0.5, arch)).mul(step(arch, 2.5)).mul(oneMinus(vaulted.mul(step(7.5, mod(said, 16))))).mul(inGrid).mul(keep).toVar();
+        const hoop = bareSill.mul(max(step(0.5, arch), old)) /* (in an old center the flat ones have theirs too, as in Delft: a course of bricks on end) */.mul(step(arch, 2.5)).mul(oneMinus(vaulted.mul(step(7.5, mod(said, 16))))).mul(inGrid).mul(keep).toVar();
         If(hoop.greaterThan(0.5), () => {
           const half = ww.mul(0.5), dx = fu.sub(x0.add(x1).mul(0.5)).toVar(), dy = fv.sub(v1.sub(half)).toVar(), turned = step(1.5, arch);
           const over2 = mix(fv.sub(v1.sub(crown(fu))), length(vec2(dx, dy)).sub(half), turned).toVar(), row2 = floor(over2.div(0.115)).toVar();
