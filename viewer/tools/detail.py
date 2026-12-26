@@ -171,6 +171,26 @@ def courses(rows, long, gap, seed):
     return np.clip((e - gap) / .012, 0, 1) ** .5, who, on * on * (3 - 2 * on)
 
 
+def setts(rows, gap, seed):
+    """Squared stones in straight rows, cut by hand, so no two are of a length: (height, which stone, how much of it is stone)."""
+    r = np.random.default_rng(seed)
+    x, y = (X + .0010 * noise(24, 3, .6, seed + 1)) % 1, (Y + .0010 * noise(24, 3, .6, seed + 2)) % 1  # the chisel's edge, never the row's line
+    at = np.r_[0, np.cumsum(r.uniform(.93, 1.07, rows))]
+    at /= at[-1]
+    row = np.clip(np.searchsorted(at, y, side="right") - 1, 0, rows - 1)
+    e, who = np.minimum(y - at[row], at[row + 1] - y), np.zeros((N, N))
+    for k in range(rows):
+        cut = np.r_[0, np.cumsum(r.uniform(.8, 1.5, round(rows / 1.15)))]
+        cut /= cut[-1]
+        m = row == k
+        u = (x[m] + (k % 2) * .5 / rows + r.uniform(0, .02)) % 1
+        c = np.clip(np.searchsorted(cut, u, side="right") - 1, 0, len(cut) - 2)
+        e[m] = np.minimum(e[m], np.minimum(u - cut[c], cut[c + 1] - u))
+        who[m] = r.random(len(cut))[c]
+    on = np.clip((e - gap) / .0035, 0, 1)
+    return np.clip((e - gap) / .014, 0, 1) ** .5, who, on * on * (3 - 2 * on)
+
+
 def dye(who, spread, seed):
     """A river's worth of stone colours: most are grey, some warm, a few pale or rusty."""
     r = np.random.default_rng(seed)
@@ -226,9 +246,10 @@ g = scan("leafy_grass", 1.4, .1); d = scan("brown_mud_leaves_01", chroma=.1)  # 
 k = np.clip(noise(6, 4, .6, 10) * .5 + .5, 0, 1)[..., None]
 L.append(None if g is None or d is None else (g[0] * k + d[0] * (1 - k), g[1] * k[..., 0] + d[1] * (1 - k[..., 0]), g[2] * k[..., 0] + d[2] * (1 - k[..., 0]), g[3]))
 L.append(scan("sand_03"))  # 11 bed
-d1, e1, v1 = cells(14, 12, .35)  # 12 cobble
-h = np.clip(e1 * 3.2, 0, 1) ** .6
-L.append(layer((.7 + .5 * v1) * (.35 + .65 * h) * (1 + .05 * noise(64, 2, .5, 13)), h * 5, 1.6, .7))
+h, who, on = setts(16, .0022, 13)  # 12 cobble: setts of five inches, in rows. (Cells thrown at random looked like a net, and flat streets like cloth)
+f = noise(64, 3, .6, 14)
+face = dye(who, .30, 15) * (.86 + .28 * ((who * 7.3) % 1))[..., None] * (1 + .05 * f[..., None])
+L.append(layer(face * on[..., None] + np.array([.50, .48, .44]) * (1 - on[..., None]), 2.2 * h + .10 * f, 1.0, .74))
 f = noise(128, 2, .7, 14)  # 13 mown grass
 L.append(layer(1 + .16 * f + .06 * noise(16, 3, .5, 15), f, 1.0, .9))
 L.append(layer(1 + .06 * noise(3, 6, .6, 16) + .05 * noise(128, 2, .7, 17), .25 * noise(128, 2, .7, 17), 1.0, .9))  # 14 roof felt

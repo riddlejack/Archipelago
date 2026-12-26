@@ -4,7 +4,8 @@
 //   const { spots, sure } = await findSpot({ picture, places: [{ lat, lon, radius: 25, chance: 0.6 }, …], skyline: (await readPhoto(picture, net)).skyline });
 //
 // `sure` is 'yes' where one spot fits far better than every other in all the places, 'maybe' where it is ahead by a little (show the spots and let the person
-// choose), 'no' where nothing stands out: flat country, a street, a forest. Then the spots are only the best of nothing.
+// choose), 'no' where nothing stands out: flat country, a street, a forest. Then the spots are only the best of nothing. Places that come
+// with `near` are held to it: a 'maybe' then only makes the likeliest place more exact, so on 'no' keep that place and on the others take the first spot.
 import Finder from './finder?worker';
 import type { Ask, Word } from './finder';
 import type { Place, Spot as Whole } from './search';

@@ -178,17 +178,12 @@ export function walk(M: Mesh, ring: ArrayLike<number>, y: number, top: number, c
   }
 }
 
-/** Small pointed arches on brackets, under what stands out from a wall by `out` at the height y. */
-export function machicoulis(M: Mesh, ring: ArrayLike<number>, out: number, y: number, tall: number, step = 1.1, kind = BLANK): void {
-  /** how far past the corner at j the band runs, to meet the next side's there: the walls before and after it, i to j and j to k */
-  const past = (i: number, j: number, k: number): number => {
-    const ax = ring[j] - ring[i], az = ring[j + 1] - ring[i + 1], bx = ring[k] - ring[j], bz = ring[k + 1] - ring[j + 1], turn = Math.atan2(az * bx - ax * bz, ax * bx + az * bz);
-    return Math.max(-out, Math.min(1.5 * out, out * Math.tan(Math.max(-1.5, Math.min(1.5, turn / 2)))));
-  };
+/** Small pointed arches on brackets, under what stands out from a wall by `out` at the height y; `wide` is its outline, corner for corner. */
+export function machicoulis(M: Mesh, ring: ArrayLike<number>, wide: ArrayLike<number>, out: number, y: number, tall: number, step = 1.1, kind = BLANK): void {
   for (let i = 0, m = ring.length; i < m; i += 2) {
     const j = (i + 2) % m, L = Math.hypot(ring[j] - ring[i], ring[j + 1] - ring[i + 1]);
-    if (L < 1.2) continue;
-    const e = { x: ring[i], z: ring[i + 1], dx: (ring[j] - ring[i]) / L, dz: (ring[j + 1] - ring[i + 1]) / L, L } as Edge, S = new Side(M, e, y - 20, 20), n = Math.max(1, Math.round(L / step)), s = L / n, a0 = -past((i + m - 2) % m, i, j), a1 = L + past(i, j, (j + 2) % m);
+    if (L < 0.4) continue;
+    const e = { x: ring[i], z: ring[i + 1], dx: (ring[j] - ring[i]) / L, dz: (ring[j + 1] - ring[i + 1]) / L, L } as Edge, S = new Side(M, e, y - 20, 20), n = Math.max(1, Math.round(L / step)), s = L / n, along = (k: number): number => (wide[k] - ring[i]) * e.dx + (wide[k + 1] - ring[i + 1]) * e.dz, a0 = along(i), a1 = along(j); // (from corner to corner of what they carry)
     const p: P2[] = [[a0, y], [a1, y], [a1, y - tall]];
     for (let k = n - 1; k >= 0; k--) { const a = arch(s * (k + 0.5), s * 0.7, y - tall * 0.6, 0.6, 3); p.push([s * (k + 0.85), y - tall], ...[...a].reverse(), [s * (k + 0.15), y - tall]); }
     p.push([a0, y - tall]);
