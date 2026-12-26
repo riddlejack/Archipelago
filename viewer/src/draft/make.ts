@@ -14,7 +14,7 @@ import { drivesLeft } from '../left';
 import { Frame } from './frame';
 import type { Top } from './maker';
 import { beaches } from './beach';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, bareRings, floored, ground, housed, join, outside } from './ground';
+import { ASPHALT, BED, COBBLE, EARTHEN, FOREST, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, bareRings, floored, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { oneCourt } from './pitches';
@@ -700,7 +700,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const { views: streets, lively } = choice([...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
-  const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])));
+  const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])), (x, z) => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === BED ? 0 : c === ASPHALT ? 0.6 : c === FOREST ? 0.4 : c === PAVING || c === COBBLE ? 1 : 0.85; });
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
   if (over && over.score! > 1.6) others.splice(over.score! > (/^(Along|Before) /.test(over.name) ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
