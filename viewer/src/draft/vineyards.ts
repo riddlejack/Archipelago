@@ -18,6 +18,8 @@ const DOWN = /^(DE|LU|AT|CH|CZ|SK)$/;
 const falls = (plot: Plot): boolean => DOWN.test(plot.kit.cc) || (plot.kit.cc === 'FR' && plot.frame.lat > 47.4 && plot.frame.lon > 6.8);
 /** pruned to the wood from November to March, south of the equator half a year later */
 const bareIn = (plot: Plot): boolean => { const m = plot.frame.lat > 0 ? plot.kit.month : ((plot.kit.month + 5) % 12) + 1; return m > 10 || m < 4; };
+/** the grapes, from the time they colour to the harvest: white ones in the north, blue ones elsewhere */
+const ripe = (plot: Plot): [number, number, number] | null => { const m = plot.frame.lat > 0 ? plot.kit.month : ((plot.kit.month + 5) % 12) + 1; return m < 8 || m > 10 ? null : Math.abs(plot.frame.lat) > 47.2 ? [0.235, 0.260, 0.070] : [0.034, 0.028, 0.062]; };
 const LEAF: [number, number, number] = [0.068, 0.112, 0.033], WOOD: [number, number, number] = [0.115, 0.092, 0.072];
 
 const area = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a / 2; };
@@ -134,7 +136,7 @@ export function vines(plot: Plot, half: number, had: number, mid: Shape[] = []):
   const around: Parcel[] = parcels(plot, told, FAR).filter((q) => outside(q.p[0], half)), wild = plot.wine ? parcels(plot, quarters(FAR), FAR).filter((q) => outside(q.p[0], half)) : [];
   if (!got.length && !around.length && !wild.length) return null;
   return {
-    kinds: bare ? [{ form: 'stock', leaf: WOOD, bloom: null, h: [1.28, 1.36], reach: 110 }] : [{ form: 'trellis', leaf: LEAF, bloom: null, h: falls(plot) ? [1.95, 2.15] : [1.66, 1.82], reach: 124 }],
+    kinds: bare ? [{ form: 'stock', leaf: WOOD, bloom: null, h: [1.28, 1.36], reach: 110 }] : [{ form: 'trellis', leaf: LEAF, bloom: ripe(plot), h: falls(plot) ? [1.95, 2.15] : [1.66, 1.82], reach: 124 }],
     vines: { kind: had, apart: APART, along: bare ? 1.0 : ROW, edge: TRACK, parcels: [...got, ...around].map(({ p, way, tone }): Vines['parcels'][number] => ({ p: p.map(short), way, tone })).concat(wild.map(({ p, way, tone }) => ({ p: p.map(short), way, tone, wild: true as const }))) },
   };
 }

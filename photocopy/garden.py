@@ -388,7 +388,7 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
-    for A, sort in ((vine, vines.kind(w)), (trained, dict(vines.TRAINED))):
+    for A, sort in ((vine, vines.kind(w)), (trained, vines.field(w))):
         if len(A):
             rows.append(np.column_stack([A[:, 0] + len(kinds), A[:, 1:]]))
             kinds.append(sort)
