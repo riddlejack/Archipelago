@@ -16,7 +16,7 @@ export const MAT = Object.fromEntries(MATS.map((m, i) => [m, i])) as Record<stri
 const CLEAR = new Set([MAT.glass, MAT.tinted, MAT.lens]);
 
 export interface Design {
-  kind: string; /** when it was new */ year: number; /** and when the last of them was, if it was made for long */ till?: number; /** the countries it is made for, if not all */ where?: string; /** how common beside others of its kind and age */ share: number;
+  kind: string; /** when it was new */ year: number; /** and when the last of them was, if it was made for long */ till?: number; /** the countries it is made for, if not all */ where?: string; /** how common beside others of its kind and age */ share: number; /** its second colour, where a livery names none */ second?: string;
   zf: number; zr: number; half: number; high: number; floor: number;
   axles: number[]; wheelR: number; wheelW: number; wheelX: number; wheels: string[];
   /** x, y, z of a lamp on the left */
