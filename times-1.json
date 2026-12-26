@@ -1,0 +1,239 @@
+[
+ {
+  "name": "times-square",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film look-quick",
+  "engine": "chrome",
+  "shots": [
+   "times-square-look-quick-00.jpg",
+   "times-square-look-quick-01.jpg",
+   "times-square-look-quick-02.jpg",
+   "times-square-look-quick-03.jpg",
+   "times-square-look-quick-04.jpg",
+   "times-square-look-quick-05.jpg",
+   "times-square-look-quick-06.jpg",
+   "times-square-look-quick-07.jpg",
+   "times-square-look-quick-08.jpg",
+   "times-square-look-quick-09.jpg",
+   "times-square-look-quick-10.jpg",
+   "times-square-look-quick-11.jpg",
+   "times-square-look-quick-12.jpg",
+   "times-square-look-quick-13.jpg",
+   "times-square-look-quick-14.jpg",
+   "times-square-look-quick-15.jpg"
+  ],
+  "says": [
+   [
+    "times-square-look-quick-00.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-01.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-02.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-03.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-04.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-05.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-06.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-07.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-08.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-09.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-10.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-11.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-12.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-13.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-14.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ],
+   [
+    "times-square-look-quick-15.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    10
+   ]
+  ],
+  "card": {
+   "textures": 867,
+   "buffers": 464,
+   "most": 1462,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=4&pixels=1.2",
+  "what": "film kerb",
+  "engine": "chrome",
+  "failed": "Error: there is no such spot",
+  "shots": [],
+  "says": [],
+  "card": {
+   "textures": 852,
+   "buffers": 437,
+   "most": 1338,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=4&pixels=1.2",
+  "what": "film kerb-all",
+  "engine": "chrome",
+  "failed": "Error: there is no such spot",
+  "shots": [],
+  "says": [],
+  "card": {
+   "textures": 852,
+   "buffers": 437,
+   "most": 1348,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=5&pixels=1.2",
+  "what": "film look-back",
+  "engine": "chrome",
+  "failed": "Error: there is no such spot",
+  "shots": [],
+  "says": [],
+  "card": {
+   "textures": 852,
+   "buffers": 437,
+   "most": 1345,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
