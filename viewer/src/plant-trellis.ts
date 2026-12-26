@@ -63,8 +63,8 @@ export function trellised(seed: number, leaf: C3, H: number, fruit: C3 | null = 
   }
   // the old stems, their arms along the lowest wire, and canes going up into the leaves
   for (let v = 0; v < VINES; v++) {
-    const x = ((v + 0.5) / VINES - 0.5) * LONG + (r() - 0.5) * 0.12, w = 0.020 + r() * 0.015, lean = (r() - 0.5) * 0.30, wood = scale([.112, .090, .072], 0.8 + r() * 0.4), tall = FOOT + 0.06, m = 7;
-    const path = Array.from({ length: m + 1 }, (_, i) => { const t = i / m, b = Math.sin(t * Math.PI); return new V(x + lean * b + gauss(r) * 0.022 * b, -0.05 + (tall + 0.05) * t, gauss(r) * 0.018 * b); });
+    const x = ((v + 0.5) / VINES - 0.5) * LONG + (r() - 0.5) * 0.12, w = 0.020 + r() * 0.015, lean = (r() - 0.5) * 0.30, wood = scale([.112, .090, .072], 0.8 + r() * 0.4), tall = FOOT + 0.06, m = 7, turn = r() * 6.283, bends = 3 + 3.5 * r(), crook = 0.012 + 0.030 * r(); // (it winds; an elbow to every hand's breadth was a folded rule)
+    const path = Array.from({ length: m + 1 }, (_, i) => { const t = i / m, b = Math.sin(t * Math.PI); return new V(x + lean * b + crook * b * Math.sin(t * bends + turn) + gauss(r) * 0.006 * b, -0.05 + (tall + 0.05) * t, crook * b * Math.sin(t * bends * 0.8 + turn * 2) + gauss(r) * 0.006 * b); });
     g.group(0, path[0]);
     g.limb(path, path.map((_, i) => w * [1.35, 1.0, 0.90, 1.0, 0.86, 0.96, 1.25, 0.9][i] * (0.86 + 0.28 * r())), 6, wood, -0.5, BARK, (_, j) => 0.75 + 0.45 * ((j * 0.618) % 1));
     for (const s of [-1, 1]) { const arm = [path[m], new V(x + s * 0.14, tall + 0.05, 0), new V(x + s * 0.34, tall + 0.03, 0.01), new V(x + s * 0.48, tall + 0.02, 0)]; g.group(0.03, path[m]); g.limb(arm, [w * 0.7, w * 0.6, w * 0.5, w * 0.35], 5, wood, -0.4, BARK); }
