@@ -1048,7 +1048,9 @@ export class Layout {
         // (nor beside a house that stands farther out, which hides half of it)
         const ends = [u - W / 2 + 0.16, u + (again ? 0.5 : along - 0.5) * W - 0.16], far = [0.6, 1.2, 2, 3, 4.2], hid = ends.map((q, j) => { const at = far.findIndex((d) => [0.6, 1.3].some((o) => this.solid(...this.at(q + (j ? d : -d), o)))); return at < 0 ? 9 : far[at]; }), v = ends[hid[0] === hid[1] ? (r(13) < 0.5 ? 0 : 1) : hid[0] < hid[1] ? 1 : 0], wrought = !!this.doc.flowers && !!this.doc.old && !roof, tallOne = !wrought && !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (Math.max(...hid) > 1.2 && this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
-          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.8 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
+          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y_ = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.8 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
+          // (under floors that stand out it hangs clear of their beam and of the board's own cornice: half of a name stuck in the timber. Troyes)
+          const out = this.doc.old && !w.floors ? 0.36 : 0, y = out ? Math.max(this.level(v, 0.7) + 2.2, Math.min(y_, w.first - 0.42 - sy)) : y_;
           if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne) && !(roof && y < this.level(v, 0.7) + 2.2) && !this.screened(v, y, sy, sx)) {
             if (wrought) { // a small painted board on two links under an arm of wrought iron, with its scrolls over it
               const long = sx + 0.26, arm = y + sy + 0.09;
@@ -1061,8 +1063,8 @@ export class Layout {
               this.across('box', v, arm - 0.02, long + 0.02, 0.075, 0.075, 0.075, [0.55, 0.36, 0.08], SKIN.plain, 60);
               continue;
             }
-            this.across('board', v, y, 0.16 + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });
-            for (const e of tallOne ? [0.12, 0.88] : [1.02]) this.put('ledge', v, y + sy * e, 0, 0.035, 0.035, tallOne ? 0.18 : sx + 0.2, IRON, SKIN.iron, 80);
+            this.across('board', v, y, 0.16 + out + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });
+            for (const e of tallOne ? [0.12, 0.88] : [1.02]) this.put('ledge', v, y + sy * e, 0, 0.035, 0.035, tallOne ? 0.18 : sx + 0.2 + out, IRON, SKIN.iron, 80);
           }
         }
       }

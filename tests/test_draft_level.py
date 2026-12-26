@@ -11,8 +11,8 @@ RUN = """
 import { buildSync } from 'esbuild';
 import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/level-');
-buildSync({ stdin: { contents: "export { levelAsk, levelOf } from './draft/roads-ground'; export { Files, Line } from './draft/roads-net'; export { hold, shelves } from './draft/hold'; export { Field } from './draft/roads-field';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
-const { levelAsk, levelOf, Line, Files, hold, shelves, Field } = await import(dir + '/b.mjs'), n = 128;
+buildSync({ stdin: { contents: "export { levelAsk, levelOf, raked } from './draft/roads-ground'; export { Files, Line } from './draft/roads-net'; export { hold, shelves } from './draft/hold'; export { Field } from './draft/roads-field';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
+const { levelAsk, levelOf, raked, Line, Files, hold, shelves, Field } = await import(dir + '/b.mjs'), n = 128;
 const way = (p, half) => ({ line: new Line(p), half, cls: half > 4 ? 'secondary' : 'residential', kerbed: true, town: true, out: [0, 0], knots: [] });
 const lay = async (ways, y, houses) => {
   const land = (cell) => { const h = new Float32Array(n * n), half = n * cell / 2; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = y((i + 0.5) * cell - half, (j + 0.5) * cell - half); return { h, n, cell, half }; };
@@ -30,6 +30,24 @@ out.heap = most((x) => both(x, 0.5));
 // two broad ones side by side on an even slope go over into one another; on a bank they don't
 const pair = [way([-60, -6, 60, -6], 6.5), way([-60, 6, 60, 6], 6.5)], step = (at) => Math.max(...Array.from({ length: 16 }, (_, i) => at(0.5, i - 7.5) - at(0.5, i - 8.5)));
 out.even = step(await lay(pair, (x, z) => z * 0.18, [])); out.bank = step(await lay(pair, (x, z) => (z > 0 ? 4 : 0), []));
+// a street along a quay with houses on its other hand: the bed of the river, seven metres down, does not draw the ground between down to it
+{
+  const bed = (x, z) => (z > 6 ? -7 : 0), land = (cell) => ({ h: Float32Array.from({ length: n * n }, (_, o) => bed(0, (Math.floor(o / n) + 0.5) * cell - (n * cell) / 2)), n, cell, half: (n * cell) / 2 });
+  const row = Array.from({ length: 8 }, (_, i) => [[-60 + i * 15, -14, -46 + i * 15, -14, -46 + i * 15, -4, -60 + i * 15, -4]]), wet = Uint8Array.from({ length: n * n }, (_, o) => (Math.floor(o / n) - 63.5 > 6 ? 1 : 0));
+  const { h } = await levelOf(levelAsk([way([-60, -30, 60, -30], 3)], [], [land(1), land(4)], row, [], 1, false, wet));
+  out.quay = Math.min(...xs.map((x) => h[64 * n + x + 64]));
+}
+// paving goes over a hump and a low step like a board, and keeps its slope; what stands a bank higher has no say, and what is marked stays
+{
+  const land = { h: new Float32Array(n * n), n, cell: 1, half: 64 }, mine = new Uint8Array(n * n).fill(1), y = (i, j) => i * 0.1 + 0.08 * Math.sin(i * 1.3) * Math.sin(j * 1.1) + (j > 40 ? 0.4 : 0) + (j > 80 ? 3 : 0);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) land.h[j * n + i] = y(i, j);
+  mine[20 * n + 20] = 2;
+  const kept = land.h[20 * n + 20], at = (i, j) => land.h[j * n + i];
+  raked(land, mine);
+  const span = Array.from({ length: 60 }, (_, i) => i + 30);
+  out.waves = Math.max(...span.map((i) => Math.abs(at(i, 24) - i * 0.1))); out.step = Math.max(...span.flatMap((i) => [36, 37, 38, 39, 40, 41, 42, 43].map((j) => at(i, j + 1) - at(i, j))));
+  out.cliff = Math.min(...span.map((i) => at(i, 81) - at(i, 80))); out.kept = Math.abs(at(20, 20) - kept);
+}
 // a street slantwise across a steep slope, on a wall: how far the ground, told in squares, comes out before that wall's face above where it ends
 const slant = [way([-45, -28, 45, 28], 4)], steep = (x, z) => (x * 0.53 - z * 0.85) * 0.8, raw = { h: new Float32Array(n * n), n, cell: 1, half: 64 };
 for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) raw.h[j * n + i] = steep(i - 63.5, j - 63.5);
@@ -58,3 +76,5 @@ def test_level():
     assert out["heap"] < 0.4
     assert out["walls"] == 1 and out["teeth"] < 0.25
     assert out["even"] < 0.7 and out["bank"] > 3
+    assert out["quay"] > -0.05
+    assert out["waves"] < 0.02 and out["step"] < 0.15 and out["cliff"] > 2.8 and out["kept"] == 0
