@@ -1737,8 +1737,37 @@ def trodden(w) -> list[tuple]:
             and not s.props.get("country") and not surface.raised(s) and s.geom.geom_type == "LineString" and s.geom.length > 2]
 
 
+def from_orbit(w, found: list) -> None:
+    """The colour of the great open places as the satellite measured it, instead of what the country's are like: Delft's market is gray, though the Dutch lay red bricks,
+    and Siena's is brick. A dot of its picture is ten metres wide, so only what lies well clear of the houses counts, no lawn or crown, and of the rest
+    the lighter half, for the other lies in some house's shade."""
+    w.data["seen_stone"], w.data["town_stone"] = [], None
+    sat, g = (w.data.get("sats") or [None])[0], w.grids[0]
+    if sat is None or not found:
+        return
+    n = sat.shape[0]
+    for q in getattr(p := shapely.union_all([shapely.make_valid(q).buffer(.4) for q in found]), "geoms", [p]):
+        core = q.buffer(-5)
+        if core.area < 250:
+            continue
+        on = surface.rasterize([(core, 1)], replace(g, n=n)) > 0
+        c = sat[on].astype(float)
+        c = c[(c[:, 1] < 1.04 * c[:, 0]) & (c.sum(1) > .12)]
+        if len(c) * (2 * g.half / n) ** 2 < max(200, .4 * core.area):
+            continue
+        light = c.sum(1)
+        w.data["seen_stone"].append((q, tuple(float(v) for v in np.clip(np.median(c[light >= np.median(light)], 0), .04, .55))))
+    much = [q.area for q, _ in w.data["seen_stone"]]
+    if sum(much) > 1500:
+        w.data["town_stone"] = tuple(float(v) for v in np.average([c for _, c in w.data["seen_stone"]], axis=0, weights=much))
+    if much:
+        w.note("colour of the squares", "surveyed", "Sentinel-2", f"{len(much)} wide enough for the satellite to see their stones")
+
+
 def town(w, h: Habit) -> tuple:
     """The colour of the stone that streets and squares for walking are laid with: a town buys it from one quarry, and a seam between two grays down the middle of a square is nobody's."""
+    if w.data.get("town_stone"):
+        return w.data["town_stone"]
     at = getattr(w, "frame", None)
     return h.tint[int((abs(at.lat) * 61.7 + abs(at.lon) * 37.3) % 1 * len(h.tint))] if at is not None else h.tint[0]
 
@@ -1759,8 +1788,13 @@ def _stone(w, plan: Plan | None = None):
                 return c
         if court is not None and court.contains(shapely.Point(x, z)):
             return OLD_BRICK
-        if laid in (BLOCKS, HERRING) and (blocks or ours):
-            return blocks or BRICK
+        if laid in (BLOCKS, HERRING) and blocks:
+            return blocks
+        for g, c in w.data.get("seen_stone") or ():
+            if g.contains(shapely.Point(x, z)):
+                return c
+        if laid in (BLOCKS, HERRING) and ours:
+            return BRICK
         return _hue(h, laid) or (h.slab if laid == SLABS and h.slab else town(w, h))
     small = w.place.get("cc") in surface.SMALL_STONES
     ours = w.place.get("cc") in STREET  # where the picture from the air tells brick from all else
@@ -2066,6 +2100,7 @@ def lay(w) -> None:
     if found and runs:
         edge = shapely.union_all([shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * np.maximum(k[:, 4:5] - .06, .1))[::-1]])).buffer(0) for k in (points[r[0]:r[0] + r[1]].astype(float) for r in runs)])
         found = [(p, k) for g, k in found for q in [g.difference(edge)] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 4]
+    from_orbit(w, [g for g, _ in found])
     if lots := squares.aprons(w, plan):
         found = [(g, CONCRETE) for g in lots] + [(p, k) for g, k in found for p in getattr(g.difference(shapely.union_all(lots)), "geoms", [g.difference(shapely.union_all(lots))]) if p.geom_type == "Polygon" and p.area > 6]
     if banks := ledges(w):
