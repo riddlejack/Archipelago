@@ -3,7 +3,7 @@
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
 import { bared, cuts, hold, offCut, middle, parting, shelves, terraces, type Hold } from './hold';
-import { flights, ramped, stairs } from './stairs';
+import { ended, flights, ramped, stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
@@ -11,7 +11,7 @@ import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wi
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
-import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, fromOrbit, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, trodden, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
@@ -179,6 +179,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const closed = (x: number, z: number): boolean => inside(x, z) || (plot.shore?.wet[Math.floor(z + HALF) * 2 * HALF + Math.floor(x + HALF)] ?? 0) === 1;
   ramped(low, plot, (x, z, q) => field.read(x, z, q, false) < 2.8 || closed(x, z));
   flights(all, plot, (x, z) => field.read(x, z) < 2.8 || closed(x, z));
+  ended(all, plot, inside);
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };
@@ -399,6 +400,13 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array, lay: LayYards): { kerbs: Promise<Files>; yards: Promise<Files> } => {
     // (where streets of stone come to one of tar the corners between them belong to neither: they are laid like the yards, or a coarse gray wedge would lie there)
+    const town = plot.seen && sq.at.length ? fromOrbit(open, sq.at, own, solid, HALF, N, plot.seen) : null;
+    // (a town buys its stone from one quarry: its lanes and yards too, if they were to be of the country's usual one)
+    if (town) {
+      for (const r of K.runs.slice(first)) if (H.tint.some((t) => t[0] === r[3] && t[1] === r[4] && t[2] === r[5])) for (let b = 0; b < 3; b++) r[3 + b] = town[b];
+      H.tint = [town];
+    }
+    if (sq.index.length) (files['p_squares.gzb'] as Float32Array).set(sq.at);
     let tarred = sheet;
     if (stoneOf.size && plot.living !== 'country') {
       const tar = (q: Way): boolean => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), by = new Field(low.filter((q) => !tar(q) && done.has(q)), []).sheet(HALF, N), own_ = new Field(low.filter(tar), []).sheet(HALF, N);
