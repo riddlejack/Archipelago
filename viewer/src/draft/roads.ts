@@ -10,6 +10,7 @@ import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
+import { underfoot } from './sink';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
 import { BLOCKS, COBBLES, LAID, POINT, RELAID, SETTS, STONE, TAR, bareStone, edgesAsk, fromOrbit, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, trodden, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
@@ -83,7 +84,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   return { ...h, ...(flag ? { hewn: STONE } : {}), ...(known ? { told: true } : {}), ...(/^(BE|LU|DE|AT|CH|LI|CZ|PL|SK|HU|SI|DK|SE|EE|LV|LT)$/.test(plot.kit.cc) ? { carts: true } : {}), ...(small && !h.sett && bedded(plot) ? { sett: plot.kit.cc === 'PL' ? [0.245, 0.23, 0.206] : HEWN_HARD } : {}), rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
-export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** told once the near square is leveled for the streets */ leveled: () => void; /** when `plot.seen` is there */ seen: Promise<unknown>; /** the map's streets as roads, if somebody has seen to that (lines.ts) */ mapped: Road[] | null }): Promise<Roads> {
+export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** the near square lies as the streets want it: which of its cells they and the paths have, for the water beside them */ lying: (trod: () => Uint8Array) => void; /** told once the near square is leveled for the streets */ leveled: () => void; /** when `plot.seen` is there */ seen: Promise<unknown>; /** the map's streets as roads, if somebody has seen to that (lines.ts) */ mapped: Road[] | null }): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(quarter(habit(kit), plot), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), mapped = trimmed(by.mapped ?? roadsOf(plot, houses, HALF));
   settle(mapped, plot, wet);
@@ -175,6 +176,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const was = plot.lands[0].h.slice() as Float32Array, { h, laid: laid_, ...sway } = await leveling, say = yields(sway);
   plot.lands[0].h.set(h);
   for (let o = 0; o < laid_.length; o++) if (laid_[o]) was[o] = plot.lands[0].h[o]; // (no wall holds up the heap that a square was in the survey)
+  by.lying(() => underfoot([...low, ...afoot], HALF, plot.lands[0].n));
   by.leveled();
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
