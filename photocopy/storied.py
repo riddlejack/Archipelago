@@ -26,9 +26,9 @@ SLATE = "#565a62"
 COPPER = re.compile(r"copper", re.I)
 
 # name, lat, lon: at, the height each storey ends at, in parts of the whole; wide, as parts of the shaft; stone; spire, how wide its foot is on the last storey;
-# collar, a crown of spikes half way up it. One line adds a tower.
+# collar, a crown of spikes half way up it; airy, the storey one sees the sky through. One line adds a tower.
 KNOWN = {
-    ("nieuwe kerk", 52.0122, 4.3602): dict(at=(.45, .63, .785), wide=(1, .80, .64), stone=(BRICK, PALE, SOOT), spire=.52, collar=True, dial=2),  # Delft, Nieuwe Kerk
+    ("nieuwe kerk", 52.0122, 4.3602): dict(at=(.45, .62, .752), wide=(1, .80, .64), stone=(BRICK, PALE, SOOT), spire=.52, collar=True, dial=2, airy=2),  # Delft, Nieuwe Kerk
 }
 
 
@@ -196,7 +196,7 @@ def raise_(j, M, S: list, front, A=()) -> float:
         if s.small:
             _lantern(M, s, last)
         else:
-            m = ms.flat(s.poly, s.foot, s.eave, role="tower", tags={"stage": k + 1, "carries": True})
+            m = ms.flat(s.poly, s.foot, s.eave, role="tower", tags={"stage": k + 1, "carries": True, "airy": s.known.get("airy") == k})
             twin = copy.copy(j)
             twin.tags = {**j.tags, "facade_material": "stone" if s.skin != fa.BRICK else "brick"}
             churches.stage(twin, M, m, [q for q in A if q.foot < m.eave - 4 and q.role not in ("pole", "column", "tower") and q.poly.distance(m.poly) < 2], front, "foot" if k == 0 else "bells" if k == big[-1] or s.eave - s.foot < 1.3 * s.side else "middle")
@@ -213,7 +213,7 @@ def raise_(j, M, S: list, front, A=()) -> float:
                 spire(M, s, s.known.get("spire", .72), s.known.get("collar", False))
             elif s.rise > .5:  # a low roof behind the parapet
                 o.tent(M, np.array(o.ngon(c, s.side * .47, 8, s.turn + math.pi / 8)) if s.eight else np.array(o.square(c, (math.cos(s.turn), math.sin(s.turn)), s.side * .44)), s.eave, (c[0], s.eave + s.rise, c[1]), PITCHED)
-            o.cross(M, c, tall - .2, float(np.clip(.05 * tall, 2, 5)), (front[1], -front[0]), "latin")
+            o.cross(M, c, tall - .2, float(np.clip(.032 * tall, 1.6, 3.4)), (front[1], -front[0]), "latin")
         # (the rail and the pinnacles on a storey's corners are of the next one's stone: brick has none)
         _coat(M, s, s.foot - (.6 if k else 9), tall + 9 if last else s.eave - .6, .70 * s.side + 1 if k == 0 else .5 * S[k - 1].side + 1)
     return tall

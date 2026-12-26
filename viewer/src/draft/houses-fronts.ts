@@ -172,6 +172,7 @@ const HABITS: Record<string, [number, [Ends, number][]]> = {
   'flemish house': [0.98, [['step', 6.5], ['spout', 2], ['bell', 0.8], ['tier', 0.7]]],
   'guild house': [1, []],
   'guild house of antwerp': [1, []],
+  'guild house in brick': [1, []],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
   'town of the middle': [0.3, [['bell', 3], ['spout', 2], ['step', 2]]],
 };

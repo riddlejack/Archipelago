@@ -121,7 +121,7 @@ export interface WorldDoc {
   /** who is about here and what they do */
   /** the year it is to look like, where that is before 2000 */
   era?: number;
-  /** a draft of a famous old center (photocopy/oldtowns.py) */
+  /** the old middle of a town (photocopy/oldtowns.py) */
   old?: boolean;
   /** a draft in a land where every sill is full of geraniums: Alsace, the Alps */
   flowers?: boolean;
