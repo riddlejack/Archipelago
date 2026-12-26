@@ -618,7 +618,7 @@ class Checks {
 
   /** Teeth of ground at the foot of a wall. The land is told metre by metre, so a bank behind a wall that runs across its squares comes down in points: where the wall stands too near, they come out in front of it. */
   teeth(): void {
-    const { P, n, whose } = this.soup, by = new Map<string, Map<number, { x: number; y: number; z: number; at: number; top: number }>>();
+    const { P, n, whose } = this.soup, by = new Map<string, Map<number, { x: number; y: number; z: number; at: number; top: number; u: number; v: number }>>();
     for (let t = 0; t < n; t++) {
       if (whose[t] >= 0) continue;
       const o = t * 9, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by_ = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
@@ -639,20 +639,26 @@ class Checks {
           let l = by.get(room);
           if (!l) by.set(room, (l = new Map()));
           const q = l.get(slot);
-          if (!q) l.set(slot, { x, y: g, z, at, top: up.y }); else { if (g > q.y) { q.y = g; q.x = x; q.z = z; } if (up.y > q.top) q.top = up.y; }
+          if (!q) l.set(slot, { x, y: g, z, at, top: up.y, u, v }); else { if (g > q.y) { q.y = g; q.x = x; q.z = z; } if (up.y > q.top) q.top = up.y; }
         }
       }
     }
     // how often it goes up and down again along ten metres, beside what the wall's foot climbs: a bank that leans against one does not
-    for (const slots of by.values()) {
-      const l = [...slots.values()].filter((q) => q.y > -1e8 && q.top - q.y > 0.3).sort((a, b) => a.at - b.at);
-      if (l.length < 10) continue;
+    type Slot = { x: number; y: number; z: number; at: number; top: number; u: number; v: number };
+    const bitten = (l: Slot[]): { turns: number; each: number; high: Slot; long: number } | null => {
       const m = l.length, ma = l.reduce((a, q) => a + q.at, 0) / m, my = l.reduce((a, q) => a + q.y, 0) / m, k = l.reduce((a, q) => a + (q.at - ma) * (q.y - my), 0) / (l.reduce((a, q) => a + (q.at - ma) ** 2, 0) || 1), r = l.map((q) => q.y - my - k * (q.at - ma));
       let turns = 0, dir = 0, last = r[0], high = -1, sum = 0;
       for (let i = 1; i < m; i++) {
         if (dir >= 0 && r[i] > last || dir <= 0 && r[i] < last) { if (dir) { last = r[i]; if (dir > 0 && (high < 0 || r[i] > r[high])) high = i; } else if (Math.abs(r[i] - last) > 0.3) { dir = Math.sign(r[i] - last); last = r[i]; if (dir > 0) high = i; } } else if (Math.abs(r[i] - last) > 0.3) { sum += Math.abs(r[i] - last); turns++; dir = -dir; last = r[i]; }
       }
-      if (turns >= 5 && high >= 0) this.add('teeth before a wall', l[high].x, l[high].y, l[high].z, sum / turns, `along ${r2(l[m - 1].at - l[0].at)} m of a wall the ground before its foot goes up and down ${turns} times, ${r2(sum / turns)} m each`);
+      return turns >= 5 && high >= 0 ? { turns, each: sum / turns, high: l[high], long: l[m - 1].at - l[0].at } : null;
+    };
+    for (const slots of by.values()) {
+      const l = [...slots.values()].filter((q) => q.y > -1e8 && q.top - q.y > 0.3).sort((a, b) => a.at - b.at);
+      if (l.length < 10 || !bitten(l)) continue;
+      // (paving that belongs to the wall hides them: behind the parapet of a quay the ground falls to the river's bed under the flagstones already)
+      const brow = Math.max(...l.map((q) => q.y)) + 0.6, f = bitten(l.map((q) => { const x = q.x + q.u * 0.06, z = q.z + q.v * 0.06; let y = 1e9; this.soup.plumb(x, z, (e) => { if (e > q.y - 0.02 && e < brow && e < y) y = e; }); return y < 1e8 ? { ...q, y } : q; }));
+      if (f) this.add('teeth before a wall', f.high.x, f.high.y, f.high.z, f.each, `along ${r2(f.long)} m of a wall the ground before its foot goes up and down ${f.turns} times, ${r2(f.each)} m each`);
     }
   }
 
