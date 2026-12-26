@@ -13,7 +13,7 @@ import { walks } from './houses-fronts';
 import { spanning, type Span } from './houses-spans';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
 import { POINTED } from './houses-church';
-import { bodied, castled, guess, shaft, towered, type Fort } from './palaces';
+import { bodied, castled, shaft, towered, untold, type Fort } from './palaces';
 import { hides } from './moots';
 
 /** metres out to which a house has all it can have, and to which it is more than walls and a roof */
@@ -174,7 +174,7 @@ function lots(plot: Plot): Lot[] {
       for (const q of got) if (!q.told && q.floors) q.told = q.floors * 3.3;
       const h = got.filter((q) => q.told).map((q) => q.told);
       if (got.length && h.length) {
-        for (const q of got) if (!q.told) q.told = Math.max(q.from + 2.5, whole.told && q.from < 1 ? Math.min(whole.told, Math.max(...h)) : Math.min(...h, q.from < 1 && plot.old ? guess(whole.area, whole.use === 'church') : Infinity)); // (what is untold in an old town's church is not as high as its dome)
+        for (const q of got) if (!q.told) q.told = Math.max(q.from + 2.5, whole.told && q.from < 1 ? Math.min(whole.told, Math.max(...h)) : Math.min(...h, q.from < 1 && plot.old ? untold(whole, Math.max(...h), true) : Infinity)); // (what is untold in an old town's church is not as high as its dome)
         const level = Math.min(...mine.map((q) => n0(q.props.level))), bed = got.filter((q) => q.from < 1 && n0(q.s.props.level) === level), bridge = whole.far < 2 ? spanning(plot, whole.rings[0], bed.map((q) => ({ ring: q.rings[0], told: q.told, flat: q.roof !== 'skillion' }))) : null;
         if (bridge) for (const q of got) q.span = { of: bridge, body: bed.includes(q), first: q === bed[0] };
         if (cover > 0.55) { out.push(...got); continue; }
