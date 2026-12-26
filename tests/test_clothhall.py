@@ -45,3 +45,32 @@ def test_which_walls_it_builds(ys, yes):
     from types import SimpleNamespace as NS
     assert clothhall.fits(NS(near=True, tags=GOTHIC), 12, np.linspace(0, 1, len(ys)), ys, 0) == yes
     assert not clothhall.fits(NS(near=True, tags={"castle": True}), 12, [0, 1], [20, 20], 0)
+
+
+def job(poly, high=22.0):
+    poly = shapely.geometry.polygon.orient(poly, 1)
+    r = B.rings(poly)[0]
+    j = B.Job(poly, 0, 0, high, 0, None, None, fa.FAMILIES["cloth hall"], 7, True, dict(GOTHIC))
+    e = np.roll(r, -1, 0) - r
+    j.edges = np.array([[B.FRONT if a[0] < -4 and abs(a[1]) < 1 and p[1] < 0 else B.BACK, -1e9, 0, 0, 40] for a, p in zip(e, r)], float)
+    return j
+
+
+def test_one_straight_roof_over_a_front_with_steps_in_it():
+    """Brussels: the front steps forth under the tower, and a wing stands behind one half of it. The roof ran round every corner and sagged in the middle."""
+    poly = shapely.union_all([shapely.box(-30, -8, 30, 8), shapely.box(-3, 7, 3, 8.8), shapely.box(-30, -30, -12, -7)])
+    j = job(shapely.transform(poly, lambda p: p * [1, -1]))
+    got = clothhall.roof(j, 22.0, 22.0)
+    y = lambda x, z: min(float(b.top(x, z)) for b in got if shapely.dwithin(b.poly, shapely.Point(x, z), .01))
+    ridge = [max(y(x, z) for z in np.arange(-7.5, 7.5, .5)) for x in np.arange(-22, 23, 4.0)]
+    assert np.ptp(ridge) < .6 and .38 * 22 < min(ridge) - 22 < .62 * 22
+    assert abs(shapely.union_all([b.poly for b in got]).area - j.poly.area) < 1  # no hole in it
+    where, short = clothhall.door(j)
+    assert short and abs(where[0]) < .1 and where[1] < -8
+
+
+def test_its_corners_carry_turrets_with_gold_at_the_tip():
+    m = hall(22.7)
+    P, T, K = np.asarray(m["position"], float), m["index"].reshape(-1, 3), np.asarray(m["kind"])
+    gold = P[np.unique(T[K[T[:, 0]] == 9])]
+    assert len(gold) and gold[:, 0].min() < -21 and gold[:, 0].max() > 21 and 22.7 * 1.6 < gold[:, 1].max() < 22.7 * 1.95

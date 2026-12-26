@@ -333,7 +333,7 @@ export class Furniture {
       const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
       if (this.before(x, z)) return false;
-      this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
+      (kind === 'bicycle' ? this.cycle(hash(Math.round(x * 10), Math.round(z * 10))) : this.stock(kind, PARKED[kind])).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
       return true;
     };
@@ -359,6 +359,12 @@ export class Furniture {
     }
     return null;
   }
+  /** A parked bicycle of one kind or the other: upright ones with a low frame are most of them in the Low Countries, Denmark, northern Germany and Japan, and few in America. */
+  private cycle(h: number): ReturnType<Furniture['stock']> {
+    const upright = /^(NL|BE|DK|JP|CN)$/.test(this.cc) ? 0.75 : /^(DE|SE|FI|NO|AT|CH|IT)$/.test(this.cc) ? 0.45 : /^(US|CA|AU|NZ)$/.test(this.cc) ? 0.1 : 0.25;
+    return h < upright ? this.stock('roadster', P.roadster) : this.stock('bicycle', P.bicycle);
+  }
+
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(from: Spot, i: number): void {
     // (a rack is mapped to a metre or two, and by a wall: at Troyes the back wheels of all of them stood in the house)
@@ -372,7 +378,7 @@ export class Furniture {
     for (let j = 0; j < 6; j++) {
       if (hash(i * 7 + j, 62) > 0.25 + town * 0.35) continue;
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
-      this.stock('bicycle', P.bicycle).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
+      this.cycle(hash(i * 7 + j, 66)).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
     }
   }
 
