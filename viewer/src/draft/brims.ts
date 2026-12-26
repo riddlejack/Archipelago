@@ -26,6 +26,38 @@ export function banked(f: Float32Array, h: Float32Array, n: number, reach: (o: n
   }
 }
 
+/** A brook comes down to the lake or the sea it runs into, in a small valley of its own: it ended in the air four meters over Moraine Lake. From a cliff higher than six it falls.
+ *  `f`: the brooks' level; `run`: which cells are theirs; `still`: how high the water stands that a cell of a lake or the sea belongs to. */
+export function mouths(f: Float32Array, h: Float32Array, n: number, cell: number, run: (o: number) => boolean, still: (o: number) => number): void {
+  const most = new Map<number, number>();
+  let edge: number[] = [];
+  const inside = (o: number): boolean => o >= n && o < n * n - n;
+  for (let o = n; o < n * n - n; o++) if (run(o)) for (const k of [1, -1, n, -n]) { const y = still(o + k); if (f[o] > y + 0.1 && f[o] < y + 6 && !((most.get(o) ?? Infinity) <= y)) { if (!most.has(o)) edge.push(o); most.set(o, y + 0.05); } }
+  while (edge.length) {
+    const next: number[] = [];
+    for (const o of edge) { const y = most.get(o)! + cell * 0.2; for (const k of [1, -1, n, -n]) { const q = o + k; if (inside(q) && run(q) && f[q] > y && (most.get(q) ?? Infinity) > y + 0.01) { most.set(q, y); next.push(q); } } }
+    edge = next;
+  }
+  for (const [o, y] of most) f[o] = Math.min(f[o], y);
+  // (its sheet reaches a few steps past it, under the banks and out over the lake, and lies as low there: with the old level beside it the last meters stood up like the sides of a tent)
+  let rim = [...most.keys()];
+  const past = new Set(rim);
+  for (let t = 0; t < 6 && rim.length; t++) {
+    const next: number[] = [];
+    for (const o of rim) for (const k of [1, -1, n, -n]) { const q = o + k; if (inside(q) && !run(q) && !past.has(q)) { past.add(q); f[q] = Math.min(Number.isNaN(f[q]) ? Infinity : f[q], f[o]); next.push(q); } }
+    rim = next;
+  }
+  // (and its banks with it)
+  let side = [...most.keys()];
+  const bank = new Map<number, number>(side.map((o) => [o, f[o] + 0.1]));
+  for (let t = 0; t < 12 && side.length; t++) {
+    const next: number[] = [];
+    for (const o of side) { const y = bank.get(o)! + cell * 0.6; for (const k of [1, -1, n, -n]) { const q = o + k; if (inside(q) && !run(q) && Number.isNaN(still(q)) && h[q] > y && (bank.get(q) ?? Infinity) > y + 0.01) { bank.set(q, y); next.push(q); } } }
+    side = next;
+  }
+  for (const [o, y] of bank) if (!run(o)) h[o] = Math.min(h[o], y);
+}
+
 /** How high a pond or a pool on a slope may stand: a hand's breadth over its lower side, where it hung by the height of a man when the ground in it told its level. But no more than a meter
  *  under most of its rim: where one end of a garden's pool comes to a brink the terrace is built up there (`terraced`), and the pool doesn't lie in a pit. */
 export function brim(rings: Float64Array[], h: Float32Array, half: number, n: number): number {

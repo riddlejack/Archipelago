@@ -36,7 +36,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [43.31860, 11.33121, 127, 20, 61], // Over the Campo to its palace and tower, Siena (chosen by eye)
   [43.40197, 10.85992, 250, 23, 65], // Over Piazza dei Priori to its palace, Volterra (chosen by eye)
   [43.11210, 12.38914, 253, 9, 52], // From before the cathedral to Palazzo dei Priori and down the Corso, Perugia (chosen by eye)
-  [43.46774, 11.04300, 50, 21, 62], // The towers over the palace's square, San Gimignano (chosen by eye)
+  [43.46774, 11.04300, 50, 19, 71], // The towers over the palace's square, San Gimignano (chosen by eye)
   [50.08694, 14.42102, 54, 8], // Over the Old Town Square to the Týn church, Prague (chosen by eye)
   [44.49373, 11.34315, 291, 12, 56], // Over Piazza Maggiore to Palazzo d'Accursio and its clock, Bologna (chosen by eye)
   [43.72259, 10.39522, 63, 12], // Over the lawn to the cathedral and the leaning tower, Pisa (chosen by eye)
@@ -96,6 +96,33 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [-51.07200, -72.99700, 359, 4], // Salto Grande to Torres del Paine (chosen by eye)
   [48.52700, -113.99300, 46, 2], // Lake McDonald to Glacier National Park (chosen by eye)
   [-49.33140, -72.88630, 300, 5], // El Chaltén to Patagonia (chosen by eye)
+  [37.82760, -122.48170, 160, -2], // Battery Spencer to the Golden Gate Bridge (chosen by eye)
+  [37.18108, -3.59270, 155, 1], // San Nicolás to Alhambra (chosen by eye)
+  [55.94735, -3.19560, 297, 12], // Grassmarket to Edinburgh Castle (chosen by eye)
+  [50.08570, 14.41320, 300, 3], // Smetanovo nábřeží to Charles Bridge and Prague Castle (chosen by eye)
+  [47.55475, 10.74900, 11, 4], // Marienbrücke to Neuschwanstein Castle (chosen by eye)
+  [-13.16550, -72.54480, 350, 0], // The guardhouse to Machu Picchu (chosen by eye)
+  [43.62500, -79.38000, 344, 6], // Toronto Islands to CN Tower (chosen by eye)
+  [25.18700, 55.27450, 359, 16, 62], // Business Bay to Burj Khalifa (chosen by eye)
+  [51.47650, -0.60620, 10, 3], // The Long Walk to Windsor Castle (chosen by eye)
+  [48.63150, -1.50850, 337, 4], // The causeway to Mont-Saint-Michel (chosen by eye)
+  [55.99035, -3.39500, 20, 3], // South Queensferry to Forth Bridge (chosen by eye)
+  [45.43750, 12.33500, 51, 3], // Riva del Vin to Rialto Bridge (chosen by eye)
+  [43.76895, 11.25150, 130, 2], // Lungarno Acciaiuoli to Ponte Vecchio (chosen by eye)
+  [44.08550, 3.04000, 246, 5], // The Tarn valley to Millau Viaduct (chosen by eye)
+  [34.00700, -118.49300, 287, 2], // The beach to Santa Monica Pier (chosen by eye)
+  [48.80375, 2.12550, 287, 3], // Place d'Armes to Palace of Versailles (chosen by eye)
+  [48.86090, 2.33400, 83, 5], // Cour Napoléon to Louvre Museum (chosen by eye)
+  [29.65360, 91.11720, 0, 9], // Potala Square to Potala Palace (chosen by eye)
+  [34.83630, 134.69270, 20, 8], // Sannomaru Square to Himeji Castle (chosen by eye)
+  [34.68560, 135.52620, 351, 9], // Before the moat to Osaka Castle (chosen by eye)
+  [18.92270, 72.83350, 126, 6], // The square to Gateway of India (chosen by eye)
+  [42.37440, -71.11720, 90, 3], // Harvard Yard to Harvard University (chosen by eye)
+  [34.12850, -118.32620, 34, 6], // Lake Hollywood Park to Hollywood Sign (chosen by eye)
+  [43.94670, 4.53710, 293, 8], // The river bank to Pont du Gard (chosen by eye)
+  [39.92330, 116.39050, 179, -6], // Jingshan Hill to Forbidden City (chosen by eye)
+  [47.50660, 19.04000, 82, 5], // Over the Danube to the Parliament, Budapest (chosen by eye)
+  [55.67990, 12.58850, 115, 3], // Down Nyhavn, Copenhagen (chosen by eye)
   [46.69023, 7.86192, 148, 6], // Over the Aare to the Jungfrau, Interlaken (chosen by eye)
   [46.60948, 7.92275, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
   [46.01926, 7.75182, 238, 8], // Over the roofs to the Matterhorn, Zermatt (chosen by eye)
@@ -107,6 +134,11 @@ export const pinned = (frame: Frame): { x: number; z: number; yaw: number; name?
 
 /** The lookout by eye there is within the middle of a draft: over houses and out to the peaks a rule finds the nearest slope as good as the famous one. */
 export function lookout(frame: Frame): { x: number; z: number; yaw: number; pitch: number; lens?: number } | null {
-  for (const [la, lo, yaw, pitch, lens] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch, ...(lens ? { lens } : {}) }; }
-  return null;
+  let best: { x: number; z: number; yaw: number; pitch: number; lens?: number } | null = null, near = Infinity;
+  for (const [la, lo, yaw, pitch, lens] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) {
+    const [x, z] = frame.plan(la, lo), d = Math.hypot(x, z);
+    // (the nearest of them: whoever asked for the Ponte Vecchio stood in the square of the Signoria)
+    if (Math.max(Math.abs(x), Math.abs(z)) < 500 && d < near) { near = d; best = { x, z, yaw, pitch, ...(lens ? { lens } : {}) }; }
+  }
+  return best;
 }

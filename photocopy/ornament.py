@@ -657,6 +657,15 @@ def door(M, a, d, u, w, y0, h, arch=2, steps=0, hood=False, fine=True, y_ground=
     opening(M, a, d, u, w, y0, y0 + h, arch, TIMBER, frame=0.16 * w ** 0.6 + 0.08, proud=0.22, sill=False, fine=fine)
     if fine:
         M.ledge(at(a, d, u - 0.035), at(a, d, u + 0.035), y0, y0 + h * (0.97 if arch else 1), 0.09, kind=IRON, ends=False)
+        if w > 1.7:  # upright planks and three long hinges on each leaf: a plain sheet of boards reads as a roller shutter from across a square (Delft)
+            top, m = y0 + h - (w * .5 if arch else .05), max(3, round(w / 2 / .34))
+            for s in (-1, 1):
+                for i in range(1, m):
+                    x = u + s * w / 2 * i / m
+                    M.ledge(at(a, d, x - .02), at(a, d, x + .02), y0 + .05, top, .07, kind=IRON, ends=False)
+                for v in (.14, .5, .86):
+                    e, y = sorted((u + s * (w / 2 - .04), u + s * w * .13)), y0 + (top - y0) * v
+                    M.ledge(at(a, d, e[0]), at(a, d, e[1]), y - .055, y + .055, .085, kind=IRON, ends=False)
         if arch:
             M.ledge(at(a, d, u - w / 2), at(a, d, u + w / 2), y0 + h - w * 0.5, y0 + h - w * 0.5 + 0.16, 0.14, ends=False)
     if hood:
@@ -722,7 +731,7 @@ def clock(M, c, d, y, r, dark=False, fine=True):
     if not fine:
         return
     mark = GILT if dark else IRON
-    if r > 1 and not dark:
+    if r > 1:
         for t in range(12):  # each hour in the ring, between two thin circles
             text = HOURS[t]
             glyphs = [[_stroke(s) for s in STROKES[ch].split("|")] for ch in text]

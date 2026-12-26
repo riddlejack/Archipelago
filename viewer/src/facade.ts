@@ -331,6 +331,17 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         });
        });
       }
+      // a cathedral black with soot is no one gray: masons of six centuries put pale blocks among the black ones, whole stretches were cleaned, and rain washes what it reaches
+      // (and a pale one is no plaster either: one still counts its courses from across the square, a stretch renewed is lighter, and gray stays where rain never comes)
+      If(step(abs(f0.w.sub(19)), 0.5).mul(step(abs(f3.w.sub(3)), 0.5)).mul(step(18, f8.y.sub(f8.x))).greaterThan(0.5), () => {
+        const black3 = step(dot(wall, vec3(0.21, 0.72, 0.07)), 0.1);
+        const bed3 = floor(p.y.div(0.62)).toVar(), one3 = h2(floor(u.div(1.1).add(h1(bed3.add(seed.mul(7))))), bed3.add(seed.mul(41))), told3 = smoothstep(0.7, 0.2, max(du, dv)).mul(smoothstep(0.003, 0.014, max(du, dv))); // (up close the stone brings its own joints)
+        const wash3 = texture(noiseTexture(), vec2(u.div(mix(float(11), float(4.7), black3)).add(seed), p.y.div(31))).b.mul(0.55).add(texture(noiseTexture(), vec2(u.div(13).add(seed.mul(5)), p.y.div(17))).r.mul(0.45)).toVar();
+        const pale3 = mix(float(0.35), step(float(0.94).sub(smoothstep(0.45, 0.62, wash3).mul(0.3)), one3), told3);
+        const seam3 = smoothstep(0.42, 0.5, abs(fract(p.y.div(0.62)).sub(0.5))).mul(told3), clean3 = smoothstep(0.36, 0.64, wash3).toVar();
+        col.mulAssign(mix(mix(vec3(0.86, 0.85, 0.84), vec3(1.05, 1.04, 1.02), clean3), mix(vec3(0.62, 0.61, 0.62), vec3(1.5, 1.46, 1.36), clean3), black3)
+          .mul(mix(float(1), one3.mul(mix(float(0.2), float(0.34), black3)).add(mix(float(0.9), float(0.83), black3)), told3)).mul(pale3.mul(black3).mul(0.75).add(1)).mul(oneMinus(seam3.mul(0.14))));
+      });
       const flatN = normalize(n.add(T.mul(rel.x)).sub(vec3(0, 1, 0).mul(rel.y))).toVar();
       N0.assign(flatN);
       ao.assign(smoothstep(-0.6, 3.5, y).mul(0.32).add(0.68));
@@ -357,10 +368,12 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         // (the blocks of a great old front, cut from many quarries and patched since, do)
         const great1 = step(f17.y, -0.01).toVar();
         // a wall's colour is told with its joints in it. The bricks alone are redder than that, and beside each other in the shade they would glow like paint
-        const clay = step(abs(f0.w.sub(16)), 0.5), told1 = max(q.tint, vec3(0.02)).toVar(), pale1 = smoothstep(0.30, 0.52, dot(wall, vec3(0.2126, 0.7152, 0.0722))).mul(oneMinus(great1)).toVar(), even1 = mix(told1, vec3(dot(told1, vec3(0.2126, 0.7152, 0.0722))), max(clay.mul(0.45), pale1.mul(0.9)));
+        const clay = step(abs(f0.w.sub(16)), 0.5), told1 = max(q.tint, vec3(0.02)).toVar(), pale1 = smoothstep(0.30, 0.52, dot(wall, vec3(0.2126, 0.7152, 0.0722))).mul(oneMinus(great1)).toVar(), even1 = mix(told1, vec3(dot(told1, vec3(0.2126, 0.7152, 0.0722))), max(clay.mul(0.45), pale1.mul(0.9))).toVar();
         // (a white wall is painted, one coat over bricks and joints alike: of what one brick differs from the next only a shade is left, or it is a bathroom's tiles)
         // the walls of a shed are sheets out of a mill, painted there: every rib alike, a line where one sheet laps the next, and no clouds on them
         const sheet1 = step(abs(f0.w.sub(22)), 0.5).toVar(), rib1 = abs(fract(u.div(0.25)).sub(0.5)).mul(0.25), ribbed1 = smoothstep(0.05, 0.015, fwidth(u));
+        // (blocks of white stone are cut so true that a joint is a hair, hardly darker than they are. Arequipa's stood behind a net of black cracks)
+        const hewn1 = step(abs(f0.w.sub(19)), 0.5).mul(pale1).toVar(); even1.assign(mix(even1, max(even1, vec3(0.86)), hewn1));
         col.mulAssign(mix(vec3(1), pow(even1, vec3(great1.mul(-0.40).add(1).mul(oneMinus(sheet1.mul(0.7))).mul(oneMinus(lifts1.mul(0.6))).mul(oneMinus(kept.mul(0.6))).mul(oneMinus(pale1.mul(0.72))))), mix(mix(float(0.55), float(0.72), great1), float(1), max(timber, smoothstep(42, 6, dist)))));
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
         const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, f12.x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).mul(oneMinus(smoothstep(0.26, 0.5, dot(wall, vec3(0.21, 0.72, 0.07))).mul(0.62))).mul(oneMinus(sheet1)).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster, and hardly on pale brick, where every patch would show
@@ -414,7 +427,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         });
         rough.assign(q.rough);
         // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
-        const lime = abs(f0.w.sub(18)).lessThan(0.5), told = select(lime.and(abs(a.y.sub(2.2)).lessThan(0.01)), a.z.div(0.0139).clamp(0, 1), float(1)), dented = select(lime, min(told, 0.32), float(1)).toVar();
+        const lime = abs(f0.w.sub(18)).lessThan(0.5), told = select(lime.and(abs(a.y.sub(2.2)).lessThan(0.01)), a.z.div(0.0139).clamp(0, 1), float(1)), dented = select(lime, min(told, 0.32), hewn1.mul(-0.65).add(1)).toVar();
         N0.assign(normalize(n.sub(T.mul(q.slope.x).add(vec3(0, 1, 0).mul(q.slope.y)).mul(dented))));
         ao.mulAssign(mix(float(1), q.open, dented));
         sunny.mulAssign(mix(float(1), q.lit, dented));
@@ -600,11 +613,14 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
           const stone = trimC.mul(mix(float(0.84), float(1.04), grime)).mul(mix(float(1), h2(floor(bed).add(floor(lay).mul(17)), seed.mul(13)).mul(0.16).add(0.92).mul(oneMinus(joint.mul(near).mul(0.45))), cased)).toVar(), clad = oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone)).toVar();
           // (and where the trim is of dark stone, not of paint, it is a wall older than the house: big blocks without mortar, each cushioned, no two beds alike. Cusco)
           const lumT = trimC.dot(vec3(0.21, 0.72, 0.07)), hewn = oneMinus(cased).mul(step(0.85, dado)).mul(step(lumT, 0.26)).mul(step(trimC.b.mul(1.15), trimC.r)).mul(step(trimC.r, trimC.b.mul(2.6))).toVar();
-          const rowH = yg.div(0.43).toVar(), rowN = floor(rowH), longH = h2(rowN, seed.mul(31)).mul(0.3).add(0.5).toVar(), colH = u.div(longH).add(h2(rowN.add(9), seed.mul(17))).toVar();
-          const inB = vec2(fract(colH).sub(0.5), fract(rowH).sub(0.5)).toVar(), edgeB = max(abs(inB.x).sub(0.5).mul(longH), abs(inB.y).sub(0.5).mul(0.43)).negate().toVar(), seam = smoothstep(0.05, 0.004, edgeB).mul(near);
-          const block = trimC.mul(h2(rowN.add(floor(colH).mul(13)), seed.mul(19)).mul(0.42).add(0.78)).mul(mix(float(0.86), float(1.06), grime)).mul(oneMinus(seam.mul(0.6)));
+          // each joint stands off its place by up to a third of a block, so that one is three times as long as the next
+          const shifted = (x: N, by: (i: N) => N): [off: N, way: N, who: N] => { const i = floor(x).toVar(), f = fract(x).toVar(), a = by(i).toVar(), b = by(i.add(1)).add(1).toVar(), lo = select(f.lessThan(a), by(i.sub(1)).sub(1), select(f.greaterThan(b), b, a)).toVar(), hi = select(f.lessThan(a), a, select(f.greaterThan(b), by(i.add(2)).add(2), b)).toVar(); return [min(f.sub(lo), hi.sub(f)).toVar(), sign(f.sub(lo.add(hi).mul(0.5))).toVar() /* (toward which joint the face bends) */, i.add(floor(lo.add(0.5)))]; };
+          const [vH, wayV, rowN] = shifted(yg.div(0.40), (i) => h2(i, seed.mul(41)).sub(0.5).mul(0.42)), longH = h2(rowN, seed.mul(31)).mul(0.2).add(0.5).toVar(), colH = u.div(longH).add(h2(rowN.add(9), seed.mul(17)).mul(7)).toVar(), offH = (i: N): N => h2(i.add(rowN.mul(7)), seed.mul(23)).sub(0.5).mul(0.62);
+          const [uH, wayU, colN] = shifted(colH, offH), eu = uH.mul(longH).toVar(), ev = vH.mul(0.40).toVar(), edgeB = min(eu, ev).toVar(), seam = smoothstep(0.008, 0.002, edgeB).mul(near), bent = smoothstep(0.05, 0.0, edgeB).mul(0.34).toVar(), sides_ = step(eu, ev);
+          const andesite = mix(trimC, vec3(0.97, 1.0, 0.98).mul(lumT.mul(1.35)), 0.65);
+          const block = andesite.mul(h2(rowN.add(colN.mul(13)), seed.mul(19)).mul(0.34).add(0.83)).mul(s.tint).mul(mix(float(0.88), float(1.06), grime)).mul(oneMinus(seam.mul(0.5)));
           col.assign(mix(col, mix(stone, block, hewn), clad));
-          N0.assign(normalize(mix(N0, n, clad.mul(max(cased, hewn.mul(0.4))).mul(0.85)).add(T.mul(inB.x.mul(abs(inB.x)).mul(2.2)).add(vec3(0, inB.y.mul(abs(inB.y)).mul(2.2), 0)).mul(clad.mul(hewn).mul(near)))));
+          N0.assign(normalize(mix(N0, n, clad.mul(max(cased, hewn.mul(0.1))).mul(0.85)).add(T.mul(wayU.mul(sides_)).add(vec3(0, wayV.mul(oneMinus(sides_)), 0)).mul(bent).mul(clad.mul(hewn).mul(near)))));
         });
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
@@ -976,6 +992,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const clerks = openF.mul(step(7.5, sort)).toVar(); openF.subAssign(clerks); walledF.assign(max(walledF, clerks));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
             const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), mix(pw.mul(0.16).clamp(0.2, 0.55), pw.mul(0.13).clamp(0.2, 0.5), old), w_.sub(mix(float(2.9), float(3.1), old)).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
+            // (where nearly every shop is a room behind a door, in a wall a yard thick, the hole is a door's: 1.6 m. Cusco)
+            pierF.assign(mix(pierF, max(pierF, pw.sub(1.65).mul(0.5)), walledF.mul(step(0.7, shares.y.sub(shares.x)))));
             headY.assign(mix(headY, min(headY, 2.95), walledF.mul(old))); // (the openings of an old house end where a mason can reach. Siena)
             const cellM = floor(mid.div(pw)).clamp(0, cells.sub(1)).mul(pw).toVar();
             mid.assign(mix(mid, cellM.add(mid.sub(cellM).clamp(pierF.add(0.62), max(pw.sub(pierF).sub(0.62), pierF.add(0.63)))), walledF));
@@ -998,6 +1016,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const dadoS = floor(f7.z.div(10)).mul(0.1), footed = step(yg, dadoS.add(sin(u.mul(1.7).add(seed)).mul(0.03))).mul(step(0.05, dadoS)).mul(oneMinus(step(6, dadoS))).toVar();
             const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(bricked /* (the very wall that goes on over the shop: laid anew here, the bricks of Siena were twice as big round every window) */, trimC.mul(s.tint), footed), max(walledF, openF.mul(0.8))).toVar();
             skinC.assign(mix(skinC, mix(trimC.mul(s.tint).mul(0.92), hue.mul(1.1).add(0.006), paintedF), framed));
+            // (an old opening has jambs and a lintel of cut stone, two of three do: bare plaster round modern glass was a wall somebody had sawn open. Trastevere)
+            const jambF = walledF.mul(old).mul(step(nameless, 0.5)).mul(step(h1(sr.add(123)), 0.66)).mul(cover(sxP, pierF.sub(0.17), pw.sub(pierF).add(0.17), du).mul(cover(yg, float(-1), headY.add(0.2), dv)).sub(span).max(0)).toVar();
+            skinC.assign(mix(skinC, mix(trimC, vec3(0.50, 0.46, 0.38), 0.55).mul(s.tint).mul(h2(floor(yg.div(0.62)), sr.mul(57)).mul(0.14).add(0.9)), jambF));
             // the room behind the glass, seen by carrying the ray on: things in the window, tables or racks in the middle of
             // the floor, then shelves along the walls and at the back, under a ceiling with its lamps
             const day = float(sky.day), go = vec2(V.x, V.y).div(max(V.z, 0.06)).toVar(), kindIs = (k: number): N => step(abs(sort.sub(k)), 0.5).mul(oneMinus(lobby)), eat = step(sort, 2.5).mul(oneMinus(lobby)).toVar(), cloth4 = kindIs(4).toVar(), grocer = kindIs(3).toVar();
@@ -1237,7 +1258,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
               const bars = max(line(abs(fract(wx.div(0.125)).sub(0.5)).sub(0.5).mul(0.125), 0.0085, du), line(abs(fract(yg.sub(1.05).div(0.42)).sub(0.5)).sub(0.5).mul(0.42), 0.012, dv)).toVar();
               const lit3 = mix(mix(sash, vec3(0.022, 0.026, 0.03), back), mix(wood, sash, 0.5).mul(mix(float(0.62), float(1.06), slat)), boarded), glass3 = pane.mul(back).mul(oneMinus(boarded)).toVar(), barred = pane.mul(bars).mul(oneMinus(boarded)).toVar();
               const stone3 = mix(trimC, wall, 0.25).mul(mix(float(0.86), float(1.04), grime));
-              col.assign(skinC.mul(mix(float(0.88), float(1.04), grime)));
+              const plain3 = step(abs(f0.w.sub(18)), 0.5).max(step(abs(f0.w.sub(19)), 0.5).mul(smoothstep(0.30, 0.52, dot(wall, vec3(0.21, 0.72, 0.07)))).mul(0.8)).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
+              col.assign(mix(skinC.mul(mix(float(0.88), float(1.04), grime)), wall.mul(mix(float(0.95), float(1.02), grime)), plain3));
               col.assign(mix(col, stone3, max(casing, sillS)));
               col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), mix(stone3.mul(0.5), vec3(0.012), leaf), slit), hole)); // (past the leaf one sees the side of the opening, in the shade)
               col.assign(mix(col, lit3, pane)); col.assign(mix(col, vec3(0.018, 0.018, 0.02), barred));

@@ -1095,6 +1095,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
     for i, (high, at) in _built(w, near).items():  # (nor does the map know how high this program makes a cathedral's towers: Orléans and Brussels lost their crowns to the picture's upper edge)
         if high > tall[i]:
             tall[i], tips[i] = high, at
+    for i, f in enumerate(near):  # (nor the steep roof over a town hall's walls)
+        if f.props.get("by_name") and f.props.get("class") == "townhall":
+            tall[i] = max(tall[i], 1.5 * float(f.props.get("height") or 0))
     for i, k in _own_tower(near, tall):  # (the Westerkerk is thirty-five metres high, and the tower at its front, a house of its own on the map, seventy-eight)
         tall[i], tips[i] = tall[k], [mid[k]]
     # the halls of a town with a great tower, their own or beside them
@@ -1115,6 +1118,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
     minster = max((f.geom for f in near if f.props.get("subtype") == "religious" and f.geom.area > 1500 and f.geom.distance(Point(0, 0)) < (100 if f.geom.area > 4000 else 60)), key=lambda g: g.area, default=None)
     for i, (f, c, h, mill, light) in enumerate(zip(near, mid, tall, mills, lights)):
         asked = f.geom.distance(Point(0, 0)) < (40 if minster is f.geom else 2 if minster and minster.area > f.geom.area else 12)  # (and beside its walls one has asked for the church itself: Leiden; on a cathedral's square one stands beside the bishop's house, and came for the cathedral: Barcelona)
+        carved = bool(f.props.get("by_name")) and w.place.get("cc") == "BE" and f.geom.distance(Point(0, 0)) < 60  # (what the world comes to Leuven for is the town hall, and not the greater church across the street)
+        asked = asked or carved
         if court is not None and i in halls:  # whoever gives the middle of a palace has not asked for the queen's bedroom, which happens to stand there
             asked = "chief" in halls[i]
         grand = mill or light or i in halls and (asked or halls[i]["great"]) or f.props.get("class") in SIGHTS or (bool(f.name) and any(f.geom.contains(p) for p in famed))  # Chichen Itza's pyramid is a building of no class with a monument's name in it
@@ -1195,6 +1200,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             elif near_ and meant:  # (Buda's coronation church)
                 near_ += .8
             v, *spot = _pick(w, some, mind=.35 if meant else .8)  # (in the narrow square of a cathedral a house stands at the edge of every picture)
+            v += .7 * carved
             v += .8 * math.exp(-(math.hypot(*spot[:2]) / 45) ** 2) if grand and not asked and not near_ else 0  # what one sees from the very spot, from the middle of its market, before a tower somewhere else in town (Nuremberg)
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
             *large, edge = size[spot[0], spot[1]]

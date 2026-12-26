@@ -86,9 +86,9 @@ export function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: numbe
     d.set(0, 0, 0).addScaledVector(dir, v).addScaledVector(x, s * Math.cos(a)).addScaledVector(z, s * Math.sin(a)).normalize();
     const face = d.clone().add(dirOn(r).multiplyScalar(0.22)).normalize(), mid = at.clone().addScaledVector(d, rad * (0.80 + r() * 0.16)).addScaledVector(dir, (squat - 1) * 0.88 * rad * v), up = dirOn(r).cross(face).normalize(), half = rad * (0.60 + r() * 0.12), side = up.clone().cross(face).multiplyScalar(half);
     // the middle of a head opens last and fades last
-    const tone = r() < 0.10 ? mixed(c, [.36, .25, .13], 0.5 + r() * 0.3) : mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.12 + 0.07 * s)); // (and here and there one is brown)
+    const tone = r() < 0.02 ? mixed(c, [.36, .25, .13], 0.4 + r() * 0.3) : mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.03 + 0.03 * s)); // (and here and there one is brown)
     g.group(rank * (0.35 + 0.65 * ((i * 0.618) % 1)), at);
-    g.card(mid.addScaledVector(up, -half), up.multiplyScalar(2 * half), side, FLORETS, face, scale(tone, 0.86 + r() * 0.24, (r() - 0.5) * 0.08), (0.42 + 0.58 * sky) * (0.72 + 0.28 * d.y), undefined, 1);
+    g.card(mid.addScaledVector(up, -half), up.multiplyScalar(2 * half), side, FLORETS, face, scale(tone, 0.86 + r() * 0.24, (r() - 0.5) * 0.04), (0.42 + 0.58 * sky) * (0.72 + 0.28 * d.y), undefined, 1);
   }
 }
 

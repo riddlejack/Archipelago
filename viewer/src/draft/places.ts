@@ -13,7 +13,7 @@ import { told, turn, within, type Shape } from './plot';
 /** what a place is to the street: a shop by kind (facades.py's numbers), an office that may have a window (9), a public house with its name on it (10), or nothing one sees (-1) */
 export const OFFICE = 9, PUBLIC = 10;
 /** what a map's reader wrote to other readers, and no shop has over its door ("Inside courtyard", Cusco) */
-const NOTE = /^(if|see|ask|enter|entrance|go|use|look)\b|\b(inside|in|through) (the )?(courtyard|patio|mall|gallery)$|\b(2nd|second|3rd|third|1st|first) floor$/i;
+const NOTE = /^(if (you|closed|open)|see (the|our)|ask (for|at)|enter (by|through|from|via)|entrance|go (to|through|up)|use the|look for)\b|\b(inside|in|through) (the )?(courtyard|patio|mall|gallery)$|\b(2nd|second|3rd|third|1st|first) floor$/i;
 /** a cupboard for parcels, inside a shop of another name */
 const LOCKER = /\b(lockers?|vinted go|packstation|paczkomat|inpost|amazon hub|pickup point|afhaalpunt|pakketautomaat)\b/i;
 
@@ -59,7 +59,7 @@ const streetWords = (s: string): string[] => loose(s).split(' ').map((w) => SHOR
 function core(words: string[]): string[] { const c = words.filter((w) => !WAYS.test(w)); return c.length ? c : words; }
 
 /** What stands on a square for three weeks of the year, or has a tower instead of a shop window, though a map has it as a gallery or a place for music: "Prague Easter Market" stood over the door of a kiosk, beside "Old City Hall". */
-const NO_SHOP = /\b(easter|christmas|xmas|flea|farmers'?|weekly) market\b|(weihnachts|oster|floh|wochen)markt|march(é|e) (de no(ë|e)l|aux puces)|mercat(o|ini?) di natale|mercad(o|illo) de navidad|jarmar(k|ek)|^((the|old|new|altes|neues|stary|nowy|star(á|a)|nov(á|a)|starom(ě|e)stsk(á|a)) )?((city|town) hall|rathaus|ratusz|radnice|h(ô|o)tel de ville|stadhuis|ayuntamiento|municipio)( .{0,14})?$/iu;
+const NO_SHOP = /\b(easter|christmas|xmas|flea|farmers'?|weekly) market\b|(weihnachts|oster|floh|wochen)markt|march(é|e) (de no(ë|e)l|aux puces)|mercat(o|ini?) di natale|mercad(o|illo) de navidad|jarmar(k|ek)|^((the|old|new|altes|neues|stary|nowy|star(á|a)|nov(á|a)|starom(ě|e)stsk(á|a)) )?((city|town) hall|rathaus|ratusz|radnice|h(ô|o)tel de ville|stadhuis|ayuntamiento|municipio)( .{0,14})?$|^torr[ei] (?!.*(bar\b|caf|risto|pizz|osteri|trattori|gelat))/iu; // (a tower is a sight or somebody's rooms)
 /** companies' ends, and what no board says */
 const FORM = /\b(inc|incorporated|llc|l l c|ltd|limited|corp|corporation|pvt|gmbh|mbh|ug|ohg|kg|gbr|e k|sarl|sas|sasu|eurl|sci|bv|b v|vof|v o f|nv|sp z o o|spolka|ltda|eireli|me|epp|s a|srl|llp|plc|co)\.?$/i;
 /** How alike two names are to whoever stands before the shop: the same words but for what kind of shop it is. */
@@ -96,7 +96,7 @@ interface Claim {
   street: string[] | null; number: string; house: House | null; /** how it came by its house */ by: 'address' | 'second' | 'dot'; above: boolean; s: Shape | null; /** the ways it says it is open, or not */ open: boolean; /** hearsay: most such shops have long gone */ faint: boolean;
 }
 /** What is known of the houses' doors, and by which map. */
-export interface Told { /** the same shapes, in their places */ places: Shape[]; /** those of the public houses, by name */ names: CalledDoc[]; /** whether the map knows this town's shops well enough that a house without one has none */ known: boolean; count: { given: number; kept: number; second: number; address: number } }
+export interface Told { /** what is no business and has no door on a street, but is seen for miles: lighthouses, as dots */ lights: Shape[]; /** the same shapes, in their places */ places: Shape[]; /** those of the public houses, by name */ names: CalledDoc[]; /** whether the map knows this town's shops well enough that a house without one has none */ known: boolean; count: { given: number; kept: number; second: number; address: number } }
 
 const far = (x: number, z: number, ax: number, az: number, bx: number, bz: number): [number, number] => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return [Math.hypot(x - ax - dx * t, z - az - dz * t), t]; };
 
@@ -259,7 +259,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const under = !c.above && c.kind !== OFFICE && (!first || c.sure || (c.worth > 0.95 && c.open)) || (c.kind === OFFICE && !first && !c.above);
     if (key && !first && under) doorOf.set(key, c);
     // (nobody's whole name: then its trade is over the door, and an office has no board)
-    const said = hearsay ? '' : discreet(c.name, c.word, towns);
+    const told_ = hearsay ? '' : discreet(c.name, c.word, towns), said = NOTE.test(told_) ? '' : told_;
     if (!said && c.kind === OFFICE) continue;
     const [x, z] = c.house ? before(c.house, c.x, c.z, c.street?.join(' ') ?? null) : [c.x, c.z];
     out.push({ layer: 'place', kind: 1, id: c.s?.id ?? `place/second/${out.length}`, p: [Float64Array.from([x, z])], props: { '@name': said, confidence: +Math.min(1, Math.max(0.56, c.worth)).toFixed(3), basic_category: hearsay ? '' : c.word, operating_status: 'open', kind: c.kind === OFFICE ? 8 : c.kind, ...(under ? {} : { above: true }), ...(c.house ? { house: c.house.s.id } : {}), worth: +c.worth.toFixed(3), by: c.by, ...(c.sure ? { sure: true } : {}) } });
@@ -273,5 +273,6 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const [x, z, yaw] = before(n.house, n.x, n.z, null);
     called.push({ n: n.name, k: /worship|church|mosque|temple|synagogue|shrine|chapel|cathedral/.test(n.word) ? 'worship' : /school|college|university|kindergarten|education/.test(n.word) ? 'school' : 'civic', x: +x.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(4) });
   }
-  return { places: out, names: called, known: shops > 14, count: { given: given.length, kept: out.length, second: filled, address: claims.filter((c) => c.by === 'address').length } };
+  const lights = given.filter((s) => s.kind === 1 && s.p[0] && s.props.basic_category === 'lighthouse' && Number(s.props.confidence ?? 0) > 0.45 && !/closed/.test(String(s.props.operating_status ?? '')));
+  return { lights, places: out, names: called, known: shops > 14, count: { given: given.length, kept: out.length, second: filled, address: claims.filter((c) => c.by === 'address').length } };
 }

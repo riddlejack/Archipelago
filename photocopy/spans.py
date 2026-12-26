@@ -272,6 +272,38 @@ def railing(M, b, style: str, base=0.0):
                     else:
                         _post(M, b, q, m, .16, .25, foot, foot + 1.03, TRIM, bare=True)
                         _drum(M, b, q, m, .25, .16, foot + 1.03, TRIM, n=2, low=0, flat=.5)
+    elif style == "iron":  # wrought iron between pedestals of stone, a lamp of globes on every other one: how the towns of the Low Countries railed theirs
+        k = max(1, round(L / 7.6))
+        posts, turned = np.linspace(.35, L - .35, k + 1), ((0, .09), (.55, .09), (.6, .05), (2.0, .04))
+        for side in (1, -1):
+            v = lambda q: side * (float(b.wide(q)) - .16)
+            P = lambda q, h: (*(e := b.at(q, v(q)))[:1], float(b.deck(q)) + foot + h, float(e[1]))
+            for i, q in enumerate(posts):
+                _post(M, b, q, v(q), .36, .3, foot - .1, foot + .24, TRIM)
+                _post(M, b, q, v(q), .29, .24, foot + .24, foot + 1.12, TRIM, bare=True)
+                _post(M, b, q, v(q), .37, .31, foot + 1.12, foot + 1.3, TRIM)
+                if i % 2 == k // 2 % 2 and 0 < i < k:
+                    for (y0, r), (y1, _) in zip(turned, turned[1:]):
+                        M.bar(P(q, 1.3 + y0), P(q, 1.3 + y1), 2 * r, sort=K.ROD)
+                    d = b.at(min(q + .5, L)) - b.at(max(q - .5, 0))
+                    d = d / max(float(np.hypot(*d)), 1e-6) * .46
+                    c = P(q, 3.0)
+                    from .greats import wearing
+                    for e in (-1, 0, 1):
+                        x, y, z = c[0] + d[0] * e, c[1] + (.42 if e == 0 else .12), c[2] + d[1] * e
+                        M.bar(c, (x, y, z), .05, sort=K.ROD)
+                        with wearing(M, TRIM=(K.STONE, "#e8e5da", 0)):
+                            M.turned((x, z), [(.05, y), (.15, y + .05), (.2, y + .18), (.15, y + .32), (0, y + .38)], 9, TRIM)
+            for p, q in zip(posts + .29, posts[1:] - .29):
+                n = max(1, round((q - p) / 1.9))
+                at = np.linspace(p, q, n + 1)
+                for i, (a, z) in enumerate(zip(at, at[1:])):
+                    for h, wide, high in ((1.1, .11, .06), (.86, .05, .04), (.1, .06, .05)):
+                        M.bar(P(a, h), P(z, h), wide, high, K.BAR)
+                    M.bar(P(a, .98), P(z, .98), .04, .2, K.PIERCED)
+                    M.bar(P(a, .48), P(z, .48), .02, .74, K.RAIL, size=.12)
+                    if i:
+                        M.bar(P(a, -.05), P(a, 1.1), .06, .06, K.BAR)
     elif style in ("bars", "rails"):
         for side in (1, -1):
             panel(M, b, s, lambda q: side * (b.wide(q) - .13), foot, foot + 1.12, K.RAIL if style == "bars" else K.FENCE, size=.13)
@@ -368,6 +400,30 @@ def _spans(b, s0, s1, usual, part=.13, odd=True):
     return [(float(p), float(p + q)) for p, q in zip(at, a)], pier
 
 
+def _over_water(b, s0: float, s1: float) -> list | None:
+    """A town's bridge crosses its river in one arch where that is not too flat, and the quays to either side in small ones that people walk through."""
+    on = b.more.get("on")
+    if on is None or not on.any() or any(k in b.more for k in ("spans", "arches", "refuges", "base")):
+        return None
+    a, z = float(b.s[on][0]), float(b.s[on][-1])
+    m = (on & (b.s > a - .1) & (b.s < z + .1)).sum() > .8 * ((b.s >= a) & (b.s <= z)).sum()
+    a, z = max(a - 1.2, s0), min(z + 1.2, s1)
+    if not m or not 7 < z - a < 32 or float(b.deck((a + z) / 2)) - b.more["water"] < .2 * (z - a) or (a - s0 < 6 and s1 - z < 6):
+        return None
+    out = [(a, z)]
+    for p, q, near in ((s0, a, -1), (z, s1, 1)):
+        room = q - p - PIER
+        e = a - PIER if near < 0 else z + PIER
+        high = float(b.deck(e + near * 2.5) - b.ground(e + near * 2.5))
+        wide = min(room, .42 * (z - a), 2.4 * (high - .7))
+        if room > 3 and high > 2.9 and wide > 2.6:
+            out.append((e - wide, e) if near < 0 else (e, e + wide))
+    return sorted(out)
+
+
+PIER = 1.9
+
+
 def _curve(b, u0, u1, thick, flat=None):
     """The under line of an arch: places along, heights, and where it springs from."""
     m, h = (u0 + u1) / 2, (u1 - u0) / 2
@@ -440,6 +496,8 @@ def _arches(M, b, where, rng):
     if "aqueduct" in str(b.tags.get("bridge", b.tags.get("class", ""))) and where in ("iberia", "italy", "france", "greece", "levant", "balkans"):
         usual = min(usual, max(5.0, .22 * drop))  # Rome's stand close, on slender piers: Segovia's 5 m apart and 28 high
     spans, pier = _spans(b, s0, s1, usual)
+    if len(spans) > 1 and (one := _over_water(b, s0, s1)):
+        spans, pier, s0, s1 = one, PIER, one[0][0], one[-1][1]
     if own := b.more.get("arches"):  # each as wide as it is, and rock or a plain wall between them
         spans = [(float(p), float(q)) for p, q in own]
         s0, s1 = spans[0][0], spans[-1][1]
@@ -584,6 +642,13 @@ def _pier(M, b, m, pier, spring, lip, rng):
     for side in (1, -1):
         stand(M, b, s, lambda q: side * b.wide(q), bed, b.deck(s) - lip, BLANK, side)
         h, w = float(b.wide(m)), pier / 2 * 1.08
+        if b.more.get("rail") == "iron":  # a pier of a town's bridge goes up to the railing as a flat buttress
+            top = float(b.deck(m)) - lip
+            q = lambda e, f: tuple(b.at(m + e * w, side * (h - .05 + f)))
+            for y0, y1, f, k, kind in ((bed, spring - .2, .85, 1.0, BLANK), (spring - .2, spring + .06, .95, 1.06, TRIM), (spring + .06, top, .5, .74, BLANK)):
+                if y1 > y0 + .05:
+                    o.slab(M, [q(-k, 0), q(-k, f), q(k, f), q(k, 0)], y0, y1, kind)
+            continue
         nose = min(pier * .75, 3.4)
         way = np.array([(-1, 0), (-.62, .62), (0, 1), (.62, .62), (1, 0)]) if b.more.get("span") is None else np.array([(-1, 0), (0, 1), (1, 0)])
         pts = [tuple(b.at(m + a * w, side * (h - .05 + n * nose))) for a, n in way]
