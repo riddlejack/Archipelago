@@ -901,7 +901,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     // (in a street of Leiden or Bruges two floors under a roof stand beside three and four, and no two cornices meet. The neighbors' mean made a wall of them)
     if (/^(dutch town|flemish) house$/.test(k.family) && !l.told && !(l.floors > 0) && !l.part && l.area < 700) { const v = roll(l.seed, 101); eave = Math.min(eave + k.storey * 0.5, gh + (v < 0.3 ? 1 : v < 0.76 ? 2 : 3) * k.storey + 0.35) + (roll(l.seed, 102) - 0.5) * 0.9; }
     // (a guild built three floors under its gable, and some four)
-    if (GUILD.test(k.family) && l.told < 9 && !(l.floors > 2) && l.area > 28 && !l.part) eave = Math.max(eave, gh + ((l.area > 600 || roll(l.seed, 96) < 0.6 ? 2 : 3) + (k.family === 'guild house' ? 0 : 1)) * k.storey + 0.35);
+    if (GUILD.test(k.family) && l.told < 9 && !(l.floors > 2) && l.area > 28 && !l.part) eave = Math.max(eave, gh + ((l.area > 600 ? 3 : roll(l.seed, 96) < 0.6 ? 2 : 3) + (k.family === 'guild house' ? 0 : 1)) * k.storey + 0.35);
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (SHEER.test(k.family) ? (roll(l.seed, 21) < 0.4 ? 2 : roll(l.seed, 21) < 0.85 ? 1 : 0) : roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
     // a house has whole floors: with half of one told or left over, one row of windows stood under two or three metres of blank wall
