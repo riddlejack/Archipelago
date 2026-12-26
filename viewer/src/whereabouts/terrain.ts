@@ -18,12 +18,12 @@ async function square(lat: number, lon: number, z: number, half: number, searche
   return { round, x0, y0, w, h, up, margin: half - searched };
 }
 
-/** A wide area for the first search: a point every 100 m or so within 10 km of it, every 400 m as far as one can see. */
+/** A wide area for the first search: a point every 100 m or so within 10 km of it, every 200 m as far as one can see. */
 export async function wide(lat: number, lon: number, radius: number, signal?: AbortSignal): Promise<Ground> {
-  return { lat, lon, reliefs: await Promise.all([square(lat, lon, 9, radius + 10000, radius, signal), square(lat, lon, 7, radius + 62000, radius, signal)]) };
+  return { lat, lon, reliefs: await Promise.all([square(lat, lon, 9, radius + 10000, radius, signal), square(lat, lon, 8, radius + 62000, radius, signal)]) };
 }
 /** Around one spot that fitted, as fine as the survey has it. */
 export async function close(lat: number, lon: number, signal?: AbortSignal): Promise<Ground> {
   const room = 1500;
-  return { lat, lon, reliefs: await Promise.all([square(lat, lon, 12, 6500, room, signal), square(lat, lon, 10, 32000, room, signal), square(lat, lon, 8, 75000, room, signal)]) };
+  return { lat, lon, reliefs: await Promise.all([square(lat, lon, 12, 6500, room, signal), square(lat, lon, 11, 32000, room, signal), square(lat, lon, 9, 75000, room, signal)]) };
 }

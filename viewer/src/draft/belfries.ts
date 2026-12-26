@@ -28,7 +28,7 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
   // (elsewhere only the few churches that are known to be Gothic, or for their towers)
   const wide = LANDS.test(cc) || (cc === 'RO' && lat > 45.3 && lat < 47.4 && lon > 23 && lon < 26.3), known = wide ? [] : [...famed(lat, lon), ...bodies(lat, lon)], ours = (h: House): boolean => wide || known.some(([x, z]) => Math.hypot(h.x - x, h.z - z) < 110);
   if (!wide && !known.length) return;
-  const some = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 25) && compact(h)), whole = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 2), k = 111195 * Math.cos((lat * Math.PI) / 180);
+  const some = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 34) && compact(h)), whole = all.filter((h) => ours(h) && h.use === 'church' && !h.fort && h.far < 2 && h.area > 2), k = 111195 * Math.cos((lat * Math.PI) / 180);
   if (some.length > 3) { const was = all.length; mended(all, whole); if (all.length < was) some.splice(0, some.length, ...some.filter((h) => all.includes(h))); }
   // the same tower told twice: once as it is, and once more as a plain shaft up to its tip or as slices of its spire (Cologne). Only the first is raised
   const twice = new Set<House>();
@@ -45,7 +45,7 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
     const body = h.ground + h.eave - h.foot, across = Math.sqrt(h.area);
     // (the foot of a great tower is a stage of it, however low, if others stand on it)
     const bears = h.area > 150 && some.some((o) => o !== h && o.hung && !twice.has(o) && o.area > 0.3 * h.area && Math.abs(o.foot - (h.ground + h.eave)) < 3 && Math.hypot(o.x - h.x, o.z - h.z) < 3);
-    if (!bears && h.area > 330 && !(h.hung && h.foot > h.ground + 9)) continue;
+    if (!bears && h.area > 330 && !(h.hung && h.foot > h.ground + 9) && !(body > 2.6 * across && h.edges.length < 13)) continue;
     if (!bears && (h.hung ? h.foot - h.ground < 9 || (body < 3 && h.rise < 2.6 * across) : body + h.rise < 16 || body < 1.7 * across)) continue;
     if (!/^(flat|hipped|pyramidal|gabled)$/.test(h.roof)) continue;
     let borne = 0;
@@ -85,7 +85,9 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
     if (towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 70 && t.ground + t.eave + t.rise > h.ground + h.eave)) { h.towered = true; if (h.facts[23] > 1.5 && great.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 110)) h.facts[23] = 3; } // (and its windows are pointed like those of its towers)
     else h.hooded = HOODS(lat - h.z / 111195, lon + h.x / k);
   }
-  gothic(all, great, lat, lon);
+  // (a tower of forty metres on a church of two thousand square metres is a minster's: York. South of the Main and in Austria such a one is as a rule baroque, unless it ends in a steep spire)
+  const flat = /^(FR|BE|LU|NL|GB|IE|US|CA|AU|NZ)$/.test(cc), minster = towers.filter((t) => { const high = t.ground + t.eave + t.rise - t.base; return !t.belfry!.clock && !t.belfry!.bell && (flat || t.belfry!.open || t.rise > 1.8 * Math.sqrt(t.area)) && (high > 55 || (high > 34 && whole.some((h) => h.area > 1500 && Math.hypot(t.x - h.x, t.z - h.z) < 80))); });
+  gothic(all, minster, lat, lon);
 }
 function within(p: number[], x: number, z: number): boolean {
   let on = false;
