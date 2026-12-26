@@ -234,7 +234,11 @@ def _paving(w: World, W: Writer) -> dict | None:
     k, p = w.data.get("kerbs"), w.data.get("paint")
     if k is None or not len(k) and not len(p) and not w.data.get("carriage") and not w.data.get("squares"):
         return None
-    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", _near(k, (2, 3))), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
+    runs = list(w.data["kerb_runs"])
+    on_bridges, more = paving.decked(w, len(k))
+    if more:
+        k, runs = np.concatenate([k, on_bridges[:, :k.shape[1]]]) if len(k) else on_bridges, [*runs, *more]
+    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", _near(k, (2, 3))), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in runs],
                 strips=len(p), paint=W.bin("p_paint", _near(p)))
     if w.data.get("squares"):
         points, tri = w.data["squares"]

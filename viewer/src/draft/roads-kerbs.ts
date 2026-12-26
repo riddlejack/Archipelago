@@ -8,7 +8,7 @@ import { within, type Plot, type Shape } from './plot';
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6, /** stones as they were found */ COBBLES = 8, /** hewn ones on a street, where a pavement's are a mosaic */ ROWS = 9;
 const small = (stone: number): boolean => stone === SETTS || stone === COBBLES || stone === ROWS;
 /** The color of small stones, where they have their own. */
-const hue = (stone: number, h: Habit): number[] | null => (stone === COBBLES ? h.cobble ?? [0.2, 0.185, 0.163] : small(stone) ? h.sett : null);
+const hue = (stone: number, h: Habit): number[] | null => (stone === BLOCKS && h.brick ? h.brick : stone === COBBLES ? h.cobble ?? [0.2, 0.185, 0.163] : small(stone) ? h.sett : null);
 /** What color a stone is laid in: small ones are dyed red as easily as grey, but nobody dyes a poured slab. */
 export const dyed = (stone: number, t: number[]): number[] => (stone !== CONCRETE || t[0] < 1.45 * t[2] ? t : t.map((c) => 0.88 * ((t[0] + t[1] + t[2]) / 3 + 0.09) + 0.12 * c - 0.012));
 export const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: COBBLES, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
@@ -377,7 +377,7 @@ export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (
       out.p.push(x, z, wide > 0.1 ? (u - x) / wide : dz, wide > 0.1 ? (v - z) / wide : -dx, wide, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
     }
     if (c < 4) { out.p.length = first * POINT; return; }
-    const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : cast && said.has('paving_stones') ? BLOCKS /* (cast ones: Ubud's street had come out in the setts of Prague) */ : h.setts;
+    const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : cast && said.has('paving_stones') ? BLOCKS /* (cast ones: Ubud's street had come out in the setts of Prague) */ : h.brick ? BLOCKS : h.setts;
     out.runs.push([first, c, stone, ...(hue(stone, h) ?? (small(stone) ? [0.27, 0.265, 0.255] : stone === BLOCKS ? [0.215, 0.208, 0.196] : h.tint[0])), ...h.kerb, ...h.kerb, 0, +q.seed.toFixed(3)]);
   });
 }
@@ -457,7 +457,7 @@ const GREEN = new Set(['grass', 'garden', 'park', 'flowerbed', 'fountain', 'wate
 /** What a map means by it. (Paving stones are blocks of concrete in most countries, round the Adriatic slabs of trachyte or limestone, and in an old town the stone it is all laid in.) */
 /** Where an old street of Europe is told to be of concrete, those are the slabs of artificial stone it was laid anew with, cut like the town's own (Dijon): seen from the pavement they are that. */
 export const RELAID = /^(FR|IT|ES|PT|DE|AT|CH|BE|NL|LU|CZ|PL|HU|SI|SK|HR|GR|MT|GB|IE|DK|SE|NO|FI|EE|LV|LT)$/;
-const laidIn = (said: string, h: Habit, cc: string): number => (h.one && LAID[said] === CONCRETE && RELAID.test(cc) ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? STONE : h.setts === COBBLES && /^(cobble|pebble)stone$/.test(said) ? COBBLES : said !== 'paving_stones' ? (LAID[said] === SETTS ? h.hewn ?? SETTS : LAID[said]) : h.setts === COBBLES ? h.hewn ?? SETTS : h.told && h.foot.some((q) => q[0] === STONE) ? STONE : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
+const laidIn = (said: string, h: Habit, cc: string): number => (h.brick && said === 'paving_stones' ? BLOCKS : h.one && LAID[said] === CONCRETE && RELAID.test(cc) ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? STONE : h.setts === COBBLES && /^(cobble|pebble)stone$/.test(said) ? COBBLES : said !== 'paving_stones' ? (LAID[said] === SETTS ? h.hewn ?? SETTS : LAID[said]) : h.setts === COBBLES ? h.hewn ?? SETTS : h.told && h.foot.some((q) => q[0] === STONE) ? STONE : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
 const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'compacted', 'fine_gravel', 'unpaved', 'ground']);
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };

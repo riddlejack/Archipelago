@@ -200,7 +200,7 @@ MAPPED = {**LAID, "brick": BLOCKS, "herringbone": HERRING, **dict.fromkeys(("mar
 
 def laid_in(w) -> list[str | None]:
     """For each kind of pavement, the library's material it is drawn in; None for those not met here."""
-    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | (set(np.unique(w.data["squares"][0][:, 5]).astype(int)) if w.data.get("squares") else set()) | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
+    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | {q[0] for b in w.data.get("bridges") or [] if (q := on_deck(w, b))} | (set(np.unique(w.data["squares"][0][:, 5]).astype(int)) if w.data.get("squares") else set()) | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
     own = {BLOCKS: "pave-block-concrete"} | OWN.get(cc, {})
     if cc == "VA" or w.place.get("rc") == "IT-62":
         own[SETTS] = "pave-sampietrini"
@@ -220,6 +220,40 @@ def said_to_be(said: str, h: Habit) -> int:
 def _hue(h: Habit, laid: int) -> tuple | None:
     """The colour of small stones, where they have their own."""
     return (h.cobble or _GREYISH) if laid == COBBLES else (h.sett or GREY) if laid == ROWS else h.sett if laid == SETTS else h.brick if laid == BLOCKS else None
+
+
+def on_deck(w, b) -> tuple | None:
+    """What a bridge's carriageway is laid with where that is stones, and of what colour: a street of setts does not turn to tar over the river."""
+    if b.road is None or b.rail or b.more.get("aloft") or b.more.get("floor") or b.more.get("prom") or b.kind in ("boardwalk", "timber", "rope", "covered") or b.length < 3:
+        return None
+    said, h = b.more.get("laid") or b.tags.get("surface"), habit(w)
+    if said not in LAID or said == "concrete_plates":
+        return None
+    kind = said_to_be(said, h)
+    return kind, BRICK if said == "bricks" else _hue(h, kind) or (GREY if kind in (SETTS, ROWS) else town(w, h))
+
+
+def decked(w, first: int) -> tuple[np.ndarray, list]:
+    """The same as rows of points and runs, as `joints` leaves those of a street of stones; but how high it lies is told from the world's zero and not from the ground, which is the river's bed there.
+    `first`: how many points come before."""
+    P, runs, h = [], [], habit(w)
+    for b in w.data.get("bridges") or []:
+        if (laid := on_deck(w, b)) is None:
+            continue
+        n = max(5, round(b.length / .8) + 1)
+        s = np.linspace(0, b.length, n)
+        wide = np.broadcast_to(np.asarray(b.wide(s), float), n)
+        lo, hi = np.maximum(b.road[0], -wide + .2), np.minimum(b.road[1], wide - .2)
+        if (hi - lo).min() < 1:
+            continue
+        a, z = b.at(s, lo), b.at(s, hi)
+        out = (z - a) / np.hypot(*(z - a).T)[:, None]
+        along = np.gradient(b.at(s), axis=0)
+        skew = (out * along).sum(1) / np.maximum(np.hypot(*along.T), 1e-6)
+        P.append(np.column_stack([a, out, np.hypot(*(z - a).T), b.deck(s) + .016, s, np.ones(n), np.full(n, ACROSS), skew, np.zeros(n), np.zeros(n)]))
+        runs.append([first, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(float(abs(b.c[0, 0]) * .37 % 1), 3), 0, 1])
+        first += n
+    return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 12), np.float32)), runs
 
 
 def _pick(options, u):
