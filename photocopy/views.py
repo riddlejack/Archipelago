@@ -1095,6 +1095,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
     for i, (high, at) in _built(w, near).items():  # (nor does the map know how high this program makes a cathedral's towers: Orléans and Brussels lost their crowns to the picture's upper edge)
         if high > tall[i]:
             tall[i], tips[i] = high, at
+    for i, f in enumerate(near):  # (nor the steep roof over a town hall's walls)
+        if f.props.get("by_name") and f.props.get("class") == "townhall":
+            tall[i] = max(tall[i], 1.5 * float(f.props.get("height") or 0))
     for i, k in _own_tower(near, tall):  # (the Westerkerk is thirty-five metres high, and the tower at its front, a house of its own on the map, seventy-eight)
         tall[i], tips[i] = tall[k], [mid[k]]
     # the halls of a town with a great tower, their own or beside them

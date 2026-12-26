@@ -3,13 +3,15 @@
 import type { App } from '../../viewer/src/app';
 import { sun } from '../../viewer/src/astro';
 import { weak } from '../../viewer/src/less';
+import type { WorldDoc } from '../../viewer/src/load';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
+import { Begun, type Making } from './begun';
 import { compare, pairs } from './compare';
 import { known, said as written } from './day';
 import { calm, el, icon, wait } from './dom';
 import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
-import { draft, forget, from, ready, Rest, type Step, type Told } from './draft';
+import { draft, forget, from, kept, ready, Rest, type Step, type Told } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
@@ -64,7 +66,7 @@ async function beforehand(): Promise<void> {
 }
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null; /** a rough copy that was begun before the photo's spot was known */ begun?: Begun }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
@@ -436,6 +438,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
+    begin: photo.placed || !roomy ? undefined : (at) => (me.begun ??= new Begun(at.lat, at.lon, stop.signal, (how) => guessed(me, at, how), (f) => { if (f) void forget(f); })),
     elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = undefined; waits(photo); },
     closer: photo.guesses && photo.guesses[0].radius > NEAR && photo.guesses[0].radius <= 10 ? () => { const [g] = photo.guesses!; home(); waits(photo); asks(photo, g); } : undefined,
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
@@ -444,30 +447,39 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
   document.body.toggleAttribute('data-reveal', !!reveal);
+  // (when a photo's place got how far, seconds from the photo: site/tools/photo.mjs keeps it)
+  const from_ = performance.now(), course: Record<string, number> = {}, passes = (k: string): void => { course[k] = +((performance.now() - from_) / 1000).toFixed(2); };
   try {
     if (again) { await wait(1500); if (gone()) return; } // (the browser needs a moment to find the card again)
     await places.ready;
     if (reveal && !photo!.placed) {
       const at = await reveal.spot;
       if (gone()) return;
-      if (at) { spot.lat = at5(at.lat); spot.lon = at5(at.lon); history.replaceState(null, '', address(null)); }
+      passes('spot');
+      if (at) { spot.lat = at5(at.lat); spot.lon = at5(at.lon); }
+      // (it lies in the copy that is begun already: that one's middle is this one's)
+      if (at && me.begun?.holds(at, 0.01) && !places.world(spot)) { spot.lat = me.begun.lat; spot.lon = me.begun.lon; }
+      else if (me.begun) { me.begun.drop(); me.begun = undefined; stage.anew(); }
+      if (at) history.replaceState(null, '', address(null));
     }
     me.world = places.world(spot);
+    if (!me.world && !me.begun) void weathered(me, spot).catch(() => undefined);
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
     kind.textContent = me.world ? me.world.begun ? 'Not finished yet' : 'Finished' : 'A rough copy, made on the spot';
     await Promise.race([tried, wait(600)]); // (who comes by a link is here before the graphics card has been tried)
     if (gone()) return;
     if (!me.world) stage.early();
-    ahead(SHADERS, me.world ? me.world.id : 'draft');
+    if (!me.begun) ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture, me.world.sharp).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
     const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
     if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
     if (me.world && reveal) void onPaper(me);
-    const files = me.world ? me.world.path : await making(me, rise);
+    const files = me.world ? me.world.path : await (me.begun ? wanted(me, me.begun) : making(me, rise));
     if (gone()) return;
+    passes('made');
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
     const held = rise?.hold() ?? null;
@@ -499,6 +511,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
     reveal?.face(a);
+    passes('open');
     const paper = await held;
     if (gone()) return;
     if (paper) a.show.rig.set(paper, 'stand');
@@ -519,7 +532,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     // the plants, the cars and the people wait behind the lamp: made while it passes, they held it up for more than a second
     let passed = (): void => {};
     if (!reveal) a.curtain = new Promise<void>((f) => { passed = f; });
+    passes('weather');
     await a.whole();
+    passes('whole');
     along_(1);
     await fall;
     if (paper) await rise!.stands;
@@ -527,6 +542,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     a.run();
     me.where ||= [a.doc.place.locality ?? a.doc.place.park ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
     title();
+    if (reveal) console.debug('course:', JSON.stringify({ begun: !!me.begun, ...course }));
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
     passed();
@@ -553,25 +569,64 @@ async function onPaper(me: Going): Promise<void> {
   await draft(me.spot.lat, me.spot.lon, { signal: AbortSignal.any([me.stop.signal, enough.signal]), onPaper: (p) => { me.reveal!.paper(p); for (const k of Object.keys(p)) parts.add(k); if (parts.has('houses') && parts.has('far') && parts.has('marks')) enough.abort(); } }).catch(() => undefined);
 }
 
+/** Whether there is room to make a copy while the photo is still being looked at: both ask much of a computer. Switch: ?begun=off, and on for any computer. */
+const roomy = ((): boolean => {
+  const { connection: line, deviceMemory: gb = 8 } = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }, said = q.get('begun');
+  return said ? said === 'on' : !line?.saveData && gb >= 8 && (navigator.hardwareConcurrency || 2) >= 8 && !matchMedia('(pointer: coarse)').matches;
+})();
+/** The copy round a spot that was only guessed so far (begun.ts). */
+async function guessed(me: Going, at: { lat: number; lon: number }, how: Making): Promise<Record<string, string>> {
+  await Promise.all([places.ready, Promise.race([tried, wait(600)])]);
+  if ((stage.less && q.get('begun') !== 'on') || places.world(at)) throw new Error('better made when the spot is known');
+  if (how.signal.aborted) throw new DOMException('', 'AbortError');
+  void weathered(me, at).catch(() => undefined);
+  stage.early();
+  ahead(SHADERS, 'draft');
+  return making(me, null, how, at);
+}
+/** ... and once that was the spot. */
+async function wanted(me: Going, begun: Begun): Promise<Record<string, string>> {
+  await kept();
+  begun.hear((p) => { if (now === me) me.reveal?.paper(p, true); });
+  begun.keep(me.reveal?.tops);
+  const files = await begun.files;
+  if (files || now !== me) return files ?? {};
+  stage.anew(); // (it came to nothing: once more, as if there had been none)
+  return making(me, null);
+}
+
+/** The weather of the photo's day, or of the day that was asked for, is asked for along with the maps: the copy asks once more when it stands, and has it from the browser's own store. */
+async function weathered(me: Going, { lat, lon }: { lat: number; lon: number }): Promise<void> {
+  const clock = me.when ? `${me.when.length === 10 ? `${me.when}T12:00` : me.when}Z` : me.shot?.clock ? `${me.shot.clock}Z` : '', ms = clock ? Date.parse(clock) - Math.round(lon / 15) * 3.6e6 : me.shot?.ms ?? NaN;
+  if (!(ms > Date.UTC(1940, 0, 10) && ms < Date.now())) return;
+  const { Weather } = await import('../../viewer/src/weather');
+  await Weather.load({ anchor: { lat, lon } } as WorldDoc, null as never, ms); // (none of its files is a world's own: that is asked of a finished one alone, by `year`)
+}
+
 /** Have the draft made, and say what is found as it is found. */
-async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
+async function making(me: Going, rise: Rise | null, how?: Making, at: { lat: number; lon: number } = me.spot): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
-  state.textContent = 'Making it now';
+  const show = how?.show ?? ((f: () => void) => f()), on = (): boolean => now === me && !how?.signal.aborted;
   // (a maker of which nothing at all is heard for two minutes won't be done any more: begun once more, as a place that comes to a stop while it is put up, and counted like that)
-  let quiet = 0, stops!: (e: Error) => void;
-  const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
-  return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
-    ...told(me.spot), tops: me.reveal?.tops, signal: me.stop.signal,
-    onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
-    onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),
+  // (one that was begun on a guess waits for the spot, and somebody may look for that on the map as long as they like)
+  let quiet = 0, asked = !how, stops!: (e: Error) => void;
+  show(() => { state.textContent = 'Making it now'; quiet = 0; asked = true; });
+  const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (asked && !document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
+  return Promise.race([silent, draft(at.lat, at.lon, {
+    ...told({ ...me.spot, lat: at.lat, lon: at.lon }), ...(how ? { trial: true, later: how.later, signal: how.signal } : { tops: me.reveal?.tops, signal: me.stop.signal }),
+    onKit: (c) => { quiet = 0; if (on()) stage.soon(c); },
+    onPaper: how ? how.paper : me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
+    ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (on()) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (on()) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
       quiet = 0;
-      if (now !== me) return;
+      if (!on()) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
-      along_(0.7 * ([...did.values()].reduce((a, b) => a + b, 0) / all));
-      if (s.name && !me.spot.name) { me.spot.name = plain(s.name); goingName.textContent = me.spot.name; goingName.removeAttribute('data-spot'); }
-      if (s.say) row(s.part, s.say, s.done >= 1);
+      const got = [...did.values()].reduce((a, b) => a + b, 0) / all;
+      show(() => {
+        along_(0.7 * got);
+        if (s.name && !me.spot.name) { me.spot.name = plain(s.name); goingName.textContent = me.spot.name; goingName.removeAttribute('data-spot'); }
+        if (s.say) row(s.part, s.say, s.done >= 1);
+      });
     },
   })]).finally(() => clearInterval(watch));
 }

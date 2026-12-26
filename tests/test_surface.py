@@ -271,3 +271,24 @@ def test_a_sea_with_a_thousand_islands_is_burnt_as_it_was_when_it_reaches_far_be
     want = shapely.contains_xy(sea, X, Z).astype(np.uint8)
     want[(np.abs(X) < 10) & (np.abs(Z) < 10)] = 2
     assert (a != want).mean() < 1e-4
+
+
+def test_two_streets_on_two_levels_leave_room_for_the_wall_between_them():
+    """Larkin Street in San Francisco: two lanes eight metres apart, the one two metres over the other. Each at its whole breadth, they were levelled into one."""
+    n = 256
+    grid = surface.Grid(n / 2, n)
+    x, z = grid.centres()
+    lane = lambda at, a, b, **more: Feature(shapely.LineString([(at, a), (at, b)]), {"subtype": "road", "class": "residential", "fits": 11.0, "id": str(at), **more})
+    over = lambda: {"segment": [lane(-4.5, -20, 20), lane(3.5, -100, 100), lane(60, -100, 100)]}
+    two = over()
+    assert surface.part(two, grid, np.where((x < 0) & (np.abs(z) < 40), 2.0, 0.0)) == 2
+    upper, *lower, far = two["segment"]
+    assert upper.props["fits"] < 8.6 and far.props["fits"] == 11 and upper.geom.length == 40
+    assert [q.props["fits"] < 7 for q in lower] == [False, True, False]  # only where the other runs beside it
+    assert sum(q.geom.length for q in lower) == pytest.approx(200, abs=.3) and lower[1].geom.length < 60
+    near = {"segment": [lane(-7, -20, 20), lane(1, -100, 100)]}  # the map drew the lower one along the wall itself: it moves over
+    surface.part(near, grid, np.where((x < 0) & (np.abs(z) < 40), 2.0, 0.0))
+    beside = [q for q in near["segment"] if q.props["fits"] < 7][-1]
+    assert beside.geom.interpolate(.5, normalized=True).x - beside.props["fits"] / 2 > .1 and beside.geom.coords[0][0] == 1
+    even = over()
+    assert surface.part(even, grid, x * .15) == 0 and len(even["segment"]) == 3  # a hillside that both lie on is no wall

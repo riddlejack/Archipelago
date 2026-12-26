@@ -36,6 +36,9 @@ out.even = step(await lay(pair, (x, z) => z * 0.18, [])); out.bank = step(await 
   const row = Array.from({ length: 8 }, (_, i) => [[-60 + i * 15, -14, -46 + i * 15, -14, -46 + i * 15, -4, -60 + i * 15, -4]]), wet = Uint8Array.from({ length: n * n }, (_, o) => (Math.floor(o / n) - 63.5 > 6 ? 1 : 0));
   const { h } = await levelOf(levelAsk([way([-60, -30, 60, -30], 3)], [], [land(1), land(4)], row, [], 1, false, wet));
   out.quay = Math.min(...xs.map((x) => h[64 * n + x + 64]));
+  // ... nor a square whose outline reaches out over the water
+  const back = row.map(([r]) => [r.map((v, i) => (i % 2 ? v - 44 : v))]), square = await levelOf(levelAsk([way([-60, -30, 60, -30], 3)], [], [land(1), land(4)], back, [[[-40, -20, 40, -20, 40, 9, -40, 9]]], 1, false, wet));
+  out.square = Math.min(...xs.map((x) => square.h[(64 + 4) * n + x + 64])); out.laid = square.laid[60 * n + 64];
 }
 // paving goes over a hump and a low step like a board, and keeps its slope; what stands a bank higher has no say, and what is marked stays
 {
@@ -77,4 +80,5 @@ def test_level():
     assert out["walls"] == 1 and out["teeth"] < 0.25
     assert out["even"] < 0.7 and out["bank"] > 3
     assert out["quay"] > -0.05
+    assert out["square"] > -0.05 and out["laid"] == 1  # (it sagged)
     assert out["waves"] < 0.02 and out["step"] < 0.15 and out["cliff"] > 2.8 and out["kept"] == 0

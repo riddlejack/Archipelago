@@ -2,7 +2,7 @@
 // Australian one, the small roof over a Japanese ground floor, the stepped and curved gables of the Low Countries and the Hanse. As
 // photocopy/carpentry.py and photocopy/gevels.py build them for full worlds; what each kind of house has is told here by its family.
 import { BLANK, GILT, IRON, TIMBER, TRIM, WALL, type Mesh, type Pt } from './houses-mesh';
-import { roll, type Edge, type Grid } from './houses-raise';
+import { FRONT, roll, type Edge, type Grid } from './houses-raise';
 
 type V3 = [number, number, number];
 /** A flat piece of so many corners, facing n whichever way round they are told. */
@@ -169,7 +169,7 @@ type Ends = 'step' | 'neck' | 'bell' | 'spout' | 'tier';
 const HABITS: Record<string, [number, [Ends, number][]]> = {
   'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
   'dutch town house': [0.92, [['step', 3], ['neck', 2.5], ['spout', 2.5], ['bell', 2]]],
-  'flemish house': [0.9, [['step', 6.5], ['spout', 2], ['bell', 0.8], ['tier', 0.7]]],
+  'flemish house': [0.98, [['step', 6.5], ['spout', 2], ['bell', 0.8], ['tier', 0.7]]],
   'guild house': [1, []],
   'guild house of antwerp': [1, []],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
@@ -200,7 +200,7 @@ export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, w
   const high = tip[1] - top, H = Math.min(3.3, high * 0.62), w = Math.min(e.L * 0.44, high > 4.5 ? 3.3 : 1.7), l = Math.max(half, 0.1);
   if (H > 1.8 && w > 1.1) {
     const u0 = tip[0] - w / 2, y0 = top + 0.07, o = 0.05, [x, z] = [a[0] + e.dx * u0 + nx * o, a[1] + e.dz * u0 + nz * o];
-    M.upright(x, z, x + e.dx * w, z + e.dz * w, y0, y0 + H, y0 + H, WALL, M.row(w, { ground: y0, first: y0, storey: H, floors: 1 }, w > 2.6 ? 2 : 1, 0, -1, 0, 0, 0, x, z, e.dx, e.dz));
+    M.upright(x, z, x + e.dx * w, z + e.dz * w, y0, y0 + H, y0 + H, WALL, M.row(w, { ground: y0, first: y0, storey: H, floors: 1 }, w > 2.6 ? 2 : 1, FRONT, -1, 0, 0, 0, x, z, e.dx, e.dz));
     for (const u of [u0 - l * 0.4, u0 + w + l * 0.4]) { block(u, l, 0.17, y0, y0 + H - 0.24); block(u, l + 0.05, 0.22, y0 + H - 0.24, y0 + H - 0.04); }
     M.ledge([a[0] + e.dx * (u0 - 0.3), a[1] + e.dz * (u0 - 0.3)], [a[0] + e.dx * (u0 + w + 0.3), a[1] + e.dz * (u0 + w + 0.3)], y0 + H - 0.04, y0 + H + 0.14, 0.3);
   }
@@ -237,8 +237,11 @@ const TURNS: Ends[] = ['tier', 'step', 'neck', 'tier', 'bell', 'step'];
 /** What the gable of this front ends in, or nothing. `nth`: which house of its row it is. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */
 export function gable(family: string, L: number, peak: readonly [number, number], eave: number, ground: number, seed: number, nth = 0): Ends | null {
   const habit = HABITS[family];
-  if (!habit || L < 3.2 || L > 12 || peak[1] - ground > 27 || Math.abs(peak[0] / L - 0.5) > 0.2 || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
-  if (/^guild house/.test(family)) { const t = TURNS[((nth % 6) + 6) % 6]; return (t === 'neck' && L > 8) || (t === 'bell' && L > 7.5) ? 'tier' : t; }
+  // (a guild's front ends in its gable however broad it is: two of six windows in Antwerp stood under bare triangles of brick)
+  const guild = /^guild house/.test(family), broad = guild || family === 'flemish house';
+  if (!habit || L < 3.2 || L > (guild ? 22 : broad ? 17 : 12) || peak[1] - ground > (guild ? 34 : 27) || Math.abs(peak[0] / L - 0.5) > (broad ? 0.36 : 0.2) || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
+  if (broad && (L > 12 || Math.abs(peak[0] / L - 0.5) > 0.2)) return 'step';
+  if (guild) { const t = TURNS[((nth % 6) + 6) % 6]; return (t === 'neck' && L > 8) || (t === 'bell' && L > 7.5) ? 'tier' : t; }
   let u = roll(seed, 67) * habit[1].reduce((s, q) => s + q[1], 0);
   const kind = habit[1].find((q) => (u -= q[1]) < 0)?.[0] ?? 'step';
   // (a bell is three windows wide. Over five of them, in Delft, it was a barn's; and where the ridge stands off the middle its two halves did not meet)
@@ -248,7 +251,7 @@ export function gable(family: string, L: number, peak: readonly [number, number]
 function side(kind: Ends, H: number, e: number, r: number): Pt[] {
   const h = r - e;
   if (kind === 'step') {
-    const n = Math.min(7, Math.max(3, Math.round(h / 0.75))), w = Math.min(0.55, 0.3 * H), out: Pt[] = [[0, e]];
+    const n = Math.min(9, Math.max(3, Math.round(h / 0.75))), w = Math.min(0.55, 0.3 * H), out: Pt[] = [[0, e]];
     for (let k = 0; k < n; k++) { const y = e + ((h + 0.25) * (k + 1)) / n; out.push([((H - w) * k) / n, y], [((H - w) * (k + 1)) / n, y]); }
     return [...out, [H - w, r + 0.85], [H, r + 0.85]];
   }
@@ -393,5 +396,20 @@ export function walkway(M: Mesh, e: Edge, g: Grid, deep: number, beam: number, u
       if (Math.min(y0, y1) < beam - 0.004) for (const [o, w] of [[0.004, 1], [thick, -1]]) face(M, [P(u0, o, y0), P(u1, o, y1), P(u1, o, beam), P(u0, o, beam)], [nx * w, 0, nz * w], BLANK);
       face(M, [P(u0, 0, y0), P(u1, 0, y1), P(u1, thick, y1), P(u0, thick, y0)], [e.dx * s, -c, e.dz * s], BLANK);
     }
+  }
+}
+/** The parapet of a house of the River Plate and its like: a rail on little turned posts between piers, and a ball or a vase on some. It hides a flat roof. */
+export function balustrade(M: Mesh, e: Edge, from: number, span: number, n: number, top: number, seed: number, /** seen from so near that one looks between its posts */ close: boolean): void {
+  const nx = -e.dz, nz = e.dx, back = 0.14, at = (s: number, o = -back): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o], m = Math.max(2, Math.round(n / (span / Math.max(n, 1) < 2.4 ? 2 : 1))), w = (span - 0.3) / m, foot = top - 0.02, H = 0.72, urns = roll(seed, 211) < 0.35;
+  const block = (s: number, half: number, thick: number, y0: number, y1: number): void => { const [x, z] = at(s); M.box(x, z, e.dx, e.dz, half, thick, y0, y1, TRIM); };
+  block(from + span / 2, span / 2, 0.12, foot, foot + 0.13); block(from + span / 2, span / 2, 0.13, foot + H - 0.1, foot + H);
+  for (let i = 0; i <= m; i++) {
+    const s = from + 0.15 + i * w;
+    block(s, 0.15, 0.14, foot + 0.12, foot + H - 0.09); block(s, 0.18, 0.17, foot + H - 0.02, foot + H + 0.06);
+    if (urns) { const [x, z] = at(s); M.turned(x, z, [[0.09, foot + H + 0.05], [0.05, foot + H + 0.14], [0.16, foot + H + 0.32], [0.17, foot + H + 0.42], [0.08, foot + H + 0.5], [0.1, foot + H + 0.56], [0, foot + H + 0.7]], close ? 8 : 5); }
+    if (i === m) break;
+    if (!close) { block(s + w / 2, w / 2 - 0.15, 0.03, foot + 0.12, foot + H - 0.09); continue; }
+    const k = Math.max(2, Math.round((w - 0.3) / 0.2));
+    for (let j = 0; j < k; j++) { const [x, z] = at(s + 0.15 + ((w - 0.3) * (j + 0.5)) / k); M.turned(x, z, [[0.045, foot + 0.12], [0.07, foot + 0.27], [0.03, foot + 0.46], [0.05, foot + H - 0.09]], 4); }
   }
 }
