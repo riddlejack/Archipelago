@@ -50,8 +50,8 @@ export function roofs(line: ArrayLike<number>, w: number, h: number, c: Camera, 
 
 /** So high over the ground a camera stands on something: a balcony, a window, a roof. */
 export const UP = 6;
-/** What a camera high up stands on, told as in `roofs`: the map's houses are solid, and the walls round a window or a balcony would hide what the photo shows. So the house ends so far under its feet that its
- *  roof stays out of the view too: whoever leans on a windowsill sees nothing of the house. */
+/** What a camera high up stands on, told as in `roofs`: the map's houses are solid, and the walls round a window or a balcony would hide what the photo shows. So hardly more than its
+ *  foot is left: whoever leans on a windowsill sees nothing of the house. */
 export function under(b: Houses, spots: { x: number; y: number; z: number }[]): Map<number, number> {
   const out = new Map<number, number>();
   for (const { x, y, z } of spots) for (let i = 0; i + 1 < b.start.length; i++) {
@@ -62,7 +62,7 @@ export function under(b: Houses, spots: { x: number; y: number; z: number }[]): 
       off = Math.min(off, Math.hypot(ax + t * ex, az + t * ez));
       if (az > 0 !== az + ez > 0 && ax - (az * ex) / ez > 0) is = !is;
     }
-    if (is || off < 10) out.set(i, Math.min(out.get(i) ?? Infinity, Math.max(b.foot[i] + 0.5, y - Math.max(0.5 * (y - b.foot[i]), Math.min(30, y - b.foot[i] - 3)))));
+    if (is || off < 10) out.set(i, Math.min(out.get(i) ?? Infinity, b.foot[i] + 3));
   }
   return out;
 }

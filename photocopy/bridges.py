@@ -689,6 +689,9 @@ def lay(w) -> None:
         b.more.pop("leads", None)
         if where == "low" and b.kind == "arch" and not b.more.get("stone") and (b.tags.get("material") in ("stone", "granite", "limestone", "sandstone") or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
             b.more["stone"] = "#aaa292"  # Belgium's towns built theirs of the Meuse's and Euville's limestone from the railways on (St Michael's in Ghent); an older one, and any of Holland's, is of brick
+        if b.kind == "arch" and "rail" not in b.more and b.road is not None and not b.rail and (w.place.get("cc") == "NL" or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
+            b.more["rail"] = "iron"
+            b.more.setdefault("paint", "#2c3231")
         _stand(w, b)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
         if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):
