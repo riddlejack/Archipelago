@@ -18,7 +18,7 @@ A photo is read once, column by column: what stands there, how far, how high. Th
 | Ireland (53) | 0 / 3 / 7 / 24 % | 26 m |
 | round Béziers (54) | 1 / 3 / 7 / 16 % | 26 m |
 
-A guess at random would be about 30 m off. `evaluate.py` runs our network on the very same cut-outs.
+A guess at random would be 33 m off in the middle, and within 5 m once in 80. `evaluate.py` runs our network on the very same cut-outs.
 
 ## In what order
 
