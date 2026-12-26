@@ -314,6 +314,21 @@ def test_the_street_comes_to_the_deck_without_a_step():
     assert abs(y[0] - b.y[0]) < .2 and abs(y[1] - b.y[0]) < .12 and y[2] < b.y[0] - .3
 
 
+def test_the_street_under_a_bridge_is_not_heaped_up_to_the_one_that_goes_over_it():
+    """Washington Street, under the Brooklyn-Queens Expressway: a street is levelled in a round about its last point, and that lay past its abutment."""
+    from photocopy import paving
+    ways = lambda: [road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary")]
+    w = valley(ways())
+    x, _ = w.grids[0].centres()
+    w.ground[0] = np.where(np.abs(x) > 30, 2.4, 0).astype(np.float32)
+    b, = laid(w)
+    b.y = np.full(len(b.y), 2.6)
+    paving._grade(w, [(q, 9.0) for q in w.data["near"]["segment"] if not surface.raised(q)], mouths=True)
+    at = np.array([-26., -22, 22, 26])
+    assert np.abs(w.height(at, np.zeros(4))).max() < .1 and np.abs(w.height(at, np.full(4, 5.))).max() < .1
+    assert abs(w.height(np.array([-34.]), np.zeros(1))[0] - 2.6) < .2
+
+
 def test_an_alley_leans_as_the_street_climbs_that_it_comes_into():
     from photocopy import paving
     w = valley([road([(-90, 0), (90, 0)], "secondary"), road([(0, 0), (0, 80)], "service")])
@@ -509,3 +524,17 @@ def test_iron_railings_are_the_low_countries():
         w.frame = SimpleNamespace(lat=51.05, lon=3.72)
         return laid(w)[0].more.get("rail")
     assert rail("1905", "BE") == rail("1720", "NL") == "iron" and rail("1720", "BE") is None and rail("1905", "FR") is None
+
+
+def test_stones_go_on_from_the_deck_to_the_first_kerb(monkeypatch):
+    """Ghent: the deck ends, the street's kerb begins a step later, and bare ground came through between the two from wall to wall."""
+    from types import SimpleNamespace as NS
+    from photocopy import paving
+    monkeypatch.setattr(paving, "on_deck", lambda w, b: (3, (.2, .18, .16)))
+    b = NS(c=np.array([[0., 0.], [10., 0.], [20., 0.]]), half=np.array([5., 5., 5.]), outline=shapely.box(0, -5, 20, 5))
+    street, house = shapely.box(22, -4, 60, 4), shapely.box(-30, -20, -1, 20)
+    got = paving.landings(NS(data={"bridges": [b]}), [street, house])
+    all_ = shapely.union_all([g for g, _ in got])
+    assert all_.contains(shapely.box(20.05, -3.9, 21.95, 3.9)) and all_.contains(shapely.box(-.95, -4.9, -.05, 4.9))
+    assert all_.intersection(shapely.union_all([street, house, b.outline])).area < .01 and {k for _, k in got} == {3}
+    assert all_.bounds[2] < 24

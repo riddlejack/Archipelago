@@ -90,11 +90,12 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       // nose to the kerb: turned from the way the street runs by the slant, toward its side
       const yaw = Math.atan2(p.dx * go, p.dz * go) - sign * go * slant + (nose * against < 0 ? Math.PI : 0) + (hash(id, 92) - 0.5) * 0.045;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      // (between its corners too: a house may stand out into the street with one of its own)
       for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [0.33, 1], [0.33, -1], [-0.33, 1], [-0.33, -1]]) if (ok) {
         const a = x + fx * u * (len / 2 - 0.3) - fz * v * (wid / 2 - 0.2), b = z + fz * u * (len / 2 - 0.3) + fx * v * (wid / 2 - 0.2);
-        if (roads.built.solid(a, b) || (how !== 'half' && ![ASPHALT, COBBLE].includes(ground.classAt(a, b)))) ok = false;
+        if (how !== 'half' && ![ASPHALT, COBBLE].includes(ground.classAt(a, b))) ok = false;
       }
+      // (and as far as the mirrors, all along: a corner of a house at the kerb stood in the door of a car)
+      for (let i = 0; i <= 10 && ok; i++) for (const v of [-1, 0, 1]) if (roads.built.solid(x + fx * (i / 10 - 0.5) * len - fz * v * (wid / 2 + 0.1), z + fz * (i / 10 - 0.5) * len + fx * v * (wid / 2 + 0.1))) ok = false;
       if (ok && !stands(ground, x, z, yaw, len, wid)) ok = false;
       if (ok && Math.abs(ground.height(x, z) - roads.level(r, m)) > 1.2) ok = false; // the street runs along the top of a wall, and this is the foot of it
       if (ok) track.near(x, z, 6, (t) => {

@@ -151,6 +151,10 @@ def corners(j, M) -> int:
     H = j.height
     if H <= ARCADED or (run := show(j)) is None:
         return 0
+    if told := j.tags.get("turrets"):  # somebody drew where they stand
+        for x, z, r in told:
+            turret(M, (x, z), min(r, 1.7), j.ground + H * .30 + 1.6, j.ground + H, .74 * H)
+        return len(told)
     a, d, n, lo, hi = run
     R, many = roofs.rings(j.poly)[0], 0
     for u, s in ((lo, 1), (hi, -1)):
@@ -185,17 +189,17 @@ def front(j, M, p, q, d, L: float, foot: float, eave: float, ground: float, stre
     low, H = foot - ground, eave - ground
     n = max(1, round(L / BAY)) if L > 2.6 else 0
     s, turn = L / max(n, 1), math.atan2(d[1], d[0])
-    arcade = H > ARCADED
-    cuts = (low, H * .30, H * .635, H) if arcade else (low, H * .44, H)  # where one floor ends and the next begins
+    arcade = H > ARCADED and bool(j.tags.get("belfried"))  # a gallery goes with a tower (Brussels, Oudenaarde); without one it stands on a closed floor (Leuven, Bruges)
+    cuts = (low, H * .30, H * .635, H) if H > ARCADED + 1.5 or arcade else (low, H * .44, H)  # where one floor ends and the next begins
     wide = min(s - 1.35, 3.1)
     if n == 0 or wide < .8:
         W.plate(shapely.box(0, low, L, H), 0, 0, BLANK)
     else:
         show = street and arcade
         deep, xs = 2.2 if show else .75, [s * (i + .5) for i in range(n)]
-        arch = min(s - .95, 3.7) if show else wide * (.6 if arcade else 1)
+        arch = min(s - .95, 3.7) if show else wide * (.6 if len(cuts) > 3 and not street else 1)
         gate = None  # the great door
-        if show and (at := door(j)) is not None and math.hypot(*((np.asarray(p) + q) / 2 - at[0])) < 1.5:
+        if street and (at := door(j)) is not None and math.hypot(*((np.asarray(p) + q) / 2 - at[0])) < 1.5:
             gate = n // 2
         rows = [(arch, .02 if show else 1.4, cuts[1] - .85)] + [(wide, y0 + .75, y1 - (.75 if y1 < H else 1.0)) for y0, y1 in zip(cuts[1:], cuts[2:])]
         for m, (w, y0, y1) in enumerate(rows):

@@ -431,13 +431,13 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
     """The building's blocks, and whether anybody measured them."""
     from . import clothhall
     f = j.family
+    if f.name == "cloth hall" and j.near and j.tags.get("cloth") and not j.tags.get("part") and (great := clothhall.roof(j, j.ground + j.height, j.height)):
+        return great, False
     if j.laser is not None:
         x, z, y, cell = j.laser
         if len(y) >= 10:
             got = roofs.measured(j.poly, x, z, y, cell, j.ground)
             return (_tented(j, y, rng) if _blurred(j, got, y) else got), True
-    if f.name == "cloth hall" and j.near and j.tags.get("cloth") and not j.tags.get("part") and (great := clothhall.roof(j, j.ground + j.height, j.height)):
-        return great, False
     if j.tags.get("guild") and j.poly.area > guilds.GREAT and (one := roofs.one_hip(j.poly, j.ground + j.height, f.pitch, 7.0)):
         return one, False
     if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
@@ -2138,6 +2138,8 @@ def raise_all(w, log) -> None:
     for key, t in stood:  # statues, fountains, town walls and towers that are no building
         if things.covered(w, t.poly, ((t.props.get("names") or {}).get("primary") or t.props.get("name")) if t.what in ("statue", "sculpture", "fountain", "obelisk", "column") else None):
             continue
+        if t.props.get("spouts") and things.buried(w, t.poly.centroid):
+            continue
         if said.get(key, {}).get("gone"):
             continue
         told_ = said.get(key, {}).get("told") or {}
@@ -2318,6 +2320,8 @@ def raise_all(w, log) -> None:
                 read = {**read, "height": read["height"] - (.9 if fam.cornice[1] > .45 else .45)}  # told to the top of the wall, which stands so much above the roof (stand)
             if read.get("height"):  # the photo saw how high it stands
                 guess, seen = read["height"], None
+            elif p.get("eaves"):  # a Gothic town hall (landmarks.town_halls): the laser saw the middle of its steep roof, and the walls end far below that
+                guess, seen, laser, p = p["eaves"], None, None, {**p, "roof_shape": None, "roof_height": None, "height": None}
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors
             seen -= 0.11 * math.sqrt(poly.area) * fam.pitch if fam.pitched >= .9 else 0  # it sees the middle of a roof
             up = max(0, round((seen - .4 - fam.gh - fam.knee) / fam.fh))

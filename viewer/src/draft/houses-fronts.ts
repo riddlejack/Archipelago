@@ -172,6 +172,7 @@ const HABITS: Record<string, [number, [Ends, number][]]> = {
   'flemish house': [0.98, [['step', 6.5], ['spout', 2], ['bell', 0.8], ['tier', 0.7]]],
   'guild house': [1, []],
   'guild house of antwerp': [1, []],
+  'guild house in brick': [1, []],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
   'town of the middle': [0.3, [['bell', 3], ['spout', 2], ['step', 2]]],
 };
@@ -396,5 +397,20 @@ export function walkway(M: Mesh, e: Edge, g: Grid, deep: number, beam: number, u
       if (Math.min(y0, y1) < beam - 0.004) for (const [o, w] of [[0.004, 1], [thick, -1]]) face(M, [P(u0, o, y0), P(u1, o, y1), P(u1, o, beam), P(u0, o, beam)], [nx * w, 0, nz * w], BLANK);
       face(M, [P(u0, 0, y0), P(u1, 0, y1), P(u1, thick, y1), P(u0, thick, y0)], [e.dx * s, -c, e.dz * s], BLANK);
     }
+  }
+}
+/** The parapet of a house of the River Plate and its like: a rail on little turned posts between piers, and a ball or a vase on some. It hides a flat roof. */
+export function balustrade(M: Mesh, e: Edge, from: number, span: number, n: number, top: number, seed: number, /** seen from so near that one looks between its posts */ close: boolean): void {
+  const nx = -e.dz, nz = e.dx, back = 0.14, at = (s: number, o = -back): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o], m = Math.max(2, Math.round(n / (span / Math.max(n, 1) < 2.4 ? 2 : 1))), w = (span - 0.3) / m, foot = top - 0.02, H = 0.72, urns = roll(seed, 211) < 0.35;
+  const block = (s: number, half: number, thick: number, y0: number, y1: number): void => { const [x, z] = at(s); M.box(x, z, e.dx, e.dz, half, thick, y0, y1, TRIM); };
+  block(from + span / 2, span / 2, 0.12, foot, foot + 0.13); block(from + span / 2, span / 2, 0.13, foot + H - 0.1, foot + H);
+  for (let i = 0; i <= m; i++) {
+    const s = from + 0.15 + i * w;
+    block(s, 0.15, 0.14, foot + 0.12, foot + H - 0.09); block(s, 0.18, 0.17, foot + H - 0.02, foot + H + 0.06);
+    if (urns) { const [x, z] = at(s); M.turned(x, z, [[0.09, foot + H + 0.05], [0.05, foot + H + 0.14], [0.16, foot + H + 0.32], [0.17, foot + H + 0.42], [0.08, foot + H + 0.5], [0.1, foot + H + 0.56], [0, foot + H + 0.7]], close ? 8 : 5); }
+    if (i === m) break;
+    if (!close) { block(s + w / 2, w / 2 - 0.15, 0.03, foot + 0.12, foot + H - 0.09); continue; }
+    const k = Math.max(2, Math.round((w - 0.3) / 0.2));
+    for (let j = 0; j < k; j++) { const [x, z] = at(s + 0.15 + ((w - 0.3) * (j + 0.5)) / k); M.turned(x, z, [[0.045, foot + 0.12], [0.07, foot + 0.27], [0.03, foot + 0.46], [0.05, foot + H - 0.09]], 4); }
   }
 }

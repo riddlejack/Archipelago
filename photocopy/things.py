@@ -1830,6 +1830,19 @@ def covered(w, shape, name: str | None = None) -> bool:
     return any(hull.intersects(shape) and much(hull) > (.35 if hull.contains(at) else .5) or hull.area < 400 and hull.distance(at) < 6 and (shape.area < 30 or hull.length ** 2 < 60 * hull.area and shape.area < 2.5 * hull.area) for hull, *_ in grounds(w))
 
 
+def buried(w, at) -> bool:
+    """Whether a floor that somebody told of lies over this point: a broad block that stands out of the ground there. The map's jets in the tank of the Taj Mahal's garden came up through the
+    marble of the platform."""
+    for t in said(w):
+        for q in t["parts"]:
+            if q.get("is") == "prism" and len(q.get("line") or []) > 2 and float(q.get("foot", 0)) + float(q.get("tall", 0)) > .3 and "at" not in q and "times" not in q:
+                line = np.asarray(q["line"], float)
+                poly = shapely.Polygon(np.column_stack(_turned(line[:, 0], line[:, 1], float(t.get("turn", 0)))) + _spot(w, t))
+                if poly.is_valid and poly.area > 40 and poly.contains(at):
+                    return True
+    return False
+
+
 def bare(w) -> list:
     """The ground of the smaller things that stand instead of the map's own, a fountain's pool among it: no lamp post is put up there."""
     return [hull for hull, _, part in grounds(w) if not part and hull.geom_type == "Polygon" and hull.area < 5000]

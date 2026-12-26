@@ -1258,7 +1258,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
               const bars = max(line(abs(fract(wx.div(0.125)).sub(0.5)).sub(0.5).mul(0.125), 0.0085, du), line(abs(fract(yg.sub(1.05).div(0.42)).sub(0.5)).sub(0.5).mul(0.42), 0.012, dv)).toVar();
               const lit3 = mix(mix(sash, vec3(0.022, 0.026, 0.03), back), mix(wood, sash, 0.5).mul(mix(float(0.62), float(1.06), slat)), boarded), glass3 = pane.mul(back).mul(oneMinus(boarded)).toVar(), barred = pane.mul(bars).mul(oneMinus(boarded)).toVar();
               const stone3 = mix(trimC, wall, 0.25).mul(mix(float(0.86), float(1.04), grime));
-              const plain3 = step(abs(f0.w.sub(18)), 0.5).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
+              const plain3 = step(abs(f0.w.sub(18)), 0.5).max(step(abs(f0.w.sub(19)), 0.5).mul(smoothstep(0.30, 0.52, dot(wall, vec3(0.21, 0.72, 0.07)))).mul(0.8)).toVar(); // (plaster is one coat over the whole house: by the pattern of its grain this one stretch stood speckled among smooth ones. Quito)
               col.assign(mix(skinC.mul(mix(float(0.88), float(1.04), grime)), wall.mul(mix(float(0.95), float(1.02), grime)), plain3));
               col.assign(mix(col, stone3, max(casing, sillS)));
               col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), mix(stone3.mul(0.5), vec3(0.012), leaf), slit), hole)); // (past the leaf one sees the side of the opening, in the shade)

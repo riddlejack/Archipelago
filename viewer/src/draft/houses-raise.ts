@@ -3,7 +3,7 @@
 import { Mesh, ACCENT, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { HAVELI, haveli } from './houses-haveli';
-import { FRAMED, PORCH, SKIRT, crowned, fronton, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
+import { FRAMED, PORCH, SKIRT, balustrade, crowned, fronton, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { beside, churchfront, westward, aisle, bays as aisles } from './houses-church';
 import { porticoed, rotunda, type Capitol } from './capitols';
 import { beacon, type Light } from './lighthouse';
@@ -19,7 +19,7 @@ import { raiseFront, type Front } from './harmonic';
 import { HOOD, belfry as known, type Belfry } from './belfries';
 import { steeple, type Crown } from './steeples';
 import { rampart, wardtower, type Ward } from './wardtowers';
-import { extra, floorsOf, hallwall, overhang, openchapel } from './moots';
+import { extra, floorsOf, hallwall, overhang, openchapel, towerwall } from './moots';
 import { pale } from './moots-heads';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
@@ -264,6 +264,7 @@ export function raise(M: Mesh, h: House): boolean {
         M.upright(mx, mz, bx, bz, from, peak[1], wallTop, kind, row, peak[0]);
       } else M.upright(ax, az, bx, bz, from, wallTop, wallTop, kind, row);
     };
+    if (h.fort?.plain && near) { towerwall(M, h, e, wallTop); continue; }
     if (h.fort?.is === 'body' && near) { hallwall(M, h, e, wallTop, footed ? 'over' : ''); continue; }
     if (h.span && !party) { put(BLANK, 0, h.foot); arcade(M, h.span.of, e, wallTop); continue; }
     // (where it stands far over the roof next door it is told of as a wall, for the pipes and small windows that such walls have: trimmings-lay.ts, `flank`)
@@ -374,6 +375,8 @@ export function raise(M: Mesh, h: House): boolean {
     const sloped = low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask && !walk && !jut[i], whole_ = sloped ? lift > 2.3 && g.floors > 0 && seenL === e.L : !!(walk || jut[i] || line || mask), across = sloped && !whole_ ? units * Math.max(1, Math.round(n / units)) : n;
     if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0) orders(M, e, whole_ ? 0 : seen0, whole_ ? e.L : seenL, g, across, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' || ends === 'tier' ? 0.6 : 0.42)] : null, h.seed, [f[22], f[21]]);
     if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0 && !line && !lift && e.L > 24) fronton(M, e, wallTop, h.seed);
+    // (two old houses of three there end in a balustrade, not in a bare edge. Buenos Aires)
+    if (street && n && k.family === 'river plate house' && !peak && !h.hung && !h.span && e.beside < wallTop + 0.3 && e.L > 3.5 && off < 260 && g.floors < 4 && roll(h.seed, 210) < 0.66) balustrade(M, e, 0, e.L, n, wallTop, h.seed, off < 85);
     if (street && n && HAVELI.test(k.family) && !h.hung && !e.wet && !walk && e.L > 2.2 && off < 420) haveli(M, e, seen0, seenL, g, n, f[20], f[21], f[22], wallTop, low === 1, e.gap > 6 ? Math.max(e.room, 1.05) : e.room, h.seed, off);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
@@ -430,7 +433,7 @@ export function raise(M: Mesh, h: House): boolean {
   if (h.fort && near) for (const clock of [false, true]) {
     M.begin();
     const c = pale(M, h, top, h.fort.hall, h.fort.bells, h.fort.is === 'tower' && h.fort.toothed && !h.fort.plain ? headOf(h.fort) : undefined, h.ground + h.fort.tip, clock);
-    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; } if (!c.brick) { q[3] = 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
+    if (c) { const q = Float32Array.from(f); for (const i of [0, 1, 2]) { q[i] = q[44 + i] = c.wall[i]; q[8 + i] = c.trim[i]; q[4 + i] = 0.5 * c.wall[i]; if (c.sheet) q[16 + i] = c.sheet[i]; } if (!c.brick) { q[3] = c.bare ? 18 : 19; q[56] = q[57] = q[58] = q[59] = 0; } q[33] = Math.max(top, h.ground + h.fort.tip); q[48] = 0.12; M.end(q, h.base, q[33]); }
   }
   if (!footed) return stands;
   // (its foot is of another stone, and a house here is of one: so it is a house of its own)

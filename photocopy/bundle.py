@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floodlight, floor, folk, geo, geysers, lanes, library, life, marvels, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floodlight, floor, folk, geo, geysers, lanes, library, life, marvels, oldtowns, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -245,6 +245,8 @@ def _paving(w: World, W: Writer) -> dict | None:
         out["squares"] = dict(points=len(points), at=W.bin("p_squares", _near(points)), index=W.bin("p_squares_i", tri))
     if (over := things.treads(w)) is not None:
         out["floors"] = W.bin("p_floors", over)
+    if drains := w.data.get("drains"):
+        out["drains"] = drains
     if mats := w.data.get("mats"):
         out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
     if (studs := w.data.get("studs")) and studs[1]:
@@ -484,6 +486,8 @@ def _told(w: World, W: Writer, title: str | None, ident: str | None, photos: lis
     doc["look"] = w.look
     if (year := buildings.era(w)) < 2000:
         doc["era"] = year
+    if oldtowns.old(w.frame.lat, w.frame.lon):
+        doc["old"] = True
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     if w.data.get("in_the_way"):  # where a thing told in parts leaves nobody room (things.py)

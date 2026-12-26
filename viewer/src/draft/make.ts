@@ -42,6 +42,7 @@ import { pack, packed } from './parcel';
 import { vines, wine as vinous } from './vineyards';
 import { spiky, whole } from './raster';
 import { below, hidden, vista, mountains } from './vistas';
+import { follow, sink, type Sunk } from './sink';
 import { lidded, water } from './water';
 import { yards } from './yards';
 
@@ -202,7 +203,7 @@ function seenIn(tops: Top[], all: Shape[], frame: Frame): void {
       const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1);
       if (d < off) { off = d; best = s; }
     }
-    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
+    if (best) { const low = Number(best.props.min_height) || 0; delete best.props['@measured']; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
   }
 }
 
@@ -430,7 +431,7 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
     if (!t?.bodies) return k;
     // (the pickups and the great black SUVs there are to draw are America's: two in front made Melbourne and Buenos Aires look like Texas. Elsewhere people drive the small ones)
     if (!south && !/^(US|CA|MX|AE|SA|QA|KW|BH|OM)$/.test(k.cc)) {
-      const slim = (b: typeof t.bodies): typeof t.bodies => { const { pickup = 0, suv = 0, ...rest } = b as Record<string, number>; return { ...rest, pickup: 0.12 * pickup, suv: 0.2 * suv, suv_small: (rest.suv_small ?? 0) + 0.8 * suv + 0.3 * pickup, hatch: (rest.hatch ?? 0) + 0.58 * pickup } as typeof t.bodies; };
+      const slim = (b: typeof t.bodies): typeof t.bodies => { const { pickup = 0, suv = 0, ...rest } = b as Record<string, number>; if (/^pe-(cusco|arequipa)-old/.test(k.id)) delete rest.rickshaw; /* (mototaxis are kept out of the middle of both) */ return { ...rest, pickup: 0.12 * pickup, suv: 0.2 * suv, suv_small: (rest.suv_small ?? 0) + 0.8 * suv + 0.3 * pickup, hatch: (rest.hatch ?? 0) + 0.58 * pickup } as typeof t.bodies; };
       return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: slim(t.bodies), bodies_open: slim(t.bodies_open) } } };
     }
     if (!us && !south) return k;
@@ -485,7 +486,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** the same, where the photo is still being looked at: the houses wait for it, and all else is made meanwhile */ later?: Promise<Top[]>; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half; making = true;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
@@ -630,7 +631,15 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const free = (s: Shape): boolean => !instead(hand, s.p[0]);
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building).filter(free)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
+  // (what a street took away beside a pool or a brook, the water in it follows: sink.ts)
+  let sunk: Sunk | null = null;
+  const dug = (H.lands[0].h as Float32Array).slice(), lying = (trod: () => Uint8Array): void => {
+    const { bodies, stillLevel, wet: [on] } = wet.held;
+    if (!on || !stillLevel[0]) return;
+    sunk = sink(bodies.filter((b) => !b.sea && !b.twice).flatMap((b) => b.parts.filter((q) => q.ring === 0).map(({ p }) => ({ p, runs: b.runs, pool: b.kind === 'pool', area: b.area, level: b.level, thin: b.thin ?? 99 }))), H.lands[0], dug, on, stillLevel[0], trod());
+    if (sunk && plot.shore) { const { down } = sunk; plot.shore.level = plot.shore.level.map((y, o) => y - down[o]); }
+  };
+  const way = await roads(plot, { lying, level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
   const { sat, around, begun } = await skied, sats = [sat, sat];
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
@@ -641,7 +650,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   step({ part: 'houses', done: 0.1 });
   const skies = tall ?? skyline(await beyond, map.building).filter(free), feet = { h: H.lands[0].h as Float32Array, yards: plot.yards };
   if (!tall) void o.lend('stand', lots(skies)).catch(() => null);
-  const raising = o.lend('raise', feet).catch(async () => { await o.lend('stand', lots(skies)); return o.lend('raise', feet); }); // (once more, if whoever had begun with them has let go)
+  const stands = async (): ReturnType<typeof raise_> => { await o.lend('stand', lots(skies)); return raise_(); }, raise_ = () => o.lend('raise', feet);
+  // (what a photo shows of them may come only now: then they are begun with once more)
+  const raising = (o.later ?? Promise.resolve([])).then((seen) => { if (!seen.length) return raise_().catch(stands); seenIn(seen, [...map.building, ...(map.building_part ?? [])], frame); return stands(); }); // (once more, too, if whoever had begun with them has let go)
   raising.catch(() => null);
   step({ part: 'ground', done: 0.1 });
   const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1, await begun);
@@ -650,6 +661,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const strewn = near.classes[0].slice(); // (the trees need not wait to hear of the yards)
   Object.assign(files, near.files); mark('near');
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
+  if (sunk && rest.water.files['w_pos.gzb']) follow(rest.water.files['w_pos.gzb'] as Float32Array, rest.water.files['w_body.gzb'] as Uint8Array, rest.water.doc.water!.bodies, sunk, H.lands[0].n, H.lands[0].half);
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
   // (the blocks past the near mile look like the houses in it, and stand on ground that is as it will be)
@@ -733,7 +745,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
   if (over && over.score! > 1.6) others.splice(over.score! > (/^(Along|Before) /.test(over.name) ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
-  const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
+  const great = !!falling && falling.score! > 9 && best?.score !== 30 /* (whoever asked for Neuschwanstein is not set down under the fall behind it) */, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
   if (views[0] && !views[0].great && !great) Object.assign(views[0], lookedAt(plot, views[0]));
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !(main && great)) {

@@ -1,16 +1,5 @@
 [
   {
-    "name": "front-dumbo",
-    "lat": 40.7029,
-    "lon": -73.9896,
-    "more": [
-      "--title=Dumbo",
-      "--when=2025-06-12T15:50",
-      "--bearing=0",
-      "--stand=40.703067,-73.989595"
-    ]
-  },
-  {
     "name": "front-sample-gates",
     "lat": 39.16654,
     "lon": -86.52657,
@@ -122,6 +111,17 @@
       "--when=2026-05-20T17:00",
       "--bearing=314",
       "--stand=48.85513,2.2995"
+    ]
+  },
+  {
+    "name": "front-dumbo",
+    "lat": 40.7029,
+    "lon": -73.9896,
+    "more": [
+      "--title=Dumbo",
+      "--when=2025-06-12T15:50",
+      "--bearing=0",
+      "--stand=40.703067,-73.989595"
     ]
   }
 ]

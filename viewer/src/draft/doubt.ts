@@ -28,7 +28,9 @@ export function doubtful(map: Plot['map']): Shape[] {
     if ((!q.told && q.area > 25) || (q.told > 4 && q.told > 1.6 * Math.sqrt(q.area)) || open.some((s) => within(s.p, q.x, q.z)) || wet.some((s) => within(s.p, q.x, q.z))) gone.add(q.s);
   }
   const stumps = all.filter((q) => q.area < STUMP && !q.told && Math.hypot(q.x, q.z) < 700);
-  if (stumps.length >= MANY) for (const q of all) if (q.area < WALL && !q.told && !gone.has(q.s) && !/^(roof|toilets|kiosk|shed|garage|garages|hut|service|bungalow|house|residential)$/.test(String(q.s.props.class ?? ''))) {
+  // (and among them the floor of a temple: beside the Parthenon stood three storeys of flats with their washing out, on Athena's old one)
+  const temple = (q: Spot): boolean => q.area < 1500 && !q.s.props.class && /\btemp(le|el|io|lo)\b/i.test(`${q.s.props['@name'] ?? ''} ${q.s.props.names ?? ''}`);
+  if (stumps.length >= MANY) for (const q of all) if ((q.area < WALL || temple(q)) && !q.told && !gone.has(q.s) && !/^(roof|toilets|kiosk|shed|garage|garages|hut|service|bungalow|house|residential)$/.test(String(q.s.props.class ?? ''))) {
     let n = 0;
     for (const o of stumps) if (Math.abs(o.x - q.x) < ROUND && Math.abs(o.z - q.z) < ROUND) n++;
     if (n >= MANY) { gone.add(q.s); old.push(q.s); }
@@ -45,7 +47,7 @@ export function ruins(old: Shape[], plot: Plot, draw: Quad): void {
     let p = Array.from({ length: s.p[0].length / 2 }, (_, i) => [s.p[0][i * 2], s.p[0][i * 2 + 1]]);
     const n = p.length;
     if (Math.hypot(p[0][0] - p[n - 1][0], p[0][1] - p[n - 1][1]) < 0.02) p.pop();
-    const across = Math.sqrt(area / Math.PI), low = plot.ground(x, z), high = column ? (own > 0.9 ? 9 + 3 * dice(s.id, 'tall') : own > 0.6 ? 2 + 2.6 * dice(s.id, 'tall') : 0.4 + 0.9 * own) : 0.5 + 2.2 * own * own;
+    const across = Math.sqrt(area / Math.PI), low = plot.ground(x, z), high = column ? (own > 0.9 ? 9 + 3 * dice(s.id, 'tall') : own > 0.6 ? 2 + 2.6 * dice(s.id, 'tall') : 0.4 + 0.9 * own) : area > WALL ? 0.35 + 0.5 * own : 0.5 + 2.2 * own * own;
     const post = (r0: number, r1: number, a: number, b: number): void => { const m = 12, at = (r: number, k: number, y: number): number[] => { const t = (k / m) * 2 * Math.PI; return [x + r * Math.cos(t), y, z + r * Math.sin(t)]; }; for (let k = 0; k < m; k++) { const f = (e: number): number[] => { const t = (e / m) * 2 * Math.PI; return [Math.cos(t), 0, Math.sin(t)]; }; draw([at(r0, k, a), at(r1, k, b), at(r1, k + 1, b), at(r0, k + 1, a)], -1e4, STONE, tint, 0, [f(k), f(k), f(k + 1), f(k + 1)]); draw([[x, b, z], [x, b, z], at(r1, k + 1, b), at(r1, k, b)], -1e4, STONE, tint); } };
     if (column) {
       const r = Math.min(0.75, Math.max(0.28, across * 0.8));

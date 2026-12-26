@@ -59,7 +59,7 @@ const streetWords = (s: string): string[] => loose(s).split(' ').map((w) => SHOR
 function core(words: string[]): string[] { const c = words.filter((w) => !WAYS.test(w)); return c.length ? c : words; }
 
 /** What stands on a square for three weeks of the year, or has a tower instead of a shop window, though a map has it as a gallery or a place for music: "Prague Easter Market" stood over the door of a kiosk, beside "Old City Hall". */
-const NO_SHOP = /\b(easter|christmas|xmas|flea|farmers'?|weekly) market\b|(weihnachts|oster|floh|wochen)markt|march(é|e) (de no(ë|e)l|aux puces)|mercat(o|ini?) di natale|mercad(o|illo) de navidad|jarmar(k|ek)|^((the|old|new|altes|neues|stary|nowy|star(á|a)|nov(á|a)|starom(ě|e)stsk(á|a)) )?((city|town) hall|rathaus|ratusz|radnice|h(ô|o)tel de ville|stadhuis|ayuntamiento|municipio)( .{0,14})?$/iu;
+const NO_SHOP = /\b(easter|christmas|xmas|flea|farmers'?|weekly) market\b|(weihnachts|oster|floh|wochen)markt|march(é|e) (de no(ë|e)l|aux puces)|mercat(o|ini?) di natale|mercad(o|illo) de navidad|jarmar(k|ek)|^((the|old|new|altes|neues|stary|nowy|star(á|a)|nov(á|a)|starom(ě|e)stsk(á|a)) )?((city|town) hall|rathaus|ratusz|radnice|h(ô|o)tel de ville|stadhuis|ayuntamiento|municipio)( .{0,14})?$|^torr[ei] (?!.*(bar\b|caf|risto|pizz|osteri|trattori|gelat))/iu; // (a tower is a sight or somebody's rooms)
 /** companies' ends, and what no board says */
 const FORM = /\b(inc|incorporated|llc|l l c|ltd|limited|corp|corporation|pvt|gmbh|mbh|ug|ohg|kg|gbr|e k|sarl|sas|sasu|eurl|sci|bv|b v|vof|v o f|nv|sp z o o|spolka|ltda|eireli|me|epp|s a|srl|llp|plc|co)\.?$/i;
 /** How alike two names are to whoever stands before the shop: the same words but for what kind of shop it is. */
