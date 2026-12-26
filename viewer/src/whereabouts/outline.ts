@@ -20,16 +20,24 @@ function edges(px: Uint8ClampedArray, w: number, h: number): Float32Array {
 
 /** The edge by itself. `NaN` where a column has no sky at its top. `along`: a row for each column that somebody has pointed at (NaN: nothing there); then the edge is
  *  looked for only close by it. */
-export function skylineOf(px: Uint8ClampedArray, w: number, h: number, along?: ArrayLike<number>): Float32Array {
+export function skylineOf(px: Uint8ClampedArray, w: number, h: number, along?: ArrayLike<number>, /** the first edge below the sky, however faint, and not the strongest */ faint = true): Float32Array {
   const g = edges(px, w, h), cost = new Float32Array(w * h), from = new Int16Array(w * h), out = new Float32Array(w);
   // the sky's own grain counts for nothing: what goes on is measured against the photo's stronger edges
   const some = g.filter((_, i) => i % 97 === 0).sort(), mean = Math.max(1, some[Math.floor(some.length * 0.75)]);
   // what a column pays for ending the sky at a row: all that goes on above it, less the edge itself
   for (let x = 0; x < w; x++) for (let y = 0, sum = 0; y < h; y++) { const v = Math.min(8, g[y * w + x] / mean); cost[y * w + x] = sum * 0.12 - v * 1.5 + (y / h) * 1.5; sum += Math.max(0, v - 0.8); }
-  const band = Math.max(6, h * 0.035);
-  if (along) for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-    const off = Math.abs(y - along[x]) / band, v = Math.min(8, g[y * w + x] / mean);
-    cost[y * w + x] = off === off ? (off > 1 ? 1e4 * off : 1.5 * off * off - v * 1.5) : 0;
+  // Near a line that somebody pointed at: the first edge below the clean sky, however faint, and not the stronger ones of snow and rock below it; or, where thin cloud
+  // lies on the hills, just the strongest. Which is right shows only on the land.
+  if (along) {
+    const band = Math.max(6, h * 0.03), sky: number[] = [];
+    for (let x = 0; x < w; x += 3) for (let y = Math.max(2, Math.floor(along[x] - 3 * band)); y < along[x] - 1.5 * band; y += 2) sky.push(g[y * w + x]);
+    const grain = Math.max(0.35, sky.sort((a, b) => a - b)[Math.floor(sky.length * 0.6)] ?? 1);
+    const top = Float32Array.from({ length: w }, (_, x) => { let m = 0; for (let y = Math.max(0, Math.ceil(along[x] - band)); y < Math.min(h, along[x] + band); y++) m = Math.max(m, g[y * w + x]); return m; });
+    for (let x = 0; x < w; x++) for (let y = 0, sum = 0; y < h; y++) {
+      const off = (y - along[x]) / band, e = g[y * w + x], v = faint ? Math.min(3, Math.max(0, e - 2 * grain) / Math.max(3 * grain, 0.2 * top[x])) : Math.min(8, e / mean);
+      cost[y * w + x] = off === off ? (Math.abs(off) > 1 ? 1e4 * Math.abs(off) : 1.2 * off * off - v * 1.5 + (faint ? 0.35 * sum : 0)) : 0;
+      if (off > -1) sum += v;
+    }
   }
   const reach = Math.max(3, Math.round(h / 60)), a = new Float32Array(h), b = new Float32Array(h);
   for (let y = 0; y < h; y++) a[y] = cost[y * w];
@@ -47,8 +55,8 @@ export function skylineOf(px: Uint8ClampedArray, w: number, h: number, along?: A
 }
 
 /** The photo's outline (its pixels as a canvas gives them), with how much each stretch of it can be trusted. */
-export function outlineOf(px: Uint8ClampedArray, w: number, h: number, skyline?: ArrayLike<number> | null): Outline {
-  const row = skyline ? Float32Array.from(skyline) : skylineOf(px, w, h), g = edges(px, w, h), near = Math.max(3, Math.round(h / 70)), half = Math.max(w, h) / 2, n = Math.min(POINTS, w);
+export function outlineOf(px: Uint8ClampedArray, w: number, h: number, skyline?: ArrayLike<number> | null, /** rows it may still be moved by, to the sharpest edge */ near = Math.max(3, Math.round(h / 70))): Outline {
+  const row = skyline ? Float32Array.from(skyline) : skylineOf(px, w, h), g = edges(px, w, h), half = Math.max(w, h) / 2, n = Math.min(POINTS, w);
   const at = new Float32Array(w).fill(NaN), sharp = new Float32Array(w), x = new Float32Array(n), y = new Float32Array(n), t = new Float32Array(n);
   for (let c = 0; c < w; c++) {
     if (!(row[c] >= 2 && row[c] < h - 3)) continue;
@@ -75,11 +83,12 @@ export type Stretch = [number, number];
 export function only(o: Outline, land: Stretch[]): Outline {
   return { ...o, w: o.w.map((w, i) => { const at = (i + 0.5) / o.w.length; return land.some(([a, b]) => at >= a && at <= b) ? w : 0; }) };
 }
-/** Lines that somebody traced along the far land by eye (shares of the photo's width and height, each a stretch of its own), moved to the edge they meant. */
-export function traced(px: Uint8ClampedArray, w: number, h: number, lines: [number, number][][]): Outline {
+/** Lines that somebody traced along the far land by eye (shares of the photo's width and height, each a stretch of its own), moved to the edge they meant: the first faint
+ *  one, or (`faint` false) the strongest. */
+export function traced(px: Uint8ClampedArray, w: number, h: number, lines: [number, number][][], faint = true): Outline {
   const row = new Float32Array(w).fill(NaN);
   for (const l of lines) { const s = [...l].sort((a, b) => a[0] - b[0]); for (let k = 1; k < s.length; k++) for (let x = Math.max(0, Math.ceil(s[k - 1][0] * w)); x < w && x <= s[k][0] * w; x++) row[x] = (s[k - 1][1] + ((s[k][1] - s[k - 1][1]) * (x / w - s[k - 1][0])) / Math.max(1e-6, s[k][0] - s[k - 1][0])) * h; }
-  const o = outlineOf(px, w, h, skylineOf(px, w, h, row));
+  const o = outlineOf(px, w, h, skylineOf(px, w, h, row, faint), faint ? 2 : undefined);
   return { ...o, w: o.w.map((v) => (v ? Math.max(0.5, v) : 0)) };
 }
 /** The share of the width an outline speaks for. */

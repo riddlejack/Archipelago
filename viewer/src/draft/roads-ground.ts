@@ -45,6 +45,9 @@ type Laid = { q: Way; step: number; p: [number, number][]; r: [number, number][]
 /** How steeply a street may lean where another climbs across it, and where one only comes into it from the side; and how fast a lane is brought to the
  *  height of the street it meets. */
 const LEAN = 0.16, SIDE = 0.07, RAMP = 0.06;
+/** Metres of height between two that meet, from which on one runs over the other; and between two that run on side by side, from which on one lies above the other along a wall.
+ *  (A lane on a quay by the Eiffel Tower sank to the road into the tunnel beside it, by up to five metres.) */
+const OVER = 3, APART = 1.5;
 
 /** Where streets meet, the ground is one plane: each leans as the other climbs. (Each lying level across itself, the corner between two that climb had
  *  half the height of both, and the street that ran on fell off the broad one's edge in a step.) What is narrower is then brought up or down to the
@@ -61,7 +64,7 @@ export function crossings(laid: Laid[]): void {
         const l = at.get(key(x + dx, z + dz));
         if (l) for (let e = 0; e < l.length; e += 2) if (l[e] !== w) {
           const [ax, az] = laid[l[e]].p[l[e + 1]], d = Math.hypot(ax - x, az - z), was = last.get(l[e]);
-          if (d > 1.7) continue;
+          if (d > 1.7 || Math.abs(laid[l[e]].up[l[e + 1]] - b.up[i]) > OVER) continue;
           if (was && i - was.i < 7) { if (d < was.d) { was.i = i; was.k = l[e + 1]; was.d = d; } } else { const m = { i, a: l[e], k: l[e + 1], d }; last.set(l[e], m); out.push(m); }
         }
       }
@@ -109,8 +112,19 @@ export function crossings(laid: Laid[]): void {
       for (const e of [-1, 1]) {
         let i = m.i, more = 0, any = false;
         c = m.k;
-        for (; i >= 0 && i < n; i += e) { const y = high(i); if (y === null) break; more = y - b.up[i]; any = true; if (i !== m.i || e > 0) { sum[i] += more * 50; all[i] += 50; } }
+        const mouth = (a.q.half + MOUTH) / b.step, told: number[] = [];
+        let apart = false;
+        for (; i >= 0 && i < n; i += e) {
+          const y = high(i);
+          if (y === null) break;
+          if ((apart = Math.abs(y - b.up[i]) > APART && told.length > mouth)) break;
+          told.push(y - b.up[i]); any = true;
+        }
         if (!any) continue;
+        // (they run on side by side, but on two levels: it is let go where they begin to part)
+        if (apart) while (told.length - 1 > mouth && Math.abs(told[told.length - 1]) > APART / 3) { told.pop(); i -= e; }
+        told.forEach((v, c) => { if (c || e > 0) { sum[m.i + c * e] += v * 50; all[m.i + c * e] += 50; } });
+        more = told[told.length - 1];
         const far = Math.min(40, Math.max(8, Math.abs(more) / RAMP));
         for (let c = 1; i >= 0 && i < n && c * b.step < far; i += e, c++) { const f = ease((c * b.step) / far); sum[i] += more * f; all[i] += f; }
       }
@@ -120,7 +134,7 @@ export function crossings(laid: Laid[]): void {
   // Two that are as broad as each other give way to neither, and one of them may have been brought to a third since: where they meet, they meet half-way. (Two that forked lay a metre apart, with a heap between them. With more than that between two, one runs above the other along a wall.)
   for (let round = 0; round < 2; round++) for (const [w, b] of laid.entries()) if (drives(b)) for (const m of meets[w]) {
     const a = laid[m.a], more = a.up[m.k] - b.up[m.i];
-    if (m.a < w || Math.abs(more) < 0.05 || Math.abs(more) > 1.5 || might(b.q) < a.q.half - 0.8 || might(a.q) < b.q.half - 0.8) continue;
+    if (m.a < w || Math.abs(more) < 0.05 || Math.abs(more) > APART || might(b.q) < a.q.half - 0.8 || might(a.q) < b.q.half - 0.8) continue;
     const far = Math.min(40, Math.max(8, Math.abs(more) / 2 / RAMP));
     for (const [q, at, by] of [[a, m.k, -more / 2], [b, m.i, more / 2]] as const) for (let i = Math.max(0, Math.ceil(at - far / q.step)); i < q.up.length && (i - at) * q.step < far; i++) q.up[i] += by * ease((Math.abs(i - at) * q.step) / far);
   }
@@ -180,7 +194,7 @@ function opened(h: Float32Array, n: number, r: number): Float32Array {
 }
 
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>, walk: Map<Way, number>, loose: boolean): Uint8Array<ArrayBuffer> {
+function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>, walk: Map<Way, number>, loose: boolean, wet: Uint8Array | null): Uint8Array<ArrayBuffer> {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), less = new Float32Array(n * n), few = new Float32Array(n * n), told = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
@@ -263,10 +277,15 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
   for (const o of lone) h[o] = goal[o];
   if (!houses.length) return new Uint8Array(0);
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
-  const thick = roof.slice(), even = h.slice() as Float32Array;
-  blur(thick, n, Math.round(9 / cell)); blur(even, n, Math.round(6 / cell));
+  const thick = roof.slice(), even = h.slice() as Float32Array, over = Math.round(6 / cell);
+  blur(thick, n, Math.round(9 / cell));
+  // (the bed of a river has no say in how high its quay lies: York's street along the Ouse sank half a meter between the walk and the houses, and its cobbles hung in there like a cloth)
+  const dry = wet && Float32Array.from(wet, (v) => (v ? 0 : 1));
+  if (dry) for (let o = 0; o < n * n; o++) even[o] *= dry[o];
+  blur(even, n, over);
+  if (dry) { blur(dry, n, over); for (let o = 0; o < n * n; o++) even[o] = dry[o] > 0.05 ? even[o] / dry[o] : h[o]; }
   // (and a heap no broader than a few steps is no hill: a wall, the edge of a terrace, half a house the survey forgot to take away. In Grindelwald one stood before a shop's window)
-  const flat = opened(h, n, Math.round(2.5 / cell));
+  const flat = opened(wet ? h.map((y, o) => (wet[o] ? Math.max(y, even[o]) : y)) : h, n, Math.round(2.5 / cell));
   for (let o = 0; o < n * n; o++) if (thick[o] > 0.05 && h[o] > flat[o] + 0.35) h[o] += (flat[o] + 0.35 - h[o]) * Math.min(1, (thick[o] - 0.05) / 0.08) * (1 - near[o] * near[o]);
   for (let o = 0; o < n * n; o++) if (thick[o] > 0.08) {
     const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
@@ -296,14 +315,14 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
 }
 
 /** All that hangs on, fit to be sent to another worker (helper.ts), for the kerbs are drawn meanwhile. `ways`: first the `low` carriageways, then who goes on foot; `lands`: the near square and the one round it. */
-export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array; walk: number })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][]; /** a village of houses that stand each by itself, and no old town, whose lanes run right along the walls */ loose: boolean }
+export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array; walk: number })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][]; /** a village of houses that stand each by itself, and no old town, whose lanes run right along the walls */ loose: boolean; /** the near square's water */ wet: Uint8Array | null }
 /** ... and what comes back: the near square's heights, and the cells in which a square was laid. */
 export interface Level extends Sway { h: Float32Array<ArrayBuffer>; laid: Uint8Array<ArrayBuffer> }
-export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], wide: number, loose: boolean): LevelAsk =>
-  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town, walk: kerbed ? (WALK[cls] ?? 2.6) * wide + 0.8 : 0 })), low: low.length, lands: lands.slice(0, 2), houses, squares, loose });
-export async function levelOf({ ways, low, lands, houses, squares, loose }: LevelAsk): Promise<Level> {
+export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], wide: number, loose: boolean, wet: Uint8Array | null = null): LevelAsk =>
+  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town, walk: kerbed ? (WALK[cls] ?? 2.6) * wide + 0.8 : 0 })), low: low.length, lands: lands.slice(0, 2), houses, squares, loose, wet });
+export async function levelOf({ ways, low, lands, houses, squares, loose, wet }: LevelAsk): Promise<Level> {
   // (done by the maker itself, it is not to alter the ground before that is asked for)
-  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s), new Map(all.map((q, i) => [q, ways[i].walk])), loose);
+  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s), new Map(all.map((q, i) => [q, ways[i].walk])), loose, wet);
   return { ...s, h: near.h, laid };
 }
 
@@ -327,6 +346,40 @@ export function even(lanes: number[][][], land: Land, ground: Plot['ground'], sa
     }
   }
   for (const [o, [y, w, t]] of sum) { const more = y / w - h[o]; h[o] += more * t * t * (3 - 2 * t) * Math.min(1, Math.max(0, (5 - Math.abs(more)) / 2)); }
+}
+
+/** How far each way the straightedge reaches, in cells, how often it goes over the whole, and how far it may move a stone in all. */
+const REACHES = 3, ROUNDS = 4, FAR = 0.45;
+/** Stones are laid by a line: over a few steps a paved street is as good as flat, however it climbs. Where lanes meet and squares begin, each laid by a rule of its own, the
+ *  ground was left in waves a hand high, and the joints ran over them like the weave of a cloth. Each cell of `mine` goes to the plane through those about it; one
+ *  marked 2 stays as it is, but has its say. What lies more than a bank higher or lower has none. */
+export function raked({ h, n }: Land, mine: Uint8Array): void {
+  const was = h.slice(), R = REACHES, off: number[] = [], g: number[] = [], di: number[] = [], dj: number[] = [], most: number[] = [];
+  for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j); if (d < R + 0.5) { off.push(j * n + i); di.push(i); dj.push(j); g.push(1 - (d / (R + 0.7)) ** 2); most.push(0.3 + 0.3 * d); } }
+  const cells = new Int32Array(n * n); let many = 0;
+  for (let j = R; j < n - R; j++) for (let i = R; i < n - R; i++) if (mine[j * n + i] === 1) cells[many++] = j * n + i;
+  const to = new Float32Array(many), size = off.length;
+  for (let k = 0; k < ROUNDS; k++) {
+    for (let c = 0; c < many; c++) {
+      const o = cells[c], y = h[o]; let w = 0, x = 0, z = 0, xx = 0, zz = 0, xz = 0, v = 0, vx = 0, vz = 0;
+      for (let q = 0; q < size; q++) {
+        const e = o + off[q];
+        if (!mine[e]) continue;
+        const d = h[e] - y;
+        if (d > most[q] || d < -most[q]) continue;
+        const f = g[q], fi = f * di[q], fj = f * dj[q];
+        w += f; x += fi; z += fj; xx += fi * di[q]; zz += fj * dj[q]; xz += fi * dj[q]; v += f * d; vx += fi * d; vz += fj * d;
+      }
+      // (how high the plane that fits them best is over the cell itself)
+      const a = xx * zz - xz * xz, b = x * zz - z * xz, r = x * xz - z * xx, det = w * a - x * b + z * r;
+      const more = det > 0.02 * w * w * w ? (v * a - vx * b + vz * r) / det : 0;
+      to[c] = Math.min(was[o] + FAR, Math.max(was[o] - FAR, y + more));
+    }
+    // (what lies even already is not gone over again)
+    let left = 0;
+    for (let c = 0; c < many; c++) { const o = cells[c], more = to[c] - h[o]; h[o] = to[c]; if (more > 0.002 || more < -0.002) cells[left++] = o; }
+    many = left;
+  }
 }
 
 /** What a road is made of, where the map says or by what such roads are: a drive with one way in and another out is no farm track. */

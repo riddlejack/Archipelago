@@ -87,7 +87,14 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
         return [], [], [], 0
     from . import marvels
     seen, stands, floats, lines, planks, more, gone = set(), [], [], [], [], [], set()
-    wet = shapely.STRtree(water_)
+    tree, all_ = shapely.STRtree(water_), np.array(water_, object)
+    shapely.prepare(all_)
+
+    def over(g) -> np.ndarray:
+        """Which of the waters `g` meets. (The tree asks with `g` made ready, not the water: each pier then walked every shore of a sea with a thousand islands.)"""
+        k = tree.query(g)
+        return k[shapely.intersects(all_[k], g)]
+
     for r in ("near", "mid"):
         for f in w.data[r].get("infrastructure", []):
             c, k = f.props.get("class"), f.props.get("id") or id(f)
@@ -96,16 +103,16 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
             seen.add(k)
             if f.geom.geom_type in ("LineString", "MultiLineString"):
                 lines.append(f.geom.buffer(4))
-                if r == "near" and c == "pier" and f.geom.geom_type == "LineString" and LONG[0] < f.geom.length < LONG[1] and len(wet.query(f.geom, "intersects")):
+                if r == "near" and c == "pier" and f.geom.geom_type == "LineString" and LONG[0] < f.geom.length < LONG[1] and len(over(f.geom)):
                     planks.append(f.geom.buffer(2.5, cap_style="flat"))
-            elif f.geom.area > 12 and f.geom.geom_type in ("Polygon", "MultiPolygon") and len(wet.query(f.geom, "intersects")):
+            elif f.geom.area > 12 and f.geom.geom_type in ("Polygon", "MultiPolygon") and len(over(f.geom)):
                 q, floating = shapely.make_valid(f.geom), _tag(f, "floating") == "yes"
                 if marvels.gone(w, q):  # (the way to the Golden Temple is part of it)
                     lines.append(q.buffer(4))
                     gone.add(id(f))
                     continue
                 wide = 2 * q.area / q.length
-                if c != "quay" and wide < (NARROW[1] if floating else NARROW[0]) and max(q.intersection(water_[i]).area for i in wet.query(q, "intersects")) > .5 * q.area:
+                if c != "quay" and wide < (NARROW[1] if floating else NARROW[0]) and max(q.intersection(water_[i]).area for i in over(q)) > .5 * q.area:
                     if r == "near":
                         for n, (ln, half) in enumerate(s for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" for s in _spine(p, 2 * p.area / p.length)):
                             more.append(replace(f, geom=ln, props={**f.props, "id": f"{k}/{n}", "class": "pier", "half": half}))
@@ -120,12 +127,12 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
         flags = {v for q in (f.props.get("road_flags") or []) for v in q.get("values") or []}
         if f.geom.geom_type != "LineString" or f.props.get("subtype") != "road" or flags & {"is_bridge", "is_tunnel", "is_covered"} or f.props.get("class") == "track":
             continue
-        for k in wet.query(f.geom, "intersects"):
+        for k in over(f.geom):
             if not still[k]:
                 continue
-            over = f.geom.intersection(water_[k])
-            over = over if under is None else over.difference(under)
-            for i, q in enumerate(getattr(over, "geoms", [over])):
+            out = f.geom.intersection(water_[k])
+            out = out if under is None else out.difference(under)
+            for i, q in enumerate(getattr(out, "geoms", [out])):
                 if q.geom_type != "LineString" or not 9 < q.length < 400:
                     continue
                 half = max(1.0, surface.width_of(f) / 2)

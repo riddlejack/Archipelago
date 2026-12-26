@@ -70,11 +70,14 @@ function blocks(shapes: Shape[], reach: number): Block[] {
     if (!whole.to) guess.push(whole);
   }
   // what nobody told: as high as the houses round it that are about as large, or what such a house usually has
-  const cells = new Map<string, Block[]>(), W = 140;
+  const cells = new Map<string, Block[]>(), W = 140, built = new Map<string, number>(), C = 60;
+  // (and where hardly any is told: a quarter that is mostly roofs has streets of four floors and more, one of gardens has not)
+  if (guess.length) for (const b of out) if (b.from < 1) { const k = `${Math.floor(b.rings[0][0] / C)} ${Math.floor(b.rings[0][1] / C)}`; built.set(k, (built.get(k) ?? 0) + b.area); }
+  const cover = (x: number, z: number): number => { let a = 0; for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) a += built.get(`${Math.floor(x / C) + p} ${Math.floor(z / C) + q}`) ?? 0; return a / (9 * C * C); };
   for (const b of out) if (b.sure && !b.far && b.from < 1) { const k = `${Math.floor(b.rings[0][0] / W)} ${Math.floor(b.rings[0][1] / W)}`, l = cells.get(k); if (l) l.push(b); else cells.set(k, [b]); }
   for (const b of guess) {
     const [x, z] = b.rings[0], i = Math.floor(x / W), j = Math.floor(z / W), near = [-1, 0, 1].flatMap((q) => [-1, 0, 1].flatMap((p) => cells.get(`${i + p} ${j + q}`) ?? [])).filter((k) => Math.hypot(k.rings[0][0] - x, k.rings[0][1] - z) < W && k.area > 0.5 * b.area && k.area < 2 * b.area).map((k) => k.to).sort((p, q) => p - q);
-    b.to = near.length > 2 ? near[near.length >> 1] : b.area < 45 ? 3 : b.area < 260 ? 6.5 : 8;
+    b.to = near.length > 2 ? near[near.length >> 1] : b.area < 45 ? 3 : b.area > 110 && cover(x, z) > 0.42 ? 13 : b.area < 260 ? 6.5 : 8;
   }
   return out;
 }
