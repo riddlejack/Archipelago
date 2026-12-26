@@ -538,8 +538,9 @@ def test_a_dutch_tower_changes_its_stone_on_the_way_up():
     F, T = m["facts"], np.zeros((1, 16))
     G, S = flanks.storeys(m, F, T, {0: [3, 2, 1, 1, 0, 1]})
     assert len(G) == 3 and G[1, 3] == fa.ASHLAR and G[0, 3] == fa.BRICK and S[1, 0] == 3 and list(m["flanks"]) == [0, 0]
-    y = m["position"][:, 1]
-    assert y[m["building"] == 1].min() >= 36.9 and y[m["building"] == 2].min() >= 56.9 and y[(m["building"] == 0) & (m["kind"] == 3)].max() < 60
+    used = np.unique(m["index"])
+    y, of, kind = m["position"][used, 1], m["building"][used], m["kind"][used]
+    assert y[of == 1].min() >= 36.9 and y[of == 2].min() >= 56.9 and y[(of == 0) & (kind == 3)].max() < 60
     m["facts"] = G
     flanks.whole(m)
     assert len(m["facts"]) == 1 and not m["building"].any()
