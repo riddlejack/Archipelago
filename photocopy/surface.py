@@ -64,11 +64,19 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
         h = grid.half + 2 * grid.cell
         inside = (lo[:, 2] > grid.cx - h) & (lo[:, 0] < grid.cx + h) & (lo[:, 3] > grid.cz - h) & (lo[:, 1] < grid.cz + h)
         shapes = [q for q, k in zip(shapes, inside) if k]
+    h = grid.half + 3 * grid.cell  # (nor the far shores of a sea that is here but for a corner: Stockholm's has a thousand islands)
+    shapes = [(cut(g, grid.cx - h, grid.cz - h, grid.cx + h, grid.cz + h) if shapely.get_num_coordinates(g) > 1500 and _beyond(g, grid, h) else g, v) for g, v in shapes]
+    shapes = [(g, v) for g, v in shapes if not g.is_empty]
     out = np.full((grid.n, grid.n), fill, dtype)
     if shapes:
         t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
         burn(shapes, out=out, transform=t, all_touched=all_touched)
     return out
+
+
+def _beyond(g, grid: Grid, h: float) -> bool:
+    a, b, c, d = g.bounds
+    return a < grid.cx - 2 * h or b < grid.cz - 2 * h or c > grid.cx + 2 * h or d > grid.cz + 2 * h
 
 
 def beside(shapes: list, where: np.ndarray, grid: Grid, by: float) -> np.ndarray:

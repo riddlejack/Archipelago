@@ -145,3 +145,22 @@ def test_a_fields_rows_in_leaf_are_drawn_by_the_piece_and_terraces_plant_by_plan
     w.when = datetime(2026, 1, 1)
     assert not len(vines.trained(w)[1])  # pruned, each is a plant again
     assert not len(vines.trained(hill())[1]) and len(vines.trained(hill())[0]) > 500
+
+
+def test_far_vineyards_are_told_by_their_parcels_down_the_hill_in_alsace_and_along_it_elsewhere():
+    def slope(cc, at, month=7):
+        w, g = hill(cc, month=month, at=at), Grid(2048, 512)
+        x, _ = g.centres()
+        w.grids, w.ground = [w.grids[0], g], [w.ground[0], (x * .25).astype(np.float32)]  # it climbs to the east
+        w.data["drywalls"] = []
+        w.data["mid"] = {"land_use": [SimpleNamespace(props={"class": "vineyard"}, geom=shapely.box(-700, 100, 700, 700))]}
+        return vines.far(w)
+    alsace, bordeaux = slope("FR", (48.17, 7.3)), slope("FR", (44.9, -.16), month=1)
+    for got, down in ((alsace, True), (bordeaux, False)):
+        fields = [shapely.Polygon(np.reshape(q["p"][0], (-1, 2))) for q in got["parcels"]]
+        assert len(fields) > 40 and max(f.area for f in fields) < 1.6 * 72 * 124
+        assert all(f.distance(shapely.Point(0, 0)) > vines.SEEN for f in fields)  # nearer than that every vine is a plant
+        assert shapely.union_all(fields).area > .85 * (1400 * 600 - np.pi * vines.SEEN ** 2 / 2)
+        assert all((abs(q["way"][0]) > .98) == down for q in got["parcels"])
+    assert not alsace["far"]["bare"] and bordeaux["far"]["bare"]
+    assert vines.far(hill()) is None

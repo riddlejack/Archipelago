@@ -10,7 +10,7 @@ import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
-import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
+import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, grates, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, trodden, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
@@ -34,6 +34,8 @@ const words = (s: Shape): Record<string, string> => told<Record<string, string>>
 
 /** How far apart the rails lie, metres, where it is not four feet eight and a half inches. */
 const GAUGES: [RegExp, number][] = [[/^(IN|PK|BD|LK|AR|CL)$/, 1.676], [/^(ES|PT)$/, 1.668], [/^(IE|BR)$/, 1.6], [/^(RU|UA|BY|MD|GE|AM|AZ|KZ|UZ|KG|TJ|TM|LT|LV|EE|FI|MN)$/, 1.52], [/^(JP|TW|ID|PH|NZ|ZA|NA|ZW|ZM|BW|MZ|AO|GH|NG|SD|EC)$/, 1.067], [/^(TH|MY|MM|VN|KH|LA|UG|TZ|TN|SN|ML|BF|CI|CM|MG|BO)$/, 1]];
+/** The cells of a patch that others beside it do not belong to. */
+const edged = (of: Uint8Array, n: number): number[] => { const out: number[] = []; for (let c = n; c < n * (n - 1); c++) if (of[c] === 1 && (!of[c - 1] || !of[c + 1] || !of[c - n] || !of[c + n])) out.push(c); return out; };
 /** What it takes to lay the yards between the pavements and the houses (roads-rest.ts), all of it fit to be sent to another worker. */
 export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint' | 'setts'>; base: number; yard: Yard; squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] }
 export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk, told?: (t: Trim) => void): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
@@ -149,7 +151,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     return out;
   };
   const paths = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && !r.alley && ['footway', 'path', 'bridleway', 'track', 'cycleway'].includes(r.cls) && r.sub !== 'crosswalk').flatMap(apart), look);
-  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p), H.wide, !plot.old && (plot.kit.kind === 'country' || plot.living !== 'city')));
+  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p), H.wide, !plot.old && (plot.kit.kind === 'country' || plot.living !== 'city'), plot.shore?.wet ?? null));
   leveling.catch(() => null); // (it is awaited below)
 
   await turn();
@@ -332,6 +334,23 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   tar.catch(() => null);
   doc.paving = paving;
   if (plot.living !== 'city') { eased(K, of, N, solid, plot.lands[0], [...walked, ...drive_.rings]); flush(K, of, N, plot.lands[0]); } else { held.push(...terraces(K, of, N, solid, plot, houses, PAVING)); evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]); }
+  { // ---- whatever is paved or tarred, as even as those who laid it leave it
+    const land = plot.lands[0], m = land.n, mine = new Uint8Array(m * m), wet_ = plot.shore?.wet, cell = (x: number, z: number): number => { const i = Math.floor((x + HALF) / land.cell), j = Math.floor((z + HALF) / land.cell); return i >= 0 && j >= 0 && i < m && j < m ? j * m + i : -1; };
+    const spot = (o: number, d: number): number[] => [K.p[o] + K.p[o + 2] * d, K.p[o + 1] + K.p[o + 3] * d];
+    for (const [first_, many] of K.runs) for (let o = first_ * POINT; o < (first_ + many - 1) * POINT; o += POINT) fill([[...spot(o, -0.3), ...spot(o, K.p[o + 4] + 0.3), ...spot(o + POINT, K.p[o + POINT + 4] + 0.3), ...spot(o + POINT, -0.3)]], HALF, m, (j, a, b) => { mine.fill(1, j * m + a, j * m + b + 1); });
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const o = Math.floor(((j + 0.5) * N) / m) * N + Math.floor(((i + 0.5) * N) / m), c = j * m + i; if (sheet[o] < 0 || (own[o] && own[o] < 65535)) mine[c] = 1; if (wet_?.[c] || solid[o]) mine[c] = 0; }
+    // (a wall that parts two levels stands where it stands, and so does the end of a bridge)
+    const leave = (x: number, z: number, r: number): void => { for (let b = -Math.ceil(r); b <= r; b++) for (let a = -Math.ceil(r); a <= r; a++) { const c = cell(x + a, z + b); if (c >= 0 && a * a + b * b <= r * r + 0.5) mine[c] &&= 2; } };
+    for (const w of held) for (const [x, z] of w.p) leave(x, z, 1.5);
+    for (const b of over) { const l = b.way?.line ?? new Line(b.road.p); for (const s of [0, l.length]) { const [x, z] = l.at(s); leave(x, z, (b.way?.half ?? b.road.w / 2) + 3); } }
+    // (in a town what lies between them and the houses is paved as well, later on: with a lane laid level and that left as the survey has it there was a step half a meter high in a floor of flags)
+    if (plot.living === 'city' || plot.old) for (let k = 0, rim = edged(mine, m); k < 8; k++) {
+      const next: number[] = [];
+      for (const c of rim) for (const e of [c - 1, c + 1, c - m, c + m]) if (e >= 0 && e < m * m && !mine[e] && !wet_?.[e]) { const o = Math.floor(((Math.floor(e / m) + 0.5) * N) / m) * N + Math.floor((((e % m) + 0.5) * N) / m); if (!solid[o] && (of[o] === 255 || of[o] === PAVING || of[o] === COBBLE)) { mine[e] = 1; next.push(e); } }
+      rim = next;
+    }
+    raked(land, mine);
+  }
   let climbs = 0, walls = 0, plots: Fronts | null = null;
   if (plot.living === 'city') { // (a pavement runs level to the edge of a quay)
     const high = new Filed<number>(8);

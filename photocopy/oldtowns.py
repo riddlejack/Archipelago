@@ -120,6 +120,9 @@ HOUSES = (
       balcony=JULIET, balconies=.7, shops=.45, sides=.35, roof="#b59a80 #a88a6e #c4a88c", roof_skin=STUCCO),
     F("inca town house", "#eeeae0 #ebe5d8 #f0ece3 #e6dcc6 #eeeae0", skin=STUCCO, trim="#8a7d6c #7a6e60 #eeeae0", sash="#2f5f93 #5b4030 #35604f", accent="#2f5f93 #2a5588 #5b4030 #35604f", fh=3.1, gh=3.5, bay=2.7, ww=1.0, wh=1.6, sill=.5, panes=(2, 3), surround=NONE, reveal=.26, base=.7, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.1,
       balcony=TIMBER, balconies=.7, shops=.6, sides=.15, roof=_TILES, roof_skin=TILE),
+    # (Quito and Cuenca rebuilt their fronts around 1900 for the railway's Europe: taller floors, moulded frames and cornices, and a color on every other one)
+    F("quito town house", "#efebe1 #ebe5d8 #efebe1 #e8d49c #dfc078 #d9b39a #b9c9d3 #c9d0bd #d8cdb8 #c98f74", skin=STUCCO, trim="#f2efe6 #e9e3d5", sash="#5b4030 #35608a #efece2", accent="#2f5f93 #5b4030 #35604f #4a3322", fh=3.6, gh=4.0, bay=2.5, ww=1.05, wh=2.2, sill=.2, panes=(2, 3), surround=FRAME, reveal=.22, band=.3, base=.6, cornice=(.5, .4), pitched=1, pitch=.42, eaves=.5, gable=.05,
+      balcony=JULIET, balconies=.65, shops=.7, sides=.15, stain=.2, roof=_TILES, roof_skin=TILE),
     F("sillar house", "#e9e4d8 #e2dccd #efebe1 #d9d1c0 #c97a5a #7f9fc0", skin=ASHLAR, trim="#efebe1 #e2dccd", sash="#5b4030 #35604f", accent="#5b4030 #35604f #22508a", fh=3.8, gh=4.2, bay=2.8, ww=1.05, wh=2.1, sill=.3, panes=(2, 3), arch=1, surround=FRAME, reveal=.28, cornice=(.3, .4), balcony=JULIET, balconies=.6, shops=.6, sides=.2,
       roof="#cfc8b8 #bdb6a6", roof_skin=STUCCO),
     F("antillean gable house", "#d99a3c #5fa0b0 #c4553f #e6c65a #6fa87a #d98a9a #e6b070 #4f7fa8", skin=STUCCO, trim="#f2efe6", sash="#f2efe6", accent="#35604f #f2efe6 #22405f", fh=3.4, gh=3.8, bay=2.0, ww=1.0, wh=1.75, sill=.65, panes=(2, 3), surround=FRAME, reveal=.16, shutters=.6, band=.4, cornice=(.25, .3), pitched=1, pitch=1.0,
@@ -302,9 +305,11 @@ TOWNS = (
     O("gr-crete", ((36.4440, 28.2250, 3.0),)),
     O("hr-dalmatia", ((42.6410, 18.1090, 4.0), (42.4245, 18.7710, .4), (42.2780, 18.8380, .2), (43.3370, 17.8150, .4), (43.5080, 16.4400, .4), (44.1150, 15.2240, .4), (43.5170, 16.2510, .3), (43.1725, 16.4420, .4))),
     # (and centers that were laid out like the quarters round them for want of a line here)
-    O("it-toscana", ((43.1110, 12.3890, .8), (43.0700, 12.6170, .6), (42.7185, 12.1110, .6), (43.4677, 11.0430, .4), (43.2750, 11.9850, .4)), "town"),
+    O("it-toscana", ((43.1110, 12.3890, .8), (43.0700, 12.6170, .6), (42.7185, 12.1110, .6), (43.4677, 11.0430, .4), (43.2750, 11.9850, .4),
+                      # Volterra, Gubbio, Montepulciano, Montalcino, Pienza, Todi, Spoleto, Massa Marittima, Spello, Monteriggioni
+                      (43.4020, 10.8600, .5), (43.3525, 12.5780, .6), (43.0925, 11.7810, .5), (43.0585, 11.4890, .3), (43.0767, 11.6788, .25), (42.7815, 12.4075, .4), (42.7365, 12.7375, .45), (43.0497, 10.8925, .35), (42.9925, 12.6710, .35), (43.3900, 11.2235, .15)), "town"),
     O("it-milano", ((45.0710, 7.6850, 1.2), (45.4640, 9.1900, 1.3), (45.7040, 9.6630, .5)), "city"),
-    O("nl-amsterdam", ((52.1590, 4.4920, .9), (52.0900, 5.1210, .9), (52.3810, 4.6370, .8), (52.0110, 4.7110, .6), (52.0110, 4.3590, .7), (52.6320, 4.7480, .6)), "city"),
+    O("nl-delft", ((52.0110, 4.3590, .7), (52.1590, 4.4920, .9), (52.0900, 5.1210, .9), (52.3810, 4.6370, .8), (52.0110, 4.7110, .6), (52.6320, 4.7480, .6), (52.6420, 5.0600, .6), (52.1550, 5.3880, .5), (52.2550, 6.1600, .5), (51.8120, 4.6660, .6)), "town", "the old towns of Holland", "dutch town house 9; canal house .8", "dutch town house 9; canal house .8; modern infill .3", 5.6, 5),
     O("fr-paris", ((48.8580, 2.3590, .9), (48.8865, 2.3400, .6), (48.8505, 2.3470, .5)), "city"),
     O("pt-acores", ((38.6550, -27.2180, .6),), "town"),
     O("gb-cornwall", ((50.2130, -5.4800, .3),), "town"),
@@ -334,7 +339,8 @@ TOWNS = (
     O("co-cartagena-old", ((10.4240, -75.5500, 1.3), (18.4730, -69.8840, .6), (4.5970, -74.0730, .5), (8.9520, -79.5350, .4)), "town", "the walled city of Cartagena", "spanish main house 1", "spanish main house 1", 9.0, 4),
     O("pr-san-juan", ((18.4660, -66.1170, 1.5),), "town", "old San Juan", "spanish main house 1", "spanish main house 1", 8.0, 4),
     O("mx-guanajuato", ((21.0170, -101.2550, 2.5), (20.9140, -100.7440, 3.0), (22.7730, -102.5730, 2.0), (19.0430, -98.1980, 2.5)), "town", "the silver towns of Mexico", "silver town house 1", "silver town house 1", 9.0, 4),
-    O("pe-cusco-old", ((-13.5160, -71.9780, 1.6), (-.2200, -78.5120, 1.2), (-2.8970, -79.0045, .9), (-19.0480, -65.2600, .9), (-19.5890, -65.7530, .8), (2.4420, -76.6060, .6), (5.6330, -73.5240, .5)), "town", "old Cusco", "inca town house 1", "inca town house 6; colonial town 1", 10.0, 4),
+    O("ec-quito-old", ((-.2200, -78.5120, 1.2), (-2.8970, -79.0045, .9)), "city", "the old towns of Ecuador", "quito town house 5; inca town house 3", "quito town house 7; inca town house 2; modern infill .3", 10.0, 4),
+    O("pe-cusco-old", ((-13.5160, -71.9780, 1.6), (-19.0480, -65.2600, .9), (-19.5890, -65.7530, .8), (2.4420, -76.6060, .6), (5.6330, -73.5240, .5)), "town", "old Cusco", "inca town house 1", "inca town house 6; colonial town 1", 10.0, 4),
     O("pe-arequipa", ((-16.3980, -71.5370, 1.5),), "town", "Arequipa", "sillar house 1", "sillar house 1", 12.0, 3),
     O("cw-willemstad", ((12.1060, -68.9340, 2.0),), "town", "Willemstad", "antillean gable house 1", "antillean gable house 1", 8.0, 4),
     O("ca-quebec", ((46.8130, -71.2060, 1.6), (45.5060, -73.5540, .4)), "town", "old Quebec", "quebec stone house 1", "quebec stone house 1", 9.0, 5),

@@ -245,8 +245,8 @@ const FORMS: Record<string, Beast> = {
     fore: paw(.78, .95, .95), hind: haunch(.80, .95, .95), tail: { len: 1.0, r: .045, tip: .098, a: -128, droop: -38, brush: 1 } },
   jackal: { ...DOG, len: 1.24, head: { len: .39, jaw: .104, nose: .040, wide: .090, a: -9 }, ear: { len: .22, wide: .066, out: 24, up: 60 }, tail: { len: .68, r: .036, tip: .068, a: -112, droop: -12, brush: 1 } },
   // round-headed and short in the muzzle, close to the ground, and out in the open it carries its tail up
-  cat: { ...DOG, len: 1.52, top: swell(DOG.top, bump(.5, .3, -.03)), low: swell(DOG.low, bump(.45, .4, -.07)), wide: DOG.wide.map(([t, v]) => [t, v * 1.08]), neck: { f: .88, y: .78, len: .23, a: [30, 44], deep: [.190, .165], wide: [.125, .130], ruff: .03 }, head: { len: .285, jaw: .172, nose: .098, wide: .182, a: -8, snub: 1, blunt: 1 },
-    ear: { len: .155, wide: .088, out: 26, up: 70, peak: 1 }, fore: paw(.78, 1.12, 1), hind: haunch(.80, 1.15, 1.1), tail: { len: 1.02, r: .056, tip: .050, a: 146, droop: -52 }, stride: .7 },
+  cat: { ...DOG, len: 1.27, top: swell(DOG.top, bump(.5, .3, -.03)), low: swell(DOG.low, bump(.45, .45, -.10)), wide: DOG.wide.map(([t, v]) => [t, v * 1.16]), neck: { f: .88, y: .78, len: .23, a: [30, 44], deep: [.190, .165], wide: [.125, .130], ruff: .03 }, head: { len: .285, jaw: .172, nose: .098, wide: .182, a: -8, snub: 1, blunt: 1 },
+    ear: { len: .155, wide: .088, out: 26, up: 70, peak: 1 }, fore: paw(.78, 1.42, 1.08), hind: haunch(.80, 1.42, 1.2), tail: { len: 1.02, r: .056, tip: .050, a: 146, droop: -52 }, stride: .7 },
   monkey: { ...DOG, len: 1.02, top: swell(DOG.top, bump(.35, .3, .04)), low: swell(DOG.low, -.06), wide: DOG.wide.map(([t, v]) => [t, v * 1.15]), neck: { f: .90, y: .84, len: .20, a: [30, 44], deep: [.14, .11], wide: [.095, .085], ruff: .05 }, head: { len: .30, jaw: .140, nose: .04, wide: .118, a: -22, snub: 1 },
     ear: { len: .08, wide: .046, out: 84, up: 12 }, tail: { len: .52, r: .030, tip: .022, a: 150, droop: 50 }, graze: .8 },
   // hauled out, it lies: a spindle with two hands at its front and two at its end, that goes nowhere
