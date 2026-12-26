@@ -189,6 +189,8 @@ function lots(plot: Plot): Lot[] {
       for (const q of posts.length > 11 && ANTIQUE.test(plot.kit.cc) ? [whole, ...got] : posts) q.blind = true;
       const h = got.filter((q) => q.told).map((q) => q.told);
       // (a gate or a temple told column by column, with less on top of the columns than they are high: all of it is cut stone. The Brandenburg Gate stood there as a block of flats)
+      // (a tile of the map has room for four corners of a column and no more: each is turned round again)
+      if (whole.far < 2) for (const q of posts) if (q.area < 4.5 && q.around ** 2 < 19 * q.area) { const r = Math.sqrt(q.area / Math.PI) * 1.12; q.rings = [Array.from({ length: 24 }, (_, i) => (i & 1 ? q.z - r * Math.sin(((i >> 1) / 12) * 2 * Math.PI) : q.x + r * Math.cos(((i >> 1) / 12) * 2 * Math.PI)))]; }
       const over = got.find((q) => q.from > 2.5 && q.area > 0.6 * whole.area && low.length > 3 && Math.abs(q.from - Math.max(...low.map((o) => o.told))) < 0.8);
       if (over && cover < 0.75 && low.every((q) => q.told) && Math.max(...h) - over.from < 0.9 * over.from) { for (const q of got) { q.blind = q.hewn = true; q.told ||= q.from + 1; q.roof ??= 'flat'; } out.push(...got); continue; }
       if (got.length && h.length) {

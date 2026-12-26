@@ -41,18 +41,25 @@ const circuit = (s: Shape): boolean => s.kind === 3 && !s.cut && (2 * (Math.abs(
 export function bastions(map: Plot['map'], cc: string, lat: number): Shape[] {
   const walls = (map.infrastructure ?? []).filter((s) => s.kind > 1 && WALL.test(String(s.props.class)));
   if (!walls.length) return [];
-  const out = new Set<Shape>(), parted = new Set((map.building_part ?? []).map((s) => String(s.props.building_id ?? ''))), rings = walls.filter((s) => circuit(s) && Math.abs(turn(s.p[0])) / 2 < 250000 && /castle|fort/.test(String(s.props.source_tags ?? '')));
+  const out = new Set<Shape>(), twice = new Set<Shape>(), parted = new Set((map.building_part ?? []).map((s) => String(s.props.building_id ?? ''))), rings = walls.filter((s) => circuit(s) && Math.abs(turn(s.p[0])) / 2 < 250000 && /castle|fort/.test(String(s.props.source_tags ?? '')));
   const by = (x: number, z: number, r: number): boolean => walls.some((s) => s.p.some((p) => { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], f = Math.min(1, Math.max(0, ((x - p[i - 2]) * dx + (z - p[i - 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i - 2] + dx * f - x, p[i - 1] + dz * f - z) < r) return true; } return false; }));
   for (const s of map.building ?? []) {
     if (s.kind !== 3 || !(s.p[0]?.length >= 8)) continue;
     const p = s.p[0], area = Math.abs(turn(p)) / 2, name = String(s.props['@name'] ?? ''), n = p.length / 2;
+    // (the wall itself once more: Ávila's stood there as a mile of brick flats)
+    const thin = (2 * area) / long(p) < 11 && long(p) > 120;
+    if (thin && (/mura|rempart|enceinte|mauer|city wall|town wall/i.test(name) || !(Number(s.props.num_floors) > 2))) {
+      let on = 0;
+      for (let i = 0; i < p.length; i += 2) if (by(p[i], p[i + 1], 3.5)) on++;
+      if (on > 0.6 * n) { twice.add(s); continue; }
+    }
     let x = 0, z = 0;
     for (let i = 0; i < p.length; i += 2) { x += p[i] / n; z += p[i + 1] / n; }
     const known = TOWER.test(name), inside = rings.some((q) => within(q.p, x, z));
     if (!parted.has(String(s.props.id ?? '')) && PLAIN.test(String(s.props.class ?? '')) && !(Number(s.props.num_floors) > 2) && (known ? area < 6000 && (inside || by(x, z, Math.sqrt(area) * 0.6 + 6)) : !name && area > 14 && area < 180 && by(x, z, Math.sqrt(area) * 0.4 + 1))) { out.add(s); continue; }
     if (inside && cc === 'ES' && lat < 38.3 && !/church|cathedral/.test(String(s.props.class))) s.props.facade_color ??= '#b8926f';
   }
-  if (out.size) map.building = map.building.filter((s) => !out.has(s));
+  if (out.size + twice.size) map.building = map.building.filter((s) => !out.has(s) && !twice.has(s));
   return [...out];
 }
 
