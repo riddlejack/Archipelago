@@ -131,7 +131,9 @@ def spots(f: Path, out: Path, there: Path, only: list[int]) -> tuple[list[str], 
             continue
         lines.append(referee.line(v) + (f" hour={h:g}" if h is not None else ""))
         n, also = visit.hidden(w, v, known), [known[k]["name"] for k in v["of"] if known[k]["name"] != v["what"]]
-        words.append(f"{i}. {v['what']}" + (f", with {' and '.join(also[:3])}" if also else "") + (f"; {n} tree{'s stand' if n > 1 else ' stands'} before it: do they in the photos? (`clear`)" if n else ""))
+        x, _, z, yaw, tilt = v["at"][:5]
+        spot = f"{','.join(f'{float(q):.6f}' for q in w.frame.latlon(x, z))},{yaw:.0f},{v.get('up', visit.EYE):.4g},{tilt:.0f}"
+        words.append(f"{i}. {v['what']}" + (f", with {' and '.join(also[:3])}" if also else "") + (f"; {n} tree{'s stand' if n > 1 else ' stands'} before it: do they in the photos? (`clear`)" if n else "") + f"\n     {spot}")
         photos.append(visit.photos(out, v, known))
     return lines, words, photos
 
@@ -140,7 +142,7 @@ def spots(f: Path, out: Path, there: Path, only: list[int]) -> tuple[list[str], 
 
 def stay(f: Path, out: Path, soft: bool) -> None:
     """Do what is asked in see.json, again and again, until nobody asks for IDLE seconds."""
-    from . import sketch, still
+    from . import sketch, still, visit
     say = lambda line: print(line, flush=True)
     ask, done = out / "see.json", out / "see.done"
     studio, shown, last = None, None, time.monotonic()
@@ -173,7 +175,7 @@ def stay(f: Path, out: Path, soft: bool) -> None:
                 if isinstance(got, bytes):
                     files.append(out / f"see-{i}.jpg")
                     files[-1].write_bytes(got)
-                    words.append(f"  {told[i - 1]}\n     {v}" if told else f"  {i}. {v}")
+                    words.append(f"  {told[i - 1]}" if told else f"  {i}. {v}")
                     shown_of.append(beside[i - 1] if told else None)
                     say(f"view {i} is drawn")
                 else:
@@ -181,8 +183,8 @@ def stay(f: Path, out: Path, soft: bool) -> None:
             if not going():
                 continue
             if files and told:  # three to a sheet: ours, and the photos of it
-                sheets = [sketch.sheet([[p, *([q] if q else [])] for p, q in list(zip(files, shown_of))[i:i + 3]], out / f"see{'' if not i else '-more'}.jpg", 480, 1500) for i in range(0, len(files), 3)]
-                words.insert(0, f"{' and '.join(map(str, sheets))}: what a visitor sees who makes the round, ours to the left and photos of it to the right. Name the greatest difference in each row, and put those right first.")
+                sheets = [sketch.sheet([[p, *(visit.side_by_side(q) if q else [])] for p, q in list(zip(files, shown_of))[i:i + 3]], out / f"see{'' if not i else '-more'}.jpg", 480, 1500) for i in range(0, len(files), 3)]
+                words.insert(0, f"{' and '.join(map(str, sheets))}: what a visitor sees who makes the round, ours to the left and photos of it to the right. Name the greatest difference in each row, and put those right first. (Below each its spot, as --from takes it.)")
             elif files:
                 side = 1 if len(files) == 1 else 2
                 sheet = sketch.sheet([files[i:i + side] for i in range(0, len(files), side)], out / "see.jpg", 500, 1500)

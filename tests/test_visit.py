@@ -24,7 +24,7 @@ def town(trees=(), hill=0.0):
     f = lambda q, **p: NS(geom=q, props=p, name=None)
     w = NS(frame=geo.Frame(48.8, 14.3), grids=[g], ground=[ground], top=[ground.copy()], data=dict(footprints=prints, trees=np.array(trees, np.float32).reshape(-1, 12) if len(trees) else np.zeros((0, 12), np.float32),
            near=dict(segment=[f(q, subtype="road") for q in ways], infrastructure=[f(shapely.box(-32, -30, 32, 32), **{"class": "plaza"})])))
-    w.height = lambda x, z, what="ground": g.sample(ground, np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+    w.height = lambda x, z, what="ground": g.sample(getattr(w, what)[0], np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
     corners = [[float(v) for v in w.frame.latlon(*c)] for c in church.exterior.coords]
     known = [dict(name="Church", slug="church", what="church", at=[float(v) for v in w.frame.latlon(0, -46)], tall=30.0, poly=corners),
              dict(name="Market Square", slug="market-square", what="no building", at=[float(v) for v in w.frame.latlon(0, 0)], tall=0, poly=None)]
@@ -78,6 +78,26 @@ def test_the_round_is_reckoned_once_and_has_its_photos(tmp_path):
     (tmp_path / "scout" / "church.jpg").write_bytes(b"x")
     assert visit.photos(tmp_path, church, K).name == "church.jpg"
     assert visit.round_(w, tmp_path / "scout")[0][-1]["what"] == "all of it, from the air"  # nothing is known there: the air at least
+
+
+def test_a_tall_sheet_of_photos_is_laid_side_by_side(tmp_path):
+    from PIL import Image
+    a = np.zeros((2000, 1000, 3), np.uint8)
+    a[900:906] = 255
+    Image.fromarray(a).save(tmp_path / "tall.png"), Image.fromarray(a[:700]).save(tmp_path / "wide.png")
+    l, r = visit.side_by_side(tmp_path / "tall.png")
+    assert abs(l.shape[0] - 903) < 5 and l.shape[0] + r.shape[0] == 1999 and len(visit.side_by_side(tmp_path / "wide.png")) == 1
+
+
+def test_a_steeple_the_map_says_nothing_of_is_seen_whole():
+    w, known = town()
+    low = dict(known[0], tall=6.0)
+    w.data["footprints"] = [(p, 9.0 if h == 30 else h, k) for p, h, k in w.data["footprints"]]
+    near = next(s for s in visit.spots(w, [low]) if s["what"] == "Church")["at"]
+    X, Z = w.grids[0].centres()
+    w.top[0][(np.abs(X) < 10) & (np.abs(Z + 46) < 12)] = 45
+    far = next(s for s in visit.spots(w, [low]) if s["what"] == "Church")["at"]
+    assert math.hypot(far[0], far[2] + 46) > math.hypot(near[0], near[2] + 46)
 
 
 def test_a_place_without_houses_or_streets_has_the_air():

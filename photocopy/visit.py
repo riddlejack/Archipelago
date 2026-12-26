@@ -141,7 +141,7 @@ def _over(w, bare: np.ndarray, E: np.ndarray, G: np.ndarray) -> tuple[np.ndarray
 
 
 def spots(w, known: list[dict], cameras: list = (), most: int = MOST) -> list[dict]:
-    """at: x, y, z, yaw, pitch, lens as `still` has them; of: which landmarks are seen there, the first the one it is for; what: in words.
+    """at: x, y, z, yaw, pitch, lens as `still` has them; up: metres above the ground, where that is not a man's height; of: which landmarks are seen there, the first the one it is for; what: in words.
     `known` is what scout.py keeps of the landmarks, the best known first, and `cameras` are spots, LAT, LON, where people took pictures."""
     bare = _bare(w)
     E = _eyes(w, bare)
@@ -155,6 +155,10 @@ def spots(w, known: list[dict], cameras: list = (), most: int = MOST) -> list[di
             squares.append((i, c, q["name"]))
             continue
         some = [float(h or 0) for p, h, *_ in w.data.get("footprints") or [] if p.intersects(own) and p.intersection(own).area > .3 * p.area]
+        x0, z0, x1, z1 = own.bounds
+        X, Z = (v.ravel() for v in np.meshgrid(np.arange(x0, x1, 1.0), np.arange(z0, z1, 1.0)))
+        if (m := shapely.contains_xy(own, X, Z)).sum() > 8:  # a steeple the map says nothing of, as the survey has it
+            some.append(min(float(np.percentile(w.height(X[m], Z[m], "top") - w.height(X[m], Z[m]), 99)), 120.0))
         L.append(dict(i=i, name=q["name"], x=c.x, z=c.y, own=own, tall=max(float(q.get("tall") or 0), *some, 5.0), wide=max(math.sqrt(own.area), 4.0)))
     out: list[dict] = []
     add = lambda e, yaw, pitch, of, what: out.append(dict(at=[float(e[0]), float(e[1]), float(e[2]), float(yaw) % 360, round(float(pitch), 1), LENS], of=of, what=what))
@@ -206,7 +210,7 @@ def spots(w, known: list[dict], cameras: list = (), most: int = MOST) -> list[di
     a = math.radians(180 if w.frame.lat >= 0 else 0)
     x, z = 230 * math.sin(a), -230 * math.cos(a)
     y = max(float(w.height(0, 0)[0]) + 85, float(w.height(x, z)[0]) + 45)
-    out.append(dict(at=[x, y, z, math.degrees(a + math.pi) % 360, -21.0, 50.0], of=[], what="all of it, from the air"))
+    out.append(dict(at=[x, y, z, math.degrees(a + math.pi) % 360, -21.0, 50.0], of=[], up=y - float(w.height(x, z)[0]), what="all of it, from the air"))
     return out
 
 
@@ -240,3 +244,16 @@ def photos(out: Path, s: dict, known: list[dict]) -> Path | None:
     """The sheet of open photos that shows what a spot is for, or else the town."""
     some = [out / "scout" / f"{known[k]['slug']}.jpg" for k in s["of"]]
     return next((p for p in [*some, out / "scout" / "town.jpg"] if p.is_file()), None)
+
+
+def side_by_side(p: Path) -> list:
+    """A sheet of photos that is taller than it is wide, cut between two of its rows into halves: beside a picture they show twice as large."""
+    from PIL import Image
+    im = Image.open(p).convert("RGB")
+    if im.height < 1.2 * im.width:
+        return [np.asarray(im)]
+    white = np.flatnonzero((np.asarray(im.convert("L")) > 245).all(1))
+    cut = white[np.argmin(np.abs(white - im.height / 2))] if len(white) else im.height // 2
+    if not .25 * im.height < cut < .75 * im.height:
+        cut = im.height // 2
+    return [np.asarray(im)[:int(cut)], np.asarray(im)[int(cut) + 1:]]
