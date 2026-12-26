@@ -237,6 +237,8 @@ export class Furniture {
       if (this.squat && d * ahead > 1 && d * ahead < 11 && Math.abs(d * Math.sqrt(Math.max(0, 1 - ahead * ahead)) - 0.925 * d * ahead) < 1.1) return true;
       // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
+      // (but out on a square a bin stands before the palace: Siena)
+      if (this.small && v.great && v.pitch > 6 && d < 26 && ahead > 0.72) return true;
       // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
       if (this.small && d * ahead > this.small && d * d * (1 - ahead * ahead) > Math.max(0.8, (0.12 * d * ahead) ** 2)) continue;
       // (a bicycle right beside one shows half a wheel in the corner of the picture)

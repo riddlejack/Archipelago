@@ -17,7 +17,7 @@ const SLIDE = 25, DROP = 0.17;
 /** Lets waiting messages in. A timer would cost 4 ms each time. */
 function breath(): () => Promise<void> { const { port1, port2 } = new MessageChannel(); let on: (() => void) | null = null; port1.onmessage = () => { on?.(); on = null; }; return () => new Promise<void>((r) => { on = r; port2.postMessage(0); }); }
 /** Shape, the photo's own outlines explained, and what it shows, in one number. */
-const whole = ([shape, told, kinds]: [number, number, number]) => 0.5 * shape + 2 * told + 5 * kinds;
+const whole = ([shape, told, kinds]: [number, number, number]) => (kinds ? 0.5 * shape + 2 * told + 5 * kinds : shape + 0.5 * told); // (kinds is nothing where the second network is missing)
 const turned = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 /** The likeliest that are not the same place and direction over again. */
 function apart(all: Found[], most: number, metres: number, degrees: number): Found[] {

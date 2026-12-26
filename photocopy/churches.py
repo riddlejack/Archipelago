@@ -366,7 +366,7 @@ def raise_church(j, M, look, rng):
     if look.spot and look.arch == 3 and (found := storied.pile(parts, look.spot[2])):  # a tower of storeys in stones of their own is built by itself (storied.py)
         room = found[0][1].buffer(1.2)
         parts = [({**q, "piled": True} if g.area < 1.05 * found[0][1].area and room.contains(g.centroid) and storied._high(q) > .3 * storied._high(found[-1][0]) else q, g) for q, g in parts]
-        j.tags["storeys"] = storied.storeys(found, j.ground, j.base, j.tags.get("name"), look.spot)
+        j.tags["storeys"] = storied.storeys(found, j.ground, j.base, j.tags.get("name"), look.spot, j.family.walls[0] if j.family.skin == fa.ASHLAR else None)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     great = bool(parts or look.known) and look.arch == 3 and look.buttress and j.poly.area > 1800
     if great and j.laser is not None:
