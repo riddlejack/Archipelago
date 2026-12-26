@@ -1802,7 +1802,7 @@ SLOPING = ("hipped", "pyramidal", "gabled", "dome", "cone", "round")
 def _eaves(p: dict, poly, laser) -> tuple[float, float] | None:
     """Height of eaves and ridge of a wing of a great house under a steep roof. No few planes explain one with its bays, turrets and gabled windows,
     and a fit would leave it flat; so what the laser says is how high the roof begins and ends, and the map what shape it has."""
-    if not (p.get("railway") or p.get("castle") and p.get("part") and p.get("roof_shape") in SLOPING) or poly.area < 25:
+    if not (p.get("railway") or p.get("castle") and (p.get("part") or p.get("cloth")) and p.get("roof_shape") in SLOPING) or poly.area < 25:
         return None
     x, z, y, _ = laser
     if len(y) < 20:

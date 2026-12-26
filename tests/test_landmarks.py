@@ -500,7 +500,7 @@ def test_an_old_town_s_civic_house_under_a_belfry_is_its_town_hall():
     from photocopy import landmarks
     from photocopy.sources.overture import Feature
     make = lambda: Feature(shapely.box(0, 0, 45, 32), {"id": "h", "class": "civic", "subtype": "civic"})
-    spire = Feature(shapely.box(20, 0, 26, 6), {"building_id": "h", "height": 92.0, "min_height": 37.0, "roof_shape": "pyramidal"})
+    spire = Feature(shapely.box(20, 0, 26, 6), {"building_id": "h", "height": 56.0, "min_height": 37.0, "roof_shape": "pyramidal"})
     hall = make()
     assert landmarks.signed_halls(SimpleNamespace(place={"cc": "BE"}, data={"near": {"building": [hall], "building_part": [spire]}})) == 1 and hall.props["class"] == "townhall" and hall.name
     young = make()
@@ -558,3 +558,24 @@ def test_the_highest_storey_with_room_tells_the_time_and_the_spire_stands_in():
     f = _great_tower().family
     assert all(c[0] == "#" and int(c[1:3], 16) < int(c[3:5], 16) + 12 for c in f.accent), "slate and lead, no copper"
     assert not _great_tower("BE").tags["look"].storey
+
+
+def test_a_town_halls_gothic_tower_is_built_storey_over_storey():
+    """Brussels': a bare shaft with slits stood on the hall, for the hall's own plain walls went up to its tip."""
+    from photocopy import buildings, facades as fa, ornament as o
+    ring = lambda r, x=0., z=0.: shapely.Polygon([(x + r * math.cos((k + .5) * math.pi / 4), z + r * math.sin((k + .5) * math.pi / 4)) for k in range(8)])
+    shaft, spire, hall = shapely.box(-4.5, -4.5, 4.5, 4.5), ring(3.3), shapely.box(-30, 0, 30, 24)
+    parts = [({"height": 37.0, "num_floors": 7}, shaft), ({"height": 92.0, "min_height": 37.0, "roof_shape": "pyramidal", "roof_height": 20.0}, spire),
+             *[({"height": 52.0, "min_height": 37.0, "roof_shape": "pyramidal", "roof_height": 3.0}, ring(1.1, x, z)) for x in (-4, 4) for z in (-4, 4)], ({"num_floors": 3}, hall.difference(shaft))]
+    w = SimpleNamespace(place={"cc": "BE"}, frame=SimpleNamespace(lat=50.85, lon=4.35), data={"near": {}})
+    raw = [({"id": "h", "class": "townhall", "subtype": "civic", "name": "Town hall", "parts": parts}, hall.union(shaft), True, 9)]
+    assert landmarks.town_halls(w, raw) == 1 and len(raw) == 2
+    (p, g, *_), (q, foot, *_) = raw
+    assert p["castle"] and p["cloth"] and len(p["parts"]) == 1 and landmarks.spired(p), "the hall keeps what is left"
+    assert q["flaming"] and q["height"] == 92 and len(q["parts"]) == 6 and abs(foot.area - 81) < 2
+    kin, f = landmarks.look("bell tower", q, "low", foot.area, 7, "BE", 50.85, 4.35)
+    j = buildings.Job(foot, 0., 0., 92., 0, None, None, fa.settle(f, 7), 7, True, {**q, "what": "bell tower", "look": kin}, where="low")
+    m = buildings.assemble([j], ["a"])
+    P, K = m["position"], m["kind"]
+    lights = P[(K == o.HOLE) | (K == o.GLASS)][:, 1]
+    assert 90 < P[:, 1].max() < 97 and all(((lights > y) & (lights < y + 9)).any() for y in (40, 48, 56, 63)), "open lights on every storey"

@@ -204,7 +204,18 @@ def signed_halls(w) -> int:
 
 def spired(p: dict) -> bool:
     """A slender tower with a pointed roof that rises far above houses, drawn among the parts of the building p."""
-    return any((q.get("height") or 0) > 45 and g.area < 260 and q.get("roof_shape") in ("pyramidal", "cone") for q, g in p.get("parts") or [])
+    return bool(p.get("belfried")) or any((q.get("height") or 0) > 45 and g.area < 260 and q.get("roof_shape") in ("pyramidal", "cone") for q, g in p.get("parts") or [])
+
+
+def _spire_of(parts: list) -> list:
+    """Of the parts of such a hall, those of a Gothic tower that somebody drew in storeys: a shaft from the ground, what stands on it, and the turrets round that."""
+    top = max(((q, g) for q, g in parts if g.area > 12 and q.get("roof_shape") in ("pyramidal", "cone")), key=lambda t: t[0].get("height") or 0, default=None)
+    if top is None or not (top[0].get("min_height") or 0) > 20 or top[0]["height"] < 60:
+        return []
+    shaft = next((t for t in parts if (t[0].get("min_height") or 0) < 1 and abs((t[0].get("height") or 0) - top[0]["min_height"]) < 2 and top[1].representative_point().within(t[1]) and t[1].area < 260), None)
+    if shaft is None:
+        return []
+    return [shaft] + [t for t in parts if t is not shaft and (t[0].get("min_height") or 0) > 20 and t[1].within(shaft[1].buffer(3)) and t[0].get("height")]
 
 
 def _of_hall(q: dict, g, parts: list) -> dict:
@@ -222,8 +233,15 @@ def town_halls(w, raw) -> int:
     holy = [g for p, g, near, *_ in raw if near and p.get("class") in ("church", "cathedral", "chapel") and g.area > 250]
     for i, (p, g, near, *rest) in enumerate(raw):
         if near and cc not in NEW and p.get("class") == "townhall" and spired(p):
-            stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c3b698" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
-            raw[i] = ({**p, **stone, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **{k: v for k, v in q.items() if v is not None}}, h) for q, h in p["parts"]]}, g, near, *rest)
+            stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c2b9a5" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
+            parts = p["parts"]
+            if tower := _spire_of(parts):  # the masons' great work, storey over storey of lights: built as a minster's tower is, and not of the hall's plain walls
+                parts = [t for t in parts if not any(t[1] is h for _, h in tower)]
+                foot = max(tower, key=lambda t: t[1].area)[1]
+                raw.append(({"id": f"{p.get('id')}/tower", "class": "bell_tower", "subtype": None, "flaming": True, "height": max(q["height"] for q, _ in tower), **stone,
+                             "parts": [({**{k: v for k, v in q.items() if v is not None}, **stone}, h) for q, h in tower]}, foot.simplify(.3), near, *rest))
+            bare = beneath(p, None) if tower and not any(q.get("height") for q, _ in parts) else {}  # nothing else is drawn in height: the outline is the hall
+            raw[i] = ({**p, **stone, **bare, "belfried": True, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **{k: v for k, v in q.items() if v is not None}}, h) for q, h in parts]}, g, near, *rest)
             n += 1
         if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue
@@ -347,6 +365,9 @@ def know(w, raw) -> dict[int, dict]:
             continue
         if loggia.one(p, poly.area, cc):
             out[i] = dict(what="loggia", at=(w.frame.lat, w.frame.lon))
+            continue
+        if p.get("flaming"):
+            out[i] = dict(what="bell tower")
             continue
         if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
             out[i] = dict(what="civic tower")
@@ -961,6 +982,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)
+        if p.get("flaming"):
+            return replace(l, what=what, cap="spire", arch=3, buttress=True, bells=2, clock=False, crown=False, cock=False, cross="none", known={"pierced": True}), replace(f, skin=fa.ASHLAR, trim=("#d2cab8", "#cbc2ae"))
         if what in ("city wall", "castle tower", "ward wall", "ward turret") and f.skin == fa.ASHLAR and where not in ("arid", "caucasus"):  # what goes round a town was built by the mile, of stones as they came
             f = replace(f, skin=fa.ASHLAR if p.get("battlements") == "brackets" else fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
             if what.startswith("ward"):  # the wall of a castle on its crag is of the crag's stone, and as weathered: as pale as a new house it looked cut out of cardboard

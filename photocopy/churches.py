@@ -1279,7 +1279,7 @@ def _lace(j, M, m, P, c, side, at=None):
 def tower(j, M, A, m, look, front, rng):
     """A shaft with strings, corner work, openings for the bells and a clock, and its cap."""
     near = j.near
-    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < .5:  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
+    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < (.62 if len(m.poly.exterior.coords) > 20 else .5):  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
         hull, square = m.poly.convex_hull, shapely.oriented_envelope(m.poly)
         m.poly = square if hull.area > .93 * square.area else hull.simplify(.5)  # (four walls whose corners the piers cut off are four walls: Delft)
     P = ms.corners(m.poly)
