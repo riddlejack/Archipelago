@@ -1364,7 +1364,7 @@ def weathered(clay, rng):
         return clay
     age = rng.beta(2.2, 1.5)
     grey = float(clay @ (.21, .72, .07)) * np.array([1.16, .99, .74])
-    return (clay * (1 - .7 * age) + grey * .7 * age) * (.82 - .3 * age) * rng.uniform(.88, 1.12)
+    return (clay * (1 - .5 * age) + grey * .5 * age) * (.94 - .3 * age) * rng.uniform(.88, 1.12)
 
 
 def colours(j: Job, rng, pitched: bool) -> dict:
