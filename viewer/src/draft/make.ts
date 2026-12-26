@@ -3,7 +3,7 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { carless } from './carless';
-import { famous } from './greats';
+import { famous, lookedAt } from './greats';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -12,6 +12,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
+import type { Top } from './maker';
 import { beaches } from './beach';
 import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, bareRings, floored, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
@@ -182,6 +183,20 @@ function uncounted(all: Shape[]): void {
   const more = near.map((b) => Number(b.props.num_floors)).filter((n) => n > 1).sort((p, q) => p - q);
   if (more.length < 20 || more[more.length >> 1] < 3 || near.length - more.length < 0.2 * near.length) return;
   for (const b of all) if (Number(b.props.num_floors) === 1 && !Number(b.props.height) && b.p[0] && Math.abs(turn(b.p[0])) > 120) delete b.props.num_floors;
+}
+
+/** What a photo shows of a house stands before all that is told of it. */
+function seenIn(tops: Top[], all: Shape[], frame: Frame): void {
+  for (const t of tops) {
+    const [x, z] = frame.plan(t.lat, t.lon);
+    let best: Shape | null = null, off = 0.8;
+    for (const s of all) {
+      if (s.kind !== 3 || !s.p[0] || Math.abs(s.p[0][0] - x) > 1 || Math.abs(s.p[0][1] - z) > 1) continue;
+      const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1);
+      if (d < off) { off = d; best = s; }
+    }
+    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); }
+  }
 }
 
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
@@ -454,7 +469,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half; making = true;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
@@ -474,7 +489,18 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const half_ = Promise.any([fetched.roofs, fetched.segments, fetched.base, fetched.mid]).then(() => { if (performance.now() - t0 > 1200) return new Promise<never>(() => undefined); return undefined; });
   void Promise.all([rows, Promise.race([surveys, half_])]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
-  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
+  // (the paper is out long before the copy knows its houses, but what is known of their heights by then goes into it: a photo can't be laid on a street that is a floor high.
+  // On a copy of what the map says, for the houses themselves are gone through later and in another order)
+  const stated = async (): Promise<Shape[]> => {
+    const [all, row] = await Promise.all([roofs, rows]), own = all.map((s) => ({ ...s, props: { ...s.props } })), close = own.filter((b) => b.layer === 'building' && b.kind === 3 && b.p[0] && Math.hypot(b.p[0][0], b.p[0][1]) < 400);
+    if (row.cc === 'CZ') uncounted(own);
+    if (o.tops) seenIn(o.tops, own, frame);
+    if (close.filter((b) => !Number(b.props.height) && !Number(b.props.num_floors)).length < 0.3 * close.length) return own;
+    const seen = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 1500, null))]);
+    if (seen) measured(own, seen);
+    return own;
+  };
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: stated(), far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
@@ -504,6 +530,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   if (kit.cc === 'CZ' && how !== 'country') uncounted(map.building);
+  if (o.tops) seenIn(o.tops, map.building, frame);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
@@ -676,8 +703,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])));
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
-  if (over && over.score! > 2) others.splice(over.score! > (over.name.startsWith('Along') ? 2.8 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
+  if (over && over.score! > 1.6) others.splice(over.score! > (over.name.startsWith('Along') ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
   const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
+  if (views[0] && !views[0].great && !great) Object.assign(views[0], lookedAt(plot, views[0]));
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !(main && great)) {
     const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt) - 0.12 * Math.max(0, (noon - 1.5 * 3.6e6 - t) / 3.6e6); }, was = ms; // (nor before people are about)

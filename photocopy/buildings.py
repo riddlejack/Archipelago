@@ -424,7 +424,7 @@ def build_one(j: Job):
         soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items, j.tags.get("towers")
+    return *M.arrays(), *done, M.items, j.tags.get("towers"), M.__dict__.get("coats")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -892,7 +892,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     else:
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     if style.get("gevel"):
-        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), f.name == "canal house" and style["chance"][5] < .85)
+        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0))
     else:
         for a in range(len(ts) - 1):
             M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
@@ -1435,10 +1435,12 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     nv = nt = nr = 0
     things: list[tuple] = []
     told: dict = {}
+    coats: list[tuple] = []  # and of any other (coats.py)
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat, items, towers = r
+        P, N, U, K, R, T, rows, top, seen, flat, items, towers, *more = r
+        coats += [(len(out["facts"]), c[:6], c[6]) for c in (more[0] if more else None) or []]
         if towers and j.near and j.laser is None:
             told[key] = towers
         i = len(out["facts"])
@@ -1460,7 +1462,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, coats=coats)
 
 
 def _twice(parts: dict, whole: list) -> set:
@@ -1680,7 +1682,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                     made[q["facade_material"]] = made.get(q["facade_material"], 0) + g.area
             most = p.get("facade_material") or max(made, key=made.get, default=None)
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
-                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14 and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
+                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > (max(14, .06 * poly.area) if k[0] == "r" else 14) and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
                     p[k] = max(t)[1]
             if p.get("what") == "church" and not p.get("roof_color") and _slate(p.get("facade_color")):  # nobody builds a church of blue-gray stone: that is its roof's, told of a part that is mostly roof (Utrecht's Dom)
                 p["roof_color"] = p.pop("facade_color")
@@ -1799,7 +1801,7 @@ SLOPING = ("hipped", "pyramidal", "gabled", "dome", "cone", "round")
 def _eaves(p: dict, poly, laser) -> tuple[float, float] | None:
     """Height of eaves and ridge of a wing of a great house under a steep roof. No few planes explain one with its bays, turrets and gabled windows,
     and a fit would leave it flat; so what the laser says is how high the roof begins and ends, and the map what shape it has."""
-    if not (p.get("railway") or p.get("castle") and p.get("part") and p.get("roof_shape") in SLOPING) or poly.area < 25:
+    if not (p.get("railway") or p.get("castle") and (p.get("part") or p.get("cloth")) and p.get("roof_shape") in SLOPING) or poly.area < 25:
         return None
     x, z, y, _ = laser
     if len(y) < 20:

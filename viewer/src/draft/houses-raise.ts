@@ -6,8 +6,8 @@ import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, orders, outline, porch, sk
 import { beside, churchfront, westward } from './houses-church';
 import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
-import { inlaid, leaned, type Marble } from './marble';
-import { dressed, type Gothic } from './cathedral';
+import { campanile, inlaid, leaned, type Marble } from './marble';
+import { dressed, zigzag, type Gothic } from './cathedral';
 import { HOOD, belfry as steeple, type Belfry } from './belfries';
 import { floorsOf, hallwall, overhang, openchapel } from './moots';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
@@ -42,6 +42,8 @@ export interface House {
   marble?: { how: Marble; course: number };
   /** how far it leans, east and south, to a metre of height */
   lean?: [number, number];
+  /** Pisa's tower itself */
+  leaning?: boolean;
   /** the map draws its towers: it gets none that nobody recorded */
   towered?: boolean;
   /** an old palace with battlements, or its tower (palaces.ts) */
@@ -127,6 +129,7 @@ export function raise(M: Mesh, h: House): boolean {
   const from = M.P.n;
   M.lie = [h.x, h.z, h.way[0], h.way[1]];
   if (h.span?.body) { pier(M, h.span.of, rings[0], edges, h.span.first); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.span.of.water - 1.5, top + 1); }
+  if (h.leaning) { f[33] = campanile(M, h); f[37] = 1; f[28] = 0; leaned(M, h, from); return M.end(f, h.base, f[33]); }
   if (h.belfry) { steeple(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
   if (h.open) {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
@@ -168,7 +171,7 @@ export function raise(M: Mesh, h: House): boolean {
   let door = false;
   // which fronts stand on piers over the pavement: those with houses' walls square to them at both ends, long enough to give up so much of their ground floor
   const under = edges.map((e, i) => {
-    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 5.6 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
+    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 5.6 || Math.abs(e.ga - e.gb) > 1.05 || h.eave > 60 || e.beside > h.ground + 1) return null;
     const p = edges[(i + edges.length - 1) % edges.length], q = edges[(i + 1) % edges.length], g = storeys(k, f, Math.max(e.ga, e.gb), top + upstand, crown, h.floors);
     if (g.first - g.ground < (g.floors < 1 ? 3.2 : 2.7) || Math.hypot(p.x + p.dx * p.L - e.x, p.z + p.dz * p.L - e.z) > 0.1 || Math.hypot(e.x + e.dx * e.L - q.x, e.z + e.dz * e.L - q.z) > 0.1) return null;
     // (both corners stand out from the house)
@@ -183,7 +186,7 @@ export function raise(M: Mesh, h: House): boolean {
   // the town halls of Siena stand on a foot of another stone (moots.ts)
   const footed = h.fort?.is === 'body' && h.fort.way === 'siena' && near && !h.hung && h.eave > 9.6;
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
-  const terraces = new Set<number>(), west = near && !(h.marble && edges.length > 9) ? westward(h, roof?.peak) : -1;
+  const terraces = new Set<number>(), west = near && !(h.marble && edges.length > 9) ? (h.gothic ? h.gothic.door ?? -1 : westward(h, roof?.peak)) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
     let valley = -1, least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
     const open = edges.map((e) => e.L > 5 && e.gap > 4 && e.beside < h.ground);
@@ -311,8 +314,13 @@ export function raise(M: Mesh, h: House): boolean {
     if (!near) continue;
     // ---- what stands out from it
     if (h.gothic) dressed(M, h, i, wallTop, rim(peak, wallTop, e.L), i === west);
-    if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
-    if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
+    if (i === west) for (const u of h.gothic && e.L > 26 ? [0.18, 0.5, 0.82] : [0.5]) churchfront(M, h, i, rim(peak, wallTop, e.L), u);
+    if (line) crowned(M, e, ends!, line, peak!, wallTop, off < 200 && ((k.family === 'canal house' && style[5] < 0.85) || (k.family === 'dutch town house' && style[5] < 0.1)));
+    // (where a Dutch front has no gable it ends in a white frieze and a deep wooden cornice with the gutter in it)
+    if (street && !line && !peak && !h.hung && GABLED.test(k.family) && e.L > 2.4 && off < 260) {
+      const p: Pt = [ax, az], q: Pt = [ax + e.dx * e.L, az + e.dz * e.L];
+      M.ledge(p, q, wallTop - 0.62, wallTop - 0.54, 0.1); M.ledge(p, q, wallTop - 0.54, wallTop - 0.2, 0.05); M.ledge(p, q, wallTop - 0.2, wallTop - 0.08, 0.26); M.ledge(p, q, wallTop - 0.08, wallTop + 0.08, 0.36);
+    }
     if (street && n && k.family === 'guild house' && !h.hung && g.floors > 0) orders(M, e, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' ? 0.6 : 0.42)] : null, h.seed);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
@@ -335,7 +343,7 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- the roof
   let peak = top;
-  if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && (k.family === 'cape cod house' || h.dormers)) dormers(M, h, roof, top); }
+  if (roof) { peak = roof.lay(M); if (h.gothic?.tiled) zigzag(M, h, top, peak); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && (k.family === 'cape cod house' || h.dormers)) dormers(M, h, roof, top); }
   else if (shape === 'dome' && h.use === 'church' && h.area > 12) peak = vault(M, h, top, !!h.clay);
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
@@ -406,6 +414,8 @@ function fronted(h: House): Skeleton | null {
   return { nodes, faces, left: [] };
 }
 
+/** Whose gables are one narrow house wide: what is broader ends in a straight cornice there. */
+const GABLED = /^(canal|dutch town) house$/;
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
 function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
   const { edges } = h, N = sk.nodes, n = edges.length, near = h.far < 2;
@@ -427,7 +437,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
     const fit: [number, number][] = [], ring0 = h.rings[0].length / 2;
     for (let i = 0; i < ring0; i++) {
       const e = edges[i], a = edges[prev[i]], b = edges[next[i]], face = sk.faces[i];
-      if (hall && (e.L > 15 || h.eaved) && e.face === FRONT) continue;
+      if (hall && (e.L > (GABLED.test(k.family) ? 8.2 : 15) || h.eaved) && e.face === FRONT) continue;
       if (e.L < 2 || a.dx * e.dz - a.dz * e.dx < 0.85 || e.dx * b.dz - e.dz * b.dx < 0.85) { if (!(a.dx * e.dz - a.dz * e.dx < -0.85 && e.dx * b.dz - e.dz * b.dx < -0.85) || e.L < 2) continue; }
       const c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz;
       // a square's four slopes nearly meet; its slope is a gable's if its own top is short
@@ -457,7 +467,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   const lay = (M: Mesh): number => {
     let high = top;
     // (what hangs out far is borne by rafters: a sheet of paper stood in the sky over Wengen's street)
-    const thick = Math.max(k.thick, eaves > 0.6 ? 0.22 : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
+    const thick = Math.max(k.thick, eaves > 0.6 ? (h.eaved ? 0.11 : 0.22) : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
     for (let i = 0; i < n; i++) {
       if (peak.has(i)) continue;
       const e = edges[i], a = steep * e.dz, b = -steep * e.dx, c = top - a * e.x - b * e.z, oi = over(i), p = prev[i], q = next[i], ring: number[] = [];
@@ -494,6 +504,17 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
         M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
         if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+        // (the rafters that bear it, two hands apart from each other, stop short of its edge. Florence, Lucca)
+        if (h.far < 1 && k.eaves > 0.6 && oi > 0.45 && e.L > 1 && Math.hypot(h.x, h.z) < 170) {
+          const m = Math.max(1, Math.round(e.L / 0.58)), r1 = oi * 0.86, fall = (ya - thick - (top - 0.1)) / oi;
+          for (let j = 0; j < m; j++) {
+            const u = ((j + 0.5) * e.L) / m, q = (v: number, o: number, y_: number): [number, number, number] => [e.x + e.dx * v + nx * o, y_, e.z + e.dz * v + nz * o], y0 = top - 0.1, y1 = y0 + fall * r1, w = 0.05, d = 0.14;
+            M.flat4([q(u - w, 0, y0 - d), q(u + w, 0, y0 - d), q(u + w, r1, y1 - d), q(u - w, r1, y1 - d)], 0, -1, 0, TIMBER);
+            M.flat4([q(u - w, 0, y0 - d), q(u - w, r1, y1 - d), q(u - w, r1, y1), q(u - w, 0, y0)], -e.dx, 0, -e.dz, TIMBER);
+            M.flat4([q(u + w, r1, y1 - d), q(u + w, 0, y0 - d), q(u + w, 0, y0), q(u + w, r1, y1)], e.dx, 0, e.dz, TIMBER);
+            M.flat4([q(u - w, r1, y1 - d), q(u + w, r1, y1 - d), q(u + w, r1, y1), q(u - w, r1, y1)], nx, 0, nz, TIMBER);
+          }
+        }
         // and its end, where nothing hangs over beside it, is closed by a board
         if (h.far < 1 && !H && !(over(p) > 0)) M.upright(e.x, e.z, A[0], A[1], top - 0.1, top + 0.01, ya + 0.01, edge, 0, 80, ya - thick);
         if (h.far < 1 && !G && !(over(q) > 0)) M.upright(B[0], B[1], ex, ez, yb - thick, yb + 0.01, top + 0.01, edge, 0, 80, top - 0.1);

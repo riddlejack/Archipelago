@@ -264,6 +264,14 @@ class Checks {
     }
   }
 
+  /** Whether a house stands over this spot, higher than a man: a garden's wall and one that holds up a street do not. */
+  housed(x: number, z: number): boolean {
+    const g = this.ground(x, z);
+    let over = false;
+    this.soup.plumb(x, z, (q, t) => { if (this.soup.whose[t] >= 0 && q > g + 2.2) over = true; });
+    return over;
+  }
+
   trees(): void {
     const { a } = this, T = a.trees, d = T.data, plan = a.street.plan, roads = a.street.roads;
     if (!d) return;
@@ -277,12 +285,13 @@ class Checks {
       if (!(T as unknown as { held: Uint8Array }).held[i / 12] && Math.abs(foot - g) > 0.5 + slope * 1.5) this.add(foot > g ? 'tree in the air' : 'tree sunk', x, foot, z, Math.abs(foot - g), `${is} stands ${r2(foot - g)} m over the ground`);
       let roof = 0;
       if (plan?.solid(x, z)) this.soup.plumb(x, z, (q, t) => { if (this.soup.whose[t] >= 0 && q > g + 2.2) roof = Math.max(roof, q); });
-      if (roof && foot < roof - 1) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
+      // (a wall that holds up a path belongs to the houses' mesh too, and is no thicker than an arm is long: a house goes on over a step to three sides)
+      if (roof && foot < roof - 1 && [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].filter(([u, v]) => this.housed(x + u, z + v)).length > 2) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
       // (a planter or a bench round the trunk is no wall)
       else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0 && this.soup.touching(x, g + 1.3, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
       else {
         let by = 0; // a house's: along a garden's fence trees do grow
-        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0) by = 1;
+        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0 && [1, 1.8].some((q) => this.housed(x + Math.cos(k * 0.785) * q, z + Math.sin(k * 0.785) * q))) by = 1;
         if (by) this.add('tree against a wall', x, y, z, tall, `the trunk of ${is} stands less than half a metre from a house`);
       }
       const w = this.deep(x, z, g);
@@ -310,7 +319,9 @@ class Checks {
           this.count('metres of road', l / m);
           if (s.b) { was = null; continue; }
           const own = p[k + 1] + (p[k + 4] - p[k + 1]) * f, deck = (a.street as unknown as { decks: { height(x: number, z: number, kerb: boolean, by: number): number | null } | null }).decks?.height(x, z, false, own) ?? null; // (the map may end a bridge a few metres before its deck does)
-          const g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
+          let g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
+          // (behind a quay's wall the ground is dug away under the flagstones, which are part of the wall: one walks on those)
+          if (d > 0.3) { let stone = Infinity; this.soup.plumb(x, z, (y) => { if (y > g + d && y < Math.min(stone, g + d + 9)) stone = y; }); if (stone < Infinity) { g = stone; d = 0; } }
           if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)

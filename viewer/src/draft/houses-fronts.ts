@@ -30,7 +30,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
     const lean = (k: number): number => (sketch || (stands && edge) ? 0 : (roll(seed, own + k) - 0.5) * (stands ? 0.055 : 0.03));
     const u0 = stands ? U0 + lean(9000) : U0, u1 = stands ? U1 + lean(12000) : U1, y0 = stands ? Y0 : Y0 + lean(9000), y1 = stands ? Y1 : Y1 + lean(12000), l = Math.hypot(u1 - u0, y1 - y0);
     if (l < 0.05) return;
-    const w0 = wide * (0.42 + 0.19 * roll(seed, own)), w1 = wide * (0.42 + 0.19 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
+    const w0 = wide * (0.37 + 0.27 * roll(seed, own)), w1 = w0 * (0.86 + 0.28 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
     M.flat4([at(u0 - su * w0, y0 - sy * w0), at(u1 - su * w1, y1 - sy * w1), at(u1 + su * w1, y1 + sy * w1), at(u0 + su * w0, y0 + sy * w0)], nx, 0, nz, TRIM, 700.5 + 99 * roll(seed, own + 6000));
   };
   const eave = Math.min(top(0), top(L)) - 0.1, foot = g.ground + 0.35, floors = Array.from({ length: g.floors }, (_, i) => g.first + i * g.storey).filter((y) => y < eave - 0.8);
@@ -38,7 +38,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   const levels = shops || (floors[0] ?? Infinity) - foot < 1 ? floors : [foot, ...floors];
   if ((!levels.length && !shops) || L < 1.6) return;
   levels.push(Math.min(eave, g.first + g.floors * g.storey));
-  const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.5 + 0.11 : 9, glazed = half * 2 < bw - 0.1, leaf = f[19] > 0.5 ? f[20] * 0.5 : 0, end = Math.min(0.16, L * 0.06), posts = [end, L - end];
+  const m = Math.max(n, 1), bw = L / m, end = Math.min(0.16, L * 0.06), half = n ? Math.min(Math.min(f[20], bw - 0.36) * 0.5 + 0.11, bw / 2 - end) /* (as wide as the page cuts it: taken for too broad, a window had a brace across its panes. Stratford) */ : 9, glazed = half * 2 < bw - 0.1, leaf = f[19] > 0.5 ? f[20] * 0.5 : 0, posts = [end, L - end];
   if (sketch) for (let i = 1, k = n ? m : Math.max(1, Math.round(L / 2)); i < k; i++) posts.push((L * i) / k);
   else if (glazed) {
     for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
@@ -166,6 +166,7 @@ type Ends = 'step' | 'neck' | 'bell' | 'spout';
 /** How many of a family's street gables are built up past the roof, and what they end in. */
 const HABITS: Record<string, [number, [Ends, number][]]> = {
   'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
+  'dutch town house': [0.92, [['step', 3], ['neck', 2.5], ['spout', 2.5], ['bell', 2]]],
   'flemish house': [0.85, [['step', 5], ['spout', 2], ['bell', 1.5], ['neck', 0.5]]],
   'guild house': [1, [['neck', 6], ['bell', 3]]],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
@@ -210,7 +211,9 @@ export function gable(family: string, L: number, peak: readonly [number, number]
   if (!habit || L < 3.2 || L > 12 || peak[1] - ground > 27 || Math.abs(peak[0] / L - 0.5) > 0.2 || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
   let u = roll(seed, 67) * habit[1].reduce((s, q) => s + q[1], 0);
   const kind = habit[1].find((q) => (u -= q[1]) < 0)?.[0] ?? 'step';
-  return kind === 'neck' && L > 8.5 ? (family === 'guild house' ? 'bell' : 'step') : kind;
+  if (family === 'guild house') return kind === 'neck' && L > 8.5 ? 'bell' : kind;
+  // (a bell is three windows wide. Over five of them, in Delft, it was a barn's; and where the ridge stands off the middle its two halves did not meet)
+  return (kind === 'neck' && L > 8.5) || (kind === 'bell' && L > 7.5) ? 'step' : (kind === 'neck' || kind === 'bell') && Math.abs(peak[0] / L - 0.5) > 0.08 ? 'spout' : kind;
 }
 /** One half of its outline, metres from the house's edge and height, from the edge to the middle. H: half its width; e, r: eave and ridge. */
 function side(kind: Ends, H: number, e: number, r: number): Pt[] {
@@ -316,7 +319,7 @@ const WALKS: [cc: string, south: number, north: number, west: number, east: numb
   ['IT', 44.485, 44.505, 11.325, 11.36, 0.92, 3, true], ['IT', 45.4, 45.415, 11.87, 11.885, 0.7, 2.8, true], ['IT', 45.06, 45.076, 7.675, 7.695, 0.45, 3.2, true], ['CH', 46.946, 46.95, 7.438, 7.462, 0.95, 2.8, true], ['CH', 46.9465, 46.949, 7.449, 7.46, 0.95, 2.8, true],
   ['US', 33.411, 33.419, -111.845, -111.818, 0.8, 2.7, false], ['US', 33.3, 33.307, -111.846, -111.836, 0.7, 2.7, false], ['US', 33.489, 33.497, -111.93, -111.918, 0.6, 2.4, false], ['US', 35.6845, 35.69, -105.942, -105.932, 0.55, 2.4, false],
   ['MX', 17.0595, 17.0625, -96.7265, -96.7235, 0.8, 3, true], ['MX', 19.0415, 19.045, -98.2, -98.196, 0.8, 3, true], ['MX', 19.7005, 19.704, -101.196, -101.19, 0.8, 3, true],
-  ['PE', -13.518, -13.5155, -71.9797, -71.9765, 0.9, 3, true], ['PE', -16.4, -16.3972, -71.538, -71.5353, 0.9, 3.2, true],
+  ['PE', -13.518, -13.5155, -71.9808, -71.9765, 1, 3, true], ['PE', -16.4, -16.3972, -71.538, -71.5353, 0.9, 3.2, true],
 ];
 type Walk = { share: number; deep: number; arched: boolean };
 /** By where a house stands (metres east and south of the spot): some towns have them round one square only. */

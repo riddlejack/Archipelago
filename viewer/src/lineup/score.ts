@@ -20,20 +20,29 @@ int kind(vec4 p){ return int(p.a * 255. + .5); }
   ivec2 cell = ivec2(gl_FragCoord.xy); int part = cell.x / wide; cell.x -= part * wide; ivec2 tile = cell / cells, from = (cell - tile * cells) * ${B};`;
 const PASS = `#version 300 es
 void main(){ gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;
-const ALIKE = `${START}uniform sampler2D photo, lines; uniform int last; uniform bool deep;
+const ALIKE = `${START}uniform sampler2D photo, lines, goes; uniform int last, afar;
 out vec4 o;
 int far(vec4 p){ return kind(p) == ${SKY} ? last : min(last, code(p)); }
+bool step_(ivec2 at){ int k = far(texelFetch(sheet, at, 0)); return abs(float(k - far(texelFetch(sheet, at + ivec2(0, 1), 0)))) > jump || abs(float(k - far(texelFetch(sheet, at - ivec2(1, 0), 0)))) > jump; }
+const ivec2 ROUND[8] = ivec2[8](ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1), ivec2(1, 1), ivec2(-1, 1), ivec2(-1, -1), ivec2(1, -1));
 void main(){ ${INSIDE}
-  vec4 a = vec4(0.), b = a, c = a;
+  vec4 a = vec4(0.), b = a, c = a, d = a;
   for (int j = 0; j < ${B}; j++) for (int i = 0; i < ${B}; i++) {
     int x = from.x + i, y = from.y + j; if (x >= size.x || y >= size.y) continue;
     ivec2 at = ivec2(tile.x * size.x + x, tile.y * size.y + size.y - 1 - y);
     vec4 p = texelFetch(sheet, at, 0), q = texelFetch(photo, ivec2(x, y), 0); int k = far(p);
     bool none = kind(p) == ${SKY}; float v = log((none ? 0. : exp2(-(float(k) / 65535. * float(${SPAN}) + float(${LOW})))) + .004);
     a += vec4(v, v * v, none ? 1. : 0., none ? q.a : 0.); b.xyz += v * q.xyz;
+    vec4 g = texelFetch(goes, ivec2(x, y), 0); d.x += none ? g.x : kind(p) == ${HOUSE} ? g.y : k > afar ? g.w : g.z;
     if (x > 0 && y > 0 && (abs(float(k - far(texelFetch(sheet, at + ivec2(0, 1), 0)))) > jump || abs(float(k - far(texelFetch(sheet, at - ivec2(1, 0), 0)))) > jump)) { b.w += 1.; c.xy += texelFetch(lines, ivec2(x, y), 0).xy; }
+    // and the other way round: has the photo's own step or skyline one of the world close by?
+    if (x > 6 && y > 6 && x < size.x - 6 && y < size.y - 6 && texelFetch(lines, ivec2(x, y), 0).z > .5) {
+      float best = step_(at) ? 1. : 0.;
+      for (int r = 1; r <= 4 && best == 0.; r++) for (int t = 0; t < 8; t++) if (step_(at + ROUND[t] * r)) { best = exp(-float(r) / 2.5); break; }
+      c.zw += vec2(best, 1.);
+    }
   }
-  o = part == 0 ? a : part == 1 ? b : c;
+  o = part == 0 ? a : part == 1 ? b : part == 2 ? c : d;
 }`;
 const MARK = `${START}out vec4 o;
 float mark(vec4 a, vec4 b){
@@ -71,7 +80,7 @@ void main(){ ${INSIDE}
 
 export class Judge {
   private programs: Record<string, { p: WebGLProgram; at: Record<string, WebGLUniformLocation | null> }> = {}; private none: WebGLVertexArrayObject;
-  private photo: WebGLTexture; private edge: WebGLTexture; private ways: WebGLTexture[]; private rims: WebGLTexture; private own: { sums: number; squares: number }[] = [];
+  private photo: WebGLTexture; private edge: WebGLTexture; private ways: WebGLTexture[]; private rims: WebGLTexture; private goes: WebGLTexture; private own: { sums: number; squares: number }[] = [];
   private marks: WebGLTexture | null = null; private markFrame: WebGLFramebuffer; private markSize = [0, 0]; private out: WebGLTexture | null = null; private outFrame: WebGLFramebuffer; private outSize = [0, 0];
   static made(draw: Draw, small: Small, fine: Fine): Judge | null { try { return draw.gl.getExtension('EXT_color_buffer_float') ? new Judge(draw, small, fine) : null; } catch { return null; } }
   private constructor(private draw: Draw, private small: Small, private fine: Fine) {
@@ -80,11 +89,12 @@ export class Judge {
       const p = gl.createProgram()!; for (const [type, t] of [[gl.VERTEX_SHADER, PASS], [gl.FRAGMENT_SHADER, text]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, t); gl.compileShader(s); gl.attachShader(p, s); }
       gl.linkProgram(p); this.programs[name] = { p, at: {} };
     }
-    for (const q of Object.values(this.programs)) { if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error('judge'); for (const n of ['sheet', 'size', 'cells', 'wide', 'jump', 'photo', 'lines', 'last', 'ways0', 'ways1', 'rims', 'reach']) q.at[n] = gl.getUniformLocation(q.p, n); }
+    for (const q of Object.values(this.programs)) { if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error('judge'); for (const n of ['sheet', 'size', 'cells', 'wide', 'jump', 'photo', 'lines', 'last', 'afar', 'goes', 'ways0', 'ways1', 'rims', 'reach']) q.at[n] = gl.getUniformLocation(q.p, n); }
     const { w, h, near, sky, steps, lines } = small, n = w * h, a = new Float32Array(n * 4), b = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) a[i * 4 + c] = near ? near[c][i] : 0; a[i * 4 + 3] = sky[i]; const q = Math.floor(i / w) * 4 * w + (i % w) * 2; b[i * 4] = steps ? steps[q] : 0; b[i * 4 + 1] = lines[q]; }
+    for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) a[i * 4 + c] = near ? near[c][i] : 0; a[i * 4 + 3] = sky[i]; const q = Math.floor(i / w) * 4 * w + (i % w) * 2; b[i * 4] = steps ? steps[q] : 0; b[i * 4 + 1] = lines[q]; b[i * 4 + 2] = small.own[i]; }
     if (near) this.own = near.map((v) => { let sums = 0, squares = 0; for (const x of v) { sums += x; squares += x * x; } return { sums, squares }; });
     this.photo = this.texture(gl.RGBA32F, w, h, gl.FLOAT, a); this.edge = this.texture(gl.RGBA32F, w, h, gl.FLOAT, b);
+    const g = new Float32Array(n * 4); if (small.goes) small.goes.forEach((m, k) => { for (let i = 0; i < n; i++) g[i * 4 + k] = m[i]; }); this.goes = this.texture(gl.RGBA32F, w, h, gl.FLOAT, g);
     this.ways = [0, 4].map((o) => { const c = new Uint8Array(fine.w * fine.h * 4); for (let i = 0; i < fine.w * fine.h; i++) for (let k = 0; k < 4; k++) c[i * 4 + k] = Math.min(255, Math.round(fine.far[o + k][i] * 10)); return this.texture(gl.RGBA8, fine.w, fine.h, gl.UNSIGNED_BYTE, c); });
     const c = new Uint8Array(fine.w * fine.h * 4); [fine.sky, fine.steps].forEach((q, k) => { if (q) for (let i = 0; i < q.length; i++) c[i * 4 + k] = Math.min(255, Math.round(q[i] * 10)); }); this.rims = this.texture(gl.RGBA8, fine.w, fine.h, gl.UNSIGNED_BYTE, c);
   }
@@ -114,14 +124,15 @@ export class Judge {
     if (gl.isContextLost()) throw new Error(AWAY);
     return out;
   }
-  alike(count: number, across: number, jump: number, last: number): number[] {
+  /** For every drawing how alike it is, what share of the photo's own steps and skyline it explains, and how well what the photo shows goes with it. */
+  alike(count: number, across: number, jump: number, last: number, afar: number): [shape: number, told: number, kinds: number][] {
     const { w, h, near, skies, steps } = this.small, n = w * h;
-    return this.sums('ALIKE', 3, this.draw.sheet!, { photo: this.photo, lines: this.edge }, w, h, across, count, (at) => { const gl = this.draw.gl; gl.uniform1f(at.jump, jump); gl.uniform1i(at.last, last); }).map(([s1, s2, ns, both, a0, a1, a2, edge, d1, d2]) => {
+    return this.sums('ALIKE', 4, this.draw.sheet!, { photo: this.photo, lines: this.edge, goes: this.goes }, w, h, across, count, (at) => { const gl = this.draw.gl; gl.uniform1f(at.jump, jump); gl.uniform1i(at.last, last); gl.uniform1i(at.afar, afar); }).map(([s1, s2, ns, both, a0, a1, a2, edge, d1, d2, told, own, kinds]) => {
       const g = spread(s1, s2, n); let c = near ? -1 : 0;
       if (near && g) [a0, a1, a2].forEach((ab, k) => { const { sums: a, squares } = this.own[k]; c = Math.max(c, (ab - (a * s1) / n) / (Math.sqrt(Math.max(1e-9, squares - (a * a) / n)) * g)); });
       const s = skies > 20 && skies < n - 20 && ns > 0 && ns < n ? (both - (ns * skies) / n) / Math.sqrt((ns - (ns * ns) / n) * (skies - (skies * skies) / n)) : 0;
       const e = edge < 30 ? -1 : steps ? 1 - (d1 / edge / 16 + d2 / edge / 6) : 1 - d2 / edge / 3;
-      return (near ? c + 0.8 * s : 1.5 * s) + 0.8 * e;
+      return [(near ? c + 0.8 * s : 1.5 * s) + 0.8 * e, own > 20 ? told / own : 0.5, kinds / n];
     });
   }
   along(count: number, across: number, jump: number, reach: number): number[] {

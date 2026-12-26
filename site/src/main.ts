@@ -13,7 +13,8 @@ import { draft, forget, from, ready, Rest, type Step, type Told } from './draft'
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
-import { guesses as places_, QUESTION } from './reveal/guesses';
+import { eyed, guesses as places_, QUESTION } from './reveal/guesses';
+import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
@@ -275,6 +276,9 @@ function waits(s: Shot | null): void {
   const phone = /iPhone|iPad/.test(navigator.userAgent);
   const old = el('input', { type: 'checkbox', onchange: () => { s.old = old.checked; } });
   old.checked = !!s.old;
+  // (meanwhile the page looks whether it is one of the world's famous sights: then there is nothing to ask)
+  s.sight ??= sight(s.url).catch(() => null);
+  void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
   lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Type what you know, or find the spot on the globe. ', word('Take it off again', () => waits(null))),
     el('p', {}, word('I don\u2019t know. Ask my AI', () => asks(s))),
     el('label', {}, old, 'It\u2019s an old print'),
@@ -291,7 +295,7 @@ function asks(s: Shot): void {
     if (all === 'ask') { back(); lying.querySelector('p')!.prepend('Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this? '); return; }
     if (!all) { aside.textContent = field.value.trim() ? 'There is no place in that. It needs the lines that begin with PLACE.' : ''; return; }
     if (now) home();
-    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all })); // (the same photo, not a copy: the page lets go of the picture of any other)
+    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all, eyed: eyed(field.value) })); // (the same photo, not a copy: the page lets go of the picture of any other)
   };
   const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
   lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
@@ -399,7 +403,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
-    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = undefined; waits(photo); },
+    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = undefined; waits(photo); },
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,
   }) : null;
@@ -520,7 +524,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
   let quiet = 0, stops!: (e: Error) => void;
   const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
   return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
-    ...told(me.spot), signal: me.stop.signal,
+    ...told(me.spot), tops: me.reveal?.tops, signal: me.stop.signal,
     onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),
