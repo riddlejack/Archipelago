@@ -696,6 +696,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
             const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
             bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.085), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
+            // two or three lights side by side under one round arch, thin shafts between them and stone over their heads: a palace of the Middle Ages in Tuscany
+            const lancets = step(rowsN, 1.5).mul(step(1.5, cols)).mul(step(1.5, arch)).mul(oneMinus(curtain)).toVar(), light6 = ww.div(cols).mul(0.5).toVar(), at6 = fract(gx).mul(2).sub(1).toVar();
+            bar.assign(max(bar, lancets.mul(max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), 0.075, du), smoothstep(dv.negate(), dv, qy.sub(v1.sub(ww.mul(0.5))).sub(light6.mul(1.15).mul(sqrt(max(oneMinus(at6.mul(at6)), 0))).sub(0.1)))))));
             const rim = oneMinus(cover(qx, x0.add(0.06), x1.sub(0.06), du).mul(cover(qy, v0.add(0.07), v1.sub(0.06).sub(crown(qx)), dv)));
             frame.assign(max(bar, rim).mul(mix(float(1), float(0.0), curtain)).mul(oneMinus(blank1)));
             glass.assign(pane.mul(oneMinus(frame)).mul(oneMinus(blank1)));
@@ -951,7 +954,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const nameless = step(0.2, fract(sort.add(0.05))).mul(oneMinus(lobby)).toVar(), broad = step(0.5, shares.y.sub(shares.x)).mul(step(7.2, w_)).mul(oneMinus(lobby)).max(nameless).toVar();
             walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
-            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), pw.mul(0.16).clamp(0.2, 0.55), w_.sub(2.9).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
+            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), mix(pw.mul(0.16).clamp(0.2, 0.55), pw.mul(0.24).clamp(0.25, 0.85), old), w_.sub(mix(float(2.9), float(2.4), old)).mul(0.5).clamp(0.25, mix(float(1.5), float(2.2), old)))).add(0.2).toVar();
+            headY.assign(mix(headY, min(headY, 2.95), walledF.mul(old))); // (half the ground floor of an old house is wall, and its openings end where a mason can reach. Siena)
             const cellM = floor(mid.div(pw)).clamp(0, cells.sub(1)).mul(pw).toVar();
             mid.assign(mix(mid, cellM.add(mid.sub(cellM).clamp(pierF.add(0.62), max(pw.sub(pierF).sub(0.62), pierF.add(0.63)))), walledF));
             const sxP = sx.sub(floor(sx.div(pw)).clamp(0, cells.sub(1)).mul(pw)).toVar(), span = cover(sxP, pierF, pw.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
