@@ -1,0 +1,708 @@
+[
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film glass-29",
+  "engine": "chrome",
+  "shots": [
+   "times-square-glass-29-00.jpg",
+   "times-square-glass-29-01.jpg",
+   "times-square-glass-29-02.jpg",
+   "times-square-glass-29-03.jpg",
+   "times-square-glass-29-04.jpg",
+   "times-square-glass-29-05.jpg",
+   "times-square-glass-29-06.jpg",
+   "times-square-glass-29-07.jpg",
+   "times-square-glass-29-08.jpg",
+   "times-square-glass-29-09.jpg",
+   "times-square-glass-29-10.jpg",
+   "times-square-glass-29-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-glass-29-00.jpg",
+    [
+     16.41,
+     1.76,
+     -1.57
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-01.jpg",
+    [
+     16.42,
+     1.76,
+     -1.61
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-02.jpg",
+    [
+     16.42,
+     1.76,
+     -1.66
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-03.jpg",
+    [
+     16.42,
+     1.76,
+     -1.7
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-04.jpg",
+    [
+     16.43,
+     1.76,
+     -1.75
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-05.jpg",
+    [
+     16.43,
+     1.76,
+     -1.79
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-06.jpg",
+    [
+     17.45,
+     1.77,
+     -3.61
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-07.jpg",
+    [
+     17.46,
+     1.77,
+     -3.65
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-08.jpg",
+    [
+     17.45,
+     1.77,
+     -3.68
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-09.jpg",
+    [
+     17.46,
+     1.77,
+     -3.71
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-10.jpg",
+    [
+     17.45,
+     1.77,
+     -3.75
+    ],
+    null
+   ],
+   [
+    "times-square-glass-29-11.jpg",
+    [
+     17.46,
+     1.77,
+     -3.79
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 853,
+   "buffers": 456,
+   "most": 1437,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film glass-119",
+  "engine": "chrome",
+  "shots": [
+   "times-square-glass-119-00.jpg",
+   "times-square-glass-119-01.jpg",
+   "times-square-glass-119-02.jpg",
+   "times-square-glass-119-03.jpg",
+   "times-square-glass-119-04.jpg",
+   "times-square-glass-119-05.jpg",
+   "times-square-glass-119-06.jpg",
+   "times-square-glass-119-07.jpg",
+   "times-square-glass-119-08.jpg",
+   "times-square-glass-119-09.jpg",
+   "times-square-glass-119-10.jpg",
+   "times-square-glass-119-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-glass-119-00.jpg",
+    [
+     17.49,
+     1.75,
+     6.57
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-01.jpg",
+    [
+     17.55,
+     1.75,
+     6.58
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-02.jpg",
+    [
+     17.58,
+     1.75,
+     6.62
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-03.jpg",
+    [
+     17.62,
+     1.75,
+     6.65
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-04.jpg",
+    [
+     17.65,
+     1.75,
+     6.68
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-05.jpg",
+    [
+     17.68,
+     1.76,
+     6.72
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-06.jpg",
+    [
+     19.66,
+     1.79,
+     7.7
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-07.jpg",
+    [
+     19.69,
+     1.79,
+     7.73
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-08.jpg",
+    [
+     19.73,
+     1.79,
+     7.76
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-09.jpg",
+    [
+     19.77,
+     1.79,
+     7.79
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-10.jpg",
+    [
+     19.81,
+     1.79,
+     7.81
+    ],
+    null
+   ],
+   [
+    "times-square-glass-119-11.jpg",
+    [
+     19.85,
+     1.79,
+     7.84
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 854,
+   "buffers": 459,
+   "most": 1401,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film glass-209",
+  "engine": "chrome",
+  "shots": [
+   "times-square-glass-209-00.jpg",
+   "times-square-glass-209-01.jpg",
+   "times-square-glass-209-02.jpg",
+   "times-square-glass-209-03.jpg",
+   "times-square-glass-209-04.jpg",
+   "times-square-glass-209-05.jpg",
+   "times-square-glass-209-06.jpg",
+   "times-square-glass-209-07.jpg",
+   "times-square-glass-209-08.jpg",
+   "times-square-glass-209-09.jpg",
+   "times-square-glass-209-10.jpg",
+   "times-square-glass-209-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-glass-209-00.jpg",
+    [
+     17.4,
+     1.77,
+     -3.6
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-01.jpg",
+    [
+     17.39,
+     1.77,
+     -3.54
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-02.jpg",
+    [
+     17.38,
+     1.77,
+     -3.48
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-03.jpg",
+    [
+     17.39,
+     1.77,
+     -3.43
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-04.jpg",
+    [
+     17.39,
+     1.77,
+     -3.37
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-05.jpg",
+    [
+     17.4,
+     1.77,
+     -3.31
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-06.jpg",
+    [
+     16.57,
+     1.76,
+     -2.01
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-07.jpg",
+    [
+     16.56,
+     1.76,
+     -1.96
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-08.jpg",
+    [
+     16.54,
+     1.76,
+     -1.91
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-09.jpg",
+    [
+     16.52,
+     1.76,
+     -1.86
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-10.jpg",
+    [
+     16.5,
+     1.76,
+     -1.81
+    ],
+    null
+   ],
+   [
+    "times-square-glass-209-11.jpg",
+    [
+     16.49,
+     1.76,
+     -1.76
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 861,
+   "buffers": 457,
+   "most": 1371,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film glass-299",
+  "engine": "chrome",
+  "shots": [
+   "times-square-glass-299-00.jpg",
+   "times-square-glass-299-01.jpg",
+   "times-square-glass-299-02.jpg",
+   "times-square-glass-299-03.jpg",
+   "times-square-glass-299-04.jpg",
+   "times-square-glass-299-05.jpg",
+   "times-square-glass-299-06.jpg",
+   "times-square-glass-299-07.jpg",
+   "times-square-glass-299-08.jpg",
+   "times-square-glass-299-09.jpg",
+   "times-square-glass-299-10.jpg",
+   "times-square-glass-299-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-glass-299-00.jpg",
+    [
+     19.83,
+     1.8,
+     7.86
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-01.jpg",
+    [
+     19.79,
+     1.8,
+     7.82
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-02.jpg",
+    [
+     19.75,
+     1.8,
+     7.78
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-03.jpg",
+    [
+     19.71,
+     1.8,
+     7.74
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-04.jpg",
+    [
+     19.67,
+     1.8,
+     7.69
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-05.jpg",
+    [
+     19.63,
+     1.8,
+     7.65
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-06.jpg",
+    [
+     17.56,
+     1.76,
+     6.66
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-07.jpg",
+    [
+     17.53,
+     1.76,
+     6.6
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-08.jpg",
+    [
+     17.54,
+     1.76,
+     6.58
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-09.jpg",
+    [
+     17.54,
+     1.76,
+     6.56
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-10.jpg",
+    [
+     17.52,
+     1.76,
+     6.56
+    ],
+    null
+   ],
+   [
+    "times-square-glass-299-11.jpg",
+    [
+     17.5,
+     1.76,
+     6.56
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 876,
+   "buffers": 467,
+   "most": 1343,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=off&pixels=1.2",
+  "what": "film glass-far",
+  "engine": "chrome",
+  "shots": [
+   "times-square-glass-far-00.jpg",
+   "times-square-glass-far-01.jpg",
+   "times-square-glass-far-02.jpg",
+   "times-square-glass-far-03.jpg",
+   "times-square-glass-far-04.jpg",
+   "times-square-glass-far-05.jpg",
+   "times-square-glass-far-06.jpg",
+   "times-square-glass-far-07.jpg",
+   "times-square-glass-far-08.jpg",
+   "times-square-glass-far-09.jpg",
+   "times-square-glass-far-10.jpg",
+   "times-square-glass-far-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-glass-far-00.jpg",
+    [
+     53.8,
+     1.41,
+     -70.45
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-01.jpg",
+    [
+     53.83,
+     1.41,
+     -70.49
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-02.jpg",
+    [
+     53.87,
+     1.41,
+     -70.53
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-03.jpg",
+    [
+     53.91,
+     1.41,
+     -70.55
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-04.jpg",
+    [
+     53.91,
+     1.41,
+     -70.58
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-05.jpg",
+    [
+     53.92,
+     1.41,
+     -70.61
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-06.jpg",
+    [
+     55.15,
+     1.43,
+     -72.69
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-07.jpg",
+    [
+     55.19,
+     1.43,
+     -72.73
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-08.jpg",
+    [
+     55.23,
+     1.43,
+     -72.78
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-09.jpg",
+    [
+     55.28,
+     1.43,
+     -72.82
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-10.jpg",
+    [
+     55.32,
+     1.43,
+     -72.86
+    ],
+    null
+   ],
+   [
+    "times-square-glass-far-11.jpg",
+    [
+     55.37,
+     1.43,
+     -72.91
+    ],
+    null
+   ]
+  ],
+  "card": {
+   "textures": 861,
+   "buffers": 454,
+   "most": 1328,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
