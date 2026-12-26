@@ -312,7 +312,12 @@ export function raise(M: Mesh, h: House): boolean {
     // ---- what stands out from it
     if (h.gothic) dressed(M, h, i, wallTop, rim(peak, wallTop, e.L), i === west);
     if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
-    if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
+    if (line) crowned(M, e, ends!, line, peak!, wallTop, off < 200 && ((k.family === 'canal house' && style[5] < 0.85) || (k.family === 'dutch town house' && style[5] < 0.1)));
+    // (where a Dutch front has no gable it ends in a white frieze and a deep wooden cornice with the gutter in it)
+    if (street && !line && !peak && !h.hung && GABLED.test(k.family) && e.L > 2.4 && off < 260) {
+      const p: Pt = [ax, az], q: Pt = [ax + e.dx * e.L, az + e.dz * e.L];
+      M.ledge(p, q, wallTop - 0.62, wallTop - 0.54, 0.1); M.ledge(p, q, wallTop - 0.54, wallTop - 0.2, 0.05); M.ledge(p, q, wallTop - 0.2, wallTop - 0.08, 0.26); M.ledge(p, q, wallTop - 0.08, wallTop + 0.08, 0.36);
+    }
     if (street && n && k.family === 'guild house' && !h.hung && g.floors > 0) orders(M, e, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' ? 0.6 : 0.42)] : null, h.seed);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
@@ -406,6 +411,8 @@ function fronted(h: House): Skeleton | null {
   return { nodes, faces, left: [] };
 }
 
+/** Whose gables are one narrow house wide: what is broader ends in a straight cornice there. */
+const GABLED = /^(canal|dutch town) house$/;
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
 function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
   const { edges } = h, N = sk.nodes, n = edges.length, near = h.far < 2;
@@ -427,7 +434,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
     const fit: [number, number][] = [], ring0 = h.rings[0].length / 2;
     for (let i = 0; i < ring0; i++) {
       const e = edges[i], a = edges[prev[i]], b = edges[next[i]], face = sk.faces[i];
-      if (hall && (e.L > 15 || h.eaved) && e.face === FRONT) continue;
+      if (hall && (e.L > (GABLED.test(k.family) ? 8.2 : 15) || h.eaved) && e.face === FRONT) continue;
       if (e.L < 2 || a.dx * e.dz - a.dz * e.dx < 0.85 || e.dx * b.dz - e.dz * b.dx < 0.85) { if (!(a.dx * e.dz - a.dz * e.dx < -0.85 && e.dx * b.dz - e.dz * b.dx < -0.85) || e.L < 2) continue; }
       const c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz;
       // a square's four slopes nearly meet; its slope is a gable's if its own top is short
@@ -457,7 +464,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   const lay = (M: Mesh): number => {
     let high = top;
     // (what hangs out far is borne by rafters: a sheet of paper stood in the sky over Wengen's street)
-    const thick = Math.max(k.thick, eaves > 0.6 ? 0.22 : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
+    const thick = Math.max(k.thick, eaves > 0.6 ? (h.eaved ? 0.11 : 0.22) : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
     for (let i = 0; i < n; i++) {
       if (peak.has(i)) continue;
       const e = edges[i], a = steep * e.dz, b = -steep * e.dx, c = top - a * e.x - b * e.z, oi = over(i), p = prev[i], q = next[i], ring: number[] = [];
@@ -494,6 +501,17 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
         M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
         if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+        // (the rafters that bear it, two hands apart from each other, stop short of its edge. Florence, Lucca)
+        if (h.far < 1 && k.eaves > 0.6 && oi > 0.45 && e.L > 1 && Math.hypot(h.x, h.z) < 170) {
+          const m = Math.max(1, Math.round(e.L / 0.58)), r1 = oi * 0.86, fall = (ya - thick - (top - 0.1)) / oi;
+          for (let j = 0; j < m; j++) {
+            const u = ((j + 0.5) * e.L) / m, q = (v: number, o: number, y_: number): [number, number, number] => [e.x + e.dx * v + nx * o, y_, e.z + e.dz * v + nz * o], y0 = top - 0.1, y1 = y0 + fall * r1, w = 0.05, d = 0.14;
+            M.flat4([q(u - w, 0, y0 - d), q(u + w, 0, y0 - d), q(u + w, r1, y1 - d), q(u - w, r1, y1 - d)], 0, -1, 0, TIMBER);
+            M.flat4([q(u - w, 0, y0 - d), q(u - w, r1, y1 - d), q(u - w, r1, y1), q(u - w, 0, y0)], -e.dx, 0, -e.dz, TIMBER);
+            M.flat4([q(u + w, r1, y1 - d), q(u + w, 0, y0 - d), q(u + w, 0, y0), q(u + w, r1, y1)], e.dx, 0, e.dz, TIMBER);
+            M.flat4([q(u - w, r1, y1 - d), q(u + w, r1, y1 - d), q(u + w, r1, y1), q(u - w, r1, y1)], nx, 0, nz, TIMBER);
+          }
+        }
         // and its end, where nothing hangs over beside it, is closed by a board
         if (h.far < 1 && !H && !(over(p) > 0)) M.upright(e.x, e.z, A[0], A[1], top - 0.1, top + 0.01, ya + 0.01, edge, 0, 80, ya - thick);
         if (h.far < 1 && !G && !(over(q) > 0)) M.upright(B[0], B[1], ex, ez, yb - thick, yb + 0.01, top + 0.01, edge, 0, 80, top - 0.1);
