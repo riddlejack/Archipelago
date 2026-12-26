@@ -30,7 +30,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
     const lean = (k: number): number => (sketch || (stands && edge) ? 0 : (roll(seed, own + k) - 0.5) * (stands ? 0.055 : 0.03));
     const u0 = stands ? U0 + lean(9000) : U0, u1 = stands ? U1 + lean(12000) : U1, y0 = stands ? Y0 : Y0 + lean(9000), y1 = stands ? Y1 : Y1 + lean(12000), l = Math.hypot(u1 - u0, y1 - y0);
     if (l < 0.05) return;
-    const w0 = wide * (0.42 + 0.19 * roll(seed, own)), w1 = wide * (0.42 + 0.19 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
+    const w0 = wide * (0.37 + 0.27 * roll(seed, own)), w1 = w0 * (0.86 + 0.28 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
     M.flat4([at(u0 - su * w0, y0 - sy * w0), at(u1 - su * w1, y1 - sy * w1), at(u1 + su * w1, y1 + sy * w1), at(u0 + su * w0, y0 + sy * w0)], nx, 0, nz, TRIM, 700.5 + 99 * roll(seed, own + 6000));
   };
   const eave = Math.min(top(0), top(L)) - 0.1, foot = g.ground + 0.35, floors = Array.from({ length: g.floors }, (_, i) => g.first + i * g.storey).filter((y) => y < eave - 0.8);
@@ -38,7 +38,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   const levels = shops || (floors[0] ?? Infinity) - foot < 1 ? floors : [foot, ...floors];
   if ((!levels.length && !shops) || L < 1.6) return;
   levels.push(Math.min(eave, g.first + g.floors * g.storey));
-  const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.5 + 0.11 : 9, glazed = half * 2 < bw - 0.1, leaf = f[19] > 0.5 ? f[20] * 0.5 : 0, end = Math.min(0.16, L * 0.06), posts = [end, L - end];
+  const m = Math.max(n, 1), bw = L / m, end = Math.min(0.16, L * 0.06), half = n ? Math.min(Math.min(f[20], bw - 0.36) * 0.5 + 0.11, bw / 2 - end) /* (as wide as the page cuts it: taken for too broad, a window had a brace across its panes. Stratford) */ : 9, glazed = half * 2 < bw - 0.1, leaf = f[19] > 0.5 ? f[20] * 0.5 : 0, posts = [end, L - end];
   if (sketch) for (let i = 1, k = n ? m : Math.max(1, Math.round(L / 2)); i < k; i++) posts.push((L * i) / k);
   else if (glazed) {
     for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);

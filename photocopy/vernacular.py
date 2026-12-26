@@ -554,6 +554,7 @@ def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
     """The family under the roof of its region (COVERS), and between the timbers of the Eifel and the Sauerland the white they are limed with there."""
     if cc == "FR" and f.name == "half timbered":  # (between French timbers lies lime with sand in it, cream and buff; one panel in nine is a faded rose, none is orange)
         f = replace(f, walls=("#e9e2d0", "#e3d6b8", "#e6dcc4", "#d8c8a8", "#e4dccb", "#cfbd9f", "#c6c5b2", "#e9e2d0", "#cfb5a2"), panes=(2, 3), wh=1.45, sill=.65)  # (and a tall casement of two leaves)
+        f = replace(f, trim=("#3a2c22", "#54402f", "#6b5643", "#4a3f36", "#5f4a38"))  # oak that nobody tarred: brown, gray and pale beside each other
     if cc == "GB" and f.name == "half timbered":  # rows of lights with small panes in lead
         f = replace(f, bay=2.4, ww=1.5, wh=1.15, panes=(6, 4), sash=("#4a443c", "#5b5348", "#3f3a34", "#cfc6b2"))
     if cc == "GB" and f.name == "village villa":  # (an arch of bricks on edge over the window; a white hood over every one was a railway town's)

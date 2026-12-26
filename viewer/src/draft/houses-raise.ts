@@ -438,7 +438,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   const lay = (M: Mesh): number => {
     let high = top;
     // (what hangs out far is borne by rafters: a sheet of paper stood in the sky over Wengen's street)
-    const thick = Math.max(k.thick, eaves > 0.6 ? 0.22 : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
+    const thick = Math.max(k.thick, eaves > 0.6 ? (h.eaved ? 0.11 : 0.22) : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
     for (let i = 0; i < n; i++) {
       if (peak.has(i)) continue;
       const e = edges[i], a = steep * e.dz, b = -steep * e.dx, c = top - a * e.x - b * e.z, oi = over(i), p = prev[i], q = next[i], ring: number[] = [];
@@ -475,6 +475,17 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
         M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
         if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+        // (the rafters that bear it, two hands apart from each other, stop short of its edge. Florence, Lucca)
+        if (h.far < 1 && k.eaves > 0.6 && oi > 0.45 && e.L > 1 && Math.hypot(h.x, h.z) < 170) {
+          const m = Math.max(1, Math.round(e.L / 0.58)), r1 = oi * 0.86, fall = (ya - thick - (top - 0.1)) / oi;
+          for (let j = 0; j < m; j++) {
+            const u = ((j + 0.5) * e.L) / m, q = (v: number, o: number, y_: number): [number, number, number] => [e.x + e.dx * v + nx * o, y_, e.z + e.dz * v + nz * o], y0 = top - 0.1, y1 = y0 + fall * r1, w = 0.05, d = 0.14;
+            M.flat4([q(u - w, 0, y0 - d), q(u + w, 0, y0 - d), q(u + w, r1, y1 - d), q(u - w, r1, y1 - d)], 0, -1, 0, TIMBER);
+            M.flat4([q(u - w, 0, y0 - d), q(u - w, r1, y1 - d), q(u - w, r1, y1), q(u - w, 0, y0)], -e.dx, 0, -e.dz, TIMBER);
+            M.flat4([q(u + w, r1, y1 - d), q(u + w, 0, y0 - d), q(u + w, 0, y0), q(u + w, r1, y1)], e.dx, 0, e.dz, TIMBER);
+            M.flat4([q(u - w, r1, y1 - d), q(u + w, r1, y1 - d), q(u + w, r1, y1), q(u - w, r1, y1)], nx, 0, nz, TIMBER);
+          }
+        }
         // and its end, where nothing hangs over beside it, is closed by a board
         if (h.far < 1 && !H && !(over(p) > 0)) M.upright(e.x, e.z, A[0], A[1], top - 0.1, top + 0.01, ya + 0.01, edge, 0, 80, ya - thick);
         if (h.far < 1 && !G && !(over(q) > 0)) M.upright(B[0], B[1], ex, ez, yb - thick, yb + 0.01, top + 0.01, edge, 0, 80, top - 0.1);
