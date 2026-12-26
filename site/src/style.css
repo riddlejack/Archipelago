@@ -101,6 +101,9 @@ body:not([data-near]) .finder:not([data-full]) .enter { background: var(--ink); 
 body[data-photo]:not([data-near]) .ask { display: grid; grid-template-columns: 46% minmax(0, 1fr); gap: 0 18px; align-items: start; }
 body[data-photo] .finder { grid-column: 1 / -1; }
 body[data-photo] .frame { height: auto; }
+body[data-photo] .photo:has(.frame[data-own]) { width: max-content; max-width: 100%; } /* (no tray beside an upright photo) */
+.frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.frame svg path { fill: none; stroke: var(--go); stroke-width: 2.5px; stroke-linejoin: round; }
 .frame:not(:has(img[src])) { display: none; }
 .put { display: block; width: 100%; background: var(--go); color: #fff; font-weight: 650; font-size: clamp(18px, 1.5vw, 21px); padding: 13px 16px 14px; }
 .put:active { background: var(--ink); }
@@ -114,6 +117,9 @@ body[data-photo] .put { display: none; }
 .lying label { display: flex; align-items: center; gap: 9px; margin-top: 8px; cursor: pointer; width: max-content; max-width: 100%; }
 .lying input { width: 19px; height: 19px; margin: 0; accent-color: var(--ink); }
 .lying .word { text-align: left; }
+.lying .towns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.lying .town { min-height: 38px; padding: 6px 10px; text-align: left; font: inherit; line-height: 1.2; color: var(--ink); background: #fff; border: 1px solid var(--ink); cursor: pointer; }
+.lying .town:is(:hover, :focus-visible) { outline: 3px solid var(--go); outline-offset: 0; }
 .lying .main { display: block; width: 100%; min-height: 46px; padding: 8px 10px; margin: 10px 0 8px; line-height: 1.15; }
 body[data-asks] .finder { display: none; }
 

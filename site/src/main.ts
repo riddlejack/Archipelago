@@ -16,9 +16,12 @@ import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
 import { closer, NEAR } from './reveal/closer';
-import { again as onMap, eyed, type Guess, guesses as places_, question } from './reveal/guesses';
+import { again as onMap, eyed, type Guess, guesses as places_, near, question, towns, unsure } from './reveal/guesses';
+import { laid as brought, live, look as looks, type Heard } from './reveal/look';
+import { study } from './reveal/auto';
 import { sight } from './reveal/sights';
 import { begin } from './reveal';
+import { cardless } from './reveal/sheet';
 import { Rise } from './rise';
 import { landing, unnamed, type Landing } from './arrive';
 import { WET } from './shore';
@@ -72,8 +75,13 @@ const at5 = (v: number) => Number(v.toFixed(5));
 
 // ---------------------------------------------------------------- the page's own pieces
 
+/** What a visitor points at when it is a spot and no town. */
+const HERE = new Set(['point', 'address', 'street']);
+/** The page has asked which town a photo is from (`which`): what to do with the answer. */
+let remembers: ((town: { name: string; lat: number; lon: number; kind?: string }) => void) | null = null;
 const finder = new Finder({
   pick: async (p, when) => {
+    if (remembers && waiting && !HERE.has(p.kind)) return remembers(p); // (a street or an address is the spot itself)
     const was = now, to = await shore(p);
     if (now === was) go({ name: p.kind === 'point' ? '' : to.name ?? p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : to.where ?? p.where, undefined, when);
   },
@@ -278,9 +286,10 @@ async function lay(f: File): Promise<void> {
 }
 /** A photo that doesn't say where it was taken lies on the front page, and its place is asked for; null takes it away. */
 let waiting: Shot | null = null;
-function waits(s: Shot | null): void {
+function waits(s: Shot | null, asked = live): void {
   if (waiting && waiting !== s && now?.shot !== waiting) URL.revokeObjectURL(waiting.url);
   waiting = s;
+  remembers = null;
   document.body.toggleAttribute('data-photo', !!s);
   finder.ask(s ? 'Place, street or address' : 'Or any place on Earth');
   frame.show(s?.url ?? null);
@@ -293,6 +302,10 @@ function waits(s: Shot | null): void {
   const ask = el('button', { type: 'button', class: 'main', onclick: () => asks(s) }, 'Ask my AI');
   s.sight ??= sight(s.url).catch(() => null);
   void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
+  // (what the photo shows is looked at right away: it takes the networks a second or two, and has to be known before any place can be held against it)
+  s.study ??= cardless() && !q.has('patient') ? Promise.resolve(null) : study(s.url, AbortSignal.timeout(60000)).catch(() => null);
+  void s.study.then((r) => { if (r && waiting === s && !now) frame.trace(r.edge); });
+  if (asked && !s.guesses) return watches(s);
   lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Your photo stays in this browser, so your own AI has to look.'), ask,
     el('p', {}, 'Or type a place, or find it on the globe. ', word('Take it off again', () => waits(null))),
     el('label', {}, old, 'It\u2019s an old print'),
@@ -300,11 +313,59 @@ function waits(s: Shot | null): void {
   dispatchEvent(new Event('resize')); // (the globe makes room for it)
   if (!matchMedia('(pointer: coarse)').matches) ask.focus({ preventScroll: true });
 }
+/** The photo came with the visitor's own AI at the other end of a line (reveal/look.ts): it is looking already, and what it finds is told as it says it. */
+function watches(s: Shot): void {
+  const stop = new AbortController(), says = el('p', {}, 'Reading every sign, and what stands where.'), signs = el('p', { class: 'aside' }), gone = (): boolean => stop.signal.aborted || waiting !== s || !!now;
+  let first: Guess | null = null;
+  const said = ({ all, signs: words }: Heard): void => {
+    if (gone()) return;
+    if (words.length) signs.textContent = `It reads ${words.slice(0, 5).map((w) => `\u201c${w}\u201d`).join(', ')}.`;
+    const [g] = all;
+    if (!g || first) return;
+    first = g;
+    says.textContent = g.name ? `It could be ${g.name}.` : 'It has a place in mind.';
+    // (the globe turns there, and the maps of the place are on their way before the next line is said)
+    const at = { name: g.name, lat: at5(g.lat), lon: at5(g.lon) };
+    earth.look(at);
+    void ready(at, g.radius <= 2);
+  };
+  lying.replaceChildren(el('h2', {}, 'Your AI is looking'), says, signs, el('p', {}, word('I know where it was', () => { stop.abort(); waits(s, false); })));
+  document.body.removeAttribute('data-asks');
+  dispatchEvent(new Event('resize'));
+  const { first: one, second } = looks(s.url, { said }, stop.signal);
+  // (what the page sees by itself, until the AI says more)
+  void s.study?.then((r) => { if (r?.shows.length && !gone() && !first) says.textContent = `The page sees ${r.shows.length > 1 ? `${r.shows.slice(0, -1).join(', ')} and ${r.shows[r.shows.length - 1]}` : r.shows[0]}. Your AI is reading every sign.`; });
+  void one.then((h) => {
+    if (gone()) return;
+    if (h === 'ask') { waits(s, false); lying.querySelector('p')!.textContent = 'Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this?'; return; }
+    which(Object.assign(s, { eyed: h.eyed, second }), h.all);
+  }).catch((e: unknown) => { if (gone()) return; console.warn('no look', e); waits(s, false); say(e instanceof Error ? e.message : 'Your AI gave no answer.'); });
+}
+/** What an AI has named is looked at; but where it isn't sure of the town, somebody may remember that, and one friendly question is worth more than any search. */
+function which(s: Shot, all: Guess[], /** it was told already */ told?: { lat: number; lon: number }): void {
+  const [g] = all, open_ = (l: Guess[], where = 'Where your AI thinks it was taken') => go({ name: l[0].name, lat: l[0].lat, lon: l[0].lon }, where, Object.assign(s, { guesses: l }));
+  if (told) { const there = near(all, told); return open_(there.length ? there : all); }
+  if (!unsure(all)) return open_(all);
+  waits(s, false);
+  const known = towns(all), at = { lat: at5(g.lat), lon: at5(g.lon), name: g.name };
+  // (of its guesses only those in that town are left. If it named no spot there, it looks once more and knows the town now)
+  const said = (t: { name: string; lat: number; lon: number }): void => { const there = near(all, t).filter((x) => x.radius <= 2); finder.clear(); if (there.length) open_(there); else asks(s, undefined, t); };
+  const aside = el('p', { role: 'status' });
+  remembers = (t) => { if (t.kind === 'country' || t.kind === 'region') aside.textContent = 'That is a little wide. Do you remember a town, an island or a trail?'; else said(t); };
+  finder.ask('Town, island or trail');
+  lying.replaceChildren(el('h2', {}, 'Do you remember the town?'), aside, ...(known.length ? [el('div', { class: 'towns' }, ...known.map((t) => el('button', { type: 'button', class: 'town', onclick: () => said({ name: t.name, lat: t.guess.lat, lon: t.guess.lon }) }, t.name)))] : []),
+    el('p', {}, word('I don\u2019t remember', () => open_(all))));
+  aside.textContent = known.length > 1 ? 'Pick one, or type a town, an island or a trail.' : 'Your AI isn\u2019t sure. A town, an island or a trail is enough.';
+  dispatchEvent(new Event('resize'));
+  earth.look(at);
+  void ready(at);
+  if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
+}
 /** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
-function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess): void {
+function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess, /** what the visitor remembers */ town?: { name: string; lat: number; lon: number }): void {
   const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' }), map = el('button', { type: 'button', class: 'main', disabled: true }, 'Drawing the map');
   // (behind the preview's door nobody's AI could fetch them: the same files from the repository then)
-  let asked = question(/\.workers\.dev$/.test(location.hostname) ? 'https://raw.githubusercontent.com/riddlejack/Archipelago/main/tools/spot/' : new URL('spot/', location.href).href);
+  let asked = question(/\.workers\.dev$/.test(location.hostname) ? 'https://raw.githubusercontent.com/riddlejack/Archipelago/main/tools/spot/' : new URL('spot/', location.href).href, town);
   if (named) void closer(named, s.eyed, AbortSignal.timeout(30000)).then(({ picture, words }) => {
     asked = onMap(words);
     // (a drawn map can also be dragged into the chat, or saved)
@@ -328,10 +389,11 @@ function asks(s: Shot, /** the place it named before, to be held against a map o
     if (now) home();
     const told_ = eyed(field.value);
     if (named && !told_.line.length && s.eyed) told_.line = s.eyed.line;
-    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: [...all, ...(named ? (s.guesses ?? []).filter((g) => !all.some((n) => metres(n, g) < 1000 * g.radius)) : [])].slice(0, 5), eyed: { ...s.eyed, ...told_ } })); // (the same photo, not a copy: the page lets go of the picture of any other)
+    which(Object.assign(s, { eyed: { ...s.eyed, ...told_ } }), [...all, ...(named ? (s.guesses ?? []).filter((g) => !all.some((n) => metres(n, g) < 1000 * g.radius)) : [])].slice(0, 5), town); // (the same photo, not a copy: the page lets go of the picture of any other)
   };
   const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
   if (named) lying.replaceChildren(el('h2', {}, 'Show it the map'), el('p', {}, 'With a map your AI can often find the very corner. Paste both into the same chat, and its answer here. ', word('Back', back)), el('div', { class: 'both' }, map, copy), field, aside);
+  else if (town) lying.replaceChildren(el('h2', {}, `So it\u2019s ${town.name.split(',')[0]}`), el('p', {}, 'Tell your AI that, in the same chat. It can look for the very spot now. ', word('Find it on the map myself', () => go({ name: town.name, lat: town.lat, lon: town.lon }, '', Object.assign(s, { guesses: undefined }))), ' or go ', word('back', back)), copy, field, aside);
   else lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
   document.body.toggleAttribute('data-asks', true);
   dispatchEvent(new Event('resize'));
@@ -345,6 +407,8 @@ for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEven
   const f = k === 'drop' ? e.dataTransfer.files[0] : null;
   if (f) void lay(f);
 });
+
+if (live) void brought().then(lay, () => say('The photo didn\u2019t come. Put it in here.'));
 
 function mine(): void {
   if (!navigator.geolocation) return say('This browser can\u2019t tell where you are. Type your street instead.');
@@ -439,7 +503,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     begin: photo.placed || !roomy ? undefined : (at) => (me.begun ??= new Begun(at.lat, at.lon, stop.signal, (how) => guessed(me, at, how), (f) => { if (f) void forget(f); })),
-    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = undefined; waits(photo); },
+    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = photo.second = undefined; waits(photo, false); },
     closer: photo.guesses && photo.guesses[0].radius > NEAR && photo.guesses[0].radius <= 10 ? () => { const [g] = photo.guesses!; home(); waits(photo); asks(photo, g); } : undefined,
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,

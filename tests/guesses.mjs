@@ -1,6 +1,6 @@
 // What people's AIs answer to "where was this taken" (site/src/reveal/guesses.ts): are the places read out of it?
 //   node --experimental-strip-types --no-warnings tests/guesses.mjs
-import { again, eyed, guesses, question } from '../site/src/reveal/guesses.ts';
+import { again, eyed, guesses, near, question, towns, unsure } from '../site/src/reveal/guesses.ts';
 const tests = [
   ['as asked', 'It is the bridge.\n\nPLACE 41.88880, -87.62420 | 0.1 km | 70 % | Michigan Avenue Bridge, Chicago, USA\nPLACE -33.85, 151.21 | 12 km | 20 % | Sydney', [[41.8888, -87.6242, 0.1, 0.7, 'Michigan Avenue Bridge, Chicago, USA'], [-33.85, 151.21, 12, 0.2, 'Sydney']]],
   ['all in one line, as some apps paste it', 'PLACE 41.88880, -87.62420 | 0.1 km | 70 % | Chicago PLACE 48.85, 2.35 | 3 km | 5 % | Paris', [[41.8888, -87.6242, 0.1, 0.7, 'Chicago'], [48.85, 2.35, 3, 0.05, 'Paris']]],
@@ -27,4 +27,8 @@ const [w] = guesses('PLACE 41.88880, -87.62420 | 0.1 km | 70 % | facing 350\u00b
 const way = w.bearing === 350 && w.within === 25 && w.radius === 0.1 && w.chance === 0.7 && w.name === 'Michigan Avenue Bridge' && v.bearing === undefined && v.radius === 1 && high;
 console.log(way ? 'good' : 'BAD ', 'which way it looked, and how high it was', way ? '' : JSON.stringify([w, v, eyed('HIGH 38 m')]));
 if (!way) bad++;
+const far = guesses("PLACE 48.83000, -3.48000 | 40 km | 40 % | Sentier des Douaniers, Ploumanac'h, France\nPLACE 48.84000, -3.47000 | 1 km | 20 % | Phare, Ploumanac'h, France\nPLACE 42.25000, 8.55000 | 30 km | 20 % | Calanques, Piana, France"), named = towns(far).map((t) => t.name);
+const asks = unsure(far) && !unsure(guesses('48.8584, 2.2945')) && named.join('; ') === "Ploumanac'h, France; Piana, France" && near(far, { lat: 48.8, lon: -3.4 }).length === 2 && question(undefined, { name: 'Piana, France', lat: 42.25, lon: 8.55 }).includes('in or near Piana, France (42.250, 8.550)') && !question().includes('I remember') && guesses(question(undefined, { name: 'Piana, France', lat: 42.25, lon: 8.55 })) === null;
+console.log(asks ? 'good' : 'BAD ', 'not sure of the town, and what is asked then', asks ? '' : JSON.stringify([named, guesses(question(undefined, { name: 'Piana, France', lat: 42.25, lon: 8.55 }))]));
+if (!asks) bad++;
 process.exit(bad ? 1 : 0);
