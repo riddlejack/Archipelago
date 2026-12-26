@@ -8,13 +8,13 @@ import { BARK } from './plant-sheet';
 export const WIRE = 0.62;
 
 export function stock(seed: number, H: number): Plant {
-  const r = mulberry(seed), g = new Plant(), tall = 0.44 + r() * 0.10, w = 0.021 + r() * 0.010, wood = scale([.100, .080, .064], 0.80 + r() * 0.35), cane = (): C3 => scale([.190, .112, .064], 0.80 + r() * 0.4);
+  const r = mulberry(seed), g = new Plant(), tall = 0.40 + r() * 0.15, w = 0.019 + r() * 0.015, wood = scale([.100, .080, .064], 0.80 + r() * 0.35), cane = (): C3 => scale([.190, .112, .064], 0.80 + r() * 0.4);
   // it leans, turns back, and leans again: each bend is a year in which it was tied anew
-  const lean = dirOn(r).setY(0).multiplyScalar(0.10), kink = dirOn(r).setY(0).multiplyScalar(0.045), n = 9;
-  const path = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, way = Math.sin(t * Math.PI); return new V(lean.x * way + kink.x * Math.sin(t * 7.5) + gauss(r) * 0.010 * way, -0.05 + (tall + 0.05) * t, lean.z * way * 0.5 + kink.z * Math.sin(t * 7.5) + gauss(r) * 0.010 * way); });
+  const lean = dirOn(r).setY(0).multiplyScalar(0.03 + 0.15 * r()), kink = dirOn(r).setY(0).multiplyScalar(0.015 + 0.05 * r()), bends = 3.5 + 6 * r(), turn = r() * 6.283, n = 9;
+  const path = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, way = Math.sin(t * Math.PI); return new V(lean.x * way + kink.x * (Math.sin(t * bends + turn) - Math.sin(turn)) * Math.min(1, t * 3) + gauss(r) * 0.010 * way, -0.05 + (tall + 0.05) * t, lean.z * way * 0.5 + kink.z * (Math.sin(t * bends + turn) - Math.sin(turn)) * Math.min(1, t * 3) + gauss(r) * 0.010 * way); });
   const knots = path.map((_, i) => [1.45, 1.12, 0.92, 1.04, 0.86, 0.98, 0.90, 1.14, 1.55, 1.05][i] * (0.92 + r() * 0.16));
   g.group(0, path[0]);
-  g.limb(path, knots.map((k) => w * k), 7, wood, -0.5, BARK, (i, q) => 0.62 + 0.62 * ((i * 0.371 + q * 0.618) % 1));
+  g.limb([...path, path[n].clone().add(new V(0, w * 0.5, 0))] /* (closed above) */, [...knots.map((k) => w * k), w * 0.05], 7, wood, -0.5, BARK, (i, q) => 0.62 + 0.62 * ((i * 0.371 + q * 0.618) % 1));
   const head = path[n - 1];
   // knobs on the head, and the short spurs that were cut back to two eyes
   for (let i = 0; i < 6; i++) {

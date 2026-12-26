@@ -367,6 +367,7 @@ function bloom(b0: Bloom, seed: number): Plant {
         }
       }
     } else {
+      g.trim = true; // (a head that grew to stand for its neighbors would be as broad as a plate)
       const poppy = b.form === 'poppy', tilt = up.clone().add(dirOn(r).multiplyScalar(0.55)).normalize(), k = 0.8 + r() * 0.35;
       leaves(path, 5, 0.26, 0.14, 0.4);
       g.group(rk + 0.02, top);
@@ -418,8 +419,8 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => () => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
-  if (form === 'stock') return [0.2, 0.35, 0.5, 0.65, 0.8].map((t, i) => () => ({ plant: stock(seed + i * 7, at(t)), radius: 0.6, tall: at(t) }));
-  if (form === 'trellis') return [0, 1, 2].map((i) => () => ({ plant: trellised(seed + i * 7, leaf, h[1]), radius: LONG / 2 / h[1], tall: h[1] }));
+  if (form === 'stock') return [0.2, 0.75, 0.35, 0.5, 0.9, 0.65, 0.05, 0.8].map((t, i) => () => ({ plant: stock(seed + i * 7, at(t)), radius: 0.6, tall: at(t) }));
+  if (form === 'trellis') return [0, 1, 2].map((i) => () => ({ plant: trellised(seed + i * 7, leaf, h[1], extra), radius: LONG / 2 / h[1], tall: h[1] }));
   if (form === 'vine') return [0.2, 0.5, 0.8].map((t, i) => () => shrubby(form, seed + i * 7, leaf, null, at(t), [0.50, 0.42, 0.46][i]));
   const o = LOOKS[form] ? form : 'shrub';
   return [0.2, 0.75].map((t, i) => () => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own ? dressed(o, own.doc, own.cells, at(t)) : bladed(o, latin)));
