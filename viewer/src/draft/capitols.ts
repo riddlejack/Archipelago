@@ -4,7 +4,7 @@
 import { BLANK, GILT, SHEET, TRIM, type Mesh, type Pt } from './houses-mesh';
 import type { House } from './houses-raise';
 import type { Lot } from './houses';
-import type { KitHouse, Plot } from './plot';
+import { within, type KitHouse, type Plot } from './plot';
 
 const GLASS = 11, STONE = 19, BRICK = 16;
 type Rgb = readonly [number, number, number];
@@ -62,7 +62,7 @@ export function capitols(all: Lot[], plot: Plot): Lot[] {
     const own = one.rings[0]; let turn = 0; for (let i = 0, j = own.length - 2; i < own.length; j = i, i += 2) turn += own[j] * own[i + 1] - own[i] * own[j + 1];
     if (turn * sa < 0) { const back: number[] = []; for (let i = line.length - 2; i >= 0; i -= 2) back.push(line[i], line[i + 1]); line = back; }
     const whole: Lot = all.find((l) => l.group === found.q.id && !l.part) ?? { ...one, rings: [line], x: sx / (3 * sa), z: sz / (3 * sa), area: found.area, around, told: 0, part: true };
-    const mine = all.filter((l) => l.group === whole.group || (l.part && l.area > 25 && Math.hypot(l.x - whole.x, l.z - whole.z) < 0.35 * Math.sqrt(whole.area)));
+    const mine = all.filter((l) => l.group === whole.group || within([line], l.x, l.z) || (l.part && l.area > 25 && Math.hypot(l.x - whole.x, l.z - whole.z) < 0.35 * Math.sqrt(whole.area)));
     // the middle: a round piece of it says where, or else the outline does
     const round = mine.filter((l) => l !== whole && l.area > 40 && l.rings[0].length >= 22 && l.area > 0.86 * (l.around ** 2 / (4 * Math.PI)) && Math.hypot(l.x - whole.x, l.z - whole.z) < 0.4 * Math.sqrt(whole.area)).sort((a, b) => b.told - a.told || b.area - a.area), mid = round[0] ?? whole;
     // which way it lies, and how long it is
