@@ -56,7 +56,7 @@ export const UP = 6;
 export function under(b: Houses, spots: { x: number; y: number; z: number }[]): Map<number, number> {
   const out = new Map<number, number>();
   for (const { x, y, z } of spots) for (let i = 0; i + 1 < b.start.length; i++) {
-    if (y - b.foot[i] < UP || b.roof[i] < y - 1.6) continue;
+    if (y - b.foot[i] < UP || b.roof[i] < y - UP) continue; // (how high somebody stood is told to some meters, and what stands on a roof is on no map)
     let is = false, off = Infinity;
     for (let k = b.start[i], j = b.start[i + 1] - 1; k < b.start[i + 1]; j = k++) {
       const ax = b.ring[2 * j] - x, az = b.ring[2 * j + 1] - z, ex = b.ring[2 * k] - x - ax, ez = b.ring[2 * k + 1] - z - az, t = Math.max(0, Math.min(1, -(ax * ex + az * ez) / (ex * ex + ez * ez || 1)));
@@ -95,7 +95,7 @@ export function told(found: Map<number, number>, b: Houses, place: (x: number, z
     const ring = b.ring.subarray(2 * b.start[i], 2 * b.start[i + 1]);
     let area = 0;
     for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) area += (ring[j] * ring[k + 1] - ring[k] * ring[j + 1]) / 2;
-    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
+    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], was: b.roof[i] - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
   });
 }
 

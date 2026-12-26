@@ -16,6 +16,18 @@ export function warm(): void { if (!(navigator as Navigator & { connection?: { s
 /** The lowest row of the sky in each column of a photo (read already, where a camera was looked for). */
 export const reads = (picture: HTMLImageElement, signal: AbortSignal): Promise<Float32Array | null> => finder().then((f) => f.readPhoto(picture, NET, signal)).then((r) => r.skyline, () => null);
 
+/** THE PHOTO, LOOKED AT BEFORE ANYBODY KNOWS WHERE IT IS FROM: the networks have done their part by the time there is a place to hold it against. Where the open sky ends in it, column by
+ *  column as shares of its height (NaN: no sky there), and what else it shows, most of it first. */
+export async function study(url: string, signal: AbortSignal): Promise<{ edge: number[]; shows: string[] } | null> {
+  const picture = new Image();
+  picture.src = url;
+  await picture.decode();
+  const r = await (await finder()).readPhoto(picture, NET, signal), share = [0, 0, 0, 0, 0], names = ['sky', 'houses', 'trees or hills', 'open ground', 'water'];
+  if (r.shows) for (let i = 0, n = r.shows.w * r.shows.h; i < r.shows.map.length; i++) share[Math.floor(i / n)] += r.shows.map[i];
+  const all = share.reduce((a, b) => a + b, 0), high = r.skyline.length ? picture.naturalHeight / picture.naturalWidth * r.skyline.length : 1;
+  return { edge: Array.from(r.skyline, (y) => y / high), shows: names.map((n, i) => ({ n, v: all ? share[i] / all : 0 })).filter((x) => x.n !== 'sky' && x.v > 0.06).sort((a, b) => b.v - a.v).map((x) => x.n) };
+}
+
 /** Nothing more is looked for: the network makes room for the copy. */
 export const cool = (): void => { void finder().then((f) => f.release()).catch(() => undefined); };
 
