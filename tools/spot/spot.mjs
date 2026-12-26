@@ -13,8 +13,8 @@
 //   --out FOLDER                                  for the pictures of the land's line over the photo (else beside the photo)
 //   --no-card, --no-net                           without the graphics card; without the network that tells sky from land (19 MB, fetched once)
 //
-// LOOK AT THE PICTURES. The red line must follow the photo's own hills, dip for dip, all the way across. `sure` is what the numbers say: "yes" was never wrong in 72
-// tries where the photo's lens was unknown, "maybe" is wrong about every other time, "no" means nothing stood out.
+// LOOK AT THE PICTURES. The red line must follow the photo's own hills, dip for dip, all the way across. `sure` is what the numbers say: "yes" is seldom
+// wrong, "maybe" about every other time, and on "no" keep the place you had: nothing stood out. In a town use map.mjs instead.
 // The photo stays on this computer: only open height tiles are fetched. Needs Chrome, and `npm ci` in viewer/.
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
