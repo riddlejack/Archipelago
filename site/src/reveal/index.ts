@@ -336,11 +336,12 @@ export class Reveal {
         const at = { x, z, y: this.ground(x, z) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov };
         void this.glide(at);
         const late = AbortSignal.any([this.stop.signal, this.hand.signal, AbortSignal.timeout(PATIENCE)]);
-        const r = this.sheet?.slow && !patient ? null : await look(this.image!, this.parts, { x, z, error: Math.max(8, 1.5 * f.near), bearing: f.bearing, bearingError: 6, vfov: [1, 0.88, 0.94, 1.07, 1.15].map((k) => k * f.vfov), eye: f.eye }, late, () => undefined).catch(() => null);
+        const r = this.sheet?.slow && !patient ? null : await look(this.image!, this.parts, { x, z, error: Math.max(8, 1.5 * f.near), bearing: f.bearing, bearingError: 3, vfov: [f.vfov], eye: f.eye }, late, () => undefined).catch(() => null);
         if (this.touched || this.stop.signal.aborted) { this.seeking = 'done'; return; }
         const c = r && r.sure === 'yes' ? camera(r.pose) : null;
         this.seeking = 'done';
-        await this.found(c && Math.hypot(c.x - x, c.z - z) < Math.max(12, 2 * f.near) ? c : at, 'yes');
+        // (its direction and lens hold to a tenth of a degree; only where it stands among our houses is mended)
+        await this.found(c && Math.hypot(c.x - x, c.z - z) < Math.max(8, 2 * f.near) && Math.abs(((c.yaw - at.yaw + 540) % 360) - 180) < 2.5 ? { ...at, x: c.x, y: c.y, z: c.z } : at, 'yes');
         return cool();
       }
       this.seeking = 'done';

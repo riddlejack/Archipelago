@@ -73,7 +73,7 @@ export function guesses(answer: string): Guess[] | 'ask' | null {
     const share = take(/(\d+(?:[.]\d+)?)\s*(?:%|percent)/i), far = take(/(\d+(?:[.]\d+)?)\s*(km|kilomet\w*|m|met\w*)\b/i) ?? take(/^[\s|,;:(]*(\d+(?:[.]\d+)?)(?=\s*(?:[|,;)]|$))/), radius = far ? +far[1] / (/^m/i.test(far[2] ?? '') ? 1000 : 1) : 5;
     const name = rest.replace(/^[\s|,;:()\u2014-]+|[\s|,;:(\u2014-]+$/g, '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').slice(0, 80);
     if (out.some((g) => Math.hypot(g.lat - lat, g.lon - lon) < 1e-4)) continue;
-    out.push({ lat, lon, radius: Math.min(500, Math.max(0.02, radius)), chance: share ? Math.min(1, +share[1] / 100) : 0, name, ...(within <= 90 ? { bearing: +way![1] % 360, within: Math.max(10, within) } : {}) });
+    out.push({ lat, lon, radius: Math.min(500, Math.max(0.005, radius)), chance: share ? Math.min(1, +share[1] / 100) : 0, name, ...(within <= 90 ? { bearing: +way![1] % 360, within: Math.max(10, within) } : {}) });
   }
   if (out.length) return out.slice(0, 5).map((g, i, all) => ({ ...g, chance: g.chance || 0.5 / all.length / (i + 1) }));
   return !answer.includes(EXAMPLE) && /\bask me\b/i.test(answer) ? 'ask' : null; // (the question itself, pasted by mistake, is no answer)
