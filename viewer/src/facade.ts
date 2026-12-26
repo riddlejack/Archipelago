@@ -43,6 +43,8 @@ const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).s
  * `?walls=whole` works out everything everywhere, as it was before.
  */
 const SPARE = typeof location === 'undefined' || new URLSearchParams(location.search).get('walls') !== 'whole';
+/** How the goods on the shelves of a room are met, and in how many steps down the look: `?shelves=two` guesses twice, as it did until 2026-12-26. */
+const SHELVES = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('shelves'), STEPS = 8;
 const where = (there: N, what: () => void): void => { if (SPARE) If(there, what); else what(); };
 /** The grain of things, `across` and `down` being how much of the texture one pixel is. */
 const grain = (at: N, across: N, down: N): N => { const t = texture(noiseTexture(), at) as N; return SPARE ? t.grad(vec2(across, 0), vec2(0, down)) : t; };
@@ -1032,14 +1034,25 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const real = (uv: N, wide: N, high: N, of: N): N => { const c = (texture as N)(store, uv).depth(of).grad(vec2(wide, 0), vec2(0, high)).toVar(); return vec4(c.rgb.mul(c.rgb), c.a); };
             // a pixel is so much larger on what lies z metres behind the glass
             const farther = (z: N): N => z.div(max(dist.mul(V.z), 0.3)).add(1);
-            const deeperB = float(0).toVar(), boardsN = vec4(0).toVar(), rackN = vec4(0).toVar(), tallN = vec4(0).toVar(), lowN = vec4(0).toVar();
+            const deeperB = float(0).toVar(), tallZ = float(0.42).toVar(), boardsN = vec4(0).toVar(), rackN = vec4(0).toVar(), tallN = vec4(0).toVar(), lowN = vec4(0).toVar();
             if (store) If(has.greaterThan(0.5).and(g2.greaterThan(0.002)), () => {
               const WALL = vec2(3.0, 2.25), shift = sr.mul(3), dU = du.mul(farther(tR)).div(mix(max(abs(go.x), 0.15), float(1), onBack)), dV = dv.mul(farther(tR));
               // the shelves have depth: the eye goes on past their edge to what stands behind it
               const slope = mix(vec2(1, go.y).div(max(abs(go.x), 0.4)), go, onBack).clamp(-1.6, 1.6).toVar(), on = vec2(wallS.add(shift), R.y).toVar();
               const look = (q: N): N => real(vec2(q.x.div(WALL.x), oneMinus(q.y.div(WALL.y))), dU.div(WALL.x), dV.div(WALL.y), shelves);
-              const first1 = look(on).a.oneMinus().mul(0.5).toVar(), then1 = look(on.add(slope.mul(first1))).a.oneMinus().mul(0.5).toVar();
-              const deep1 = min(first1.add(then1).mul(0.5), 0.42).toVar();
+              // Down along the look in eight steps to where it first meets them, and between the last two by how far each was over or under. (Two guesses, the second at where the first came out,
+              // do for a shelf seen from before it. Aslant, by a window at arm's length, a guess landed on another thing at every other pixel: a rack of clothes was strings, and an upright stood
+              // there four times, however still one stood. The MacBook and GitHub's Mac, Times Square, 2026-12-26. `?shelves=two`: as before)
+              const down = (t: N): N => look(on.add(slope.mul(t))).a.oneMinus().mul(0.5).min(0.42), deep1 = float(0).toVar();
+              if (SHELVES === 'two') { const first1 = down(float(0)).toVar(), then1 = down(first1).toVar(); deep1.assign(min(first1.add(then1).mul(0.5), 0.42)); }
+              else {
+                const over = down(float(0)).toVar(), met = float(0).toVar();
+                deep1.assign(0.42);
+                for (let i = 1; i <= STEPS; i++) If(met.lessThan(0.5), () => {
+                  const t = (0.42 * i) / STEPS, under = float(t).sub(down(float(t))).toVar();
+                  If(under.greaterThanEqual(0), () => { met.assign(1); deep1.assign(float(t).sub(under.div(max(under.add(over), 1e-4)).mul(0.42 / STEPS))); }).Else(() => { over.assign(under.negate()); });
+                });
+              }
               boardsN.assign(look(on.add(slope.mul(deep1))));
               deeperB.assign(deep1.mul(mix(slope.x, float(1), onBack)));
               boardsN.a.assign(step(R.y, WALL.y.sub(0.02)).mul(step(0.02, R.y)).mul(oneMinus(onLevel)).mul(max(onBack, oneMinus(eat))));
@@ -1049,6 +1062,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
               rackN.a.assign(step(abs(bx), 0.5).mul(step(B.y, rackH)).mul(step(0.22, idB)).mul(oneMinus(eat)).mul(oneMinus(served)).mul(inB));
               // the window: figures as tall as people, or low things before tall ones. Nothing stands where the door opens, and no figure is cut in two
               const figures = step(sold.y, -0.01).toVar(), zT = mix(float(0.46), float(0.34), figures).toVar(), zL = float(0.17), Q = at(zT).toVar(), Q2 = at(zL).toVar(), hT = Q.y.sub(riser).toVar(), hL = Q2.y.sub(riser).toVar();
+              tallZ.assign(zT);
               const many1 = max(floor(inW.div(0.6)), 1), spare = inW.sub(many1.mul(0.6)).mul(0.5), own1 = Q.x.sub(spare), mid1 = floor(own1.div(0.6)).add(0.5).mul(0.6).add(spare).add(0.2);
               const freeT = mix(step(0.60, abs(Q.x.add(0.2).sub(mid))), step(0.82, abs(mid1.sub(mid))).mul(step(0, own1)).mul(step(own1, many1.mul(0.6))), figures), freeL = step(0.60, abs(Q2.x.add(0.2).sub(mid)));
               const uT = mix(Q.x.add(sr.mul(2.4)), own1.add(floor(sr.mul(4)).mul(0.6)), figures).div(2.4).toVar(), vT = mix(oneMinus(hT.div(1.2)).mul(2 / 3), oneMinus(hT.div(1.8)), figures), sT = 1.8;
@@ -1182,7 +1196,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             g2.mulAssign(oneMinus(boxF)); metal.mulAssign(oneMinus(boxF));
             emit.assign(seen2.mul(oneMinus(f)).mul(g2).mul(oneMinus(steelD)).mul(oneMinus(stuck)));
             // where the sun comes in through the glass and falls on the goods, the counter and the floor; its light is the wall's own, so what shades the front shades this
-            const sunW = vec3(dot(sky.sunDir, T), sky.sunDir.y, dot(sky.sunDir, n)).toVar(), zS = mix(mix(mix(mix(tR, zB, hasB), zA, show), downA, bedA), zA, realA).toVar(), inAt = at(zS).add(sunW.xy.mul(zS.div(max(sunW.z, 0.08)))).toVar();
+            const sunW = vec3(dot(sky.sunDir, T), sky.sunDir.y, dot(sky.sunDir, n)).toVar(), zS = mix(mix(mix(mix(tR, zB, hasB), zA, show), downA, bedA), mix(tallZ, float(0.17), lowN.a), realA).toVar(), inAt = at(zS).add(sunW.xy.mul(zS.div(max(sunW.z, 0.08)))).toVar();
             // (or the sky and the street in the pane, where they are the brighter)
             // (the one or the other for the whole of a rack, by how light things are that far in and not by what is seen: asked of every thread by itself, a checked cloth went with the
             // street in its dark squares and with the shop in its light ones, and was torn to strings as one walked by. What is in the shop has the edges, the street in a pane is soft: so the shop
