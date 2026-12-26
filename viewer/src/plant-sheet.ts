@@ -5,12 +5,12 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73, LEATHER = 74, LOBED = 75, VINE = 76;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73, LEATHER = 74, LOBED = 75, VINE = 76, VINEWALL = 77, VINENET = 78, STRIP = 79, BERRY = 80;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
 export const SHEET_ROWS = 10;
-const WHOLE = [SOLID, BODY, BARK, SWORD, RIB, FLAX];
+const WHOLE = [SOLID, BODY, VINEWALL, BARK, SWORD, RIB, FLAX];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
@@ -67,6 +67,8 @@ export const single = (u: number, v: number) => isOne(SINGLE, u, v);
 export const BESIDE = 1 / COLS;
 
 type G = OffscreenCanvasRenderingContext2D;
+/** as chance falls round a middle, -1 to 1 for the most part */
+const gaussed = (r: () => number): number => (r() + r() + r() + r() - 2) * 0.9;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
 
 /** What is to be drawn: which cell where, and the pictures at hand. */
@@ -98,6 +100,14 @@ export function sprayPixels({ slots, shelf, fronds }: SheetAsk): { sheet: Return
     g2.drawImage(b, i * n, n, n, n, (k % COLS) * CELL, Math.floor(k / COLS) * CELL, CELL, CELL);
   }
   return { sheet, lean: new Uint8Array(g2.getImageData(0, 0, W, H).data.buffer) };
+}
+
+/** One drawing by itself, going on into itself from side to side: for a wall that is longer than one of it. */
+export function strip(cell: number): OffscreenCanvas {
+  const c = new OffscreenCanvas(CELL, CELL), g = c.getContext('2d')!;
+  g.lineCap = g.lineJoin = 'round';
+  for (const x of [0, -CELL, CELL]) { g.save(); g.translate(CELL / 2 + x, CELL - 4); draw(g, cell, mulberry(21 + cell * 31), []); g.restore(); }
+  return c;
 }
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
@@ -256,11 +266,11 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       let far = 0;
       for (const [at, l] of lobes) far = Math.max(far, l * Math.cos(Math.min(1.36, Math.abs(q - at) * 2.0)) ** 0.72);
       const u = q * 6.6 + 0.5, saw = 1 - Math.abs((u % 1) - 0.5) * 2, big = Math.floor(u) % 3 ? 0.085 : 0.13;
-      return Math.max(0.16, far * (q > 2.55 ? 1 - (q - 2.55) * 1.6 : 1)) * (0.965 + big * (saw ** 1.4 - 0.4));
+      return Math.max(0.16, far * (q > 2.74 ? 1 - (q - 2.74) * 2.1 : 1)) * (0.965 + big * (saw ** 0.9 - 0.45));
     };
     g.save(); g.translate(x, y); g.rotate(a); g.scale(s / 250, s / 250);
     const q = g.createLinearGradient(-118, 0, 118, 0);
-    q.addColorStop(0, grey(v * 0.92, warm)); q.addColorStop(0.49, grey(v * 1.06, warm)); q.addColorStop(0.51, grey(v * 0.86, warm)); q.addColorStop(1, grey(v * 1.10, warm));
+    q.addColorStop(0, grey(v * 0.86, warm)); q.addColorStop(0.3, grey(v * 1.02, warm)); q.addColorStop(0.49, grey(v * 1.08, warm)); q.addColorStop(0.51, grey(v * 0.76, warm)); q.addColorStop(0.72, grey(v * 1.02, warm)); q.addColorStop(1, grey(v * 1.18, warm));
     g.fillStyle = q; g.beginPath();
     for (let i = 0; i <= 332; i++) { const w = (i / 332 - 0.5) * 6.283, l = 146 * reach(w), px = Math.sin(w) * l * 0.92, py = -100 - Math.cos(w) * l; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
     g.fill();
@@ -783,7 +793,7 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         const lean = r() * 6.283, dip = 0.10 + r() * 0.24; // (each faces its own way, so one side of it is lighter)
         for (let i = 0; i < 4; i++) { // broad petals, each over the last, with a vein or two and a darker foot
           g.save(); g.rotate(i * 1.571 + (r() - 0.5) * 0.12);
-          const s = g.createLinearGradient(0, 0, 0, -l), t = v * (0.90 + r() * 0.2) * (1 + dip * Math.cos(i * 1.571 + b - lean)), sere = r() < 0.09; s.addColorStop(0, grey(t * 0.46, -0.03)); s.addColorStop(0.35, grey(t * 0.94)); s.addColorStop(0.82, grey(t * 1.12, 0.03)); s.addColorStop(1, grey(t * (sere ? 0.55 : 1.14), sere ? 0.22 : 0.03)); g.fillStyle = s;
+          const s = g.createLinearGradient(0, 0, 0, -l), t = v * (0.90 + r() * 0.2) * (1 + dip * Math.cos(i * 1.571 + b - lean)), sere = r() < 0.03; s.addColorStop(0, grey(t * 0.46, -0.03)); s.addColorStop(0.35, grey(t * 0.94)); s.addColorStop(0.82, grey(t * 1.12, 0.03)); s.addColorStop(1, grey(t * (sere ? 0.55 : 1.14), sere ? 0.22 : 0.03)); g.fillStyle = s;
           g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-l * 0.42, -l * 0.18, -l * 0.62, -l * 0.66, -l * 0.30, -l * 0.93); g.quadraticCurveTo(0, -l * 1.06, l * 0.30, -l * 0.93); g.bezierCurveTo(l * 0.62, -l * 0.66, l * 0.42, -l * 0.18, 0, 0); g.fill();
           g.strokeStyle = 'rgba(0,0,0,0.34)'; g.lineWidth = 1.8; g.stroke();
           g.strokeStyle = 'rgba(0,0,0,0.10)'; g.lineWidth = 1.2; for (const w of [-0.24, 0, 0.24]) { g.beginPath(); g.moveTo(0, -l * 0.14); g.quadraticCurveTo(w * l * 0.8, -l * 0.5, w * l * 1.2, -l * 0.84); g.stroke(); }
@@ -956,6 +966,34 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
           leaf(x + Math.sin(a) * q * 0.5 * u, y + q * 0.5 * u - Math.cos(a) * q * 0.2, a, l, 2.2 + r() * 2, lit * (52 + t * 96 + Math.cos(a) * 34 + r() * 34), (r() - 0.4) * 0.10, 0.75, 1);
         }
       }
+      break;
+    }
+    case VINEWALL: case VINENET: { // a stretch of a trained vine's wall, a pace and a quarter of it: leaves as large as a hand, hanging one over the next; and the outermost of them by themselves
+      const net = cell === VINENET, n = net ? 250 : 560;
+      if (!net) { g.fillStyle = grey(30); g.fillRect(-CELL / 2, -CELL, CELL, CELL * 1.1); }
+      const edge = Array.from({ length: 41 }, (_, i) => { const w = (i / 40 - 0.5) * 6.283, q = Math.abs(w); let far = 0.2; for (const [at, l] of [[0, 1], [1.06, 0.9], [2.1, 0.66]]) far = Math.max(far, l * Math.cos(Math.min(1.36, Math.abs(q - at) * 2)) ** 0.72); return [Math.sin(w) * far, -Math.cos(w) * far * 1.05]; });
+      for (let k = 0; k < n; k++) {
+        const t = k / n, x = (((k * 0.7549) % 1) - 0.5) * 262, y = -((k * 0.5698) % 1) * 258 + 2, s = 10.5 + r() * 5, thin = net && Math.sin(x * 0.05 + 1.3) * Math.sin(y * 0.043) + r() * 0.5 < -0.32, v = (net ? 74 + 100 * r() : 40 + 108 * t + r() * 40) * (0.86 + 0.14 * (-y / 256));
+        if (thin) continue;
+        over(x, y + s * 0.5, s * 1.35, net ? 0.42 : 0.36);
+        g.save(); g.translate(x, y); g.rotate(Math.PI + (r() - 0.5) * 2.6); g.scale(s * (0.55 + r() * 0.45), s);
+        g.beginPath(); edge.forEach(([u, w], i) => (i ? g.lineTo(u, w) : g.moveTo(u, w)));
+        const q = g.createLinearGradient(-0.9, 0, 0.9, 0), a = 0.80 + r() * 0.2; q.addColorStop(0, grey(v * a, 0.02)); q.addColorStop(0.48, grey(v * a * 1.05, 0.02)); q.addColorStop(0.52, grey(v, 0.02)); q.addColorStop(1, grey(v * 1.12, 0.03)); g.fillStyle = q; g.fill();
+        g.strokeStyle = 'rgba(255,255,205,0.22)'; g.lineWidth = 0.09; g.beginPath(); for (const w of [0, 1.06, -1.06]) { g.moveTo(0, 0); g.lineTo(Math.sin(w) * 0.8, -Math.cos(w) * 0.8); } g.stroke();
+        g.restore();
+      }
+      break;
+    }
+    case STRIP: // the shade under a hedge, on from one piece to the next, breaking up along its sides
+      for (let k = 0; k < 1500; k++) {
+        const q = gaussed(r) * 52;
+        g.fillStyle = grey(118 + r() * 20);
+        g.beginPath(); g.ellipse((r() - 0.5) * CELL * 1.08, -126 + q, 11 - Math.min(7, Math.abs(q) * 0.07), 8 - Math.min(5, Math.abs(q) * 0.05), r() * 6.283, 0, 6.283); g.fill();
+      }
+      break;
+    case BERRY: { // one grape: a ball with its bloom on it
+      const q = g.createRadialGradient(-34, -168, 6, 0, -126, 122); q.addColorStop(0, grey(196)); q.addColorStop(0.22, grey(150)); q.addColorStop(0.7, grey(112)); q.addColorStop(1, grey(58)); g.fillStyle = q;
+      g.beginPath(); g.arc(0, -126, 118, 0, 7); g.fill();
       break;
     }
     case TWIG: { // a bare spray, forking, buds at its joints

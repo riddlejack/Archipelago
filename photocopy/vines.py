@@ -16,7 +16,7 @@ from .sources.climate import months
 LAND = {"IT", "PT", "CH", "FR", "SI", "HR", "HU", "AT", "DE", "SM"}
 ROWS = (1.0, 2.7, 4.4)  # metres behind the brink of the wall
 APART = 1.25  # metres from one plant's shoots to the next one's
-KIND = dict(form="vine", name="grape vine", latin="Vitis vinifera", leaf=(.075, .105, .047), bloom=None, h=(1.15, 1.6))
+KIND = dict(form="vine", name="grape vine", latin="Vitis vinifera", leaf=(.054, .110, .022), bloom=None, h=(1.15, 1.6))
 RIPENS = 16.0  # degrees, the mean of its seven warm months: where it is colder few steps in a hillside bear vines (Normandy 14.9, the Salzkammergut 15.3), and the map has to tell of a vineyard
 STEP, FLIGHT = 22.0, 250.0  # metres: from one wall of a flight to the next at most, and how much of such walls makes a hillside of terraces
 TOWN = {"park", "horticulture", "residential", "managed", "pedestrian", "cemetery", "religious", "education", "recreation", "entertainment", "medical", "military"}  # whose walls hold up lawns and streets
@@ -47,6 +47,12 @@ def falls(w) -> bool:
     """Where the rows run down the hill. Alsace has the habit of the other bank of the Rhine."""
     cc = (w.place.get("cc") or "").upper()
     return cc in DOWN or cc == "FR" and w.frame.lat > 47.4 and w.frame.lon > 6.8
+
+
+def field(w) -> dict:
+    """A field's row as it stands in this month: from August to the harvest with its grapes, white ones in the north and blue ones elsewhere."""
+    month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
+    return {**TRAINED, "bloom": ((.235, .260, .070) if abs(w.frame.lat) > 47.2 else (.034, .028, .062)) if 8 <= month <= 10 else None}
 
 
 def field(w) -> dict:
