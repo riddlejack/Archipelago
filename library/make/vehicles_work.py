@@ -1,4 +1,4 @@
-"""What works for its living: lorries, buses, trams, three-wheelers. A box on wheels is still a body out of curves (vehicles_shape.py), only flatter."""
+"""What works for its living: lorries, buses, trams. A box on wheels is still a body out of curves (vehicles_shape.py), only flatter."""
 from __future__ import annotations
 
 import numpy as np
@@ -219,64 +219,6 @@ def truck():
     return d
 
 
-def rickshaw():
-    """The three-wheeled taxi of hot countries: a rounded tin nose with one lamp in it, a hood of oilcloth on hoops, a bench behind and a motor under that."""
-    b = Body(zf=1.32, zr=-1.28, axles=(1.02, -.86), wheel=(.21, .11), top=[(-1.28, .86), (-.5, .84), (.18, .52), (.52, .50), (.68, .86), (.84, .985), (1.02, .975), (1.18, .90), (1.32, .74)], drop=.05, half=[(-1.28, .60), (-.4, .65), (.3, .62), (.8, .52), (1.1, .40), (1.32, .26)], section=[(.24, .06), (.4, .0), (.8, .0), (1.1, .04)], creases=[([(-1.2, .72), (-.1, .72)], .010, .02, .05, [(-1.15, .8), (-.2, .6)])],
-             nose=[(.25, 1.14), (.38, 1.25), (.55, 1.31), (.72, 1.31), (.86, 1.23), (.97, 1.08)], tail=[(.25, -1.20), (.4, -1.27), (.85, -1.24)], nose_plan=(.20, .16, 6), tail_plan=(.03, .05, 6), sill=.24, k_side=.05, flare=(.012, .1), arch=.27)
-    screen = lambda w0, w1, t, m, lod, d=0.0: (M.batch_hull([box(2 * w0, .012, t, 0, at=(0, .965, .925 + d)), box(2 * (w0 + .02), .012, t, 0, at=(0, 1.22, .855 + d)), box(2 * w1, .012, t, 0, at=(0, 1.535, .745 + d))]), m, True, lod)
-
-    def extras(k):
-        near = k.lod == NEAR; out = []; n = 6 if near else 3
-        # the hood: hoops with round shoulders, oilcloth over them, open at the sides as far as the bench
-        def hoop(z, w, foot, top, r):
-            a = np.linspace(0, np.pi / 2, n)
-            half = [(w, foot, z), *((w - r + r * np.cos(t), top - .035 - r * .72 + r * .72 * np.sin(t), z) for t in a), (0, top, z)]
-            return [(x * e, y, z_) for e in (-1, 1) for x, y, z_ in half]
-        hull = lambda a, c: M.hull_points(np.concatenate([np.array(a, float), np.array(c, float)]))
-        def smoothed(H):
-            """The oilcloth between the hoops bends; it has no edges."""
-            P = np.array(H, float); P = np.concatenate([2 * P[:1] - P[1:2], P, 2 * P[-1:] - P[-2:-1]]); o = []
-            for i in range(1, len(P) - 2):
-                for t in (0, .25, .5, .75):
-                    o.append(.5 * (2 * P[i] + (P[i + 1] - P[i - 1]) * t + (2 * P[i - 1] - 5 * P[i] + 4 * P[i + 1] - P[i + 2]) * t * t + (3 * P[i] - P[i - 1] - 3 * P[i + 1] + P[i + 2]) * t ** 3))
-            return o + [P[-2]]
-        H = [hoop(.86, .50, 1.545, 1.60, .16), hoop(.62, .575, 1.55, 1.66, .20), hoop(.10, .635, 1.53, 1.715, .24), hoop(-.72, .645, 1.53, 1.715, .24), hoop(-1.10, .63, 1.46, 1.66, .24), hoop(-1.285, .585, 1.34, 1.52, .22)]
-        if near:
-            H = smoothed(H)
-        out += [(hull(a, c), "paint2", True, FAR) for a, c in zip(H, H[1:])]
-        # what of it hangs down behind and round the corners, to the tin
-        out.append((M.batch_hull([box(1.17, .03, .03, 0, at=(0, 1.42, -1.268)), box(1.19, .03, .03, 0, at=(0, .85, -1.225))]), "paint2", True, FAR))
-        flap = [(-.70, .640, 1.54), (-1.10, .628, 1.47), (-1.27, .583, 1.36)]
-        for (z0, x0, y0), (z1, x1, y1) in zip(flap, flap[1:]):
-            out.append((M.hull_points(np.array([(x - d, y, z) for x, y, z in ((x0, y0, z0), (x1, y1, z1), (x0 - .012, .84, min(z0, -.78)), (x1 - .012, .84, max(z1, -1.235))) for d in (0, .014)], float)), "paint2", False, FAR))
-        out.append((M.batch_hull([box(.60, .012, .012, 0, at=(0, 1.38, -1.285)), box(.60, .012, .012, 0, at=(0, 1.13, -1.266))]), "gloss", True, MID))
-        if near:  # its seams, and the straps that hold it down
-            out += [(tube([(e, y, z - .010) for e, y, z in ((x, .90, -1.247), (x, 1.40, -1.284))], .006, 5), "trim", False, NEAR) for x in (.40, .555)]
-        out += [(tube([(.485, .93, .86), (.515, 1.24, .815), (.495, 1.56, .72)], .019, 6), "plastic", False, FAR), (tube([(.635, .82, -.36), (.638, 1.56, -.36)], .016, 6), "plastic", False, MID), (tube([(.632, .84, -.66), (.638, 1.56, -.70)], .014, 6), "plastic", False, MID)]
-        out += [screen(.485, .475, .007, "glass", FAR), (box(1.0, .045, .03, .01 if near else 0, at=(0, 1.545, .735)), "plastic", True, MID), (box(.98, .03, .035, .008 if near else 0, at=(0, .955, .925)), "rubber", True, MID)]
-        if near:
-            out.append((tube([(-.05, .985, .938), (.20, 1.24, .868)], .007, 5), "plastic", True, NEAR))
-        out += [(tube([(.50, 1.18, .83), (.62, 1.24, .87)], .008, 5), "plastic", False, MID), (box(.10, .13, .028, .02 if near else 0, at=(.66, 1.25, .87), seg=6), "plastic", False, MID)]
-        out.append((box(1.10, .14, .46, .04 if near else 0, at=(0, .70, -.72)), "seat", True, MID)); out.append((box(1.10, .50, .10, .04 if near else 0, at=(0, .98, -1.02)), "seat", True, MID))
-        out.append((box(.52, .12, .34, .04 if near else 0, at=(0, .66, .16)), "seat", True, MID)); out.append((box(1.08, .05, .035, .012 if near else 0, at=(0, 1.02, -.06)), "chrome", True, MID))
-        out.append((tube([(-.34, .98, .52), (-.12, 1.02, .60), (.12, 1.02, .60), (.34, .98, .52)], .014, 6), "plastic", True, MID))
-        # one lamp in a bright ring, a blinker on either hand, the mudguard and the wheel's fork
-        out.append((M.sphere(.088, 22 if near else 12).scale((1, 1, .42)).translate((0, .735, 1.318)), "beam", True, FAR)); out.append((M.cylinder(.05, .104, .098, 28 if near else 12).translate((0, .735, 1.275)), "chrome", True, MID))
-        out.append((M.sphere(.24, 24 if near else 12).scale((.36, .62, 1.2)).translate((0, .325, 1.06)), "plastic", True, MID))
-        out.append((M.sphere(.036, 12).scale((1, 1, .6)).translate((.25, .735, 1.245)), "amber", False, MID))
-        # behind: lamps on the corners, slits for the motor to breathe, a bar of steel tube
-        out += [(box(.075, .105, .022, .006 if near else 0, at=(.515, .665, -1.262), seg=4), "tail", False, FAR), (box(.075, .05, .022, .006 if near else 0, at=(.515, .580, -1.264), seg=4), "amber", False, MID)]
-        if k.lod > FAR:
-            out += [(box(.44, .013, .016, 0, at=(0, y, -1.270)), "seam", True, MID) for y in np.linspace(.66, .78, 5)]
-        out.append((tube([(-.56, .33, -1.20), (-.52, .31, -1.33), (.52, .31, -1.33), (.56, .33, -1.20)], .020, 8 if near else 5), "plastic", True, MID))
-        return out
-    band = rect(-1.4, .790, -.12, .838)
-    d = design(kind="rickshaw", year=2014, body=b, wheelX=.62, cabin=(.60, -1.05, .36), band=[], grid=.010, tris=(300, 800, 2800), wheels=["w_steel"], extras=extras, patches=[("side", rect(.60, .2, -.40, .46), 0, "plastic", 0), ("side", band, 0, "paint2", .001), ("tail", rect(-.3, .790, .9, .838), 0, "paint2", .001)], gaps=[], plates=(.46, .47), high=1.74, nose_y=.6, tail_y=.6, head=(.0, .735), taillight=(.515, .665),
-               driver=(0, .72, .16), belt_y=.6, where=None, more=dict(second="#1b1a19"))
-    d.three = True
-    return d
-
-
 def tram():
     """A low tram in three parts, some twenty-seven metres long."""
     zf, zr, half, H, belt, head = 13.4, -13.4, 1.20, 3.35, 1.15, 2.60
@@ -315,4 +257,4 @@ def tram():
     return d
 
 
-KINDS = {f.__name__: f for f in (box_truck, box_truck_old, truck, bus, rickshaw, tram)}
+KINDS = {f.__name__: f for f in (box_truck, box_truck_old, truck, bus, tram)}

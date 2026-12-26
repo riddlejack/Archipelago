@@ -30,7 +30,7 @@ const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, met
   trim: [0.036, 0.035, 0.034, 0.8, 0, 0], liner: [0.26, 0.25, 0.235, 0.95, 0, 0], seat: [0.040, 0.040, 0.042, 0.85, 0, 0], dash: [0.017, 0.017, 0.018, 0.72, 0, 0], screen: [0.012, 0.012, 0.013, 0.12, 0, 0],
   glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.60, 0.61, 0.62, 0.2, 0.9, 0.3], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
   tail: [0.125, 0.004, 0.005, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.27, 0.075, 0.008, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
-  under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], cloth2: [0.46, 0.45, 0.42, 0.9, 0, 0], cloth3: [0.32, 0.07, 0.06, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
+  under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], cloth2: [0.46, 0.45, 0.42, 0.9, 0, 0], cloth3: [0.32, 0.07, 0.06, 0.9, 0, 0], canvas: [1, 1, 1, 0.78, 0, 0, 1], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
   sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
 };
 
@@ -103,7 +103,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
   // three's own step off the surface goes by an attribute that is not here
   m.receivedShadowPositionNode = positionWorld.add(normalize(nW).mul(0.05)).add(vec3(sky.sunDir).mul(0.03));
   m.normalNode = transformNormalToView(normalize(nW));
-  const plain = one, painted = is('paint'), second = is('paint2');
+  const plain = one, painted = is('paint'), second = min(is('paint2').add(is('canvas')), 1);
   // some paint is plain, some has metal flake in it; black and white mostly plain
   const seed = wheel ? B.w : fract(B.w.mul(53.7)), bright = wheel ? float(0) : dot(C.xyz, vec3(0.33)), flaked = wheel ? float(0) : painted.mul(step(0.30, seed)).mul(drop(0.62, 0.55, bright)).mul(smoothstep(0.004, 0.02, bright));
   const base = varying(vec4(wheel ? plain.rgb : mix(mix(mix(plain.rgb, C.xyz, painted), C.xyz.mul(f.nor.w.mul(0.32).add(0.10)).add(0.003), is('seam')), select(D.x.lessThan(0), C.xyz, unpacked(D.x)), second), plain.a)) as N;

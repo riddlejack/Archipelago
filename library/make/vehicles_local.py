@@ -7,7 +7,7 @@ import numpy as np
 from vehicles import FAR, MID, NEAR
 from vehicles_cars import rect
 from vehicles_kinds import design, grow
-from vehicles_work import coach
+from vehicles_work import coach, rim_box
 from vehicles_shape import CS, M, Body, ahead, band, box, lathe, mf, poly, side, tube
 
 
@@ -49,7 +49,10 @@ def rider(k, x, y, z, turn=0., mat="cloth", hold=None, lean=0., astride=None):
     if near:
         face += M.batch_hull([ball((.008, .010, .010), (0, .705, .088)), ball((.015, .011, .016), (0, .672, .098))]) + ball((.012, .028, .018), (.074, .685, .0)) + ball((.012, .028, .018), (-.074, .685, .0))
     hair = ball((.079, .080, .097), (0, .725, -.008)) - box(.3, .2, .2, at=(0, .655, .105)) - box(.3, .12, .3, at=(0, .60, 0))
-    parts = [(body, mat), (face, "skin"), (hair, "hair")] + [(m, "cloth") for m in legs] + [(m, mat) for m in sleeves] + [(m, "skin") for m in arms]
+    parts = [(body, mat), (face, "skin"), (hair, "hair")]
+    if near:  # eyes, brows and a mouth: without them it was a dummy that drove
+        parts += [(ball((.011, .007, .007), (e * .028, .712, .086)), "hair") for e in (-1, 1)] + [(box(.034, .007, .010, .003, at=(e * .029, .735, .086)), "hair") for e in (-1, 1)] + [(ball((.021, .005, .006), (0, .640, .083)), "cloth3")]
+    parts += [(m, "cloth") for m in legs] + [(m, mat) for m in sleeves] + [(m, "skin") for m in arms]
     out = [(m.rotate((lean, 0, 0)).rotate((0, turn, 0)).translate((x, y, z)), q, True, MID) for m, q in parts]
     if hold:
         s = np.array([x, y + .43, z]); h = np.array(hold, float)
@@ -359,4 +362,104 @@ def tricycle():
     return d
 
 
-KINDS = {f.__name__: f for f in (jeepney, danfo, tricycle)}
+def rickshaw():
+    """The three-wheeled taxi of hot countries. An upright cab, taller than it is wide: a tin cowl shaped like a shield with one lamp in it, a flat windscreen that hardly leans, black oilcloth or
+    yellow on square-shouldered hoops, open doorways in front, and behind them flat tin sides up to the belt. (Its first shape had a round nose and a hood that fell away forward: a beach buggy.)"""
+    zf, zr, H, W, belt = 1.17, -1.30, 1.70, .635, .90
+    axle, r = (.98, -.90), .21
+    b = Body(zf=.70, zr=zr, axles=axle, wheel=(r, .11), soft=.1, power=6, drop=.012, k_side=.03, k_end=.03, k_corner=.05, flare=(0, .1), top=[(.70, .36), (-.44, .36), (-.54, .62), (zr + .05, .62), (zr, .62)],
+             half=[(.70, W - .12), (.40, W - .025), (.2, W - .02), (zr, W - .02)], section=[(.24, .03), (.30, .004), (.45, 0), (.9, .02)], nose=[(.24, .64), (.30, .70), (.36, .69)], tail=[(.24, zr + .02), (.45, zr), (.62, zr + .01)], nose_plan=(.05, .04, 5), tail_plan=(0, .01, 8), sill=.24, arch=.275)
+    foot, brow = (.955, belt + .005), (.80, 1.555)  # the windscreen, (z, y)
+
+    def extras(k):
+        near, far, out = k.lod == NEAR, k.lod == FAR, []
+        R = lambda v: v if near else 0
+        add = lambda m, mat, whole=False, least=MID: out.append((m, mat, whole, least))
+        hull = lambda *a: M.hull_points(np.concatenate([np.array(q, float) for q in a]))
+
+        def sheet(c, a, e, t=.010):  # drawn flat, u across and v up it, and leant from (z, y) to (z, y)
+            a, e = np.array(a, float), np.array(e, float); d = (e - a) / np.linalg.norm(e - a)
+            return c.extrude(t).transform(np.array([[1, 0, 0, 0], [0, d[1], -d[0], a[1]], [0, d[0], d[1], a[0]]], float))
+        # ---- the cowl: broad under the screen, narrower down to the wheel, bowed forward in the middle
+        n = 15 if near else 7 if not far else 4
+        rows = [(belt, .520, 1.035, .90), (belt - .06, .545, 1.075, .90), (.68, .535, 1.125, .92), (.50, .485, 1.150, .94), (.34, .395, 1.135, .95), (.27, .350, 1.105, .94)]
+        ring = lambda y, w, zm, zc: [(e * w * np.sin(t) ** .72, y, zc + (zm - zc) * np.cos(t) ** .9) for e in (-1, 1) for t in np.linspace(0, np.pi / 2, n)]
+        back = lambda y: [(e * (W - .015), y, .56) for e in (-1, 1)]
+        cowl = M.batch_boolean([hull(ring(*p), back(p[0]), ring(*q), back(q[0])) for p, q in zip(rows, rows[1:])], mf.OpType.Add)
+        well = M.cylinder(.25, r + .075, r + .075, 28 if near else 12, True).rotate((0, 90, 0)).translate((0, r + .01, axle[0]))
+        legs = box(2 * W - .16, .60, .62, 0, at=(0, .66, .56))  # the driver's feet go in behind it
+        add(cowl - well - legs, "paint", True, FAR)
+        if near:  # a pressed line along its top, and a rib down either cheek
+            add(tube([(x, y, z + .004) for x, y, z in sorted(ring(belt - .06, .545, 1.075, .90))], .007, 6), "paint", True, NEAR)
+        # ---- mudguard, fork, bumper of tube
+        guard = band([(axle[0] + np.cos(t) * (r + .038), r + np.sin(t) * (r + .038)) for t in np.radians(np.linspace(-8, 150, 20 if near else 8))], .010)
+        add(side(guard, -.085, .085), "plastic", True, FAR)
+        add(tube([(.085, r, axle[0]), (.085, .46, axle[0] - .06)], .020, 8 if near else 4), "steel", True, MID); add(tube([(-.085, r, axle[0]), (-.085, .46, axle[0] - .06)], .020, 8 if near else 4), "steel", True, MID)
+        add(tube([(-.36, .33, 1.06), (-.30, .315, 1.20), (.30, .315, 1.20), (.36, .33, 1.06)], .013, 8 if near else 4), "gloss", True, MID)
+        # ---- windscreen: a flat pane in black rubber, a tin frame, a wiper
+        L = float(np.hypot(brow[0] - foot[0], brow[1] - foot[1]))
+        frame, pane = poly([(-.525, 0), (.525, 0), (.575, L), (-.575, L)], R(.05)), poly([(-.475, .055), (.475, .055), (.520, L - .055), (-.520, L - .055)], R(.06))
+        add(sheet(frame - pane, foot, brow, .022), "paint", True, FAR); add(sheet(pane, foot, brow, .006), "glass", True, FAR)
+        if near:
+            add(sheet(pane.offset(.014, mf.JoinType.Round) - pane.offset(-.008, mf.JoinType.Round), foot, brow, .026), "rubber", True, NEAR)
+            at = lambda u, v, o=.03: (u, foot[1] + v * (brow[1] - foot[1]) / L, foot[0] + v * (brow[0] - foot[0]) / L + o)
+            add(tube([at(-.02, .03), at(.20, .40)], .006, 5), "plastic", True, NEAR); add(tube([at(.03, .12), at(.30, .52)], .005, 5), "rubber", True, NEAR)
+        # ---- the sides behind the doorway, flat, with the wheel let in; the back; a moulding along the belt
+        rear = poly([(zr + .015, .24), (zr + .015, belt), (-.40, belt), (-.36, .80), (-.40, .52), (-.36, .36), (-.36, .24)], R(.05)) - CS.circle(r + .062, 40 if near else 14).translate((axle[1], r))
+        add(side(rear, W - .012, W), "paint", False, FAR)
+        lip = band([(axle[1] + np.cos(t) * (r + .070), r + np.sin(t) * (r + .070)) for t in np.radians(np.linspace(2, 178, 24 if near else 8))], .018)
+        add(side(lip, W - .012, W + .018), "paint", False, MID)
+        add(rim_box(W - .004, .26, belt, zr - .006, zr + .02, R(.012)), "paint", True, FAR)
+        add(box(.016, .030, -zr - .42, R(.006), at=(W + .002, belt - .01, (zr - .40) / 2)), "rubber", False, MID); add(box(2 * W, .030, .016, R(.006), at=(0, belt - .01, zr - .008)), "rubber", True, MID)
+        add(box(.05, .045, .96, R(.01), at=(W - .03, .315, .13)), "plastic", False, FAR)  # the step under the doorway
+        # ---- the hood: oilcloth over square-shouldered hoops
+        m = 6 if near else 3
+
+        def hoop(z, w, low, top, s=.13):
+            a = np.linspace(0, np.pi / 2, m)
+            half = [(w, low, z), *((w - s + s * np.cos(t), top - .035 - s + s * np.sin(t), z) for t in a), *((u * (w - s), top - .035 * u * u, z) for u in (.75, .5, .25, 0))]  # (nearly flat over the middle)
+            return [(e * x, y, q) for e in (-1, 1) for x, y, q in half]
+        hoops = [hoop(.845, .585, 1.500, 1.600, .07), hoop(.74, .605, 1.460, 1.655, .10), hoop(.45, .625, 1.440, 1.685), hoop(.05, .638, 1.440, H), hoop(-.62, .640, 1.440, H), hoop(-1.02, .640, 1.440, 1.690), hoop(-1.20, .632, 1.440, 1.655, .14), hoop(-1.275, .612, 1.400, 1.575, .13)]
+        lid = M.batch_boolean([hull(p, q) for p, q in zip(hoops, hoops[1:])], mf.OpType.Add)
+        add(lid - lid.translate((0, -.030, 0)).scale((.975, 1, .985)), "canvas", True, FAR)
+        # what of it hangs down behind the bench, a small window on either side and one in the back
+        eye = poly([(-1.08, 1.12), (-1.08, 1.34), (-.80, 1.34), (-.80, 1.12)], R(.04))
+        flank = poly([(zr + .012, belt - .02), (zr + .050, 1.47), (-.50, 1.47), (-.43, 1.30), (-.42, belt - .02)], R(.03))
+        add(side(flank - eye, W - .010, W + .004), "canvas", False, FAR); add(side(eye, W - .006, W - .002), "tinted", False, MID)
+        up = float(np.hypot(.045, 1.47 - belt + .02)); hole = poly([(-.26, .20), (.26, .20), (.26, .42), (-.26, .42)], R(.04))
+        add(sheet(poly([(-W, 0), (W, 0), (W - .02, up), (-W + .02, up)]) - hole, (zr - .004, belt - .02), (zr + .041, 1.47)), "canvas", True, FAR); add(sheet(hole, (zr, belt - .02), (zr + .045, 1.47), .005), "tinted", True, MID)
+        if near:  # the hoops show through it, and its hem is bound
+            for z, w, low, top in ((.28, .636, 1.44, 1.693), (-.28, .642, 1.44, H + .001), (-.80, .643, 1.44, 1.697)):
+                a = [(x, y, z) for x, y, _ in sorted(hoop(z, w, low, top), key=lambda p: np.arctan2(p[0], p[1] - 1.2))]
+                add(tube(a, .007, 5), "canvas", True, NEAR)
+            add(tube([(.640, 1.442, -.46), (.632, 1.442, .30), (.607, 1.457, .70), (.588, 1.500, .84)], .009, 6), "trim", False, NEAR)
+        add(box(2 * W - .10, .012, 1.00, 0, at=(0, .372, .08)), "rubber", True, MID)  # a mat
+        # ---- its posts: beside the screen, and where the bench begins
+        add(tube([(.560, belt - .02, .90), (.600, 1.20, .84), (.600, 1.47, .77)], .016, 8 if near else 4), "paint", False, FAR); add(tube([(W - .02, .36, .56), (W - .015, .70, .60), (.590, belt, .80)], .016, 8 if near else 4), "paint", False, MID)
+        add(tube([(W - .02, belt - .02, -.41), (W - .02, 1.30, -.42), (W - .02, 1.47, -.49)], .015, 8 if near else 4), "gloss", False, FAR)
+        # ---- inside: a bench with its back, the driver's seat, a bar between them, handlebars on a column, a meter
+        add(box(1.16, .13, .46, R(.04), at=(0, .665, -.78)), "seat", True, FAR); add(box(1.16, .46, .10, R(.04), at=(0, .98, -1.13)), "seat", True, FAR); add(box(1.16, .30, .04, 0, at=(0, .46, -.535)), "paint", True, MID)
+        add(box(.54, .11, .34, R(.04), at=(0, .595, .10)), "seat", True, MID); add(box(.46, .24, .30, 0, at=(0, .43, .10)), "paint", True, MID)
+        add(tube([(-.56, .36, -.12), (-.56, 1.02, -.14), (.56, 1.02, -.14), (.56, .36, -.12)], .015, 8 if near else 4), "chrome", True, MID)
+        add(tube([(0, .42, .82), (0, .98, .60)], .024, 8 if near else 4), "plastic", True, MID); add(tube([(-.32, .975, .50), (-.12, 1.00, .59), (.12, 1.00, .59), (.32, .975, .50)], .014, 8 if near else 4), "plastic", True, MID)
+        add(box(.14, .10, .08, R(.012), at=(-.42, 1.00, .84)), "gloss", True, MID)
+        # ---- one lamp in a bright ring, a blinker on either cheek, mirrors on stalks
+        add(M.cylinder(.055, .108, .100, 30 if near else 10).translate((0, .690, 1.100)), "chrome", True, MID); add(M.sphere(.090, 24 if near else 10).scale((1, 1, .40)).translate((0, .690, 1.150)), "beam", True, FAR)
+        add(M.sphere(.036, 14 if near else 7).scale((1, 1, .7)).translate((.335, .690, 1.062)), "amber", False, MID)
+        add(tube([(.560, 1.02, .90), (.665, 1.10, .93), (.690, 1.16, .92)], .006, 6), "gloss", False, MID); add(box(.115, .150, .022, R(.02), at=(.715, 1.215, .915), seg=8), "gloss", False, MID); add(box(.095, .130, .006, R(.002), at=(.715, 1.215, .901)), "mirror", False, NEAR)
+        # ---- behind: lamps at the corners, slits for the motor to breathe, a bar
+        add(box(.080, .130, .030, R(.008), at=(.545, .700, zr - .014), seg=5), "tail", False, FAR); add(box(.080, .055, .030, R(.008), at=(.545, .600, zr - .014), seg=5), "amber", False, MID)
+        if not far:
+            for y in np.linspace(.62, .76, 6):
+                add(box(.52, .012, .010, 0, at=(0, y, zr - .006)), "seam", True, MID)
+        add(tube([(-.58, .30, zr + .06), (-.54, .29, zr - .05), (.54, .29, zr - .05), (.58, .30, zr + .06)], .017, 8 if near else 4), "gloss", True, MID)
+        if not far:
+            out.extend(rider(k, 0, .67, .10, 0, "cloth2", astride=((.27, .31, .41), (.17, -.26, .38))))
+        return out
+    d = design(kind="rickshaw", year=2014, body=b, wheelX=.565, grid=.010, tris=(260, 500, 1600), wheels=["w_steel"], cabin=(.30, zr + .1, .3), liner=1.0, band=[], patches=[], gaps=[], extras=extras, high=H, belt_y=.6, plates=(.28, .42), nose_y=.28, tail_y=.45, head=(.0, .28), taillight=(.545, .700),
+               driver=(0, 0, 0), where=None, more=dict(second="#1b1a19", zf=zf, zr=zr - .05, half=W + .015, wheelX=.565, axles=list(axle), head=[.009, .690, 1.17], tail=[.545, .700, zr - .03], plates=[[.475, 1.160, -.02], [.440, zr - .012, 0]], three=True))
+    d.three = True
+    return d
+
+
+KINDS = {f.__name__: f for f in (rickshaw, jeepney, danfo, tricycle)}

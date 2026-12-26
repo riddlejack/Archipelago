@@ -148,6 +148,8 @@ class Build:
                     n = creased(p, f, a, half)
                     if mat in ("box", "white", "trim"):  # a big flat sheet still darkens toward its edges
                         p, n = fuller(p, n, lambda q: (np.zeros_like(q),), 0, .05, (2.0, 1.0, .5)[self.lod], 3)
+                    elif mat in ("canvas", "paint") and self.lod:  # (told at its corners alone, which lie under a rail, the whole of it went dark)
+                        p, n = fuller(p, n, lambda q: (np.zeros_like(q),), 0, .05, (2.0, .45, .20)[self.lod], 3)
                 l = np.linalg.norm(n, axis=2, keepdims=True)
                 n = np.where(np.isfinite(l) & (l > 1e-6), n / np.maximum(l, 1e-9), f[:, None]) if len(n) == len(f) else n / np.maximum(l, 1e-9)
                 if skin and self.lod and mat in SHINY:
