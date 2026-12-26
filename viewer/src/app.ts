@@ -96,6 +96,8 @@ const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
 const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
 /** metres to what is near, under which one goes among things; and metres a second from which on one goes */
 const AMONG = 8, GOES = 0.12;
+/** `?few=off`: a fast flight has the whole world in every frame. */
+const FEW = new URLSearchParams(location.search).get('few') !== 'off';
 /** `?skyline=off`: whoever flies farther out than a kilometre is thought to be among the highest towers of the town. */
 const SKYLINE = new URLSearchParams(location.search).get('skyline') !== 'off';
 /** Whoever turns has the camera at its own pace too: what is far off only slides, and each world has a margin for its sides. `?turns=whole`: the whole world in every frame of a turn. */
@@ -798,7 +800,7 @@ export class App {
   /** Has whoever visits the camera in hand for the first time? Until then, in the flight that opens a place, all of the world is drawn in every frame: it is what everybody sees first, it turns
    *  and climbs, and shaders come in that hold everything up. */
   private here = 0;
-  private get apart(): boolean { return !!this.pieces && this.apace && this.here >= 1 && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
+  private get apart(): boolean { return !!this.pieces && this.apace && this.here >= 1 && (!this.fast || this.few > 0) && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
     const p = this.pieces!, t = this.temporal!, now = performance.now() / 1000 - this.lost;
@@ -863,6 +865,9 @@ export class App {
    *  (pacing.ts, strain): softer or slower is forgiven, torn is not. */
   private fast = false;
   private fastAt = 0;
+  /** ... but not so fast that a world could not have this many frames; and when that was last over */
+  private few = 0;
+  private fewAt = -1e9;
   /** when a picture was last found to be of no use from where the camera had come to */
   private apartAt = -1e9;
   /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
@@ -903,6 +908,11 @@ export class App {
     const free = this.clear(c.position), speed = g.v.length(), how = !RIDES && free < AMONG && speed > GOES ? 9 : strain(speed, TURNS ? turning * 0.5 : turning, takes, free), most = 1;
     // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
     if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
+    // Between the two: a flight too fast for pictures that are shown for 45 ms, and not for those that are for 25. On a screen of 120 a second that is three frames to a world, forty worlds a second as
+    // sharp as the sixty whole ones, and twice the frames. Never near anything (AMONG). `?few=off`
+    const set = Number(PIECES), n = !FEW ? 9 : set || (p ? Math.max(p.beat < 12 ? 3 : 2, Math.ceil(own.busy / 5.5)) : 9), brisk = n * (p?.beat ?? 17), few = strain(speed, TURNS ? turning * 0.5 : turning, Math.max(brisk, this.few && own.every > 1 ? own.expected * g.beat * 1000 : 0), free);
+    if (!this.fast || free < AMONG || now - this.apartAt < 400 || this.show?.rig.flying || n > 5 || few > most || (!set && (!p || brisk > p.apiece * 0.8 || !p.fits(n)))) { if (this.few) this.fewAt = now; this.few = 0; }
+    else if (this.few || (few < most * 0.8 && now - this.fewAt > 400)) this.few = n;
   }
   /** A world that will take `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
    *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
@@ -991,10 +1001,10 @@ export class App {
       this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      const other = g.among(this.fast);
+      const other = g.among(this.fast ? this.few || 1 : Infinity);
       if (g.frame(dt, this.work) || other) { this.ratio = g.ratio; this.resize(); }
-      this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
-      this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
+      this.pieces.every = g.most === 1 ? 1 : this.few ? this.few : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
+      this.pieces.page = this.few ? 5.5 : Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
       this.bear(dt);
       return;

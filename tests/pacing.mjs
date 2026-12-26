@@ -10,7 +10,7 @@ const PX = 1440 * 810, show = process.argv.includes('show');
 function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, goes = null, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced', most = Infinity, over = 0, sleepy = 0 }) {
   let r = seed;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Pacer(start, lo, hi), slot = 1000 / hz, log = [];
-  g.look = look; if (most === 1) g.among(true);
+  g.look = look; g.among(most);
   let t = 0, owed = 0, busy = 1, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each, others }), k = g.every, near = () => 1 - noise + rand() * noise * 2;
@@ -30,7 +30,7 @@ function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, sec
     if (g.frame(ms / 1000, own + Math.min(5, n.page / k))) steps++;
     const say = `${t.toFixed(1)}s ${g.every}x${g.ratio.toFixed(2)}`; if (say.split(' ')[1] !== log.at(-1)?.split(' ')[1]) log.push(say);
   }
-  const e = { fps: +(frames / 20).toFixed(1), world: +(worlds / 20).toFixed(1), ratio: +(soft / frames).toFixed(2), late: +(late / frames).toFixed(3), steps, calm: calm && +calm.toFixed(1), short: +g.short.toFixed(1) };
+  const e = { fps: +(frames / 20).toFixed(1), world: +(worlds / 20).toFixed(1), ratio: +(soft / frames).toFixed(2), late: +(late / frames).toFixed(3), steps, calm: calm && +calm.toFixed(1), short: +g.short.toFixed(1), fits: g.fits(3) };
   if (show) console.log(`${name}: ${JSON.stringify(e)}\n   ${log.slice(0, 14).join(', ')}${log.length > 14 ? ` ... ${log.length}` : ''}`);
   return e;
 }
@@ -70,7 +70,7 @@ e = live('the same, the whole world in every frame', { page: 30, own: 20, fixed:
 // (0.65 until 2026-12-26: a rule of its own, by which a ride with pieces and one without could not be compared. Now both are Whole's, which goes down to 0.5)
 is('a ride has as many as without pieces, and no fewer', e.ratio >= 0.5, e);
 // who walks a while, stands a while: six seconds each
-e = live('MacBook, 120 Hz, now walking, now standing', { hz: 120, page: 6, fixed: 8, each: 16, seconds: 68, goes: (t) => t % 12 < 6 });
+e = live('MacBook, 120 Hz, now walking, now standing', { hz: 120, page: 6, fixed: 8, each: 16, seconds: 68, goes: (t) => (t % 12 < 6 ? 1 : Infinity) });
 is('walking and standing are each as sharp as they were the last time, at once', e.fps > 72 && e.ratio > 0.9 && e.steps < 16, e);
 e = live('a card with too many pixels to draw', { page: 8, fixed: 20, each: 500, last: 3, seconds: 70 });
 is('but it is where the pixels are what costs', e.ratio < 0.5, e);
@@ -79,6 +79,14 @@ is('but it is where the pixels are what costs', e.ratio < 0.5, e);
 for (const [sleepy, over] of [[0, 0], [0.4, 1], [0.6, 2]]) for (const seed of [3, 7, 11]) {
   e = live(`MacBook over Chicago, asleep by ${sleepy}, ${over} ms late, ${seed}`, { hz: 120, page: 6, fixed: 5, each: 9, sleepy, over, seed, start: 0.8 });
   is('what is drawn over several frames is sharper than what is drawn in each, and more often', e.ratio > 1.15 && e.fps > 105 && e.world > 14, e);
+}
+
+// ... and a fast flight there: from 20 s on no world may be shown for longer than three frames, or each frame has a whole one (a card asleep by a third)
+{
+  const over = { hz: 120, page: 6, fixed: 3, each: 9, sleepy: 0.3, over: 1, seconds: 60 }, few = live('a fast flight, three frames to a world', { ...over, goes: (t) => (t > 20 ? 3 : Infinity) }), one = live('... and one', { ...over, goes: (t) => (t > 20 ? 1 : Infinity) });
+  is('three frames to a world are far more frames, and nearly as sharp', few.fps > one.fps * 1.5 && few.ratio > one.ratio * 0.8 && few.world > 34, [few, one]);
+  const weak = live('a weak card that is not asked for it', { hz: 120, page: 6, fixed: 20, each: 40 });
+  is('and a weak card is not asked for it', !weak.fits && few.fits, [weak, few]);
 }
 
 /** The world whole in every frame: page and card at the same time, the card's answer late by `over` ms. */
@@ -161,7 +169,7 @@ is('and flies on it high above the town', strain(130, 0, 300, 250) < 0.6, 'high'
   const g = new Pacer(1, 0.5, 2), go = (s) => { for (let i = 0; i < s * 120; i++) { g.hush(); g.card(8.4); g.frame(1 / 120, 2); } };
   g.beat = 1000 / 120; go(20);
   const apart = g.apiece, said = g.cost;
-  g.among(true); go(3);
+  g.among(1); go(3);
   is('the time to the next world is the one it takes', apart > 0 && apart < 60, [apart, said]);
   is('and is not forgotten where every frame has the whole world', g.every === 1 && g.apiece === apart, [g.apiece, apart]);
 }
