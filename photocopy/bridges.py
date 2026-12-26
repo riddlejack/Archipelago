@@ -155,8 +155,11 @@ FIN, FAR, HIGH, BANK = 17, 26, 8.0, 5.0  # metres: how far out from its line a d
 def off_ground(w) -> int:
     """Of some bridges the survey kept the deck as ground: over the quays of Porto the upper one of the Ponte Luiz I stood as a wall fifty metres high and ten thick. What falls away
     steeply on both sides under a bridge is no hill: the ground goes on there as it does beside it, and how high it was is how high the deck lies, w.data["decks_told"], a sheet for each
-    ring. Says of how many points. (viewer/src/draft/bare.ts, `unspanned`, does the same.)"""
+    ring. Says of how many points. (viewer/src/draft/bare.ts, `unspanned`, does the same.) Not in the United States, whose survey must take every bridge out: what stands there under a
+    road the map calls a bridge is a bank with walls (the Brooklyn-Queens Expressway between its streets)."""
     from shapely.ops import substring
+    if getattr(w, "place", {}).get("cc") == "US":
+        return 0
     ways, ends = {}, {}
     key = lambda q: tuple(np.rint(np.asarray(q)[:2]).astype(int))
     for f in [*w.data["mid"].get("segment", []), *w.data["near"].get("segment", [])]:

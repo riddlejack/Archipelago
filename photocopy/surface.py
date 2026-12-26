@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
+from shapely.ops import substring
 from . import nd as ndimage
 
 from . import geo
@@ -322,6 +325,71 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
         if len(pair) == 2:
             for s in pair:
                 s.props["fits"] = min(s.props["fits"], max(5.5, round(.6 * s.props["fits"], 2)))
+
+
+def part(over: dict, grid: Grid, ground: np.ndarray, high: float = 1.0) -> int:
+    """Two streets side by side on two levels, with a wall between them, are each no broader than it leaves them. A map gives both the country's breadth, and where the wall
+    stands their tar lay on top of one another: no wall was looked for in the middle of a street, and the two were levelled into one (Larkin Street in San Francisco). One that runs so for a part of its way is cut there."""
+    segments = over.get("segment", [])
+    roads = [s for s in segments if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and not raised(s) and s.geom.geom_type == "LineString" and s.geom.length > 8]
+    if len(roads) < 2:
+        return 0
+    at, way, of, far = [], [], [], []
+    for k, s in enumerate(roads):
+        m = np.arange(1, s.geom.length, 2.0)
+        c = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, m))[:, :2]
+        if len(c) > 1:
+            t = np.gradient(c, axis=0)
+            at.append(c), way.append(t / np.maximum(np.hypot(*t.T), 1e-6)[:, None]), of.append(np.full(len(c), k)), far.append(m)
+    if len(at) < 2:
+        return 0
+    at, way, of, far = (np.concatenate(q) for q in (at, way, of, far))
+    half = np.array([width_of(s) / 2 for s in roads])
+    pairs = cKDTree(at).query_pairs(2 * float(half.max()), output_type="ndarray")
+    if not len(pairs):
+        return 0
+    i, j = np.concatenate([pairs, pairs[:, ::-1]]).T
+    v = at[j] - at[i]
+    d = np.hypot(*v.T)
+    side = np.abs(v[:, 0] * way[i, 1] - v[:, 1] * way[i, 0])
+    # (beside it, going the same way, and so near that their tar meets)
+    ok = (of[i] != of[j]) & (d > 4.5) & (side > .95 * d) & (np.abs((way[i] * way[j]).sum(1)) > .9) & (d < half[of[i]] + half[of[j]] + .5)
+    i, j, d = i[ok], j[ok], d[ok]
+    first = np.lexsort((d, i))
+    i, j, d = i[first], j[first], d[first]
+    i, first = np.unique(i, return_index=True)
+    j, d = j[first], d[first]
+    if not len(i):
+        return 0
+    f = np.linspace(0, 1, 25)
+    across = at[i][:, None] + (at[j] - at[i])[:, None] * f[None, :, None]
+    y = ndimage.map_coordinates(ground, grid.rc(across[..., 0], across[..., 1]), order=1, mode="nearest")
+    fall = np.abs(y[:, 6:] - y[:, :-6])  # over a quarter of the way
+    k = fall.argmax(1)
+    walled = (np.abs(y[:, 0] - y[:, -1]) > high) & (fall.max(1) > .6 * np.abs(y[:, 0] - y[:, -1]))
+    to = d * f[k + 3]
+    done, new = 0, {}
+    for n, s in enumerate(roads):
+        mine = walled & (of[i] == n)
+        if mine.sum() < 4:
+            continue
+        L, m, w = s.geom.length, far[i[mine]], to[mine]
+        runs = []  # where, and how broad it is there
+        for q in np.split(np.arange(len(m)), np.flatnonzero(np.diff(m) > 30) + 1):
+            fits = max(4.0 if one_way(s) else 5.0, .6 * width_of(s), 2 * (float(np.quantile(w[q], .3)) - .4))
+            a, b = max(0.0, m[q[0]] - 3), min(L, m[q[-1]] + 3)
+            a, b = 0.0 if a < 12 else a, L if L - b < 12 else b
+            if len(q) > 3 and len(q) * 2 > .4 * (b - a) and fits < width_of(s):  # (along it, and not here and there)
+                runs.append((a, b, {"fits": round(fits, 2)}))
+        if not runs:
+            continue
+        ends = [0.0, *(q for a, b, _ in runs for q in (a, b)), L]
+        cuts = [(ends[k], ends[k + 1], runs[k // 2][2] if k % 2 else {}) for k in range(len(ends) - 1)]
+        new[id(s)] = [replace(s, geom=substring(s.geom, a, b), props={**s.props, **more}) for a, b, more in cuts if b - a > .3]
+        done += 1
+    if done:
+        over["segment"] = [q for s in segments for q in new.get(id(s), [s])]
+    return done
 
 
 def one_way(seg) -> int:

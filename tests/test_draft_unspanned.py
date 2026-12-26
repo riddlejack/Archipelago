@@ -39,10 +39,10 @@ def test_a_deck_is_no_ground():
     assert [out[k][1] for k in ("street", "hill", "bank")] == [0, 0, 0]
 
 
-def finished(made, flags):
+def finished(made, flags, cc="PT"):
     g, wide = Grid(150, 300), Grid(400, 100)
     way = SimpleNamespace(geom=shapely.LineString([(0, -100), (0, 100)]), props=dict(subtype="road", road_flags=flags))
-    w = SimpleNamespace(grids=[g, wide], data={"near": {"segment": [way]}, "mid": {"segment": [way]}}, note=lambda *a: None)
+    w = SimpleNamespace(grids=[g, wide], data={"near": {"segment": [way]}, "mid": {"segment": [way]}}, note=lambda *a: None, place={"cc": cc})
     w.ground = [np.asarray(made(*q.centres()), np.float32) for q in w.grids]
     was = w.ground[0].copy()
     return w, bridges.off_ground(w), was
@@ -60,3 +60,5 @@ def test_nor_in_a_finished_place():
     for made, flags in ((fin, None), (lambda x, z: slope(x) + 20 * np.exp(-x * x / 600), bridge), (lambda x, z: 12. * (x > 3), bridge), (lambda x, z: 6. * (np.abs(x) < 5), bridge)):
         w, much, was = finished(made, flags)
         assert not much and (w.ground[0] == was).all()
+    w, much, was = finished(fin, bridge, "US")  # there bridges are taken out of the survey: a bank with walls
+    assert not much and (w.ground[0] == was).all()
