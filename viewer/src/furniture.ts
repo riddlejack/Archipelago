@@ -342,6 +342,7 @@ export class Furniture {
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
     rows.lanes(put, (x, z) => this.clear(x, z, 0.35) && this.open(x, z));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
+    rows.squares(this.cc, put, (x, z) => this.clear(x, z, 0.3) && this.open(x, z));
     this.squat = false;
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }
