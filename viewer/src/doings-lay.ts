@@ -68,6 +68,8 @@ const bench: Make = (c, cast, at, i, seed, most) => {
   let b = null as Site['benches'][number] | null, best = 4;
   for (const q of c.site.benches) { const d = Math.hypot(q.x - p[0], q.z - p[1]); if (d < best && c.site.empty(q.x, q.z, 0.05)) { best = d; b = q; } }
   if (!b || c.site.seen(b.x, b.z, 0.9)) return null;
+  // (one that stands across a slope stays empty: at one end the soles would be in the ground, and over it at the other)
+  for (const e of [-0.54, 0.54]) { const [u, v] = turnBy(b.yaw, e, 0.3); if (Math.abs(c.site.height(b.x + u, b.z + v) - b.y) > 0.1) return null; }
   c.site.take(b.x, b.z, 0.5);
   const l = cast.company(seed, Math.min(3, most), {}, 0.55), n = l.length, y = b.y, slot = n === 1 ? [pick([-0.48, 0, 0.45, 0.5], hash(seed, 610))] : n === 2 ? (hash(seed, 611) < 0.7 ? [-0.3, 0.3] : [-0.5, 0.5]) : [-0.54, 0, 0.54];
   l.forEach((q, k) => { const [u, v] = turnBy(b.yaw, slot[k], -0.10); q.x = b.x + u; q.z = b.z + v; q.yaw = b.yaw; });

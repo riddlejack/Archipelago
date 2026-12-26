@@ -6,6 +6,7 @@ import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
 import { cleared, handmade, instead, roadway, stood } from './made';
+import { known, recall } from './moots-known';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -559,6 +560,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
+  if (kit.cc === 'IT') map.building = recall(map.building, frame);
   const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   plot.roadway = roadway(hand, plot.ground);
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
@@ -733,10 +735,13 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (views[0] && BUSTLE.test(kit.cc)) views[0].clear = 12; // (a street that lives on its stalls and sellers has them nearer by)
   if (beds) low(beds, way.hedges!.kinds, views);
   way.greet(views);
+  // (nobody meets a famous square past a waste bin, nor may anybody leave a scooter on it)
+  const halls = known(frame).flatMap((k) => k.spots.map(([x, z]) => [Math.round(x), Math.round(z), 75] as [number, number, number]));
+  if (halls.length && way.doc.things) way.doc.things = way.doc.things.filter((t) => t[0] !== 'bin' || !views.some((v) => Math.hypot(t[1] - v.x, t[3] - v.z) < 16));
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)
-  const first_ = { ...hour(), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy } : undefined } as Partial<WorldDoc>;
+  const first_ = { ...hour(), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy, ...(halls.length ? { clear: halls } : {}) } : undefined } as Partial<WorldDoc>;
   piece({}, first_);
   if (beds) files[way.hedges!.file] = beds;
 
