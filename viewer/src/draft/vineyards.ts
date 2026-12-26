@@ -11,13 +11,16 @@ export interface Paint { parcels: Parcel[]; leaf: [number, number, number]; bare
 
 const APART = 2.0, TRACK = 0.8, LANE = 1.5; // metres from row to row; from a parcel's edge to its first vine; half the cart track between two
 const ROW = 5; // metres of a row in one piece (LONG in plant-trellis.ts)
+const FAR = 1700; // metres round the middle in which each row of a vineyard is drawn
 const PARCEL = [72, 124] as const, WHOLE = 7000; // metres across and along; what is smaller than this many square metres is left in one
 const DOWN = /^(DE|LU|AT|CH|CZ|SK)$/;
 /** Where the rows run down the hill. Alsace has the habit of the other bank of the Rhine. */
 const falls = (plot: Plot): boolean => DOWN.test(plot.kit.cc) || (plot.kit.cc === 'FR' && plot.frame.lat > 47.4 && plot.frame.lon > 6.8);
 /** pruned to the wood from November to March, south of the equator half a year later */
 const bareIn = (plot: Plot): boolean => { const m = plot.frame.lat > 0 ? plot.kit.month : ((plot.kit.month + 5) % 12) + 1; return m > 10 || m < 4; };
-const LEAF: [number, number, number] = [0.068, 0.112, 0.033], WOOD: [number, number, number] = [0.115, 0.092, 0.072];
+/** the grapes, from the time they colour to the harvest: white ones in the north, blue ones elsewhere */
+const ripe = (plot: Plot): [number, number, number] | null => { const m = plot.frame.lat > 0 ? plot.kit.month : ((plot.kit.month + 5) % 12) + 1; return m < 8 || m > 10 ? null : Math.abs(plot.frame.lat) > 47.2 ? [0.235, 0.260, 0.070] : [0.034, 0.028, 0.062]; };
+const LEAF: [number, number, number] = [0.054, 0.110, 0.022], WOOD: [number, number, number] = [0.115, 0.092, 0.072];
 
 const area = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return a / 2; };
 
@@ -57,7 +60,7 @@ export function parcels(plot: Plot, shapes: Shape[], half: number): Parcel[] {
       let way: [number, number] = [u, v];
       if (steep > (down ? 0.07 : 0.14)) way = down ? [gx / steep, gz / steep] : [-gz / steep, gx / steep];
       else if (big && dice(seed, 'turned') < 0.3) way = [-v, u];
-      out.push({ p, way: way.map((q) => +q.toFixed(4)) as [number, number], tone: +(0.74 + 0.5 * dice(seed, 'tone')).toFixed(3), grass: dice(seed, 'grass') < 0.55 });
+      out.push({ p, way: way.map((q) => +q.toFixed(4)) as [number, number], tone: +(0.74 + 0.5 * dice(seed, 'tone')).toFixed(3), grass: dice(seed, 'grass') < 0.7 });
     };
     if (!big) { add(rings); continue; }
     // (strips across the area, each cut into lengths that do not line up with those beside it)
@@ -103,9 +106,18 @@ export const paintOf = (plot: Plot, shapes: Shape[], half: number): Paint | null
   return got.length ? { parcels: got, leaf: bareIn(plot) ? WOOD : LEAF, bare: bareIn(plot) } : null;
 };
 
+/** Between the rows of more than half of the parcels grass is sown; only a strip under the vines is kept open. */
+export function sown(k: Uint8Array, n: number, half: number, soil: number, grass: number, all: Parcel[], low: Uint8Array): void {
+  const cell = (2 * half) / n;
+  for (const { p, way: [a, b], grass: green } of all) if (green) fill(p, half, n, (j, from, to) => {
+    const z = (j + 0.5) * cell - half;
+    for (let i = from; i <= to; i++) { const d = (z * a - ((i + 0.5) * cell - half) * b) / APART; if (k[j * n + i] === soil && Math.abs(d - Math.round(d)) * APART > 0.36) { k[j * n + i] = grass; low[((j * 1024) / n | 0) * 1024 + ((i * 1024) / n | 0)] = 254; /* (and mown) */ } }
+  });
+}
+
 /** The rows on the ground's picture, sRGB bytes: green and between them earth or grass; where a dot is wider than a row, what the two come to. `soil`: the kind of ground they stand on. */
 export function rowed(out: Uint8ClampedArray, k: Uint8Array, n: number, half: number, soil: number, { parcels: all, leaf, bare }: Paint): void {
-  const cell = (2 * half) / n, wide = bare ? 0.35 : 1.15, linear = (b: number): number => (b / 255) ** 2.2, byte = (v: number): number => 255 * Math.max(0, v) ** (1 / 2.2), TURF = [0.072, 0.098, 0.040];
+  const cell = (2 * half) / n, wide = bare ? 0.35 : 1.15, linear = (b: number): number => (b / 255) ** 2.2, byte = (v: number): number => 255 * Math.max(0, v) ** (1 / 2.2), TURF = [0.072, 0.098, 0.040], EARTH = [1.34, 0.96, 0.62];
   // (from far off the satellite's own light and dark fields show through)
   let sum = 0, many = 0;
   const far = cell > 0.6 * APART, light = (q: number): number => 0.3 * linear(out[q]) + 0.6 * linear(out[q + 1]) + 0.1 * linear(out[q + 2]);
@@ -117,18 +129,28 @@ export function rowed(out: Uint8ClampedArray, k: Uint8Array, n: number, half: nu
       const o = j * n + i;
       if (k[o] !== soil) continue;
       const x = (i + 0.5) * cell - half, d = (z * a - x * b) / APART, off = Math.abs(d - Math.round(d)) * APART;
-      const much = far ? wide / APART : Math.min(1, Math.max(0, (wide / 2 + cell / 2 - off) / cell)), q = o * 4, own = far ? Math.min(1.4, Math.max(0.7, light(q) / mean)) : 1;
-      for (let c = 0; c < 3; c++) { const was = linear(out[q + c]), between = grass ? was * 0.35 + TURF[c] * 0.65 : was; out[q + c] = byte(between + (leaf[c] * 0.82 * tone * own - between) * much); }
+      if (!far) { // (the vines stand there, so this is what lies under them: hoed earth, whatever a satellite made of it and the leaves over it)
+        const q = o * 4, dim = Math.min(0.135, Math.max(0.07, light(q))) * (off < 0.4 ? 0.86 : 1);
+        for (let c = 0; c < 3; c++) { const was = linear(out[q + c]); out[q + c] = byte(was + (EARTH[c] * dim - was) * 0.85); }
+        continue;
+      }
+      const stand = !bare && Math.max(Math.abs(x), Math.abs(z)) < FAR, much = stand ? 0.4 /* (the rows themselves stand there, and these are their shadows) */ : wide / APART, q = o * 4, own = Math.min(1.4, Math.max(0.7, light(q) / mean));
+      for (let c = 0; c < 3; c++) { const was = linear(out[q + c]), between = grass ? was * 0.35 + TURF[c] * 0.65 : was; out[q + c] = byte(between + (leaf[c] * (stand ? 0.3 : bare ? 0.82 : 1.15 /* (seen from the side, their sunny tops) */) * tone * own - between) * much); }
     }
   });
 }
 
-/** The vines a visitor walks among: what they are, and the parcels they stand in. `had`: how many kinds the gardens have already. */
-export function vines(plot: Plot, half: number, had: number): { kinds: NonNullable<PlantsDoc['garden']>['kinds']; vines: NonNullable<PlantsDoc['vines']> } | null {
-  const got = parcels(plot, plot.map.land_use ?? [], half), bare = bareIn(plot), short = (r: number[]): number[] => r.map((v) => +v.toFixed(2));
-  if (!got.length) return null;
+type Vines = NonNullable<PlantsDoc['vines']>;
+/** no part of it reaches into the near square */
+const outside = (r: number[], half: number): boolean => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return x0 > half || x1 < -half || z0 > half || z1 < -half; };
+/** The vines a visitor walks among: what they are, and the parcels they stand in, with those round about. `had`: how many kinds the gardens have already. */
+export function vines(plot: Plot, half: number, had: number, mid: Shape[] = []): { kinds: NonNullable<PlantsDoc['garden']>['kinds']; vines: NonNullable<PlantsDoc['vines']> } | null {
+  // (as far as rows are seen, vine-rows.ts)
+  const told = [...(plot.map.land_use ?? []), ...mid], got = parcels(plot, told, half), bare = bareIn(plot), short = (r: number[]): number[] => r.map((v) => +v.toFixed(2));
+  const around: Parcel[] = parcels(plot, told, FAR).filter((q) => outside(q.p[0], half)), wild = plot.wine ? parcels(plot, quarters(FAR), FAR).filter((q) => outside(q.p[0], half)) : [];
+  if (!got.length && !around.length && !wild.length) return null;
   return {
-    kinds: bare ? [{ form: 'stock', leaf: WOOD, bloom: null, h: [1.28, 1.36], reach: 110 }] : [{ form: 'trellis', leaf: LEAF, bloom: null, h: [1.66, 1.82], reach: 260 }],
-    vines: { kind: had, apart: APART, along: bare ? 1.0 : ROW, edge: TRACK, parcels: got.map(({ p, way, tone }) => ({ p: p.map(short), way, tone })) },
+    kinds: bare ? [{ form: 'stock', leaf: WOOD, bloom: null, h: [1.28, 1.36], reach: 110 }] : [{ form: 'trellis', leaf: LEAF, bloom: ripe(plot), h: falls(plot) ? [1.95, 2.15] : [1.66, 1.82], reach: 72 /* (from there on they are one wall, vine-rows.ts) */ }],
+    vines: { kind: had, apart: APART, along: bare ? 1.0 : ROW, edge: TRACK, parcels: [...got, ...around].map(({ p, way, tone }): Vines['parcels'][number] => ({ p: p.map(short), way, tone })).concat(wild.map(({ p, way, tone }) => ({ p: p.map(short), way, tone, wild: true as const }))) },
   };
 }

@@ -54,7 +54,7 @@ def split(m: dict, F: np.ndarray, T: np.ndarray, found: dict[int, tuple], laid: 
     hid[hid] = twin[b[hid]] >= 0
     W[hid, 0] = twin[b[hid]]
     on = (kind == 0) & hid[row]
-    m["building"], m["flanks"] = m["building"].copy(), np.array(list(found))
+    m["building"], m["flanks"] = m["building"].copy(), np.append(m.get("flanks", ())[:n - len(m["spans"])], list(found)).astype(int)
     m["building"][on] = W[row[on], 0].astype(m["building"].dtype)
     return np.vstack([F, G]), np.vstack([T, S])
 

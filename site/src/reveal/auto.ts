@@ -1,15 +1,20 @@
 // LINING UP BY ITSELF: what viewer/src/lineup/ needs to find the photo's exact camera, put together from the pieces of the paper. All of it runs in the visitor's
 // browser; the photo is seen by nobody but a small network that was fetched to it.
+import { under } from './tops';
 import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import type { Grid, Guess, House, Lined, Placed, Scene } from '../../../viewer/src/lineup';
 import type { Then } from '../../../viewer/src/lineup/years';
 import { DATA } from '../places';
+import type { Sheet } from './sheet';
 import type { Camera } from './view';
 
 const NET = new URL('lineup/near.onnx', DATA).href;
 const finder = () => import('../../../viewer/src/lineup');
 /** Somebody has a photo in hand: the network is on its way by the time there is a place for it. */
 export function warm(): void { if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void finder().then((f) => f.warmUp(NET)).catch(() => undefined); }
+
+/** The lowest row of the sky in each column of a photo (read already, where a camera was looked for). */
+export const reads = (picture: HTMLImageElement, signal: AbortSignal): Promise<Float32Array | null> => finder().then((f) => f.readPhoto(picture, NET, signal)).then((r) => r.skyline, () => null);
 
 /** Nothing more is looked for: the network makes room for the copy. */
 export const cool = (): void => { void finder().then((f) => f.release()).catch(() => undefined); };
@@ -38,6 +43,11 @@ export class Known {
     if (!this.sift) return null;
     const all = apart(b), old = new Set(this.sift(all).houses);
     return Uint8Array.from(all, (h) => +!old.has(h));
+  }
+  /** The houses that the finder bent to the photo, as the paper takes them. */
+  bent(all: Lined['houses']): Parameters<Sheet['bend']>[0] {
+    const { houses = [] } = this.scene;
+    return all.flatMap(({ part, x, z, roof }) => { const h = houses[part]; return h ? [{ x: h.ring[0], z: h.ring[1], foot: h.foot, corners: h.ring.length / 2, east: x, south: z, roof: h.roof + roof }] : []; });
   }
   /** houses close enough to tell a street by */
   near = 0;
@@ -81,12 +91,16 @@ export class Known {
   /** Whether there is enough to look for the camera: the houses of a street, or else the hills all round. */
   get ready(): boolean { return this.whole || this.near > 40; }
   /** (the ground a good deal coarser than it is: edges of houses and hills are looked at, not pebbles, and a slow card has to draw it hundreds of times) */
+  /** a camera high up: the house it stands on or in ends under its feet, or its walls would hide what the photo shows */
+  high: { x: number; y: number; z: number } | null = null;
   get scene(): Scene {
     const town = this.near > 40, then = this.sift?.(this.houses);
     if (then) console.debug('houses:', then.younger, 'of', this.houses.length, 'younger than the photo:', then.credit);
-    return { houses: then?.houses ?? this.houses, floors: this.floors, ground: [...this.ground].sort((a, b) => a.step - b.step).slice(0, town ? 2 : 4).map((g, i) => thin(g, [4, 4, 2, 4][i])) };
+    return { houses: this.high ? outside(then?.houses ?? this.houses, this.high) : then?.houses ?? this.houses, floors: this.floors, ground: [...this.ground].sort((a, b) => a.step - b.step).slice(0, town ? 2 : 4).map((g, i) => thin(g, [4, 4, 2, 4][i])) };
   }
 }
+/** Without what somebody high up stands in. */
+const outside = (all: House[], at: { x: number; y: number; z: number }): House[] => all.filter((h) => !under({ ring: h.ring as Float32Array, start: Uint32Array.of(0, h.ring.length / 2), foot: Float32Array.of(h.foot), roof: Float32Array.of(h.roof) }, [at]).size);
 const apart = ({ ring, start, foot, roof }: Blocks): House[] => Array.from(foot, (y, i) => ({ ring: ring.slice(2 * start[i], 2 * start[i + 1]), foot: y, roof: roof[i] }));
 
 function thin(g: Grid, by: number): Grid {

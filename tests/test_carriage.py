@@ -19,6 +19,9 @@ def town(cc="US"):
 
 def laid(cc="US"):
     w = town(cc)
+    if cc == "NL":  # its quiet streets are bricks unless somebody says tar
+        for s in w.data["near"]["segment"]:
+            s.props["road_surface"] = [dict(value="asphalt", between=None)]
     paving.lay(w)
     return w, *w.data["carriage"]
 
@@ -176,6 +179,8 @@ def test_no_tar_hangs_down_a_bank():
     off = carriage.hung(SimpleNamespace(grids=[g], ground=[y.astype(np.float32)]))
     a, b, c, d = off.bounds
     assert -1.1 < a < .6 and 1.4 < c < 3.1 and off.area == pytest.approx(120 * (c - a), rel=.1)
+    leans = np.hypot(*np.gradient(y)) > .6  # and all of the bank goes, to its foot and its brow: scraps as big as a doormat were left leaning along its edge
+    assert shapely.contains_xy(off, x.repeat(120, 0) if x.shape[0] == 1 else x, z.repeat(120, 1) if z.shape[1] == 1 else z)[2:-2][leans[2:-2]].all()
     assert carriage.hung(SimpleNamespace(grids=[g], ground=[(.3 * x + .2 * z).astype(np.float32)])) is None  # the steepest street there is
     assert carriage.hung(SimpleNamespace(grids=[g], ground=[np.where(x < 0, 0, -.9).astype(np.float32)])) is None  # a step as high as a table is a ledge
 

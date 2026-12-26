@@ -264,6 +264,14 @@ class Checks {
     }
   }
 
+  /** Whether a house stands over this spot, higher than a man: a garden's wall and one that holds up a street do not. */
+  housed(x: number, z: number): boolean {
+    const g = this.ground(x, z);
+    let over = false;
+    this.soup.plumb(x, z, (q, t) => { if (this.soup.whose[t] >= 0 && q > g + 2.2) over = true; });
+    return over;
+  }
+
   trees(): void {
     const { a } = this, T = a.trees, d = T.data, plan = a.street.plan, roads = a.street.roads;
     if (!d) return;
@@ -277,12 +285,13 @@ class Checks {
       if (!(T as unknown as { held: Uint8Array }).held[i / 12] && Math.abs(foot - g) > 0.5 + slope * 1.5) this.add(foot > g ? 'tree in the air' : 'tree sunk', x, foot, z, Math.abs(foot - g), `${is} stands ${r2(foot - g)} m over the ground`);
       let roof = 0;
       if (plan?.solid(x, z)) this.soup.plumb(x, z, (q, t) => { if (this.soup.whose[t] >= 0 && q > g + 2.2) roof = Math.max(roof, q); });
-      if (roof && foot < roof - 1) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
+      // (a wall that holds up a path belongs to the houses' mesh too, and is no thicker than an arm is long: a house goes on over a step to three sides)
+      if (roof && foot < roof - 1 && [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].filter(([u, v]) => this.housed(x + u, z + v)).length > 2) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
       // (a planter or a bench round the trunk is no wall)
       else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0 && this.soup.touching(x, g + 1.3, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
       else {
         let by = 0; // a house's: along a garden's fence trees do grow
-        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0) by = 1;
+        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0 && [1, 1.8].some((q) => this.housed(x + Math.cos(k * 0.785) * q, z + Math.sin(k * 0.785) * q))) by = 1;
         if (by) this.add('tree against a wall', x, y, z, tall, `the trunk of ${is} stands less than half a metre from a house`);
       }
       const w = this.deep(x, z, g);
@@ -310,7 +319,9 @@ class Checks {
           this.count('metres of road', l / m);
           if (s.b) { was = null; continue; }
           const own = p[k + 1] + (p[k + 4] - p[k + 1]) * f, deck = (a.street as unknown as { decks: { height(x: number, z: number, kerb: boolean, by: number): number | null } | null }).decks?.height(x, z, false, own) ?? null; // (the map may end a bridge a few metres before its deck does)
-          const g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
+          let g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
+          // (behind a quay's wall the ground is dug away under the flagstones, which are part of the wall: one walks on those)
+          if (d > 0.3) { let stone = Infinity; this.soup.plumb(x, z, (y) => { if (y > g + d && y < Math.min(stone, g + d + 9)) stone = y; }); if (stone < Infinity) { g = stone; d = 0; } }
           if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)
@@ -389,10 +400,10 @@ class Checks {
       });
       let was: [number, number] | null = null;
       for (let i = 1; i + 1 < L.length; i += 2) {
-        const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
-        if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0) { was = null; continue; }
-        // (grass grows between the wheels' tracks)
-        const edge = (g: number): number => { let last = 0; for (let u = 0; u < reach + 1.5 && u - last < (/track|path|bridleway/.test(s.c) ? 1.3 : 0.3); u += 0.25) if (LAID.has(a.terrain.classAt(m.x + nx * u * g, m.z + nz * u * g))) last = u; return last; }, now: [number, number] = [edge(1), edge(-1)];
+        const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, f = L[Math.max(0, i - 6)], t = L[Math.min(L.length - 1, i + 6)], nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
+        if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0 || (m.x - f.x) * (t.x - m.x) + (m.z - f.z) * (t.z - m.z) < 0.8 * Math.hypot(m.x - f.x, m.z - f.z) * Math.hypot(t.x - m.x, t.z - m.z)) { was = null; continue; } // (and in the corner of a sharp bend its breadth is not measured across)
+        // (grass grows between the wheels' tracks; and what is laid otherwise beside it is a yard, no part of it)
+        const own = a.terrain.classAt(m.x, m.z), edge = (g: number): number => { let last = 0; for (let u = 0; u < reach + 1.5 && u - last < (/track|path|bridleway/.test(s.c) ? 1.3 : 0.3); u += 0.25) if (a.terrain.classAt(m.x + nx * u * g, m.z + nz * u * g) === own) last = u; return last; }, now: [number, number] = [edge(1), edge(-1)];
         if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25 && !meets(m.x, m.z, m.s)) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);
         was = now;
       }
@@ -466,13 +477,25 @@ class Checks {
         let sum = 0, all = 0, back = 0, last = 0;
         for (let k = 2; k + 2 < w.length; k += 2) { const e = Math.atan2(w[k + 2].z - w[k].z, w[k + 2].x - w[k].x) - Math.atan2(w[k].z - w[k - 2].z, w[k].x - w[k - 2].x), t = Math.atan2(Math.sin(e), Math.cos(e)); sum += t; all += Math.abs(t); if (Math.abs(t) > 0.1) { if (last && Math.sign(t) !== last) back++; last = Math.sign(t); } }
         const fro = all - Math.abs(sum), h = off(side, 0.08), v = off(w.map((k) => k.y), 0.04), c = w[8];
-        if (h.most > 0.12 && h.turns >= 2 && fro > 0.6 && (back > 1 || h.most > 0.6)) this.add('kerb waves', c.x, c.y, c.z, h.most, `eight metres of kerb turn ${Math.round((fro * 180) / Math.PI)} degrees to and fro, up to ${r2(h.most)} m off a true line`);
+        if (h.most > 0.12 && h.turns >= 2 && fro > 0.6 && (back > 1 || h.most > 0.6) && !this.ending(c.x, c.z)) this.add('kerb waves', c.x, c.y, c.z, h.most, `eight metres of kerb turn ${Math.round((fro * 180) / Math.PI)} degrees to and fro, up to ${r2(h.most)} m off a true line`);
         if (l >= 7.5 && v.most > 0.09 && v.turns >= 2) this.add('kerb goes up and down', c.x, c.y, c.z, v.most, `eight metres of kerb go up and down ${v.turns} times, up to ${r2(v.most)} m off a true line`);
       }
     }
   }
 
   /** People, cars and beasts: sunk, afloat, in walls, in the water, in each other. */
+  /** Whether a street that leads on to nothing stops here: its kerb goes round three corners close together. */
+  private ending(x: number, z: number): boolean {
+    this.stops ??= (() => {
+      const all: [number, number, number][] = [], n = new Map<string, number>(), key = (u: number, v: number): string => `${Math.round(u)},${Math.round(v)}`;
+      for (const s of this.a.doc.streets ?? []) for (let i = 0; i + 2 < s.p.length; i += 3) n.set(key(s.p[i], s.p[i + 2]), (n.get(key(s.p[i], s.p[i + 2])) ?? 0) + 1);
+      for (const s of this.a.doc.streets ?? []) for (const i of [0, s.p.length - 3]) if (n.get(key(s.p[i], s.p[i + 2])) === 1) all.push([s.p[i], s.p[i + 2], (s.w ?? 6) / 2 + 3]);
+      return all;
+    })();
+    return this.stops.some(([u, v, r]) => Math.hypot(u - x, v - z) < r);
+  }
+  private stops: [number, number, number][] | null = null;
+
   async goers(): Promise<void> {
     const { a } = this, plan = a.street.plan, roads = a.street.roads, seen = new Set<string>();
     const under = (x: number, y: number, z: number): number => { // what lies nearest to a height, of all that one can stand on
@@ -495,7 +518,7 @@ class Checks {
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
         if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
-        if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) || (off < 0 && act === 'sitDangle') /* (its soles hang that far over where it is reckoned from) */ ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
+        if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) || act === 'sitDangle' /* (its soles hang that far over where it is reckoned from, and a child's on a grown-up's seat over the floor) */ ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
         if (d > 0.3 && p.y > -1000 /* (who is put away for a while) */ && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
         const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;

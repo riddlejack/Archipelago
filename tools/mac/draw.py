@@ -12,6 +12,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
                  "time": true,                                  also say how long a frame takes, standing and riding
                  "parts": true,                                 and without each kind of thing in turn, and finer and coarser
                  "stay": true,                                  a visitor who stays four minutes: looks about, walks, rides, flies ("loaded": true: beside other work for the card)
+                 "film": [{"name": "windows", "beside": [0, 0], "yaw": 200, "look": 20, "query": "&pieces=3"}],     every frame of somebody walking, riding or flying (run.mjs, film)
                  "card": true,                                  and how long the card is at each pass of a frame
                  "whose": true,                                 and whose work the page does in a frame, by function (Chrome)
                  "tries": [["no cars", "a.x = 1", "a.x = 0"]]}],  and with something changed by hand and changed back: `a` is window.photocopy
@@ -20,6 +21,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
                                                                 ("way": "film": a picture every half second until one stands there; "pace": when frames came late meanwhile;
                                                                  "globe": the front page instead, its Earth turned, dragged and wheeled down to that spot and out again)
      "kits": ["gb-london"],     the site's own kits for those drafts (kits.find tells which); else one is baked from each spot, which no visitor gets
+     "made": ["eiffel-tower", "bridge"],   the landmarks built by hand that those drafts see (viewer/tools/made.py): places of earth/, all the great bridges
      "tests": ["whereabouts-card.mjs --many 40000"],            tests of ours that need a real card, with no world at all
      "browsers": ["chrome", "webkit"],                          times in these; webkit is Safari's engine
      "size": "1920x1080", "samples": 24}

@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import above, apron, armour, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ghats, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
+from . import above, apron, armour, aside, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ghats, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
 from . import hillside, marvels
 from . import buildings as B
 from .almanac import nature
@@ -1878,6 +1878,8 @@ def build(w: World, log=None) -> World:
     dossier.unsaid(w)
     surface.open_roads(w)
     log(f"facts about the place: {len(w.data['dossier'])}")
+    if walls := bridges.off_ground(w):
+        log(f"decks of bridges that the survey took for ground: {walls} points")
     _houses_off(w)
     _unshade(w)
     _covers(w)
@@ -1954,6 +1956,8 @@ def build(w: World, log=None) -> World:
     drywall.mapped(w)
     things.hems(w)
     things.backs(w)
+    aside.walks(w)  # (before its paving is laid: the map has it on the brink of the wall that it runs along)
+    aside.stepped(w)
     paving.lay(w)
     embank.joined(w)
     embank.again(w)
@@ -1979,6 +1983,7 @@ def build(w: World, log=None) -> World:
     kerbline.parted(w)
     drywall.settled(w)
     embank.returned(w)
+    aside.stepped(w)  # (and where the ground was dug before a wall since)
     marvels.dig(w)
     ghats.dig(w)
     log("ground painted")

@@ -1,7 +1,7 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, pow, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import { Source, type Ring, type WorldDoc } from './load';
@@ -343,6 +343,9 @@ function crags(map: THREE.Texture, p: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
+/** metres: how deep the look goes into short grass */
+const FLEECE = 0.055;
+
 function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: N, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null, sward = lying): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
@@ -466,8 +469,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
           const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s), t = vec3(1).toVar(), r = vec2(0).toVar(), matt = float(0.9).toVar();
           If(mid.greaterThan(0.002), () => {
             const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
-            t.assign(mix(vec3(1), B.tint, mid.mul(0.6)));
-            r.assign(B.relief.xy.mul(mid).mul(0.28));
+            // (what was laid has one size: slabs, setts or boards seven times as large over the real ones are a dark net, and a flat yard looks like cloth)
+            const wild = mid.mul(min(abs(q.sub(4)), min(abs(q.sub(12)), abs(q.sub(15)))).min(1)).toVar();
+            t.assign(mix(vec3(1), B.tint, wild.mul(0.6)));
+            r.assign(B.relief.xy.mul(wild).mul(0.28));
             If(near.greaterThan(0.002), () => {
               const A = sampleLayer(L, cuv, int(q), [gx, gy]);
               t.mulAssign(mix(vec3(1), A.tint, near));
@@ -575,8 +580,28 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // too far off for tufts it has their colour all the same
     // (and where nothing lies on the ground for want of textures too, or the near square stands in the land like a lawn with ruled edges)
     if (sward) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      const off = smoothstep(95, 215, dist).max(over_.max(smoothstep(0.004, 0.05, dot(ray, n).negate()).mul(smoothstep(6, 14, dist)).mul(ABOVE) /* (a mown lawn has no tufts beyond a few steps, however flat one looks along it) */).mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
       If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(sward.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
+    }
+    // Short grass is a fleece: the look goes down through its tips a few steps at a time and stops at the first blade that stands in its way, so tips are light, the gaps between them dark, and all of it stands up.
+    // (as tufts beyond a few paces it was dashes on a sheet, and as a picture lying flat it was the sheet)
+    if (lying && g.index === 0) {
+      const fleece = same(float(1)).mul(smoothstep(75, 30, dist)).mul(smoothstep(0.03, 0.10, dot(ray, n).negate())).mul(smoothstep(0.35, 0.62, n.y)).mul(ABOVE).toVar();
+      If(fleece.greaterThan(0.01), () => {
+        // its grain is two or three dots wide however far off it lies, and as high as it is wide: coarser for every doubling of the way, one size going over into the next (one size for all of it was a smear across the slope from ten steps on)
+        const away = log2(max(min(length(dx), length(dy)).mul(90), 0.5)).toVar(), fine = floor(away).toVar(), over = smoothstep(0.15, 0.85, away.sub(fine)).toVar(), wide = pow(float(2), fine).toVar();
+        const flat = length(ray.xz).max(0.02), lie = ray.xz.div(flat).mul(min(flat.div(max(abs(ray.y), 0.05)).mul(FLEECE), 0.17)).mul(wide.mul(over.add(1))).toVar(), left = float(1).toVar(), lit = float(0).toVar(), steps = 6;
+        for (let i = 0; i < steps; i++) {
+          const h = 1 - (i + 0.5) / steps, q = p.xz.sub(lie.mul(h)).toVar();
+          const tip = mix(texture(noiseTexture(), q.div(wide)).level(1).b, texture(noiseTexture(), q.div(wide.mul(2))).level(1).b, over).sub(0.5).mul(1.9).add(0.52);
+          const hit = smoothstep(h - 0.12, h + 0.12, tip).mul(left).toVar();
+          lit.addAssign(hit.mul(0.40 + 1.15 * h)); left.subAssign(hit);
+        }
+        const tuft = texture(noiseTexture(), p.xz.div(2.3).add(0.61)).rg.toVar(), clump = tuft.g.sub(0.5).mul(0.26).add(texture(noiseTexture(), p.xz.div(3.7).add(0.61)).r.sub(0.5).mul(0.30)).add(1);
+        // a hand's breadth or two of it is yellower than the next, and some blades are straw
+        col.mulAssign(mix(vec3(1), mix(vec3(0.96, 1.01, 0.97), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.75, tuft.r)), fleece));
+        col.mulAssign(mix(float(1), lit.add(left.mul(0.34)).div(0.95).mul(clump), fleece));
+      });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
     if (lying) {

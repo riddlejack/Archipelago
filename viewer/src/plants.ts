@@ -8,6 +8,7 @@ import type { PlantsDoc, Source, WorldDoc } from './load';
 import { atOnce, breath, inSpells } from './breath';
 import { mulberry } from './noise';
 import { ASPHALT, BED, COBBLE, DECK, DUG, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { vineRows } from './vine-rows';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -174,7 +175,7 @@ export class Plants {
   /** where on the shelf each library shrub's pictures are, by file */
   private readonly cells = new Map<string, number[]>();
   private doc: PlantsDoc | null = null;
-  private vines: (NonNullable<PlantsDoc['vines']> & { box: number[][] }) | null = null;
+  private vines: (NonNullable<PlantsDoc['vines']> & { kind: number; box: number[][] }) | null = null;
   private src!: Source;
   private sky!: Sky;
   private terrain!: Terrain;
@@ -252,7 +253,7 @@ export class Plants {
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
     await inSpells(p.raise(d));
-    if (d.vines) p.vines = { ...d.vines, box: d.vines.parcels.map(({ p: [r] }) => [0, 1].flatMap((a) => { const v = r.filter((_, i) => i % 2 === a); return [Math.min(...v), Math.max(...v)]; })) };
+    if (d.vines && d.vines.kind !== undefined) p.vines = { ...d.vines, kind: d.vines.kind, box: d.vines.parcels.map(({ p: [r] }) => [0, 1].flatMap((a) => { const v = r.filter((_, i) => i % 2 === a); return [Math.min(...v), Math.max(...v)]; })) };
     if (d.garden && garden) {
       const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
@@ -264,6 +265,10 @@ export class Plants {
       }
     }
     await breath();
+    if (d.vines?.parcels.length) {
+      const k = p.vines ? d.garden!.kinds[p.vines.kind] : null, far = k ? { leaf: k.leaf, tall: k.h[1], bare: k.form === 'stock' } : d.vines.far!, near = k ? terrain.rings[0].ring.half : 0;
+      p.group.add(await vineRows(d.vines, far.leaf, far.tall, far.bare, { height: (x, z) => terrain.height(x, z), classAt: (x, z) => (p.ground.holds(x, z) ? (p.ground.built(x, z) ? -1 : p.ground.classAt(x, z)) : p.afield.classAt(x, z)) }, near, breath));
+    }
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
@@ -545,9 +550,15 @@ export class Plants {
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
         const kin = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'hedgehog', 'pricklypear'].includes(K.form); // brush of dry country comes up in the lee of its elders: a big one, a few of half its size against it, and then bare ground
         if (kin && ((a * 6151) % 1) < 0.45) continue;
+        const colony = K.form === 'fireweed'; // it spreads by its roots: where there is one there are two dozen, and then none for a long way
+        if (colony && ((a * 6151) % 1) < 0.94) continue;
         const tall = short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1); // (on bare stones they are this year's seedlings)
         put(k, x, z, tall, r);
+        for (let v = colony ? 14 + Math.floor(((s * 7919) % 1) * 20) : 0, wide = 0.55 + v * 0.045; v > 0; v--) {
+          const way = r() * 6.283, off = wide * Math.sqrt(r()), u = x + Math.sin(way) * off * 1.4, y = z + Math.cos(way) * off;
+          if (g.classAt(u, y) === c && !g.built(u, y) && !g.mark(u, y)) put(k, u, y, tall * (1.08 - 0.45 * (off / wide) ** 2 - 0.15 * r()), r);
+        }
         for (let v = kin ? Math.floor(((s * 7919) % 1) ** 1.5 * 4.6) : 0; v > 0; v--) {
           const way = r() * 6.283, off = tall * (0.45 + 0.75 * r()) + 0.12, u = x + Math.sin(way) * off, y = z + Math.cos(way) * off;
           if (g.classAt(u, y) === c && !g.built(u, y) && !g.mark(u, y)) put(k, u, y, Math.max(0.16, tall * (0.22 + 0.48 * r())), r);
@@ -745,7 +756,7 @@ export class Plants {
     // grey felt has its shine in its colour already
     const deep = mix(float(1), smoothstep(0.05, 0.45, s.g), step(1e-4, own.z)); // (a leaf that lies deep between others in its picture mirrors them, and not the sky)
     const kept = mix(float(1), smoothstep(0, 0.35, l.z).mul(0.85).add(0.15), step(1e-4, l.z)); // (nor does a matt one: a library picture knows how glossy its kind is)
-    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(kept).mul(WAXED);
+    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(kept).mul(oneMinus(smoothstep(0.74, 0.80, full).mul(0.8))).mul(WAXED); // (a leaf of so full a green, a vine's, is matt)
     m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(vOcc.z.mul(-0.42).add(0.6)), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;

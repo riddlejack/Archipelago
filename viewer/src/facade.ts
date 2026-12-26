@@ -17,8 +17,9 @@ import { soiled } from './soiled';
 import { dressed } from './skylights';
 import { footlights } from './floodlight';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
-import { BARE, ROUND, ROUND_SHARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
+import { BARE, ROUND, ROUND_SHARE, SHOP_HIGH, SHUT, fronts, greeted, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
+import { seesBeyond } from './temporal';
 import { Surfaces } from './materials';
 import { cityLight, cityShare, paneShare } from './probe';
 import { goodsFor, shelved, type Goods } from './goods';
@@ -215,6 +216,7 @@ export class Walls {
   private readonly rows = texture(table(new Float32Array(ROW), ROW, ROWS_WIDE)) as N;
   private readonly sheet: N | null;
   private readonly rolled = uniform(0) as N;
+  private readonly eye = uniform(new THREE.Vector3(0, 0, -1)) as N;
   private readonly written = uniform(1) as N;
   /** is this one of the old centers (WorldDoc.old)? */
   private readonly old = uniform(0) as N;
@@ -226,7 +228,7 @@ export class Walls {
     this.as = Walls.as(lent, doc, stocked);
     this.sheet = stocked ? texture(shelved(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1))) : null;
     const [, , ...kept] = rollers(doc as WorldDoc);
-    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, this.written, ...kept], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.leaves, this.sheet);
+    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, this.written, ...kept, this.eye], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.leaves, this.sheet);
   }
   /** What the shader itself hangs on. */
   static as(lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean): string { return JSON.stringify([lent?.id ?? null, rollers(doc as WorldDoc).slice(2), fronts({ place: doc.place } as WorldDoc), stocked]); }
@@ -244,7 +246,7 @@ export class Walls {
     return out;
   }
   fit(facts: THREE.DataTexture, rows: THREE.DataTexture, doc: WorldDoc, goods: Goods | null): void {
-    this.facts.value = facts; this.rows.value = rows; [this.rolled.value, this.written.value] = rollers(doc).map((q) => 1 - q); this.old.value = doc.old ? 1 : 0; this.leaves.value = CASEMENTS.test(String((doc.place as { cc?: string } | undefined)?.cc ?? '')) ? 1 : 0;
+    this.facts.value = facts; this.rows.value = rows; [this.rolled.value, this.written.value] = rollers(doc).map((q) => 1 - q); this.old.value = doc.old ? 1 : 0; this.eye.value.set(...greeted(doc)); this.leaves.value = CASEMENTS.test(String((doc.place as { cc?: string } | undefined)?.cc ?? '')) ? 1 : 0;
     const [open, walled, small, sliding] = fronts(doc);
     this.shares.value.set(open, open + walled, open + walled + small, open + walled + small + sliding);
     if (this.sheet && goods) this.sheet.value = goods.sheet;
@@ -253,10 +255,10 @@ export class Walls {
 
 /** Where a window's two leaves swing inward; the British, the Dutch and those who learned from them slide a sash. */
 const CASEMENTS = /^(FR|ES|PT|IT|DE|AT|CH|LU|MC|AD|SI|HR|CZ|SK|PL|HU|RO|BG|GR|RS|BA|ME|AL|MK|EE|LV|LT|MA|TN|DZ|MX|GT|CO|EC|PE|BO|CL|AR|UY|CU|BR)$/;
-function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, written, shutAt, nights]: [N, N, number, number], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, leaves: N, store: N | null): THREE.MeshStandardNodeMaterial {
+function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, written, shutAt, nights, stood]: [N, N, number, number, N], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, leaves: N, store: N | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide })); // the sun's map holds the far walls, so the near ones never streak themselves
   const wallA = varying(attribute('wall', 'vec4')) as N, nkV = varying(attribute('nk', 'vec4')) as N;
-  const pN = property('vec3', 'bN'), pR = property('float', 'bR'), pM = property('float', 'bM'), pE = property('vec3', 'bE'), pA = property('float', 'bA'), pS = property('float', 'bS'), pW = property('vec4', 'bW');
+  const pN = property('vec3', 'bN'), pR = property('float', 'bR'), pM = property('float', 'bM'), pE = property('vec3', 'bE'), pA = property('float', 'bA'), pS = property('float', 'bS'), pW = property('vec4', 'bW'), pZ = property('float', 'bZ');
 
   mat.colorNode = Fn(() => {
     const which = int(wallA.w.add(0.5)).toVar(), rowId = int(wallA.z.add(0.5)).toVar();
@@ -274,6 +276,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
     const wall = mix(f0.rgb, f13.rgb, bareTop).toVar();
     const col = vec3(wall).toVar(), N0 = n.toVar(), rough = float(0.88).toVar(), metal = float(0).toVar(), emit = vec3(0).toVar(), ao = float(1).toVar(), sunny = float(1).toVar(), cheek = float(0).toVar();
     const near = smoothstep(260, 40, dist).toVar();
+    // how many times farther off than the wall it is what one sees here, for whoever follows it from picture to picture (motion.ts); `z`: metres behind the wall
+    pZ.assign(1);
+    const lies = (z: N, V: N): N => z.div(max(V.z, 0.06)).div(max(dist, 0.3)).add(1);
     // along the wall, left to right for someone looking at it
     const T = normalize(vec3(n.z, 0, n.x.negate()).add(vec3(1e-5, 0, 0))).toVar();
     const grime = texture(noiseTexture(), vec2(wallA.x.add(seed.mul(400)).div(19), p.y.div(31))).r;
@@ -773,6 +778,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const gem = h2(floor(qx.mul(5)), floor(qy.mul(4).add(floor(qx.mul(5)).mul(0.5)))), lead = max(line(abs(fract(qx.mul(5)).sub(0.5)).sub(0.5), 0.05, du.mul(5)), line(abs(fract(qy.mul(4)).sub(0.5)).sub(0.5), 0.05, dv.mul(4)));
             const jewel = mix(mix(vec3(0.04, 0.09, 0.42), vec3(0.45, 0.03, 0.03), step(0.35, gem)), mix(vec3(0.50, 0.32, 0.04), vec3(0.03, 0.26, 0.10), step(0.82, gem)), step(0.62, gem)).mul(oneMinus(lead.mul(0.9)));
             inside.assign(mix(inside, jewel.mul(lamps.mul(1.3).add(float(sky.day).mul(0.012))), church));
+            // (behind a dark pane one sees nothing, but in it the other side of the street)
+            pZ.assign(select(glass.greaterThan(0.5), lies(mix(select(lampOn.greaterThan(0.5), tt.mul(V.z), float(14)), float(0.1), max(hung, church)), V), float(1)));
           });
 
           where(max(max(glass, gridded), max(max(doorAt, atticAt), inset)).greaterThan(0), () => {
@@ -844,6 +851,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             sunny.assign(mix(sunny, sunPane.mul(lit1), pane));
             ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(0.28))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
             where(closed.greaterThan(0), () => {
+              pZ.assign(1);
               const mid1 = x0.add(x1).mul(0.5), slat = fract(fv.div(0.075)), seam1 = max(line(fu.sub(mid1), 0.012, du), max(line(fract(fv.sub(v0).div(wh).mul(2)).sub(0.5).abs().sub(0.5).mul(wh.mul(0.5)), 0.05, dv), max(cover(fu, x0, x0.add(0.06), du), cover(fu, x1.sub(0.06), x1, du)))), cut1 = line(fu.sub(mid1), 0.012, du).mul(near);
               col.assign(mix(col, paint1.mul(mix(slat.mul(0.55).add(0.55), float(1), max(seam1, oneMinus(near)))).mul(oneMinus(cut1.mul(0.7))), closed));
               rough.assign(mix(rough, float(0.6), closed)); metal.mulAssign(oneMinus(closed)); emit.mulAssign(oneMinus(closed.mul(0.985)));
@@ -1146,7 +1154,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const sheetC = mix(mix(vec3(0.62, 0.60, 0.55), dyed, step(0.66, tone2)), mix(vec3(0.06, 0.07, 0.10), dyed.mul(0.8).add(0.06), step(tone2, 0.3)), max(step(abs(pv.div(big1).sub(tone3.mul(0.34).sub(0.12))), tone2.mul(0.13).add(0.035)).mul(step(abs(pu.div(big1)), tone3.mul(0.07).add(0.12))), step(0.5, fract(pv.mul(17))).mul(step(0.45, tone3)).mul(step(pv, 0)).mul(step(abs(pu.div(big1)), h1(floor(pv.mul(17)).add(pr.mul(9))).mul(0.12).add(0.05))).mul(0.6)));
             const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)).mul(step(h1(sr.add(51)), 0.3)) /* (on every door of a street it was one hand's mark) */, stuck = max(sheet1, hours).mul(g2).mul(oneMinus(openF)).toVar();
             // a few are shut behind a roller by day, more by night
-            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(rolled, nap).mul(oneMinus(step(0.05, fract(sort)).mul(step(fract(sort), 0.15)))) /* (whom the map knows is open by day: two steel shutters in a blank wall were all the shop there was at the eye. Stratford) */, step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
+            const wallAt = rowAt(rowId, 3).toVar(), nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(rolled, nap).mul(oneMinus(step(0.05, fract(sort)).mul(step(fract(sort), 0.15)))) /* (whom the map knows is open by day: two steel shutters in a blank wall were all the shop there was at the eye. Stratford) */, step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).mul(step(stood.z, length(wallAt.xy.add(wallAt.zw.mul(si.add(0.5).mul(w_))).sub(stood.xy)))) /* (nor any where one arrives) */.toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
             const reachT = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(1.9)), 1)).toVar(), nth = floor(sx.sub(0.2).div(reachT)).toVar(), st = h2(nth.add(5), sr.mul(131)).toVar();
             const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(written, h1(st.add(61)));
@@ -1196,6 +1204,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             emit.assign(seen2.mul(oneMinus(f)).mul(g2).mul(oneMinus(steelD)).mul(oneMinus(stuck)));
             // where the sun comes in through the glass and falls on the goods, the counter and the floor; its light is the wall's own, so what shades the front shades this
             const sunW = vec3(dot(sky.sunDir, T), sky.sunDir.y, dot(sky.sunDir, n)).toVar(), zS = mix(mix(mix(mix(tR, zB, hasB), zA, show), downA, bedA), zA, realA).toVar(), inAt = at(zS).add(sunW.xy.mul(zS.div(max(sunW.z, 0.08)))).toVar();
+            // (or the sky and the street in the pane, where they are the brighter)
+            pZ.assign(select(g2.mul(oneMinus(steelD)).mul(oneMinus(stuck)).mul(oneMinus(roll)).greaterThan(0.5), lies(select(f.mul(day.mul(0.5).add(0.02)).greaterThan(dot(seen2, vec3(0.3, 0.6, 0.1)).mul(oneMinus(f))), float(60), zS), V), float(1)));
             const reached = smoothstep(0.0, 0.05, min(min(inAt.x, inW.sub(inAt.x)), min(inAt.y.sub(mix(riser, float(0.1), dr)), headY.sub(0.1).sub(inAt.y)))).mul(step(0.08, sunW.z)).mul(g2).mul(oneMinus(steelD)).mul(oneMinus(stuck)).mul(oneMinus(shut)).toVar();
             const slantS = mix(mix(mix(abs(sunW.x), float(1).mul(sunW.z), onBack), sunW.y.mul(onFloor), onLevel), mix(sunW.z, sunW.y, bedA.mul(oneMinus(realA))), max(max(max(hasB, show), bedA), realA)).div(max(sunW.z, 0.08)).min(2.5);
             const thingC = mix(mix(mix(mix(back0, floorC, onLevel), mid2, hasB), showC, show), woodA, bedA).toVar();
@@ -1225,6 +1235,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             // boards beside it (a draft says so by a half over the trade's number: shops.ts NO_SHOP)
             const homely = step(0.4, fract(sort)).mul(oneMinus(lobby)).toVar();
             If(homely.greaterThan(0.5), () => {
+              pZ.assign(1);
               const two = step(3.2, w_).toVar(), gate = step(0.66, h1(sr.add(61))).mul(two).toVar(), half = mix(float(0.52), float(1.02), gate).toVar(), side = step(h1(sr.add(62)), 0.5), at = mix(w_.mul(0.5), mix(w_.mul(0.3), w_.mul(0.7), side), two).toVar();
               const inward = vec2(V.x, V.y).div(V.z).mul(0.12).toVar(), dx = sx.sub(at).toVar(), dp = dx.add(inward.x.clamp(half.mul(-0.6), half.mul(0.6))).toVar(), yp = yg.add(inward.y).toVar(), high = min(mix(float(2.2), float(2.85), gate), zone.sub(0.3)).toVar(), over = (x: N): N => high.sub(x.mul(x).mul(gate).mul(0.42));
               const hole = line(dx, half, du).mul(cover(yg, float(-1), over(dx), dv)).toVar(), casing = line(dx, half.add(0.15), du).mul(cover(yg, float(-1), over(dx).add(0.16), dv)).toVar(), leaf = line(dp, half, du).mul(cover(yp, float(-1), over(dp), dv)).toVar();
@@ -1610,6 +1621,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
     pS.assign(sunny);
     return vec4(max(col, vec3(0)), 1);
   })();
+  seesBeyond(mat, pZ);
   mat.normalNode = transformNormalToView(pN);
   mat.userData.faced = true;
   mat.roughnessNode = pR;

@@ -17,6 +17,7 @@
 //
 // Switches: ?pieces=off draws all of it in each frame, as before. ?pieces=4 takes four frames always.
 import { writing } from './written';
+import { cornersSeen } from './houses-seen';
 import * as THREE from 'three/webgpu';
 import type { Temporal } from './temporal';
 import type { Finish } from './finish';
@@ -222,7 +223,7 @@ export class Pieces {
 function weight(o: THREE.Mesh, group: { count: number } | null): number {
   const g = o.geometry as THREE.InstancedBufferGeometry | undefined;
   if (!g?.attributes) return DRAW;
-  const all = group?.count ?? g.index?.count ?? g.attributes.position?.count ?? 0, n = Math.min(all, g.drawRange.count);
+  const all = group?.count ?? cornersSeen(o) ?? g.index?.count ?? g.attributes.position?.count ?? 0, n = Math.min(all, g.drawRange.count);
   const times = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, 1e6) : 1;
   return DRAW + n * times;
 }

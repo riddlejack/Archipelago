@@ -13,15 +13,18 @@ import { draft, forget, from, ready, Rest, type Step, type Told } from './draft'
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
-import { guesses as places_, QUESTION } from './reveal/guesses';
+import { closer, NEAR } from './reveal/closer';
+import { again as onMap, eyed, type Guess, guesses as places_, question } from './reveal/guesses';
+import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
+import { landing, unnamed, type Landing } from './arrive';
 import { WET } from './shore';
 import { Makers } from './makers';
 import { ahead, rest } from '../../viewer/src/ahead';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
-import { byDay, lens, print, shot, stand, type Shot } from './photo';
+import { lens, light, print, shot, stand, type Shot } from './photo';
 import { Plate } from './plate';
 import { norm } from './search';
 import { strips, wordmark } from './sheet';
@@ -70,7 +73,7 @@ const at5 = (v: number) => Number(v.toFixed(5));
 const finder = new Finder({
   pick: async (p, when) => {
     const was = now, to = await shore(p);
-    if (now === was) go({ name: p.kind === 'point' ? '' : p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : p.where, undefined, when);
+    if (now === was) go({ name: p.kind === 'point' ? '' : to.name ?? p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : to.where ?? p.where, undefined, when);
   },
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
@@ -78,16 +81,25 @@ const finder = new Finder({
   // (a photo is looked for from the town that was typed, not from the one place in it that is finished)
   built: (text) => {
     const t = norm(text);
-    return t.length < 2 || waiting ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
+    return t.length < 2 || waiting ? [] : [...unnamed(text), ...places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }))];
   },
 });
-/** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore. Asked for already while it is only looked at. */
-const shores = new Map<string, Promise<{ lat: number; lon: number }>>();
-function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: number; lon: number }> {
-  if (!WET.test(p.kind ?? '') || places.world(p)) return Promise.resolve(p);
+/** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore; a country's in the middle of nowhere, and one is
+ *  set down in the town it is known by. Asked for already while it is only looked at. */
+const shores = new Map<string, Promise<Landing>>();
+async function shore(p: { lat: number; lon: number; name?: string; where?: string; kind?: string }): Promise<Landing> {
+  if (places.world(p)) return { lat: p.lat, lon: p.lon };
+  const to = await landing(p, () => finder.search.famous()).catch(() => null);
+  if (!to) return waterside(p);
+  // (a finished place a short walk from there says more than a rough copy: Singapore's Marina Bay)
+  const off = (w: { at: [number, number] }): number => Math.hypot(w.at[0] - to.lat, (w.at[1] - to.lon) * Math.cos((to.lat * Math.PI) / 180)) * 111.2, near = places.finished.filter((w) => off(w) < 3).sort((a, b) => off(a) - off(b))[0];
+  return near ? { lat: near.at[0], lon: near.at[1], name: plain(near.name), where: to.where } : to;
+}
+function waterside(p: { lat: number; lon: number; kind?: string }): Promise<Landing> {
+  if (!WET.test(p.kind ?? '')) return Promise.resolve({ lat: p.lat, lon: p.lon });
   const key = `${p.lat},${p.lon}`;
   let to = shores.get(key);
-  if (!to) shores.set(key, (to = earth.shore(p).then((s) => s ?? p)));
+  if (!to) shores.set(key, (to = earth.shore(p).then((s) => s ?? { lat: p.lat, lon: p.lon })));
   return to;
 }
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
@@ -97,10 +109,10 @@ function look(p: { lat: number; lon: number; name?: string; kind?: string } | nu
   if (!p) return;
   const w = places.world(p);
   if (w?.picture) { new Image().src = w.picture; return; }
-  const at = shore(p).then((s) => ({ lat: at5(s.lat), lon: at5(s.lon) }));
+  const at = shore(p).then((s) => ({ name: s.name, lat: at5(s.lat), lon: at5(s.lon) }));
   void at.then((s) => ready(s));
   // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
-  if (guesses.left) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses.left) { guesses.take(); void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(p.name ?? '') }) : undefined); } }), 350);
+  if (guesses.left) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses.left) { guesses.take(); void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(s.name ?? p.name ?? '') }) : undefined); } }), 350);
 }
 let resting = 0, had = 4, since = 0;
 /** Four guesses, and another every twelve seconds: whoever looks round the Earth for ten minutes finds the next place as well prepared as the first. */
@@ -275,29 +287,54 @@ function waits(s: Shot | null): void {
   const phone = /iPhone|iPad/.test(navigator.userAgent);
   const old = el('input', { type: 'checkbox', onchange: () => { s.old = old.checked; } });
   old.checked = !!s.old;
-  lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Type what you know, or find the spot on the globe. ', word('Take it off again', () => waits(null))),
-    el('p', {}, word('I don\u2019t know. Ask my AI', () => asks(s))),
+  // (the page knows some of the world's famous sights: then there is nothing to ask)
+  const ask = el('button', { type: 'button', class: 'main', onclick: () => asks(s) }, 'Ask my AI');
+  s.sight ??= sight(s.url).catch(() => null);
+  void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
+  lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Your photo stays in this browser, so your own AI has to look.'), ask,
+    el('p', {}, 'Or type a place, or find it on the globe. ', word('Take it off again', () => waits(null))),
     el('label', {}, old, 'It\u2019s an old print'),
     ...(phone ? [el('p', { class: 'aside' }, 'Next time, tap Options in the photo picker and turn on Location, and it goes there by itself.')] : []));
   dispatchEvent(new Event('resize')); // (the globe makes room for it)
-  if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
+  if (!matchMedia('(pointer: coarse)').matches) ask.focus({ preventScroll: true });
 }
 /** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
-function asks(s: Shot): void {
-  const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' });
-  const copy = el('button', { type: 'button', class: 'main', onclick: () => { void navigator.clipboard.writeText(QUESTION).then(() => { copy.textContent = 'Copied. Copy it again'; }, () => { field.value = QUESTION; field.select(); aside.textContent = 'Copy it from the field above, then empty the field.'; }); } }, 'Copy the question');
+function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess): void {
+  const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' }), map = el('button', { type: 'button', class: 'main', disabled: true }, 'Drawing the map');
+  // (behind the preview's door nobody's AI could fetch them: the same files from the repository then)
+  let asked = question(/\.workers\.dev$/.test(location.hostname) ? 'https://raw.githubusercontent.com/riddlejack/Archipelago/main/tools/spot/' : new URL('spot/', location.href).href);
+  if (named) void closer(named, s.eyed, AbortSignal.timeout(30000)).then(({ picture, words }) => {
+    asked = onMap(words);
+    // (a drawn map can also be dragged into the chat, or saved)
+    const name = 'map.png', url = URL.createObjectURL(picture), save = () => { el('a', { href: url, download: name }).click(); map.textContent = 'Saved as map.png'; };
+    map.replaceWith(el('img', { class: 'map', src: url, alt: 'The map for your AI' }), map);
+    map.disabled = copy.disabled = false;
+    map.textContent = 'Copy the map';
+    map.onclick = () => { void navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]).then(() => { map.textContent = 'Copied. Copy it again'; }, save); };
+  }).catch(() => { map.textContent = 'The map didn\u2019t come'; });
+  const copy = el('button', { type: 'button', class: 'main', onclick: () => { void navigator.clipboard.writeText(asked).then(() => { copy.textContent = 'Copied. Copy it again'; }, () => { field.value = asked; field.select(); aside.textContent = 'Copy it from the field above, then empty the field.'; }); } }, 'Copy the question');
   const read = (): void => {
     const all = places_(field.value);
-    if (all === 'ask') { back(); lying.querySelector('p')!.prepend('Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this? '); return; }
+    if (all === 'ask') {
+      back();
+      lying.querySelector('p')!.textContent = 'Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this?';
+      lying.querySelector('.main')!.remove();
+      finder.field.focus({ preventScroll: true });
+      return;
+    }
     if (!all) { aside.textContent = field.value.trim() ? 'There is no place in that. It needs the lines that begin with PLACE.' : ''; return; }
     if (now) home();
-    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: all })); // (the same photo, not a copy: the page lets go of the picture of any other)
+    const told_ = eyed(field.value);
+    if (named && !told_.line.length && s.eyed) told_.line = s.eyed.line;
+    go({ name: all[0].name, lat: all[0].lat, lon: all[0].lon }, 'Where your AI thinks it was taken', Object.assign(s, { guesses: [...all, ...(named ? (s.guesses ?? []).filter((g) => !all.some((n) => metres(n, g) < 1000 * g.radius)) : [])].slice(0, 5), eyed: { ...s.eyed, ...told_ } })); // (the same photo, not a copy: the page lets go of the picture of any other)
   };
   const field = el('textarea', { rows: '3', 'aria-label': 'What your AI answered', placeholder: 'Paste its answer here', oninput: read });
-  lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
+  if (named) lying.replaceChildren(el('h2', {}, 'Show it the map'), el('p', {}, 'With a map your AI can often find the very corner. Paste both into the same chat, and its answer here. ', word('Back', back)), el('div', { class: 'both' }, map, copy), field, aside);
+  else lying.replaceChildren(el('h2', {}, 'Ask your AI'), el('p', {}, 'Claude, ChatGPT or any other AI that sees pictures can often tell. Give it your photo with this question, and paste back what it says. Your photo goes to them then. We never get it. ', word('Back', back)), copy, field, aside);
   document.body.toggleAttribute('data-asks', true);
   dispatchEvent(new Event('resize'));
-  copy.focus({ preventScroll: true });
+  copy.disabled = !!named;
+  (named ? field : copy).focus({ preventScroll: true });
 }
 for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEventListener(k, (e) => {
   if (!e.dataTransfer?.types.includes('Files')) return;
@@ -399,7 +436,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
-    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = undefined; waits(photo); },
+    elsewhere: photo.pose ? undefined : photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : () => { home(); photo.guesses = photo.eyed = undefined; waits(photo); },
+    closer: photo.guesses && photo.guesses[0].radius > NEAR && photo.guesses[0].radius <= 10 ? () => { const [g] = photo.guesses!; home(); waits(photo); asks(photo, g); } : undefined,
     called: (name) => { spot.name = plain(name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); document.title = `${spot.name} · Photocopy`; },
     own: photo.outside ? () => pick.click() : undefined,
   }) : null;
@@ -444,8 +482,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
       const a = (next.frame.contentWindow as unknown as { photocopy?: App & { /** how much of it is put up, 0 to 1 */ raised?: number } } | null)?.photocopy, src = a?.src, from = me.world ? 0 : 0.72;
       if (!src?.total) return;
       // (nothing more has come, and nothing more was put up, for forty seconds in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short.
-      // A weak card makes its shaders for more than a minute while the page itself is idle: as long as it is at that, three minutes)
-      const card = a?.atWork ?? null, is = `${src.done} ${src.total} ${a?.raised} ${card}`;
+      // A weak card makes its shaders for more than a minute while the page itself is idle: as long as it is at that, three minutes. And so where the page
+      // can't be told what the card is at, without WebGPU: on a slow machine Times Square was given up at 0.4 while its shaders were still being made)
+      const card = a?.atWork ?? ((a?.renderer?.backend as { isWebGLBackend?: boolean } | undefined)?.isWebGLBackend ? '' : null), is = `${src.done} ${src.total} ${a?.raised} ${card}`;
       if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > (card === null ? 80 : 360)) stops(new Error('it came to a stop'));
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
@@ -466,7 +505,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
     // (many a camera's clock was never set, or stands on another continent's time: what is bright was not taken at night, and gets the noon of that day)
-    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await byDay(photo.url).catch(() => false))) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
+    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await light(photo.url).catch(() => 90)) > 125) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
+    // (and what is dark was not taken at noon)
+    if (photo && !photo.ms && !me.when && !photo.old && (await light(photo.url).catch(() => 90)) < 40) a.show.hour(21.5);
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {
@@ -520,7 +561,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
   let quiet = 0, stops!: (e: Error) => void;
   const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
   return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
-    ...told(me.spot), signal: me.stop.signal,
+    ...told(me.spot), tops: me.reveal?.tops, signal: me.stop.signal,
     onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),

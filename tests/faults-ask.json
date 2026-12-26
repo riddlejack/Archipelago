@@ -1,122 +1,127 @@
 [
- {
-  "name": "notre-dame-seen",
-  "lat": 48.853,
-  "lon": 2.3499
- },
- {
-  "name": "front-lombard-street",
-  "lat": 37.8021,
-  "lon": -122.4187,
-  "more": [
-   "--title=Lombard Street",
-   "--when=2026-07-14T10:00",
-   "--bearing=268",
-   "--stand=37.802145,-122.418121"
-  ]
- },
- {
-  "name": "front-eiffel-tower",
-  "lat": 48.858264,
-  "lon": 2.294498,
-  "more": [
-   "--title=Eiffel Tower",
-   "--when=2026-05-20T17:00",
-   "--bearing=314",
-   "--stand=48.85513,2.2995"
-  ]
- },
- {
-  "name": "front-dumbo",
-  "lat": 40.7029,
-  "lon": -73.9896,
-  "more": [
-   "--title=Dumbo",
-   "--when=2025-06-12T15:50",
-   "--bearing=0",
-   "--stand=40.703067,-73.989595"
-  ]
- },
- {
-  "name": "front-sample-gates",
-  "lat": 39.16654,
-  "lon": -86.52657,
-  "more": [
-   "--title=Sample Gates",
-   "--when=2025-10-24T16:30",
-   "--bearing=90",
-   "--stand=39.16654,-86.526846"
-  ]
- },
- {
-  "name": "front-times-square",
-  "lat": 40.7577,
-  "lon": -73.9857,
-  "more": [
-   "--title=Times Square",
-   "--when=2026-06-04T20:42",
-   "--bearing=21",
-   "--stand=40.757624,-73.985839"
-  ]
- },
- {
-  "name": "ghent-seen",
-  "lat": 51.0539,
-  "lon": 3.7235
- },
- {
-  "name": "front-colosseum",
-  "lat": 41.890206,
-  "lon": 12.492318,
-  "more": [
-   "--title=Colosseum",
-   "--when=2026-05-02T17:00",
-   "--bearing=141.5",
-   "--stand=41.891262,12.491085"
-  ]
- },
- {
-  "name": "front-reine",
-  "lat": 67.9324,
-  "lon": 13.088,
-  "more": [
-   "--title=Reine, Lofoten",
-   "--when=2025-06-12T17:00",
-   "--bearing=321",
-   "--stand=67.933252,13.086212"
-  ]
- },
- {
-  "name": "front-taj-mahal",
-  "lat": 27.17345,
-  "lon": 78.042193,
-  "more": [
-   "--title=Taj Mahal",
-   "--when=2026-02-18T09:00",
-   "--bearing=0",
-   "--stand=27.173374,78.042193"
-  ]
- },
- {
-  "name": "front-tower-bridge",
-  "lat": 51.5044,
-  "lon": -0.0785,
-  "more": [
-   "--title=Tower Bridge",
-   "--when=2025-06-08T07:30",
-   "--bearing=253.6",
-   "--stand=51.50591,-0.07313"
-  ]
- },
- {
-  "name": "front-chicago-river",
-  "lat": 41.8885,
-  "lon": -87.6249,
-  "more": [
-   "--title=Chicago River at Michigan Avenue",
-   "--when=2025-09-10T14:30",
-   "--bearing=24",
-   "--stand=41.888203,-87.625869"
-  ]
- }
+  {
+    "name": "front-dumbo",
+    "lat": 40.7029,
+    "lon": -73.9896,
+    "more": [
+      "--title=Dumbo",
+      "--when=2025-06-12T15:50",
+      "--bearing=0",
+      "--stand=40.703067,-73.989595"
+    ]
+  },
+  {
+    "name": "front-sample-gates",
+    "lat": 39.16654,
+    "lon": -86.52657,
+    "more": [
+      "--title=Sample Gates",
+      "--when=2025-10-24T16:30",
+      "--bearing=90",
+      "--stand=39.16654,-86.526846"
+    ]
+  },
+  {
+    "name": "front-times-square",
+    "lat": 40.7577,
+    "lon": -73.9857,
+    "more": [
+      "--title=Times Square",
+      "--when=2026-06-04T20:42",
+      "--bearing=21",
+      "--stand=40.757624,-73.985839"
+    ]
+  },
+  {
+    "name": "ghent-seen",
+    "lat": 51.0539,
+    "lon": 3.7235
+  },
+  {
+    "name": "front-colosseum",
+    "lat": 41.890206,
+    "lon": 12.492318,
+    "more": [
+      "--title=Colosseum",
+      "--when=2026-05-02T17:00",
+      "--bearing=141.5",
+      "--stand=41.891262,12.491085"
+    ]
+  },
+  {
+    "name": "front-reine",
+    "lat": 67.9324,
+    "lon": 13.088,
+    "more": [
+      "--title=Reine, Lofoten",
+      "--when=2025-06-12T17:00",
+      "--bearing=321",
+      "--stand=67.933252,13.086212"
+    ]
+  },
+  {
+    "name": "front-taj-mahal",
+    "lat": 27.17345,
+    "lon": 78.042193,
+    "more": [
+      "--title=Taj Mahal",
+      "--when=2026-02-18T09:00",
+      "--bearing=0",
+      "--stand=27.173374,78.042193"
+    ]
+  },
+  {
+    "name": "front-tower-bridge",
+    "lat": 51.5044,
+    "lon": -0.0785,
+    "more": [
+      "--title=Tower Bridge",
+      "--when=2025-06-08T07:30",
+      "--bearing=253.6",
+      "--stand=51.50591,-0.07313"
+    ]
+  },
+  {
+    "name": "front-chicago-river",
+    "lat": 41.8885,
+    "lon": -87.6249,
+    "more": [
+      "--title=Chicago River at Michigan Avenue",
+      "--when=2025-09-10T14:30",
+      "--bearing=24",
+      "--stand=41.888203,-87.625869"
+    ]
+  },
+  {
+    "name": "hallstatt-seen",
+    "lat": 47.5622,
+    "lon": 13.6493
+  },
+  {
+    "name": "notre-dame-seen",
+    "lat": 48.853,
+    "lon": 2.3499
+  },
+  {
+    "name": "front-lombard-street",
+    "lat": 37.8021,
+    "lon": -122.4187,
+    "more": [
+      "--title=Lombard Street",
+      "--when=2026-07-14T10:00",
+      "--bearing=268",
+      "--stand=37.802145,-122.418121"
+    ]
+  },
+  {
+    "name": "front-eiffel-tower",
+    "lat": 48.858264,
+    "lon": 2.294498,
+    "more": [
+      "--title=Eiffel Tower",
+      "--when=2026-05-20T17:00",
+      "--bearing=314",
+      "--stand=48.85513,2.2995"
+    ]
+  }
 ]

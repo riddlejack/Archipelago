@@ -255,3 +255,19 @@ def test_a_lane_through_a_meadow_has_no_dust_along_it():
     assert own[:120][cover[:120] != 30].all() and not own[cover == 30].any()
     assert own[140:, np.abs(at - 6) < 2].all() and not own[160:, at < -8].any()
     assert not surface.beside_roads(cover, {}, grid).any()
+
+
+def test_a_sea_with_a_thousand_islands_is_burnt_as_it_was_when_it_reaches_far_beyond():
+    import shapely
+
+    from photocopy.raster import Grid
+    from photocopy.surface import rasterize
+    rng = np.random.default_rng(3)
+    isles = [shapely.Point(*rng.uniform(-3000, 3000, 2)).buffer(rng.uniform(5, 60)) for _ in range(300)]
+    sea = shapely.box(-4000, -4000, 4000, 4000).difference(shapely.union_all(isles))
+    g = Grid(200, 256)
+    X, Z = g.centres()
+    a = rasterize([(sea, 1), (shapely.box(-10, -10, 10, 10), 2)], g)
+    want = shapely.contains_xy(sea, X, Z).astype(np.uint8)
+    want[(np.abs(X) < 10) & (np.abs(Z) < 10)] = 2
+    assert (a != want).mean() < 1e-4

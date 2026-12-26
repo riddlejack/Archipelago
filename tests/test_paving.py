@@ -787,6 +787,18 @@ def test_a_lane_that_goes_straight_on_from_a_bend_does_not_climb_with_the_street
     assert np.abs(y).max() < .3
 
 
+def test_a_lane_on_a_quay_does_not_sink_to_the_road_at_its_foot():
+    """They part at one spot and run on side by side, the road down into a tunnel: the lane was held at the road's height for as long as it ran near (by the Eiffel Tower, five metres)."""
+    x = np.linspace(0, 150, 101)
+    side = np.tile([0., 1.], (101, 1))
+    road_ = (np.column_stack([x, np.zeros(101)]), side, -np.clip((x - 20) * .06, 0, 5), 6., "primary")
+    lane = (np.column_stack([x, np.minimum(9, x * .3)]), side, np.zeros(101), 3., "unclassified")
+    (down, y), _ = paving._crossings([road_, lane])
+    assert down.min() < -4.9 and np.abs(y).max() < .8 and np.abs(y[x > 60]).max() < .05
+    over = (np.column_stack([np.full(41, 75.), np.linspace(-30, 30, 41)]), np.tile([1., 0.], (41, 1)), np.full(41, 5.), 3., "residential")
+    assert np.abs(paving._crossings([road_, over])[0][1] - 5).max() < .01  # nor does one that crosses high over it come down
+
+
 def test_a_few_paces_of_a_path_in_the_middle_of_a_paved_floor_are_that_floor():
     g = Grid(32, 128)
     x, z = g.centres()
@@ -812,3 +824,9 @@ def test_cells_within_reach_of_points():
     x, z = g.centres()
     least = (np.hypot(x[..., None] - at[:, 0], z[..., None] - at[:, 1]) - far).min(-1)
     assert got[least <= 0].all() and not got[least > 2.5].any() and got.shape == (120, 120)
+
+
+def test_a_street_of_two_kinds_of_stone_has_what_most_of_it_has():
+    s = SimpleNamespace(props={"road_surface": [{"value": "paving_stones", "between": [0, .33]}, {"value": "sett", "between": [.33, None]}]})
+    assert paving._share(s, "sett") == pytest.approx(.67) and paving._share(s, "paving_stones") == pytest.approx(.33)
+    assert paving._share(SimpleNamespace(props={"road_surface": [{"value": "sett", "between": None}]}), "sett") == 1

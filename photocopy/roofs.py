@@ -255,8 +255,29 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
                 c = b.centroid
                 W, kind = [(0, 0, max(floor + 2.2, float(np.min([a * c.x + d * c.y + k for a, d, k in W]))))], FLAT
             blocks.append(Block(b.simplify(0.05), W, kind))
-    blocks = _whole(_hipped(_crested(blocks, x, z, y), x, z, y), x, z, y)
+    blocks = [_two_sided(b, x, z, y) for b in _whole(_hipped(_crested(blocks, x, z, y), x, z, y), x, z, y)]
     return blocks + _standing(blocks, x, z, y, u, v, ang, cell)
+
+
+def _two_sided(b: Block, x, z, y, far: float = 1.6) -> Block:
+    """A single slope that climbs on over a half of the house that the laser saw nothing of (a tree, a black roof, a gap between two flights) is one side of an ordinary roof: its ridge is where
+    the last of it was seen, and the other side falls again. Carried on to the far wall, such a slope stood four metres too high over Delft's market, with a blank wall to the square."""
+    if b.kind != SHED or len(b.planes) != 1:
+        return b
+    a, c, k = b.planes[0]
+    if (steep := math.hypot(a, c)) < .3:
+        return b
+    on = shapely.contains_xy(b.poly, x, z) & (np.abs(y - (a * x + c * z + k)) < .7)  # (a return or two from the far eaves are no part of it)
+    if on.sum() < 6:
+        return b
+    up = np.array([a, c]) / steep
+    seen, whole = np.column_stack([x, z])[on] @ up, np.asarray(b.poly.exterior.coords)[:, :2] @ up
+    ridge, end = float(seen.max()) + .5, float(whole.max())
+    if end - ridge < far or ridge - seen.min() < 1.2:
+        return b
+    high, low = steep * ridge + k, steep * float(whole.min()) + k
+    down = min(steep, (high - low) / (end - ridge))  # (and no lower there than at its other eaves)
+    return Block(b.poly, [b.planes[0], (-down * up[0], -down * up[1], high + down * ridge)], GABLE)
 
 
 def _one(a, b):

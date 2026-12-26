@@ -241,6 +241,7 @@ jobs:
           cache-dependency-path: "*/package-lock.json"
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/clip.mjs
+      - run: node --experimental-strip-types --no-warnings tests/sight.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
       - run: node --experimental-strip-types --no-warnings tests/layers.mjs
       - run: node --experimental-strip-types --no-warnings tests/alike.mjs
@@ -263,3 +264,5 @@ jobs:
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
         working-directory: site
       - run: node --experimental-strip-types --no-warnings tests/pieces.mjs
+      - run: node tests/tops.mjs
+      - run: node tests/vouched.mjs

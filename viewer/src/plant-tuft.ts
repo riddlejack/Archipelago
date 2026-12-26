@@ -108,6 +108,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // tussocks stand apart, each a tuft or three; a turf is closed
     const cell = mix(float(0.24), float(0.52), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
     const hub = vec2(id.x.sub(shift), line).add(h.xy.mul(0.9).add(0.05)).mul(cell).toVar();
+    // (they gather and leave gaps, as each came up from its neighbor's seed: one to every square of a net was a planted field)
+    hub.addAssign(texture(noiseTexture(), hub.div(5.3)).level(0).rg.sub(0.5).mul(smoothstep(0.35, 0.7, A.w)).mul(1.15));
     const young = step(0.62, r.z).mul(smoothstep(0.35, 0.6, A.w)).toVar(); // seedlings between them
     const root2 = mix(xz, hub, A.w.mul(mix(float(0.85), float(0.1), young))).toVar();
     // crops stand in rows
@@ -130,6 +132,10 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
     const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.34), A.w), mix(float(1.3), float(1.65), A.w), mix(r.x, h.x.mul(h.x), A.w.mul(0.85)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
     high.assign(mix(high, A.x.mul(1.05).mul(bare.mul(-0.3).add(1)), mown));
+    // (where the mower turns tall grass is run over, bent and cut now and then: it comes down to the lawn over a pace or two, or it stood there as a wall)
+    // (each asks to one side and the other, some near and some farther off, so that they come down one by one the nearer they stand)
+    const lawn = (x: N): N => step(ground.classNode(x).toFloat().sub(MOWN).abs(), 0.5), beside = (turn: N, far: N): N => { const d = vec2(cos(turn.mul(6.2832)), sin(turn.mul(6.2832))).mul(far).toVar(); return max(lawn(root2.add(d)), lawn(root2.sub(d))); };
+    high.mulAssign(oneMinus(beside(r.y, r.x.mul(0.6).add(0.2)).mul(0.62)).mul(oneMinus(beside(r.w.add(0.31), r.x.mul(1.3).add(0.5)).mul(0.45))).max(mown));
     // where people come to look, tall grass is trodden down before them: shin high for five metres, knee high for twelve
     for (let i = 0; i < FRONTS; i++) {
       const v = S.front.element(i), to = root2.sub(v.xy), far = length(to).toVar(), within = smoothstep(0.62, 0.80, dot(to, v.zw).div(far.max(0.1))).max(smoothstep(2.5, 1.5, far));
@@ -154,7 +160,9 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? step(0.01, B.w).mul(0.3).add(1) : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
-    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(mix(float(6), float(3), mown), mix(float(26), float(13), mown), dist.add(n2.g.sub(0.5).mul(mix(float(9), float(4), mown)))))));
+    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(6, 26, dist.add(n2.g.sub(0.5).mul(9))))));
+    // (and cut grass is blades only for the first few paces, and then the fleece the ground wears, terrain.ts)
+    dens.mulAssign(oneMinus(mown.mul(smoothstep(4, 11, dist.add(n2.g.sub(0.5).mul(3)))).mul(ABOVE)));
     // (and any closed sward from far above: the few tufts still standing there were bright specks on it)
     dens.mulAssign(oneMinus(square.mul(smoothstep(0.3, 0.7, full)).mul(smoothstep(60, 130, dist))));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
@@ -197,7 +205,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
     const ratio = vec3(...STRAW).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x)).toVar();
-    tone.assign(mix(tone, float(1), loose.mul(0.65)));
+    tone.assign(mix(tone, float(1), max(loose.mul(0.65), mown.mul(0.55)))); // (nor does one tuft of a lawn stand out from the next)
     // (seen from above green and withered blades lie side by side as fine as dust, and make the one colour that was measured from there: told apart, whole tufts of either were confetti)
     const calm = square.mul(full.min(1)).mul(0.88).toVar(), one = base.mul(tone.mul(0.95).add(0.12)).toVar(); // (in lightness they do differ: without that a meadow from a few meters up was paint)
     vGreen.assign(mix(leaf.mul(tone), one, calm));

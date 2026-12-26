@@ -5,11 +5,12 @@ import type { Pose } from '../../viewer/src/load';
 import { el } from './dom';
 import { shown } from './heic';
 import { warm } from './reveal/auto';
-import type { Guess } from './reveal/guesses';
+import type { Eyed, Guess } from './reveal/guesses';
+import type { Fit } from './reveal/tries';
 import { where } from './world';
 
 /** `placed`: whether the picture says where it was taken; most of those out of a phone don't, because Android takes that out on the way to a page and iPhones ask first. */
-export interface Shot { placed: boolean; lat: number; lon: number; /** meters above the sea, some ten of them more or less */ high?: number | null; /** how many meters its place may be off, where it says so */ near?: number | null; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string; /** a picture of a print: what the camera wrote into it is about the camera and not about the print */ old?: boolean; /** whose photo it is, where it isn't the visitor's */ whose?: string; /** its exact camera in the finished place that stands there, known beforehand */ pose?: Pose & { vfov: number }; /** that place is only looked at, not walked in */ outside?: boolean; /** where the visitor's own AI thinks it was taken, best first (reveal/guesses.ts) */ guesses?: Guess[] }
+export interface Shot { placed: boolean; lat: number; lon: number; /** meters above the sea, some ten of them more or less */ high?: number | null; /** how many meters its place may be off, where it says so */ near?: number | null; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string; /** a picture of a print: what the camera wrote into it is about the camera and not about the print */ old?: boolean; /** whose photo it is, where it isn't the visitor's */ whose?: string; /** its exact camera in the finished place that stands there, known beforehand */ pose?: Pose & { vfov: number }; /** that place is only looked at, not walked in */ outside?: boolean; /** where the visitor's own AI thinks it was taken, best first (reveal/guesses.ts) */ guesses?: Guess[]; /** the camera, where the photo shows a famous sight (reveal/sights.ts); it takes some seconds */ sight?: Promise<Fit | null>; /** and what it saw in it of far land, and how wide it looks */ eyed?: Eyed }
 
 type Tags = Map<number, number[] | string>;
 /** What is written into a JPEG, HEIC, AVIF, PNG, WebP or TIFF: the same block of tags, somewhere in its first or last stretch. */
@@ -106,17 +107,17 @@ export function print(s: Shot, hold?: () => { x: number; y: number; w: number } 
   return b;
 }
 
-/** Whether a photo was taken by day, going by the light in its upper third: where the sky is, mostly. */
-export async function byDay(url: string): Promise<boolean> {
+/** How light a photo is in its upper third, 0 to 255: where the sky is, mostly. Over 125 it was taken by day, under 40 at night. */
+export async function light(url: string): Promise<number> {
   const im = new Image();
   im.src = url;
   await im.decode();
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
   c.width = c.height = 24;
-  if (!g) return false;
+  if (!g) return 90;
   g.drawImage(im, 0, 0, 24, 24);
   const d = g.getImageData(0, 0, 24, 8).data;
-  let light = 0;
-  for (let i = 0; i < d.length; i += 4) light += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
-  return light / (d.length / 4) > 125;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+  return sum / (d.length / 4);
 }

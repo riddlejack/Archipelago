@@ -128,6 +128,9 @@ export function shutBy(doc: WorldDoc): number {
   return hour >= 21 || hour < 7 ? share + (south ? 0.25 : 0.15) : share;
 }
 
+/** Where somebody stands when the world opens, and how far round there no shop is shut: a blank steel shutter filled a quarter of the first picture of Kraków. */
+export function greeted(doc: Pick<WorldDoc, 'views'>): [x: number, z: number, r: number] { const v = doc.views?.[0]; return v ? [v.x, v.z, 17] : [0, 0, -1]; }
+
 /** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; (In America New York has them, a Main Street has none.) And how many of the rollers somebody has written on: in towns that
  *  hang geraniums out, in India, most of Africa and the Arab world hardly one;
  *  how many shutters are closed; and how many shops are shut once it is dark: hardly any round a square of lit boards, which lives by its evenings. */

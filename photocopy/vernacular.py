@@ -596,6 +596,11 @@ def waterside(home: Local) -> Local:
 OF_SKIN = {BRICK: "brick", STUCCO: "render", CONCRETE: "render", ASHLAR: "stone", RUBBLE: "stone", DRYSTONE: "stone", CLAPBOARD: "wood", DECK: "wood", SLATE: "wood", SEAM: "metal"}
 
 
+def _swatch(name: str) -> str:
+    """The colour that a word stands for; who told one outright means that one."""
+    return name if name.startswith("#") else almanac.SWATCH[name]
+
+
 class Counted:
     """What the almanac counted round a place, as this module uses it."""
 
@@ -609,14 +614,20 @@ class Counted:
 
         self.roofs = any(getattr(t[k], "how", "") == "told" for t in (self.roof, self.shape) for k in t)
 
-    def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
-        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one."""
+    def painted(self, f: fa.Family, kind: str, seed: int, seen: list | None = None) -> fa.Family:
+        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one. `seen`: its roof from above, linear
+        r, g, b against that of the roofs round here (1 is like most): which of them is the redder one, or the paler, is known, and only the rest is drawn by lot."""
         if (roof := self.covers.get(kind) or self.covers.get("house")) and not f.thatch:
-            f = replace(f, roof=(almanac.SWATCH[fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))],))
+            if seen and len(roof) > 1:
+                C, s = np.array([fa.linear(_swatch(k)) for k in roof]), np.array(list(roof.values()), float) / sum(roof.values())
+                off = np.log(C / np.exp(s @ np.log(C))) - np.log(np.clip(seen, .2, 5))
+                p = s * np.exp(-(off ** 2).sum(1) / .08)
+                roof = dict(zip(roof, p / p.sum())) if p.sum() > 1e-9 else {list(roof)[int(np.argmin((off ** 2).sum(1)))]: 1.0}
+            f = replace(f, roof=(_swatch(fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))),))
         mix = self.colours.get(kind) or self.colours.get("house")
         if not mix or f.skin not in (STUCCO, CONCRETE, CLAPBOARD):
             return f
-        return replace(f, walls=(almanac.SWATCH[fa.pick(tuple(mix.items()), float(np.random.default_rng(seed + 31).random()))],))
+        return replace(f, walls=(_swatch(fa.pick(tuple(mix.items()), float(np.random.default_rng(seed + 31).random()))),))
 
     def lean(self, mix: tuple, kind: str, most: float = .7) -> tuple:
         """A mix of families with the shares of its walls, and of thatch, moved toward the counted ones, as far as those are sure and no

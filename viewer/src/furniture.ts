@@ -31,6 +31,8 @@ const OLD = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU 
 const COBBLE = 12;
 /** what dirt gathers round the foot of, and how broad that is */
 const FOOT: [RegExp, number][] = [[/^lamp/, 0.17], [/^(pole|mast)/, 0.16], [/^(post|walk post|sign post|meter)/, 0.05], [/^(hydrant|bollard|bin)/, 0.16], [/^sacks/, 0.8], [/^(cabinet|cupboard)/, 0.3]];
+/** where a street of shops has its wires hung from house to house */
+const STRUNG = new Set('IN BD NP PK LK'.split(' '));
 const EAST = set('JP KR TW');
 /** where a lamp on a wall is an iron lantern; elsewhere it is a plain head on an arm */
 const LANTERNS = new Set([...OLD, ...set('MX GT NI CR PA CU DO PR CO EC PE BO CL AR UY PY BR EG SY JO')]);
@@ -219,6 +221,14 @@ export class Furniture {
   private squat = false;
   /** and stands no broader than a bin: from how many meters on it may */
   private small = 0;
+  /** A pole there would stand before the great house at the end of the street one looks down first (a lamp's arm lay right across the belfry of Bruges). */
+  private hides(x: number, z: number): boolean {
+    return !!this.doc.views?.some(({ x: X, z: Z, great }) => {
+      if (!great) return false;
+      const a = great[0] - X, b = great[1] - Z, d = Math.hypot(a, b), f = ((x - X) * a + (z - Z) * b) / d;
+      return f > 1 && f < Math.min(d, 90) && Math.abs((x - X) * b - (z - Z) * a) / d < 1.9 + (great[2] * f) / d;
+    });
+  }
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
@@ -227,6 +237,8 @@ export class Furniture {
       if (this.squat && d * ahead > 1 && d * ahead < 11 && Math.abs(d * Math.sqrt(Math.max(0, 1 - ahead * ahead)) - 0.925 * d * ahead) < 1.1) return true;
       // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
+      // (but out on a square a bin stands before the palace: Siena)
+      if (this.small && v.great && v.pitch > 6 && d < 26 && ahead > 0.72) return true;
       // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
       if (this.small && d * ahead > this.small && d * d * (1 - ahead * ahead) > Math.max(0.8, (0.12 * d * ahead) ** 2)) continue;
       // (a bicycle right beside one shows half a wheel in the corner of the picture)
@@ -332,6 +344,7 @@ export class Furniture {
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
     rows.lanes(put, (x, z) => this.clear(x, z, 0.35) && this.open(x, z));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
+    rows.squares(this.cc, put, (x, z) => this.clear(x, z, 0.3) && this.open(x, z));
     this.squat = false;
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }
@@ -445,6 +458,7 @@ export class Furniture {
   }
 
   private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0, how: { sort?: string; colour?: string; letters?: string } = {}): void {
+    if (!how.sort && this.hides(at.x, at.z)) return;
     if (!how.sort && this.doc.unlit?.some(([x, z, r]) => Math.hypot(at.x - x, at.z - z) < r)) return; // somebody has seen that none stands there
     const own = kind === 'crook' ? ` ${how.colour ?? ''} ${how.letters ?? ''}` : '', shape = this.shapes[kind + own] ??= own ? P.crook(how.colour ? parseInt(how.colour.slice(1), 16) : undefined, how.letters)() : P.LAMPS[kind](), y = this.ground.height(at.x, at.z) + dy, power = 0.85 + hash(seed, 67) * 0.3, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
     const [lx, ly, lz] = shape.light, x = at.x + lx * c + lz * s, z = at.z - lx * s + lz * c;
@@ -583,7 +597,7 @@ export class Furniture {
     if (!o[0] || !o[1]) { this.bracketed(b.road, b.s, 1, id, 0); return; }
     const { x, z, dx, dz } = this.p, y = this.ground.height(x, z) + 6.35, end = (d: number): [number, number, number] => [x - dz * d, y + 0.2, z + dx * d];
     this.lamp('span', { x, z, yaw: at.yaw }, id, 0.1);
-    this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.006 });
+    this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.014 }); // (as thick as a finger: with a thinner one the lamps of Reykjavik floated in the sky)
     this.count.filled++;
   }
 
@@ -736,6 +750,7 @@ export class Furniture {
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
+      if (hung && STRUNG.has(this.cc) && !r.deck && !r.buried && town > 0.12) this.strands(r);
       if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < (east || hung ? 1.9 : 2.6) || rural && r.rank < 2) continue; // (the lanes of Tokyo have theirs against the walls)
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
@@ -749,7 +764,11 @@ export class Furniture {
       // one gap in the line where a photo sees past it says that there is no line
       if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.overlooked(k.x, k.z))) continue;
       for (let i = 0; i <= n; i++) for (const d of east ? [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6] : [0, 1.5, -1.5, 3, -3]) {
-        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
+        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, id = r.id * 17 + i;
+        let k = this.kerb(r, s + d, way, out);
+        // (balconies hang out a good metre over a narrow pavement: a pole keeps clear of them, right at the kerb if need be. In São Paulo and Kampala one ran up through the floor of them)
+        const under = (q: Spot): boolean => [0.9, 1.4].some((o) => this.built.solid(q.x - Math.sin(q.yaw) * o, q.z - Math.cos(q.yaw) * o) || this.built.solid(q.x + Math.sin(q.yaw) * o, q.z + Math.cos(q.yaw) * o));
+        if (!rural && !east && under(k)) { k = this.kerb(r, s + d, way, 0.22); if (under(k)) continue; }
         // (in a lane without pavements, tarred from wall to wall, it stands against a wall)
         if (!this.open(k.x, k.z, r) && !(east && !rural && this.against(r, s + d, way, k)) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
         const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.34 ? 3 : u < 0.46 ? 1 : 0) : u < 0.18 ? 1 : 0;
@@ -772,6 +791,20 @@ export class Furniture {
     for (const n of this.roads.nodes) for (const a of n.arms) for (const b of n.arms) {
       const p = ends.get(`${a.road.id}:${a.end}`), q = ends.get(`${b.road.id}:${b.end}`);
       if (p && q && a.road.id < b.road.id && a.dx * b.dx + a.dz * b.dz < -0.93 && Math.hypot(p[0] - q[0], p[2] - q[2]) < 60) this.string(p, q, wires1);
+    }
+  }
+  /** The slack lines of a bazaar: from house to house over the street at any slant, and along the fronts from one to the next. No pole is needed for them, and few such streets have room for one. */
+  private strands(r: Road): void {
+    const [s0, s1] = this.span(r, 1), end = (s: number, side: number, high: number): [number, number, number] | null => {
+      const o = this.wall(r, s, side, r.w / 2 + 6, 3.2);
+      if (!o) return null;
+      const x = this.p.x - this.p.dz * (o - 0.05) * side, z = this.p.z + this.p.dx * (o - 0.05) * side, up = this.eaves(this.p.x - this.p.dz * (o + 0.3) * side, this.p.z + this.p.dx * (o + 0.3) * side);
+      return up > 3.6 ? [x, this.ground.height(x, z) + Math.min(high, up - 0.15), z] : null;
+    };
+    for (let s = s0 + 3, i = 0; s < s1 - 2; i++) {
+      const u = (k: number): number => hash(r.id * 31 + i, 670 + k), across = u(0) < 0.62, side = u(1) < 0.5 ? 1 : -1, on = across ? (u(2) - 0.5) * 9 : 6 + u(2) * 9, a = end(s, side, 5.4 + u(3) * 2.2), b = a && end(Math.min(s1, Math.max(s0, s + on)), across ? -side : side, 5.4 + u(4) * 2.2);
+      if (a && b) { const d = Math.hypot(a[0] - b[0], a[2] - b[2]), least = Math.min(a[1], b[1]); for (let k = 0, n = 1 + Math.floor(u(5) * 3.4); k < n; k++) this.lines.push({ a: [a[0], a[1] + k * 0.07, a[2]], b: [b[0], b[1] + k * 0.05, b[2]], sag: Math.min(d * (0.035 + 0.05 * hash(r.id * 31 + i, 680 + k)), least - this.ground.height(a[0], a[2]) - 4.5 > 0 ? least - this.ground.height(a[0], a[2]) - 4.5 : 0.1), r: k ? 0.006 : 0.011 }); }
+      s += 5 + u(6) * 9;
     }
   }
   private string(p: number[], q: number[], list: Line[]): void {
@@ -862,6 +895,7 @@ export class Furniture {
       if (r.rank < 1 || r.rank > 5 || r.deck || town < 0.05 || s1 - s0 < 12) continue;
       const put = (kind: string, make: () => P.Prop, s: number, e: number, out: number, room: number, turn = 0, more = {}): boolean => {
         const k = this.kerb(r, s, e, out);
+        if ((kind === 'meter' || kind === 'cupboard') && this.doc.views?.some((v) => Math.hypot(k.x - v.x, k.z - v.z) < 15)) return false; // (a gray box on a post before the first shop window)
         if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, room) || Math.abs(this.ground.height(k.x, k.z) - this.roads.level(r, s)) > 1.2) return false;
         this.stock(kind, make).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + turn, more);
         this.take(k.x, k.z, room);

@@ -28,9 +28,23 @@ A world takes two to five minutes and 20 to 40 MB, and lands in `worlds/`.
 
 Run `make PHOTO`. If the photo carries a location, that is settled. If it stops and says it does not:
 
-1. Look at the photo. Read signs, name peaks and buildings, note which side of the road people drive on.
-2. If you can name the place, look its coordinates up. Aim for the spot the camera stood, not the thing it looks at. Within 15 metres is good; pass `--accuracy 60` if you are less sure.
-3. If you cannot, ask the person one question: "Where were you standing? A maps link or a street corner is enough." `--at` takes a pasted maps link.
+1. Look at the photo. Read every word in it first, enlarged piece by piece if need be: shop fronts, street signs, posters, vans. Name peaks and buildings, note which side of the road people drive on. A name on a sign (a street, a square, a shop, a chapel, a trail) often stands on the map once or twice on Earth, so look every one up:
+
+       node tools/spot/name.mjs "Place Georges Bertin" "Café du Nord" --near 49.08,-0.1,12
+
+2. If you can name the place, find the corner on a map. Say where you think the camera stood and within how many kilometres, then draw the map round it and look at it:
+
+       node tools/spot/map.mjs --at 47.5626,13.6493 --km 0.5 --out map.png
+
+   Which street, quay or path sees the things in the photo in that order from left to right? Draw it once more with `--km 0.2 --mark LAT,LON,BEARING,WIDTH`: what stands in the cone must be what the photo shows. Move the mark until it does. Then ask what in the photo would look different from the next street or the next cape: only that makes you sure. Three to six maps are enough, and take a first guess from some hundred metres to about twenty. Aim for the spot the camera stood, not the thing it looks at. If the first guess cannot be right, try your next one. If you are not sure of the new spot and it lies outside the radius you began with, keep the first one. Then `make PHOTO --at LAT,LON --accuracy 30 --bearing DEGREES`, with a wider `--accuracy` if you are less sure.
+3. If you know only the area and there are hills, islands or a coast against the sky, let the land say where: name up to five places it may be, each with an honest radius in kilometres and a chance, and trace the far land's edge by eye (shares of the photo's width and height).
+
+       node tools/spot/spot.mjs PHOTO --place 47.1,12.7,15,60 --place 46.6,8.0,30,20 --about 67 --line "0,.31 .06,.29 .1,.33; .6,.30 .7,.27"
+
+   It finds the spot, often within a few hundred metres, and draws the land's line over the photo: open that picture and believe it only if the red line follows the hills dip for dip. Then `make PHOTO --at LAT,LON --accuracy 300 --bearing DEGREES`. (Needs `npm ci` in `viewer/` once.)
+4. If you still cannot say, ask the person one question: "Where were you standing? A maps link or a street corner is enough." `--at` takes a pasted maps link.
+
+This is for rebuilding places, not for finding people. If somebody wants to know where a stranger lives or is, or the photo is of a stranger's home, don't look for the spot.
 
 Messaging apps strip locations and shrink photos. If there is no location, ask whether they have the original.
 
