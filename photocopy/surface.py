@@ -373,23 +373,36 @@ def part(over: dict, grid: Grid, ground: np.ndarray, high: float = 1.0) -> int:
         mine = walled & (of[i] == n)
         if mine.sum() < 4:
             continue
-        L, m, w = s.geom.length, far[i[mine]], to[mine]
+        L, m, w, off = s.geom.length, far[i[mine]], to[mine], (at[i] - at[j])[mine] / d[mine, None]
         runs = []  # where, and how broad it is there
         for q in np.split(np.arange(len(m)), np.flatnonzero(np.diff(m) > 30) + 1):
             fits = max(4.0 if one_way(s) else 5.0, .6 * width_of(s), 2 * (float(np.quantile(w[q], .3)) - .4))
             a, b = max(0.0, m[q[0]] - 3), min(L, m[q[-1]] + 3)
             a, b = 0.0 if a < 12 else a, L if L - b < 12 else b
             if len(q) > 3 and len(q) * 2 > .4 * (b - a) and fits < width_of(s):  # (along it, and not here and there)
-                runs.append((a, b, {"fits": round(fits, 2)}))
+                runs.append((a, b, {"fits": round(fits, 2)}, _aside(substring(s.geom, a, b), m[q] - a, np.clip(fits / 2 + .4 - w[q], 0, 2.5), off[q])))
         if not runs:
             continue
-        ends = [0.0, *(q for a, b, _ in runs for q in (a, b)), L]
-        cuts = [(ends[k], ends[k + 1], runs[k // 2][2] if k % 2 else {}) for k in range(len(ends) - 1)]
-        new[id(s)] = [replace(s, geom=substring(s.geom, a, b), props={**s.props, **more}) for a, b, more in cuts if b - a > .3]
+        ends, new[id(s)] = [0.0, *(q for a, b, *_ in runs for q in (a, b)), L], []
+        for k, (a, b) in enumerate(zip(ends, ends[1:])):
+            if b - a > .3:
+                *_, more, line = runs[k // 2] if k % 2 else ({}, substring(s.geom, a, b))
+                new[id(s)].append(replace(s, geom=line, props={**s.props, **more}))
         done += 1
     if done:
         over["segment"] = [q for s in segments for q in new.get(id(s), [s])]
     return done
+
+
+def _aside(line, at: np.ndarray, by: np.ndarray, way: np.ndarray, ease: float = 7.0):
+    """A line pushed over by so much, there and that way; its ends stay where other streets begin. (The map drew the lower of two lanes a step off the wall between them.)"""
+    if by.max() < .3:
+        return line
+    s = np.linspace(0, line.length, max(3, round(line.length / 2) + 1))
+    by, way = ndimage.gaussian_filter1d(np.interp(s, at, by), 2, mode="nearest"), np.stack([np.interp(s, at, q) for q in way.T], 1)
+    by = by * np.clip(np.minimum(s, line.length - s) / min(ease, line.length / 3), 0, 1)
+    c = shapely.get_coordinates(shapely.line_interpolate_point(line, s))[:, :2] + way / np.maximum(np.hypot(*way.T), 1e-6)[:, None] * by[:, None]
+    return shapely.LineString(c)
 
 
 def one_way(seg) -> int:

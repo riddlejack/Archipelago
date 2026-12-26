@@ -285,6 +285,10 @@ def test_two_streets_on_two_levels_leave_room_for_the_wall_between_them():
     upper, *lower, far = two["segment"]
     assert upper.props["fits"] < 8.6 and far.props["fits"] == 11 and upper.geom.length == 40
     assert [q.props["fits"] < 7 for q in lower] == [False, True, False]  # only where the other runs beside it
-    assert sum(q.geom.length for q in lower) == pytest.approx(200) and lower[1].geom.length < 60
+    assert sum(q.geom.length for q in lower) == pytest.approx(200, abs=.3) and lower[1].geom.length < 60
+    near = {"segment": [lane(-7, -20, 20), lane(1, -100, 100)]}  # the map drew the lower one along the wall itself: it moves over
+    surface.part(near, grid, np.where((x < 0) & (np.abs(z) < 40), 2.0, 0.0))
+    beside = [q for q in near["segment"] if q.props["fits"] < 7][-1]
+    assert beside.geom.interpolate(.5, normalized=True).x - beside.props["fits"] / 2 > .1 and beside.geom.coords[0][0] == 1
     even = over()
     assert surface.part(even, grid, x * .15) == 0 and len(even["segment"]) == 3  # a hillside that both lie on is no wall
