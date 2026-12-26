@@ -91,7 +91,8 @@ function trim(k: Pick<Kerbs, 'runs'> & { p: ArrayLike<number> }, habit: Pick<Hab
     for (let d = 1, q: number | undefined; d < 6 && q === undefined; d++) { q = [o - d, o + d, o - d * n, o + d * n].find((e) => SOFT.has(of[e])); if (q !== undefined) of[o] = all[o] < 0.5 ? of[q] : 0; } // (under the slabs' own edge bare soil, for no grass comes up through them)
   }
   // under all that an old town has no slabs of concrete, which would show in every gap
-  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = habit.setts === BLOCKS && !habit.brick ? ASPHALT : COBBLE; } // (where blocks are cast it is old tar)
+  // (where blocks are cast it is old tar; but the pavement beside a street stays one, for nobody walks on tar: Jaipur, Cape Town and Cartagena had not one person on theirs)
+  if (habit.one) { const cast = habit.setts === BLOCKS && !habit.brick; for (let o = 0; o < n * n; o++) if (of[o] === PAVING && !(cast && walk[o])) of[o] = cast ? ASPHALT : COBBLE; }
   return { level: new Uint32Array(meets), of };
 }
 

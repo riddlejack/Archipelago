@@ -71,10 +71,12 @@ const LANDS: Record<string, string> = {
   island: 'Martha\'s Vineyard|Edgartown|41.389|-70.5133;Bali|Ubud|-8.4961|115.2622;Maui|Paia|20.9025|-156.3727;Oʻahu|Waikiki|21.2793|-157.8294;Kauai|Hanalei|22.203|-159.4957;Hawaii|Hilo|19.7074|-155.0816;' +
     'Santorini|Oia|36.4622|25.3757;Corsica|Ajaccio|41.9264|8.7376;Java|Yogyakarta|-7.8014|110.3647;Hokkaido|Sapporo|43.0619|141.3543;Crete|Chania|35.5121|24.0191;' +
     'Skye|Portree|57.413|-6.1944;Tenerife|La Orotava|28.3899|-16.5236;Hong Kong Island|Central|22.283|114.1545;Long Island|Montauk|41.0347|-71.9443;' +
-    'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;',
+    'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;Mont-Saint-Michel|the causeway|48.6315|-1.5085;',
   archipelago: 'Hawaiian Islands|Waikiki|21.2793|-157.8294;Lofoten|Reine|67.9325|13.0888;Madeira|Funchal|32.6497|-16.9087;Galápagos Islands|Puerto Ayora|-0.7472|-90.3134;' +
     'Canary Islands|Las Palmas|28.1289|-15.4349;',
-  city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;',
+  city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;' +
+    'New York|Times Square|40.7577|-73.9857;San Francisco|Lombard Street|37.8021|-122.4187;Chicago|the river|41.8885|-87.6249;Sydney|the Opera House|-33.8568|151.2153;' +
+    'Budapest|Batthyány tér|47.5066|19.04;Copenhagen|Nyhavn|55.6799|12.5885;Agra|the Taj Mahal|27.1735|78.0422;Miami|Ocean Drive|25.7806|-80.1303;Tokyo|Shibuya Crossing|35.6595|139.7005;',
   // a park, a peak, a lake: where people stand who look at it
   'national park': 'Yosemite National Park|Tunnel View|37.7156|-119.677;Yellowstone National Park|Artist Point|44.7202|-110.48;Grand Canyon National Park|Mather Point|36.0618|-112.108;' +
     'Zion National Park|Canyon Overlook|37.2134|-112.941;Arches National Park|Park Avenue|38.6243|-109.6;Bryce Canyon National Park|Inspiration Point|37.6155|-112.171;' +
@@ -99,7 +101,19 @@ const LANDS: Record<string, string> = {
   peninsula: 'Cape Cod|Provincetown|42.0518|-70.1862;',
   lake: 'Lake Como|Varenna|46.0108|9.2837;Loch Ness|Urquhart Castle|57.324|-4.4419;Lake Tahoe|Emerald Bay|38.9544|-120.11;',
   cliff: 'Table Mountain|Signal Hill|-33.9175|18.403;',
-  bridge: 'Golden Gate Bridge|Battery Spencer|37.8276|-122.4817;',
+  // and a sight that nobody has finished by hand: where its pictures are taken from
+  bridge: 'Golden Gate Bridge|Battery Spencer|37.8276|-122.4817;Charles Bridge|Smetanovo nábřeží|50.0857|14.4132;Rialto Bridge|Riva del Vin|45.4375|12.335;Ponte Vecchio|Lungarno Acciaiuoli|43.76895|11.2515;Millau Viaduct|the Tarn valley|44.0855|3.04;Pont du Gard|the river bank|43.9467|4.5371;',
+  wall: 'Alhambra|San Nicolás|37.18108|-3.5927;',
+  castle: 'Edinburgh Castle|Grassmarket|55.94735|-3.1956;Prague Castle|Smetanovo nábřeží|50.0857|14.4132;Neuschwanstein Castle|Marienbrücke|47.55475|10.749;Windsor Castle|the Long Walk|51.4765|-0.6062;',
+  'ancient site': 'Machu Picchu|the guardhouse|-13.1655|-72.5448;',
+  tower: 'CN Tower|Toronto Islands|43.625|-79.38;',
+  building: 'Burj Khalifa|Business Bay|25.187|55.2745;Palace of Versailles|Place d\'Armes|48.80375|2.1255;Potala Palace|Potala Square|29.6536|91.1172;Himeji Castle|Sannomaru Square|34.8363|134.6927;Osaka Castle|before the moat|34.6856|135.5262;Gateway of India|the square|18.9227|72.8335;',
+  cantilever: 'Forth Bridge|South Queensferry|55.99035|-3.395;',
+  pier: 'Santa Monica Pier|the beach|34.007|-118.493;',
+  museum: 'Louvre Museum|Cour Napoléon|48.8609|2.334;',
+  university: 'Harvard University|Harvard Yard|42.3744|-71.1172;',
+  'historic place': 'Hollywood Sign|Lake Hollywood Park|34.1285|-118.3262;',
+  palace: 'Forbidden City|Jingshan Hill|39.9233|116.3905;',
 };
 
 const spots = new Map<string, Landing>();
@@ -129,4 +143,17 @@ const UNNAMED = ('Dolomites|Italy|46.6435|11.7152;Big Sur|California, United Sta
   const [name, where, lat, lon] = row.split('|');
   return { name, where, kind: 'area', lat: +lat, lon: +lon, score: 60 };
 });
-export const unnamed = (text: string): Place[] => { const t = text.trim().toLowerCase(); return t.length < 4 ? [] : UNNAMED.filter((p) => p.name.toLowerCase().replace(/^the /, '').startsWith(t.replace(/^the /, ''))); };
+/** And what is called so by everybody, but by the map otherwise or not at all: only for whoever has typed nearly all of it, for South Beach may not stand before South Africa. */
+const CALLED = ('MIT|Cambridge, Massachusetts, United States|42.35945|-71.0935;UCLA|Los Angeles, California, United States|34.07215|-118.4412;NYU|New York, United States|40.7308|-73.9973;' +
+    'Navy Pier|Chicago, United States|41.8917|-87.6085;Rodeo Drive|Beverly Hills, California, United States|34.0687|-118.4017;Las Ramblas|Barcelona, Spain|41.3809|2.1733;' +
+    'South Beach|Miami Beach, Florida, United States|25.7806|-80.1303;Route 66|Seligman, Arizona, United States|35.3258|-112.8746;Mall of America|Bloomington, Minnesota, United States|44.8549|-93.2422;' +
+    'Disney World|Orlando, Florida, United States|28.4164|-81.5812;Universal Studios|Orlando, Florida, United States|28.4749|-81.4665;Red Rocks|Morrison, Colorado, United States|39.6655|-105.2055;' +
+    'The Strip|Las Vegas, United States|36.1147|-115.1728;The Bean|Chicago, United States|41.8827|-87.6233;Moai|Easter Island, Chile|-27.1261|-109.2771').split(';').map((row): Place => {
+  const [name, where, lat, lon] = row.split('|');
+  return { name, where, kind: 'area', lat: +lat, lon: +lon, score: 60 };
+});
+export const unnamed = (text: string): Place[] => {
+  const t = text.trim().toLowerCase(), bare = t.replace(/^the /, '');
+  const called = t.length < 3 ? [] : CALLED.filter((p) => { const n = p.name.toLowerCase(); return (n.startsWith(t) && t.length > n.length - (n.length > 6 ? 3 : 1)) || (n === `the ${t}` && t.length > 4); });
+  return [...called, ...(t.length < 4 ? [] : UNNAMED.filter((p) => p.name.toLowerCase().replace(/^the /, '').startsWith(bare)))];
+};
