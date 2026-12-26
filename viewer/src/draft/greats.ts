@@ -37,6 +37,8 @@ function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
     const kind = [s.props.class, s.props.subtype].map((v) => String(v ?? '')), fame = Math.max(tongues(s), ...mine.map(tongues)), grand = kind.some((k) => GRAND.test(k));
     // (whoever types the Colosseum gets its very middle, and wants to see it: it goes before all that is more famous)
     const asked = fame > 3 && r > 4 && (within(s.p, 0, 0) || Math.hypot(x, z) < Math.max(12, 0.5 * r));
+    // (a consulate has its country's name in every language there is)
+    if (!asked && kind.some((k) => /embassy|consulate|diplomatic/.test(k)) || /konsolos|consulat|consolato|konsulat|embass|botschaft|embajad/i.test(name)) continue;
     if (!asked && (r < 9 || (grand ? fame < 2 && r < 22 : fame < 5))) continue;
     const high = told || Math.min(30, 8 + r * 0.6), tips = mine.filter((q) => tall(q) > 0.6 * high).map((q): [number, number, number] => { const [a, b] = middle(q.p[0]); return [a, b, tall(q)]; });
     greats.push({ x, z, high, wide: r, ...(asked && { asked, plan: p }), fame: asked ? 60 : fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
@@ -73,7 +75,8 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
   const { greats, walls } = known(plot);
   if (!greats.length) return null;
   greats.sort((a, b) => b.fame - a.fame); greats.length = Math.min(greats.length, 14);
-  const fame = (g: Great, more = 0): number => 1.2 * Math.log2(1 + Math.min(40, g.fame + more));
+  // (who typed one house does not mean the greater one next door: Hagia Sophia showed the Blue Mosque)
+  const one = greats.some((g) => g.asked), fame = (g: Great, more = 0): number => (one && !g.asked ? 0.6 : 1) * 1.2 * Math.log2(1 + Math.min(40, g.fame + more));
   /** Whether nothing stands before a far spot. */
   const free = (x: number, z: number, y: number, X: number, Z: number, Y: number, g: Great, by: Wall[]): boolean => {
     const dx = X - x, dz = Z - z, L = dx * dx + dz * dz;
@@ -88,6 +91,8 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         if (u > 0.01 && u < 0.99 && v >= 0 && v <= 1 && y + (Y - y) * u < plot.ground(w.x, w.z) + w.top) return false;
       }
     }
+    // (nor the hill it stands on: from the road below Atlanta's capitol one saw a bank of grass and the dome)
+    for (let k = 1; k < 9; k++) if (plot.ground(x + 0.1 * k * dx, z + 0.1 * k * dz) > y + 0.1 * k * (Y - y) + 0.2) return false;
     return true;
   };
   /** How much crowns leave open of what lies so far off that way, and as wide as told for each metre of the way. */

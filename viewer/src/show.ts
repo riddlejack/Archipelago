@@ -223,7 +223,7 @@ export class Show {
     return d?.when ? Date.parse(d.when) : this.taken;
   }
 
-  private hour(h: number, move = true): void {
+  hour(h: number, move = true): void {
     if (move) { const t = this.app.weather ? this.ms : this.then(this.app.photo.current); this.time(t + (h - this.localHour(t)) * HOUR); };
     this.ui.hour(this.localHour(), Math.abs(this.ms - this.then(this.app.photo.current)) < 60000);
   }
