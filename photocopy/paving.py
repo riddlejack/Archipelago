@@ -256,6 +256,25 @@ def decked(w, first: int) -> tuple[np.ndarray, list]:
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 12), np.float32)), runs
 
 
+def landings(w, laid: list, far: float = 3.4) -> list:
+    """The few steps between the last stones of a bridge and the first of the street: the one ends at its deck, the other begins with a whole piece of its kerb, and between
+    the two the bare ground came through, a pale strip from wall to wall (Ghent). (outline, laid with)"""
+    out, taken = [], shapely.STRtree(laid) if laid else None
+    for b in w.data.get("bridges") or []:
+        if b.outline is None or (how := on_deck(w, b)) is None:
+            continue
+        for k, i in ((0, 1), (-1, -2)):
+            way = np.asarray(b.c[k], float) - np.asarray(b.c[i], float)
+            way = way / max(float(np.hypot(*way)), 1e-6)
+            side, wide = np.array([-way[1], way[0]]), float(b.half[k]) + .3
+            p = np.asarray(b.c[k], float)
+            g = shapely.Polygon([p - side * wide - way * 1.5, p + side * wide - way * 1.5, p + side * wide + way * far, p - side * wide + way * far]).difference(b.outline)
+            if taken is not None and not g.is_empty:
+                g = g.difference(shapely.union_all([laid[j] for j in taken.query(g)]))
+            out += [(q, how[0]) for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > .5 and q.buffer(-.1).area > .1]
+    return out
+
+
 def _pick(options, u):
     total = sum(n for _, n in options)
     for v, n in options:
@@ -2200,6 +2219,9 @@ def lay(w) -> None:
     w.data["sidewalks"] = [q for q, r in zip(strips_, w.data["kerb_runs"]) if w.data["kerbs"][r[0]:r[0] + r[1], 10].max() > .05]
     trodden = squares.apart(trodden, strips_ + ledges(w))
     squares.lay(w, plan.houses, trodden, tint, h.high)
+    if ends := landings(w, [*w.data["open"], *strips_, *(g for g, _ in trodden), *plan.houses, *ledges(w)]):
+        squares.lay(w, plan.houses, ends, tint, .012)
+        trodden += ends
     beyond = squares.apart(suburb.walks(w, plan), [plan.asphalt, *plan.houses, *w.data["open"], *w.data["sidewalks"], *(g for g, _ in trodden), *ledges(w)])  # (those past a strip of grass)
     squares.lay(w, plan.houses, beyond, tint, -.012, along=w.data.pop("walk_lines", []))
     trodden += beyond

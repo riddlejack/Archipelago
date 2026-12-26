@@ -431,7 +431,7 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
     if (!t?.bodies) return k;
     // (the pickups and the great black SUVs there are to draw are America's: two in front made Melbourne and Buenos Aires look like Texas. Elsewhere people drive the small ones)
     if (!south && !/^(US|CA|MX|AE|SA|QA|KW|BH|OM)$/.test(k.cc)) {
-      const slim = (b: typeof t.bodies): typeof t.bodies => { const { pickup = 0, suv = 0, ...rest } = b as Record<string, number>; return { ...rest, pickup: 0.12 * pickup, suv: 0.2 * suv, suv_small: (rest.suv_small ?? 0) + 0.8 * suv + 0.3 * pickup, hatch: (rest.hatch ?? 0) + 0.58 * pickup } as typeof t.bodies; };
+      const slim = (b: typeof t.bodies): typeof t.bodies => { const { pickup = 0, suv = 0, ...rest } = b as Record<string, number>; if (/^pe-(cusco|arequipa)-old/.test(k.id)) delete rest.rickshaw; /* (mototaxis are kept out of the middle of both) */ return { ...rest, pickup: 0.12 * pickup, suv: 0.2 * suv, suv_small: (rest.suv_small ?? 0) + 0.8 * suv + 0.3 * pickup, hatch: (rest.hatch ?? 0) + 0.58 * pickup } as typeof t.bodies; };
       return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: slim(t.bodies), bodies_open: slim(t.bodies_open) } } };
     }
     if (!us && !south) return k;
@@ -736,7 +736,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
   if (over && over.score! > 1.6) others.splice(over.score! > (/^(Along|Before) /.test(over.name) ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
-  const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
+  const great = !!falling && falling.score! > 9 && best?.score !== 30 /* (whoever asked for Neuschwanstein is not set down under the fall behind it) */, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
   if (views[0] && !views[0].great && !great) Object.assign(views[0], lookedAt(plot, views[0]));
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !(main && great)) {

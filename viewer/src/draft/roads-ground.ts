@@ -193,6 +193,8 @@ function opened(h: Float32Array, n: number, r: number): Float32Array {
   return from;
 }
 
+/** How far behind the edge of the water the ground is the quay's own, metres (quays.ts, `embank`). */
+const QUAY = 4;
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
 function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>, walk: Map<Way, number>, loose: boolean, wet: Uint8Array | null): Uint8Array<ArrayBuffer> {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), less = new Float32Array(n * n), few = new Float32Array(n * n), told = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
@@ -295,11 +297,17 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
   if (loose) shelves(houses, land, (o) => (thick[o] > 0.42 ? 0 : Math.max(0, 1 - 2 * near[o])), near);
   // A square is laid from the streets on one side to the walls on the other as evenly as they lie: a skin stretched between them. What the survey saw
   // inside it was trees, awnings and a statue. (One on a hillside is a slope then, and no heap.)
+  // (and to its quay, whose edge lies as high as it was built: stretched on over the water it sagged to the bed, and the pavement of Cape Town's harbor ended in a ditch before the edge stones)
+  const shore = new Uint8Array(wet && mark.length ? n * n : 0), brim = Math.ceil(QUAY / cell);
+  if (shore.length) for (let o = 0; o < n * n; o++) if (wet![o] && [o - 1, o + 1, o - n, o + n].some((e) => mark[e] || (wet![e] === 0 && e >= 0 && e < n * n))) {
+    const i = o % n, j = (o / n) | 0;
+    for (let b = Math.max(0, j - brim); b <= Math.min(n - 1, j + brim); b++) for (let a = Math.max(0, i - brim); a <= Math.min(n - 1, i + brim); a++) if ((a - i) ** 2 + (b - j) ** 2 <= brim * brim) shore[b * n + a] = 1;
+  }
   const inner: number[] = [];
-  for (let o = 0; o < mark.length; o++) if (mark[o] && !kept[o]) inner.push(o); else mark[o] = 0;
+  for (let o = 0; o < mark.length; o++) if (mark[o] && !kept[o] && !shore[o]) inner.push(o); else mark[o] = 0;
   // (its outline is drawn a step or two from the kerb: what lies between goes with it)
   let rim = inner.slice();
-  for (let k = 0; k < 7; k++) { const next: number[] = []; for (const o of rim) for (const e of [o - 1, o + 1, o - n, o + n]) if (e > n && e < n * (n - 1) && !mark[e] && !kept[e] && !roof[e] && near[e] > 0.3) { mark[e] = 1; next.push(e); inner.push(e); } rim = next; }
+  for (let k = 0; k < 7; k++) { const next: number[] = []; for (const o of rim) for (const e of [o - 1, o + 1, o - n, o + n]) if (e > n && e < n * (n - 1) && !mark[e] && !kept[e] && !shore[e] && !roof[e] && near[e] > 0.3) { mark[e] = 1; next.push(e); inner.push(e); } rim = next; }
   if (!inner.length || inner.length > 4e5) return new Uint8Array(0);
   // (coarse steps first, or a broad square would take thousands of rounds)
   const four = new Int32Array(inner.length * 4), ways_ = [-1, 1, -n, n];
