@@ -2,6 +2,7 @@
 // stone, in which manner and when it was built and built again; and its photograph shows the color of its walls. `parse` reads an article by rule: first the box of facts at its head, then
 // the running text, sentence by sentence, in eleven languages. `colours` measures a photograph. `fetchFacts` asks for both from a visitor's page. A wrong fact is worse than none:
 // whatever may be told of another building, of a plan, or of a time long gone, is left alone.
+import type { Seen } from './reading';
 import type { Known } from './site';
 
 export type Tongue = 'en' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pl' | 'nl' | 'sv' | 'ru' | 'tr';
@@ -390,6 +391,7 @@ export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = ''
   lit.sort((a, b) => a - b); const best = lit[Math.floor(lit.length * 0.985)]; if (deep && lit[Math.floor(lit.length * 0.8)] < 0.62) return no;
   const lift = Math.min(1.16, Math.max(1, 0.93 / best)), bound = (q: Lab, a: number, b: number, up = lift): Lab => { const l = Math.max(a, Math.min(b, q[0] * up)), c = Math.hypot(q[1], q[2]), most = 0.095; const k = Math.min(1, most / (c || 1)); return [l, q[1] * k, q[2] * k]; };
   if (weight < 0.16) sure *= 0.4; else if (weight < 0.3) sure *= 0.75; if (cloudy) sure *= 0.95; if (best < 0.62) sure *= 0.5; if (wall[0] < 0.52 && !red0) sure *= 0.6;
+  if (wall[1] < -0.006) sure *= 0.4; // (hardly any wall is greenish: a cloud, a lawn's light)
   const out: Colours = { wall: hexOf(bound(wall, red0 ? 0.42 : 0.55, 0.94, red0 ? 1 : lift)), sure: Math.round(sure * 100) / 100 };
   // the roof: what lies along the skyline and is not of the wall's color; tile, slate, copper, gold. None for a tower or a lighthouse
   if (!/lighthouse|tower/.test(kind)) {
@@ -403,7 +405,7 @@ export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = ''
 /** Which building is meant: its number in the open catalogue (Wikidata, "Q..."), or else its name and place. `cc` its country, so that its own language is asked when English has nothing. */
 export interface Wanted { id?: string; name?: string; lat?: number; lon?: number; cc?: string; kind?: string }
 /** What was found, and where, so that the page can name its sources: the article (CC BY-SA) and the photograph's own page. */
-export interface Found { known: Partial<Known>; /** of the colors, 0 to 1 */ sure: number; page?: string; photo?: string }
+export interface Found { known: Partial<Known>; /** what its photograph shows (reading.ts) */ seen?: Seen; /** of the colors, 0 to 1 */ sure: number; page?: string; photo?: string }
 const HOME: Record<string, Tongue> = { DE: 'de', AT: 'de', CH: 'de', LI: 'de', LU: 'fr', FR: 'fr', MC: 'fr', BE: 'nl', NL: 'nl', ES: 'es', MX: 'es', AR: 'es', CL: 'es', CO: 'es', PE: 'es', EC: 'es', VE: 'es', CU: 'es', UY: 'es', BO: 'es', PY: 'es', GT: 'es', HN: 'es', NI: 'es', SV: 'es', CR: 'es', PA: 'es', DO: 'es', IT: 'it', VA: 'it', SM: 'it', PT: 'pt', BR: 'pt', AO: 'pt', MZ: 'pt', PL: 'pl', SE: 'sv', FI: 'sv', RU: 'ru', BY: 'ru', UA: 'ru', KZ: 'ru', TR: 'tr' };
 const ORDER: Tongue[] = ['en', 'de', 'fr', 'es', 'it', 'pt', 'pl', 'nl', 'ru', 'sv', 'tr'], CLAIMED: Record<string, string> = { Q40089: 'brick', Q22731: 'stone', Q22657: 'reinforced concrete', Q184190: 'reinforced concrete', Q483269: 'cast iron', Q287: 'timber', Q274988: 'plaster', Q23757: 'limestone', Q41177: 'granite', Q13085: 'sandstone', Q40861: 'marble', Q484924: 'limestone', Q1401767: 'limestone', Q187156: 'limestone', Q11427: 'steel' };
 let quiet = 0; const had = new Map<string, Promise<Found | null>>();
@@ -421,9 +423,9 @@ interface Entity { sitelinks?: Record<string, { title: string }>; claims?: Recor
 const plain = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter((q) => q.length > 3 && !/^(saint|church|cathedral|basilica|mosque|temple|palace|castle|lighthouse|the|santa|sankt|tower)$/.test(q));
 
 /** Somebody who looks at the photograph too (eye.ts). */
-export type See = (i: ImageBitmap, kind: string) => Promise<Partial<Known> | null>;
+export type See = (i: ImageBitmap, kind: string) => Promise<Seen | null>;
 /** The colors of a picture at an address (it must let others read it, as Wikimedia's do); in a page or a worker, not in node. */
-async function look(url: string, kind: string, wait: number, see?: See): Promise<Colours & { seen?: Partial<Known> | null }> {
+async function look(url: string, kind: string, wait: number, see?: See): Promise<Colours & { seen?: Seen | null }> {
   const b = await once(url, wait, (r) => r.blob()); if (!b || typeof createImageBitmap === 'undefined') return { sure: 0 };
   try {
     const i = await createImageBitmap(b), seen = see ? await see(i, kind).catch(() => null) : null, k = Math.min(1, 330 / Math.max(i.width, i.height * 0.75)), w = Math.round(i.width * k), h = Math.round(i.height * k);
@@ -467,7 +469,7 @@ async function gather(list: Wanted[], photos: boolean, wait: number, see?: See):
   if (!photos) return out;
   const bare = every.filter((i) => !thumb[i] && entity.get(ids[i])?.claims?.P18?.[0]?.mainsnak.datavalue), file = new Map(bare.map((i) => [`File:${String(entity.get(ids[i])!.claims!.P18[0].mainsnak.datavalue!.value)}`, i]));
   await Promise.all(lots([...file.keys()], 40).map(async (l) => { const r = await api<{ query?: { pages?: Page[] } }>('commons.wikimedia.org', { action: 'query', titles: l.join('|'), prop: 'imageinfo', iiprop: 'url', iiurlwidth: '330' }, wait); for (const p of r?.query?.pages ?? []) { const i = file.get(p.title); if (i === undefined) continue; thumb[i] = p.imageinfo?.[0]?.thumburl; out[i] ??= { known: {}, sure: 0 }; out[i]!.photo = p.imageinfo?.[0]?.descriptionurl; } }));
-  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const f = out[i], c = await look(thumb[i]!, list[i].kind ?? '', wait, f && f.known.towers !== 0 ? see : undefined); if (f && c.seen) f.known = merge(f.known, f.known.towers === undefined ? c.seen : { says: c.seen.says?.filter((q) => /spires$|-topped|^domed/.test(q)) ?? [] }); if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
+  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const f = out[i], c = await look(thumb[i]!, list[i].kind ?? '', wait, f ? see : undefined); if (f && c.seen) f.seen = c.seen; if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
   return out;
 }
 /** Below this a color is a guess, and the stone of the land is the better one. */
@@ -490,7 +492,7 @@ export function fitting(k: Partial<Known>, ring: ArrayLike<number>, tall = 0): P
   const out = { ...k }, wide = Math.abs(a) / 2 / (r || 1);
   if (out.length && (out.length > r * 1.35 || out.length < r * 0.55)) { delete out.length; delete out.width; } if (out.width && (out.width > r * 1.2 || out.width < wide * 0.5)) delete out.width; if (out.dome && out.dome > r) delete out.dome;
   if (out.top && tall > 0 && out.top < tall * 0.5) delete out.top;
-  // (a house of red brick that looks yellow or gray in its picture was not what the picture showed most of)
-  if (out.wall && /^(red )?brick|^red /.test(out.stuff ?? '')) { const [, a, b] = lab(...([1, 3, 5].map((i) => LIN[parseInt(out.wall!.slice(i, i + 2), 16)]) as [number, number, number])); if (a < 0.022 || a < 0.5 * b) delete out.wall; }
+  // (a house of red brick alone that looks yellow or gray in its picture was not what the picture showed most of, unless it is nearly white: then it is plastered)
+  if (out.wall && /^((red )?brick|red \w+)$/.test(out.stuff ?? '')) { const [l, a, b] = lab(...([1, 3, 5].map((i) => LIN[parseInt(out.wall!.slice(i, i + 2), 16)]) as [number, number, number])); if (l < 0.8 && (a < 0.022 || a < 0.5 * b)) delete out.wall; }
   return out;
 }
