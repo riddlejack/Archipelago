@@ -37,6 +37,7 @@ const across = (row: number[], off: number): number => {
 };
 
 interface Ground { height(x: number, z: number): number }
+const LEVEL: Ground = { height: () => 0 };
 /** heights of a square of ground, `n` a side, as terrain.ts draws them */
 export interface Sheet { cx: number; cz: number; half: number; cell: number; n: number; h: Float32Array }
 
@@ -315,7 +316,6 @@ export class Laid {
   lift(x: number, z: number): number { return lifted(this.up, this.n, this.ring, x, z); }
 
   lay(P: Float32Array, runs: number[][], mats: number[][]): void {
-    const ground = this.ground;
     const tiles = new Tiles(STONES);
     const up = this.up, { cx, cz, half } = this.ring, cells = this.n / (half * 2);
     const mark = (x: number, z: number, h: number): void => {
@@ -323,7 +323,8 @@ export class Laid {
       if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.min(255, Math.max(1, Math.round(h * 500))));
     };
     const POINT = P.length / runs.reduce((n, r) => Math.max(n, r[0] + r[1]), 0); // the last, its paint, is not in older worlds
-    for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed, bare = 0] of runs) {
+    for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed, bare = 0, aloft = 0] of runs) {
+      const ground: Ground = aloft ? LEVEL : this.ground; // (the stones on a bridge: how high they lie is told from the world's zero, for the ground there is the river's bed)
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05 || P[i * POINT + 8] === 8; // (8: a line of flat stones set into such a lane)
@@ -360,7 +361,7 @@ export class Laid {
           // the road is laid evener than the ground, and the kerb goes with it
           const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
           const put = (off: number, h: number, part: number, face = 0, back = false, turf = false): void => {
-            const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
+            const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && !aloft && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
             const y = meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.013 : 0.026) : (wall === LAWN ? ground.height(x, z) + by : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6)) + h;
             t.v.position.push(px, y, pz);
             if (part > 1 && !face) tread[e === o ? 0 : 1].push(off, y);
@@ -399,6 +400,7 @@ export class Laid {
           for (let f = 0; f < 1; f += 0.12 / Math.max(len, 0.12)) this.brim.push(P[o] + (P[q] - P[o]) * f, P[o + 1] + (P[q + 1] - P[o + 1]) * f, P[o + 2], P[o + 3]);
           continue;
         }
+        if (aloft) continue; // (a deck tells by itself how high one stands on it)
         for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) {
           const x = P[o] + (P[q] - P[o]) * f + P[o + 2] * w, z = P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, a = across(tread[0], w), b = across(tread[1], w);
           mark(x, z, a + (b - a) * f - ground.height(x, z)); // whoever stands here stands on the stones, which are laid evener than the ground
@@ -411,7 +413,7 @@ export class Laid {
     const near = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x / 4)},${Math.round(z / 4)}`;
     for (const [x, z] of mats) for (const a of [-2, 0, 2]) for (const b of [-2, 0, 2]) near.add(key(x + a, z + b));
     const beds = laid.map((m) => { const q = m.lists.position, part = m.lists.at; return Bed.of(q, m.index, (i) => part[i * 4 + 2] > 1.5 && near.has(key(q[i * 3], q[i * 3 + 2]))); });
-    this.mats = layMats(mats, (x, z) => { for (const b of beds) { const h = b.height(x, z); if (h !== null) return h; } return ground.height(x, z) + this.lift(x, z); });
+    this.mats = layMats(mats, (x, z) => { for (const b of beds) { const h = b.height(x, z); if (h !== null) return h; } return this.ground.height(x, z) + this.lift(x, z); });
   }
 
   /** Squares and terraces, from edge to edge. A point: x, z, how high, along the courses, across them, what it is laid with, its colour. */
