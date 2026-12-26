@@ -1,7 +1,7 @@
 """The files that let a web page tell a photo's very camera at the world's much photographed sights (viewer/src/sight):
 
     python -m locate.sights lay WORK [--first N]     lays sights on the map, the most photographed first
-    python -m locate.sights read WORK [--photos 25]               fetches the chosen photos and works out their points: about a second a photo and core
+    python -m locate.sights read WORK [--photos 50]               fetches the chosen photos and works out their points: about a second a photo and core
     python -m locate.sights write WORK STREET OUT                 writes the files; STREET is a folder of locate.browser, whose networks the page uses
 
 The photos and their cameras are MegaScenes' (Tung et al. 2024, CC BY 4.0): two million pictures from Wikimedia Commons, each under its own open license, solved
@@ -376,7 +376,7 @@ def main() -> None:
     a.add_argument("street", type=Path, nargs="?")
     a.add_argument("out", type=Path, nargs="?")
     a.add_argument("--first", type=int, default=1000, help="how many sights to look at")
-    a.add_argument("--photos", type=int, default=25, help="photos kept of each")
+    a.add_argument("--photos", type=int, default=50, help="photos kept of each")
     a.add_argument("--maps", type=Path, help="folder of NUMBER.json (x, y, z, turn, scale, good): how a sight has to move to lie on the house maps")
     o = a.parse_args()
     o.work.mkdir(parents=True, exist_ok=True)
