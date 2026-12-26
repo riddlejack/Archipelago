@@ -159,7 +159,7 @@ def spots(w, known: list[dict], cameras: list = (), most: int = MOST) -> list[di
         X, Z = (v.ravel() for v in np.meshgrid(np.arange(x0, x1, 1.0), np.arange(z0, z1, 1.0)))
         if (m := shapely.contains_xy(own, X, Z)).sum() > 8:  # a steeple the map says nothing of, as the survey has it
             some.append(min(float(np.percentile(w.height(X[m], Z[m], "top") - w.height(X[m], Z[m]), 99)), 120.0))
-        L.append(dict(i=i, name=q["name"], x=c.x, z=c.y, own=own, tall=max(float(q.get("tall") or 0), *some, 5.0), wide=max(math.sqrt(own.area), 4.0)))
+        L.append(dict(i=i, name=q["name"], front=q.get("front"), x=c.x, z=c.y, own=own, tall=max(float(q.get("tall") or 0), *some, 5.0), wide=max(math.sqrt(own.area), 4.0)))
     out: list[dict] = []
     add = lambda e, yaw, pitch, of, what: out.append(dict(at=[float(e[0]), float(e[1]), float(e[2]), float(yaw) % 360, round(float(pitch), 1), LENS], of=of, what=what))
     if len(E):
@@ -200,6 +200,8 @@ def spots(w, known: list[dict], cameras: list = (), most: int = MOST) -> list[di
             more = sum((aside(Y[m], Y[k]) < .42 * WIDE) & (S[m] > .6) & (np.maximum(up[m] / 24, wide[m] / 42) > .2) for m in range(len(L)) if m != k) if len(L) > 1 else 0
             far = np.min([np.hypot(E[:, 0] - s["at"][0], E[:, 2] - s["at"][2]) + aside(Y[k], s["at"][3]) for s in out], 0) if out else 1e3
             v = S[k] * fits * clear * (1 + .5 * here + .25 * np.minimum(more, 2)) * (far > 55) * (S[k] > .5)
+            if q["front"] is not None:  # nobody photographs a church from behind when they can stand before its doors
+                v = v * (.7 + .3 * np.cos(np.radians(Y[k] + 180 - q["front"])))
             v = v * G[np.arange(len(E)), np.rint(Y[k] / 10).astype(int) % 36]
             j = int(np.argmax(v))
             if v[j] > .2:

@@ -119,7 +119,7 @@ def known(lat: float, lon: float, reach: float = 500) -> list[dict]:
     for p in _ask(q).get("query", {}).get("pages", []):
         c, n = (p.get("coordinates") or [{}])[0], p.get("categoryinfo") or {}
         if "lat" in c:
-            out.append(dict(name=p["title"].split(":", 1)[-1], files=int(n.get("files", 0)), lat=float(c["lat"]), lon=float(c["lon"])))
+            out.append(dict(name=p["title"].split(":", 1)[-1], files=int(n.get("files", 0)), sub=int(n.get("subcats", 0)), lat=float(c["lat"]), lon=float(c["lon"])))
     return sorted(out, key=lambda q: -q["files"])
 
 

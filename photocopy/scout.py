@@ -135,8 +135,10 @@ def rank(w, sorted_by: list[dict], most: int) -> list[dict]:
     except (KeyError, AttributeError, TypeError):  # it is made for a whole world
         what = {}
     houses = shapely.STRtree([g for _, g, *_ in raw]) if raw else None
+    round_ = [(c, *(float(v) for v in w.frame.xz(c["lat"], c["lon"]))) for c in sorted_by]
     filed: dict[int, list] = {}
     loose = []
+    ways = {"".join(words(f.name)) for f in near.get("segment", []) if f.name}
     for c in sorted_by:
         x, z = (float(v) for v in w.frame.xz(c["lat"], c["lon"]))
         if GENERAL.search(c["name"]) or c["files"] < 2:
@@ -147,6 +149,7 @@ def rank(w, sorted_by: list[dict], most: int) -> list[dict]:
         on = [i for i in some if raw[i][1].distance(shapely.Point(x, z)) < 1.5]
         hit = named or sorted(on, key=lambda i: raw[i][1].area)
         open_ground = re.search(r"square|plaza|platz|piazza|place |plac |nam[eě]st|street|str\.|stra[sß]e|avenue|ulice|calle|via |rue |column|fountain|statue|bridge|memorial|monument|park|garden|gate|well", c["name"], re.I)
+        open_ground = open_ground or "".join(words(re.sub(r"\s*\(.*?\)", "", c["name"]))) in ways
         if hit and not (open_ground and not named):
             filed.setdefault(hit[0], []).append(c)
         else:
@@ -161,7 +164,10 @@ def rank(w, sorted_by: list[dict], most: int) -> list[dict]:
         base = max(5 if any(TOWER.search(n) for n in names(p)) else 0, WORTH.get(p.get("class"), 0), WORTH.get(what.get(i), 0) * .7) + max((PLACES[f.props["basic_category"]] for f in inside), default=0) * .7
         if not ns or not base and not mine:
             continue
-        n = sum(c["files"] for c in mine)
+        # what is loved most is filed most finely: a cathedral keeps three pictures under its own name, and the rest under its nave, its doors and its architect
+        x, z = g.centroid.x, g.centroid.y
+        kin = [c for c, cx, cz in round_ if math.hypot(cx - x, cz - z) < 120 and c not in mine and speaks_of(words(c["name"]), ns[0], town)] if mine and not re.search(r"\d", ns[0]) else []  # (a house called by its number shares its name with a whole street)
+        n = sum(c["files"] + (8 * c.get("sub", 0) if base else 0) for c in mine) + sum(c["files"] for c in kin)
         score = base + 1.6 * math.log2(1 + n) + min(g.area / 1500, 1.5) + min((p.get("height") or 0) / 40, 2) - math.hypot(g.centroid.x, g.centroid.y) / 300
         out.append(dict(name=ns[0], also=list(dict.fromkeys([*ns, *(f.name for f in inside[:2])])), what=what.get(i) or p.get("class") or p.get("subtype") or "building", score=score, files=[c["name"] for c in mine], poly=g, props=p))
     for f in near.get("infrastructure", []):
@@ -391,7 +397,7 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
         high = f"{p['height']:.0f} m" if p.get("height") else f"{p['num_floors']} floors" if p.get("num_floors") else "height unknown"
         size = f", {wide:.0f} x {deep:.0f} m, turn {turn:g}, {high}" + (f", {len(p['parts'])} parts" if p.get("parts") else "") if g is not None else ""
         L.append(f"{i}. {q['name']} ({q['what']}) at {spot}{size}")
-        kept.append(dict(name=q["name"], slug=slug, what=q["what"], photos=len(shots[i - 1]), at=[float(la), float(lo)], tall=float(p.get("height") or (p.get("num_floors") or 0) * 3.3 or 0), poly=[[round(float(v), 7) for v in w.frame.latlon(*c)] for c in shapely.get_coordinates(g.exterior)[:, :2]] if g is not None else None))
+        kept.append(dict(name=q["name"], slug=slug, what=q["what"], photos=len(shots[i - 1]), at=[float(la), float(lo)], tall=float(p.get("height") or (p.get("num_floors") or 0) * 3.3 or 0), front=round((turn + 180) % 360) if g is not None else None, poly=[[round(float(v), 7) for v in w.frame.latlon(*c)] for c in shapely.get_coordinates(g.exterior)[:, :2]] if g is not None else None))
         if g is not None:
             (into / f"{slug}.json").write_text(_one_line_a_part(draft(q["name"], p, g, spot, turn, mid)), encoding="utf-8")
         if some := shots[i - 1]:

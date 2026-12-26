@@ -58,6 +58,13 @@ def test_nobody_takes_a_picture_into_a_tree():
     assert visit.hidden(w, dict(s, at=a), known) == 1 and visit.hidden(w, dict(s, of=[]), known) == 0
 
 
+def test_a_church_is_seen_from_before_its_doors():
+    w, known = town()
+    for front, side in ((180, 1), (0, -1)):
+        a = next(s for s in visit.spots(w, [dict(known[0], front=front)]) if s["what"] == "Church")["at"]
+        assert (a[2] + 46) * side > 0
+
+
 def test_from_a_hill_one_looks_over_the_roofs():
     w, known = town(hill=30.0)
     w.data["near"]["segment"].append(NS(geom=shapely.LineString([(-215, -150), (-215, 150)]), props=dict(subtype="road"), name=None))
