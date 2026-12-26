@@ -15,6 +15,7 @@ import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape }
 import { POINTED } from './houses-church';
 import { bodied, castled, shaft, towered, untold, type Fort } from './palaces';
 import { hides } from './moots';
+import { looks, turned } from './moots-heads';
 
 /** metres out to which a house has all it can have, and to which it is more than walls and a roof */
 const CLOSE = 380, NEAR = 900;
@@ -1007,7 +1008,11 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     const front = h.edges.reduce((a, b) => (Number(b.face === FRONT) * 1000 + b.L > Number(a.face === FRONT) * 1000 + a.L ? b : a));
     h.way = [front.dx, front.dz];
   });
+  // (its heights were read off its front: they count from the ground there, however far the street beside it falls)
+  for (const h of made) { const f = h.fort?.is === 'body' && !h.fort.block ? h.fort.hall?.fronts?.[0].faces ?? h.fort.hall?.block?.sun?.[2] : undefined, e = f === undefined ? undefined : h.edges.filter((e) => e.L > 8 && turned(looks(e), f) < 35).sort((a, b) => b.L - a.L)[0]; if (!e) continue; const by = (e.ga + e.gb) / 2 - h.ground; h.ground += by; for (const q of made) if (q !== h && (q.fort?.bells || q.fort?.block) && Math.hypot(q.x - h.x, q.z - h.z) < 80) q.ground = h.ground; }
   for (const h of made) if (h.fort?.is === 'body' && h.far < 2) hides(h, made);
+  // (the steps end where the hall's door is, whatever the ground does under them)
+  for (const h of made) if (h.fort?.is === 'fan') h.ground = made.find((q) => q.fort?.hall && q.fort.is === 'body' && Math.hypot(q.x - h.x, q.z - h.z) < 80)?.ground ?? h.ground;
   const shops = trades(plot, made, owner);
   // ---- and up they go
   const M = new Mesh();
