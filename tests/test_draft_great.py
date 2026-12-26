@@ -1,0 +1,50 @@
+"""Great buildings by rule in a rough draft: the church and the castle of a town are found, the map's own boxes go, and each stands on ground that does not come up through its floor."""
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = pathlib.Path(__file__).parent.parent
+RUN = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
+globalThis.location = { search: '', href: 'http://x/', origin: 'http://x' };
+buildSync({ stdin: { contents: "export * from './draft/great/find'; export { raise } from './draft/great/index'; export { stood } from './draft/made'; export { overland } from './draft/plot'; export { Frame } from './draft/frame';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+const { greats, raised, seated, follow, raise, stood, overland, Frame } = await import(dir + '/m.mjs');
+const frame = new Frame(47.9, 2.1), n = 1024, h = new Float32Array(n * n).fill(12), lands = [{ half: 512, cell: 1, n, h }], ground = overland(lands);
+for (let j = 505; j < 520; j++) for (let i = 540; i < 560; i++) h[j * n + i] = 21; // a heap where the survey saw a roof
+const box = (id, x0, z0, x1, z1, props) => ({ layer: 'building', kind: 3, id, p: [Float64Array.from([x0, z0, x1, z0, x1, z1, x0, z1])], props: { id, ...props } });
+const church = box('a', 20, -9, 64, 9, { class: 'church', '@name': 'Saint-Martin' }), house = box('b', 0, 40, 10, 50, { class: 'house' }), hand = box('c', 200, 0, 240, 20, { class: 'church' });
+const map = { building: [church, house, hand], building_part: [{ ...box('d', 20, -4, 28, 4, { height: 40 }), layer: 'building_part' }] };
+const found = greats(map, [{ id: 'Q1', x: 40, z: 0, known: { kind: 'church', name: 'Saint-Martin', styles: ['Gothic'], year: 1240 } }], frame, 'FR', 1800, (s) => s.id !== 'c');
+const got = raised(found.map(({ site, fine }) => ({ site, fine })), raise), made = seated(found, { map, ground, lands }), files = {}, doc = {}; follow(made, found, got);
+stood(made, files, doc, ground);
+const P = files['br_position.gzb'], I = files['br_index.gzb'], S = files['br_spans.gzb'];
+let low = 1e9, high = -1e9; for (let i = 1; i < P.length; i += 3) { low = Math.min(low, P[i]); high = Math.max(high, P[i]); }
+console.log(JSON.stringify({ found: found.length, year: found[0].site.known.year, fine: found[0].fine, low, high, most: I.reduce((a, b) => Math.max(a, b), 0), corners: P.length / 3, spans: [...S].slice(0, 2), index: I.length,
+  made: map.building.map((s) => !!s.props.made), pieces: map.building_part.length, heap: ground(40, 0), beside: ground(100, 0), nan: P.some((v) => !(Math.abs(v) < 1e4)) }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_a_town_s_church_is_raised_by_rule():
+    got = json.loads(subprocess.run(["node", "--input-type=module", "-e", RUN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout.splitlines()[-1])
+    assert got["found"] == 1 and got["year"] == 1240 and got["fine"] == 2
+    assert got["made"] == [True, False, False] and got["pieces"] == 0
+    assert got["high"] > 12 + 9 and 8 < got["low"] < 12 and not got["nan"]
+    assert got["most"] == got["corners"] - 1 and got["spans"] == [0, got["index"]]
+    assert got["heap"] < 12 and got["beside"] == 12
+
+
+def test_the_catalogue_s_squares(tmp_path):
+    rows = {"Q1": dict(id="Q1", kind="church", name="A", lat=47.995, lon=2.5, cc="FR", styles=["Gothic architecture"], year="1240", height=None), "Q2": dict(id="Q2", kind="lighthouse", name="B", lat=-0.5, lon=-0.5, cc="", styles=[], year=None, height="31.04")}
+    (tmp_path / "wd.json").write_text(json.dumps(rows), encoding="utf-8")
+    subprocess.run([sys.executable, str(ROOT / "viewer/tools/great/known.py"), str(tmp_path / "wd.json"), str(tmp_path)], check=True, capture_output=True)
+    read = lambda n: json.loads((tmp_path / "tall/known" / n).read_text(encoding="utf-8"))
+    assert read("index.json") == ["N47E002", "N48E002", "S01W001"]  # (one near the edge of its square is in both)
+    assert read("N47E002.json") == read("N48E002.json") == [["Q1", 47.995, 2.5, "church", "A", ["Gothic"], 1240]]
+    assert read("S01W001.json") == [["Q2", -0.5, -0.5, "lighthouse", "B", [], 0, 31.0]]

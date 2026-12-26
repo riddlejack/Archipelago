@@ -3,6 +3,8 @@
 import { afield } from './afield';
 import { Frame } from './frame';
 import { bared, early, ground, work, type Aside, type Early, type Grounds, type Roofs } from './ground';
+import { raised, type Stands } from './great/find';
+import type { Site } from './great/site';
 import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
@@ -146,6 +148,8 @@ export const JOBS = {
   edges: edgesOf,
   /** the trees (trees.ts); of the map it needs those that somebody drew and the streets */
   trees: async ({ plot, on, sat, barred }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][] }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred),
+  /** great buildings by rule (great/find.ts); the masons' books are only opened where there is one */
+  great: async (all: { site: Site; fine: 0 | 1 | 2 }[]): Promise<Stands[]> => { const { raise } = await import('./great/index'); return raised(all, raise); },
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the houses of the paper model a visitor watches meanwhile (paper.ts) */

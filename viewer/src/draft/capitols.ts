@@ -13,7 +13,7 @@ const WALLS = { marble: [0.64, 0.625, 0.58], limestone: [0.53, 0.485, 0.4], gran
 /** and what their domes are covered with; `stone` is the wall's own */
 const DOMES = { gold: null, stone: null, white: [0.62, 0.615, 0.59], lead: [0.33, 0.34, 0.345], copper: [0.17, 0.095, 0.06], dark: [0.075, 0.07, 0.062], green: [0.2, 0.33, 0.27] } satisfies Record<string, Rgb | null>;
 /** Where, how high to the tip in metres (List of state and territorial capitols, Wikipedia), the walls, the dome, and whoever stands on it. */
-const CAPITOLS: [number, number, number, keyof typeof WALLS, keyof typeof DOMES, 'gold' | 'bronze'][] = [
+export const CAPITOLS: [number, number, number, keyof typeof WALLS, keyof typeof DOMES, 'gold' | 'bronze'][] = [
   [32.3777, -86.3006, 36, 'marble', 'white', 'bronze'], [33.4482, -112.097, 28, 'sandstone', 'copper', 'gold'], [34.7467, -92.289, 70, 'limestone', 'stone', 'gold'], [38.5766, -121.4933, 75, 'marble', 'lead', 'gold'],
   [39.7393, -104.9848, 83, 'granite', 'gold', 'gold'], [41.7642, -72.6823, 78, 'marble', 'gold', 'gold'], [33.749, -84.388, 83, 'limestone', 'gold', 'bronze'], [43.6178, -116.1996, 63, 'sandstone', 'stone', 'gold'],
   [39.7983, -89.6546, 110, 'limestone', 'lead', 'bronze'], [39.7686, -86.1626, 78, 'limestone', 'green', 'bronze'], [41.5912, -93.6039, 84, 'sandstone', 'gold', 'gold'], [39.0481, -95.678, 99, 'limestone', 'copper', 'bronze'],

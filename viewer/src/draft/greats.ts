@@ -43,6 +43,11 @@ function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
     const high = told || Math.min(30, 8 + r * 0.6), tips = mine.filter((q) => tall(q) > 0.6 * high).map((q): [number, number, number] => { const [a, b] = middle(q.p[0]); return [a, b, tall(q)]; });
     greats.push({ x, z, high, wide: r, ...(asked && { asked, plan: p }), told: fame, fame: asked ? 60 : fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
   }
+  // (nor does one see through a town's wall, which ramparts.ts raises: under Palma's one was to look at its cathedral, with the wall a step away)
+  for (const s of plot.map.infrastructure ?? []) if (s.kind > 1 && /^(city|castle)_wall$/.test(String(s.props.class))) for (const p of s.p) for (let i = 2; i < p.length; i += 2) {
+    const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.ceil(Math.hypot(dx, dz) / 25); // (in short pieces: the ground runs up and down under it)
+    if (Math.hypot(p[i], p[i + 1]) < 900) for (let k = 0; k < n; k++) { const q = [k / n, (k + 1) / n].flatMap((f) => [p[i - 2] + dx * f, p[i - 1] + dz * f]); walls.push({ x: (q[0] + q[2]) / 2, z: (q[1] + q[3]) / 2, r: Math.hypot(dx, dz) / n / 2 + 0.1, p: q, top: 8, id: '' }); }
+  }
   // (a mall that lies round the foot of the Petronas Towers was not asked for: the best known one was)
   const asked = greats.filter((g) => g.asked).sort((a, b) => (b.told ?? 0) - (a.told ?? 0));
   for (const g of asked.slice(1)) { delete g.asked; g.fame = g.told ?? 0; }
