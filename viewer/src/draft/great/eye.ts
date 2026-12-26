@@ -3,8 +3,8 @@
 // It runs here, in the visitor's browser: nothing leaves the page.
 import { LENGTH, type Seen } from './reading';
 
-const SIDE = 224, MEAN = [0.48145466, 0.4578275, 0.40821073], SPREAD = [0.26862954, 0.26130258, 0.27577711];
-type Eye = (px: Float32Array) => Promise<Float32Array>;
+const SIDE = 224, LONG = 512, MEAN = [0.48145466, 0.4578275, 0.40821073], SPREAD = [0.26862954, 0.26130258, 0.27577711];
+type Eye = (px: Float32Array) => Promise<{ e: Float32Array; p: Float32Array }>;
 const open = new Map<string, Promise<{ eye: Eye; table: Float32Array }>>();
 function wake(from: string): Promise<{ eye: Eye; table: Float32Array }> {
   let it = open.get(from); if (it) return it;
@@ -13,7 +13,7 @@ function wake(from: string): Promise<{ eye: Eye; table: Float32Array }> {
     const [ort, { default: machine }, net, table] = await Promise.all([import('onnxruntime-web'), import('../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url'), get('eye.onnx'), get('read.bin')]);
     ort.env.wasm.wasmPaths = { wasm: new URL(machine, location.href).href }; ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1; ort.env.logLevel = 'error';
     const s = await ort.InferenceSession.create(new Uint8Array(net), { executionProviders: ['wasm'], graphOptimizationLevel: 'basic' });
-    return { table: new Float32Array(table), eye: async (px) => { const t = new ort.Tensor('float32', px, [1, 3, SIDE, SIDE]), o = await s.run({ [s.inputNames[0]]: t }), e = Float32Array.from((await o[s.outputNames[0]].getData()) as Float32Array); t.dispose(); return e; } };
+    return { table: new Float32Array(table), eye: async (px) => { const t = new ort.Tensor('float32', px, [1, 3, SIDE, SIDE]), o = await s.run({ [s.inputNames[0]]: t }), [e, p] = await Promise.all(['image_embeds', 'patches'].map(async (k) => Float32Array.from((await o[k].getData()) as Float32Array))); t.dispose(); return { e, p: p.subarray(LONG) }; /* (the first is the glance at the whole) */ } };
   })();
   it.catch(() => open.delete(from)); open.set(from, it); return it;
 }
@@ -35,5 +35,6 @@ export async function see(i: ImageBitmap, from: string): Promise<Seen | null> {
   const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(m, m) : Object.assign(document.createElement('canvas'), { width: m, height: m }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return null;
   g.fillStyle = '#808080'; g.fillRect(0, 0, m, m); g.imageSmoothingQuality = 'high'; g.drawImage(i, (m - wide) >> 1, (m - high) >> 1, wide, high);
   const q = shrunk(g.getImageData(0, 0, m, m).data, m), n = SIDE * SIDE, px = new Float32Array(3 * n); for (let c = 0; c < 3; c++) for (let j = 0; j < n; j++) px[c * n + j] = (q[j * 3 + c] / 255 - MEAN[c]) / SPREAD[c];
-  const e = await eye(px); let l = 0; for (const v of e) l += v * v; l = Math.sqrt(l) || 1; return table.length === LENGTH ? { e: e.map((v) => v / l), table } : null;
+  if (table.length !== LENGTH) return null; const { e, p } = await eye(px); /* each made of length 1 */ for (const all of [e, p]) for (let a = 0; a < all.length; a += LONG) { let l = 0; for (let j = 0; j < LONG; j++) l += all[a + j] ** 2; l = Math.sqrt(l) || 1; for (let j = 0; j < LONG; j++) all[a + j] /= l; }
+  return { e, p, table };
 }
