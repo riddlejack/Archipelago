@@ -1,10 +1,5 @@
 [
  {
-  "name": "notre-dame-seen",
-  "lat": 48.853,
-  "lon": 2.3499
- },
- {
   "name": "front-lombard-street",
   "lat": 37.8021,
   "lon": -122.4187,
@@ -123,5 +118,10 @@
   "name": "hallstatt-seen",
   "lat": 47.5622,
   "lon": 13.6493
+ },
+ {
+  "name": "notre-dame-seen",
+  "lat": 48.853,
+  "lon": 2.3499
  }
 ]
