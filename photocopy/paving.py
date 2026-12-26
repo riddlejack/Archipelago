@@ -837,6 +837,11 @@ def painted(w, plan: Plan) -> None:
     w.data["kerbs"] = np.column_stack([k, code]).astype(np.float32)
 
 
+def _share(s, said: str) -> float:
+    """How much of a street the map says this of."""
+    return sum((1 if b[1] is None else b[1]) - (b[0] or 0) for r in s.props.get("road_surface") or [] if r.get("value") == said for b in [r.get("between") or (0, 1)])
+
+
 def unkerbed(w, plan: Plan) -> list[tuple]:
     """The streets with no kerb that are laid from wall to wall, and with what: those for walking, and the narrow lanes of old towns."""
     h = habit(w)
@@ -847,7 +852,7 @@ def unkerbed(w, plan: Plan) -> list[tuple]:
         if s.props.get("subtype") != "road" or s.geom.geom_type != "LineString" or s.geom.length < 6 or surface.raised(s) or s.props.get("country"):
             continue
         said, narrow = tags(s), c in ("residential", "unclassified", "living_street", "service", "tertiary", "secondary") and surface.width_of(s) < 6.5
-        stones = next((said_to_be(v, h) for v in sorted(said) if v in LAID), None)
+        stones = next((said_to_be(v, h) for v in sorted(said, key=lambda v: (-_share(s, v), v)) if v in LAID), None)  # (of two kinds on one street, what most of it has)
         if stones is not None and h.setts == COBBLES and all(r.get("guessed") for r in s.props["road_surface"]):
             stones = COBBLES
         if c == "pedestrian" and not said & LOOSE or narrow and s not in plan.kerbed and not said & LOOSE:
