@@ -36,7 +36,7 @@ const LANDS: Record<string, string> = {
     'Martinique|Fort-de-France|14.6028|-61.0677;Guadeloupe|Pointe-à-Pitre|16.2409|-61.5334;Curacao|Willemstad|12.1067|-68.9351;Aruba|Oranjestad|12.5201|-70.0371;' +
     'Kiribati|Bairiki|1.3296|172.9777;Greece|Athens|37.9756|23.7348;Canada|Toronto|43.6535|-79.3839;Morocco|Marrakesh|31.6258|-7.9892;Peru|Cusco|-13.5171|-71.9785;' +
     'Bosnia and Herzegovina|Mostar|43.3436|17.8077;Tanzania|Zanzibar|-6.1665|39.2074;Brazil|Copacabana|-22.9708|-43.1825;',
-  region: 'Alabama, United States|Birmingham|33.5207|-86.8024;Alaska, United States|Juneau|58.302|-134.4197;Arizona, United States|Phoenix|33.4484|-112.0741;' +
+  region: 'Kilimanjaro, Tanzania|Amboseli|-2.7|37.26;Alabama, United States|Birmingham|33.5207|-86.8024;Alaska, United States|Juneau|58.302|-134.4197;Arizona, United States|Phoenix|33.4484|-112.0741;' +
     'Arkansas, United States|Little Rock|34.7465|-92.2896;California, United States|San Francisco|37.7879|-122.4075;Colorado, United States|Denver|39.7392|-104.9849;' +
     'Connecticut, United States|New Haven|41.3082|-72.925;Delaware, United States|Wilmington|39.7383|-75.5528;Florida, United States|Ocean Drive, Miami Beach|25.78|-80.131;' +
     'Georgia, United States|Savannah|32.079|-81.0921;Hawaii, United States|Waikiki|21.2793|-157.8294;Idaho, United States|Boise|43.6166|-116.2009;' +
@@ -68,15 +68,38 @@ const LANDS: Record<string, string> = {
     'Rajasthan, India|Jaipur|26.9155|75.819;Goa, India|Panaji|15.499|73.8282;Maharashtra, India|Colaba|18.9227|72.8331;Punjab, Pakistan|Lahore|31.5657|74.3142;' +
     'Tamil Nadu, India|Chennai|13.0801|80.2808;West Bengal, India|Kolkata|22.5726|88.3639;Karnataka, India|Bengaluru|12.9768|77.5901;' +
     'Azores, Portugal|Angra do Heroísmo|38.6593|-27.2196;',
-  island: 'Bali|Ubud|-8.4961|115.2622;Maui|Paia|20.9025|-156.3727;Oʻahu|Waikiki|21.2793|-157.8294;Kauai|Hanalei|22.203|-159.4957;Hawaii|Hilo|19.7074|-155.0816;' +
+  island: 'Martha\'s Vineyard|Edgartown|41.389|-70.5133;Bali|Ubud|-8.4961|115.2622;Maui|Paia|20.9025|-156.3727;Oʻahu|Waikiki|21.2793|-157.8294;Kauai|Hanalei|22.203|-159.4957;Hawaii|Hilo|19.7074|-155.0816;' +
     'Santorini|Oia|36.4622|25.3757;Corsica|Ajaccio|41.9264|8.7376;Java|Yogyakarta|-7.8014|110.3647;Hokkaido|Sapporo|43.0619|141.3543;Crete|Chania|35.5121|24.0191;' +
     'Skye|Portree|57.413|-6.1944;Tenerife|La Orotava|28.3899|-16.5236;Hong Kong Island|Central|22.283|114.1545;Long Island|Montauk|41.0347|-71.9443;' +
     'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;',
   archipelago: 'Hawaiian Islands|Waikiki|21.2793|-157.8294;Lofoten|Reine|67.9325|13.0888;Madeira|Funchal|32.6497|-16.9087;Galápagos Islands|Puerto Ayora|-0.7472|-90.3134;' +
     'Canary Islands|Las Palmas|28.1289|-15.4349;',
-  city: 'Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;'
+  city: 'Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;',
+  // a park, a peak, a lake: where people stand who look at it
+  'national park': 'Yosemite National Park|Tunnel View|37.7156|-119.677;Yellowstone National Park|Artist Point|44.7202|-110.48;Grand Canyon National Park|Mather Point|36.0618|-112.108;' +
+    'Zion National Park|Canyon Overlook|37.2134|-112.941;Arches National Park|Park Avenue|38.6243|-109.6;Bryce Canyon National Park|Inspiration Point|37.6155|-112.171;' +
+    'Death Valley National Park|Zabriskie Point|36.4201|-116.812;Joshua Tree National Park|Hidden Valley|34.0125|-116.168;Everglades National Park|Royal Palm|25.3825|-80.6075;' +
+    'Great Smoky Mountains National Park|Newfound Gap|35.6111|-83.4249;Acadia National Park|Jordan Pond|44.3206|-68.2533;' +
+    'Rocky Mountain National Park|Sprague Lake|40.3205|-105.604;Grand Teton National Park|Mormon Row|43.6595|-110.664;Banff National Park|Moraine Lake|51.3275|-116.183;' +
+    'Lake District National Park|Castlerigg stone circle|54.6028|-3.0983;Peak District National Park|Castleton|53.343|-1.7765;Serengeti National Park|Seronera|-2.458|34.822;' +
+    'Cinque Terre|Vernazza|44.1349|9.6846;Torres del Paine National Park|Salto Grande|-51.072|-72.997;Plitvice Lakes National Park|Veliki Slap|44.9033|15.6105;' +
+    'Glacier National Park|Lake McDonald|48.527|-113.993;',
+  valley: 'Grand Canyon|Mather Point|36.0618|-112.108;',
+  desert: 'Death Valley|Zabriskie Point|36.4201|-116.812;Sahara|Merzouga|31.0992|-4.012;',
+  peak: 'Grand Teton|Mormon Row|43.6595|-110.664;Mount Everest|Kala Patthar|27.9957|86.8285;Matterhorn|Riffelsee|45.9843|7.7615;Mont Blanc|Chamonix|45.9233|6.8695;' +
+    'Annapurna|Poon Hill|28.4001|83.6896;K2|Concordia|35.743|76.515;Denali|Wonder Lake|63.465|-150.875;Aoraki / Mount Cook|Mount Cook Village|-43.7343|170.097;' +
+    'Zugspitze|Eibsee|47.4562|10.9933;Jungfrau|Kleine Scheidegg|46.5853|7.9609;Eiger|Grindelwald|46.6242|8.0414;',
+  volcano: 'Mount Fuji|Lake Kawaguchi|35.5229|138.747;Mount Kilimanjaro|Amboseli|-2.7|37.26;Mount Rainier|Paradise|46.7865|-121.736;Mount Etna|Taormina|37.8526|15.292;' +
+    'Mount Vesuvius|Naples|40.8308|14.2493;',
+  hamlet: 'Lake Louise||51.4173|-116.216;',
+  rock: 'Uluru|Sunset viewing area|-25.3242|131.01;',
+  mountains: 'Snowdonia|Llanberis|53.1247|-4.1353;Black Forest|Triberg|48.1309|8.2329;Alps|Lauterbrunnen|46.5935|7.9091;Himalayas|Kala Patthar|27.9957|86.8285;' +
+    'Torres del Paine|Salto Grande|-51.072|-72.997;',
+  reef: 'Great Barrier Reef|Green Island|-16.7605|145.972;',
+  peninsula: 'Cape Cod|Provincetown|42.0518|-70.1862;',
+  lake: 'Lake Como|Varenna|46.0108|9.2837;Loch Ness|Urquhart Castle|57.324|-4.4419;Lake Tahoe|Emerald Bay|38.9544|-120.11;',
+  cliff: 'Table Mountain|Signal Hill|-33.9175|18.403;',
 };
-const LAND = /^(country|region|island|archipelago|city)$/;
 
 const spots = new Map<string, Landing>();
 for (const [kind, all] of Object.entries(LANDS)) for (const row of all.split(';')) {
@@ -87,12 +110,22 @@ for (const [kind, all] of Object.entries(LANDS)) for (const row of all.split(';'
 /** The spot for a place that was asked for by name, or null where its own is right. A land that is not in the table opens on its best known town (`famous`, best first). */
 export async function landing(p: Pick<Place, 'lat' | 'lon'> & { name?: string; where?: string; kind?: string }, famous: () => Promise<Place[]>): Promise<Landing | null> {
   const kind = p.kind ?? '', name = p.name ?? '', where = p.where ?? '';
-  if (!name || !LAND.test(kind)) return null;
+  if (!name) return null;
   const land = where.split(', ').pop()!, spot = spots.get(`${kind}:${name}${kind === 'region' && land ? `, ${land}` : ''}`);
   const over = [...new Set([name, ...where.split(', ')])].filter(Boolean).join(', ');
-  // (a town may bear a famous one's name: Vancouver in Washington)
-  if (spot) return kind !== 'city' || Math.hypot(spot.lat - p.lat, spot.lon - p.lon) < 0.5 ? { ...spot, where: over === spot.name ? '' : over } : null;
+  // (another place may bear a famous one's name: Vancouver in Washington)
+  if (spot && (/^(country|region|desert|mountains)$/.test(kind) || Math.hypot(spot.lat - p.lat, (spot.lon - p.lon) * Math.cos((p.lat * Math.PI) / 180)) < 6)) return { ...spot, where: over === spot.name ? '' : /^(desert|mountains)$/.test(kind) ? name : over };
   if (kind !== 'country' && kind !== 'region') return null;
   const town = (await famous()).find((q) => /^(city|town)$/.test(q.kind) && (q.where === over || q.where.endsWith(`, ${over}`)));
   return town ? { lat: town.lat, lon: town.lon, name: town.name, where: town.where } : null;
 }
+
+/** What people type, and no map has as one thing: name, where, latitude and longitude. */
+const UNNAMED = ('Dolomites|Italy|46.6435|11.7152;Big Sur|California, United States|36.3714|-121.902;Napa Valley|California, United States|38.2975|-122.284;' +
+    'Cotswolds|England, United Kingdom|51.8834|-1.7569;Amalfi Coast|Campania, Italy|40.6287|14.4855;Silicon Valley|California, United States|37.4448|-122.162;' +
+    'The Hamptons|New York, United States|40.9635|-72.1848;New England|United States|42.3588|-71.0578;Patagonia|Argentina|-49.3314|-72.8863;Provence|France|43.9111|5.2001;' +
+    'Scandinavia|Sweden|59.3251|18.0711;French Riviera|France|43.695|7.271;Loire Valley|France|47.6161|1.517;Costa Brava|Spain|41.8892|3.1923;').split(';').filter(Boolean).map((row): Place => {
+  const [name, where, lat, lon] = row.split('|');
+  return { name, where, kind: 'area', lat: +lat, lon: +lon, score: 60 };
+});
+export const unnamed = (text: string): Place[] => { const t = text.trim().toLowerCase(); return t.length < 4 ? [] : UNNAMED.filter((p) => p.name.toLowerCase().replace(/^the /, '').startsWith(t.replace(/^the /, ''))); };

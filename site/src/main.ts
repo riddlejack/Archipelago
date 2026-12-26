@@ -18,7 +18,7 @@ import { again as onMap, eyed, type Guess, guesses as places_, question } from '
 import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
-import { landing, type Landing } from './arrive';
+import { landing, unnamed, type Landing } from './arrive';
 import { WET } from './shore';
 import { Makers } from './makers';
 import { ahead, rest } from '../../viewer/src/ahead';
@@ -81,7 +81,7 @@ const finder = new Finder({
   // (a photo is looked for from the town that was typed, not from the one place in it that is finished)
   built: (text) => {
     const t = norm(text);
-    return t.length < 2 || waiting ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
+    return t.length < 2 || waiting ? [] : [...unnamed(text), ...places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }))];
   },
 });
 /** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore; a country's in the middle of nowhere, and one is
@@ -301,7 +301,8 @@ function waits(s: Shot | null): void {
 /** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
 function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess): void {
   const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' }), map = el('button', { type: 'button', class: 'main', disabled: true }, 'Drawing the map');
-  let asked = question(new URL('spot/', location.href).href);
+  // (behind the preview's door nobody's AI could fetch them: the same files from the repository then)
+  let asked = question(/\.workers\.dev$/.test(location.hostname) ? 'https://raw.githubusercontent.com/riddlejack/Archipelago/main/tools/spot/' : new URL('spot/', location.href).href);
   if (named) void closer(named, s.eyed, AbortSignal.timeout(30000)).then(({ picture, words }) => {
     asked = onMap(words);
     // (a drawn map can also be dragged into the chat, or saved)
