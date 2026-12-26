@@ -15,7 +15,7 @@ const PLAIN = 'd8d4c8 b9b6ae 8d9194 55585a 2b2b2d 6a4a36 e6e3dc 7d8f99 2f4a55 7a
 
 /** the word for what is no shop at all among them: the door of the house, its gate, a window with bars (facade.ts, `homely`) */
 export const NO_SHOP = 'home';
-export interface Shop { n: string | null; k: number; c: string; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops */ up?: string[] }
+export interface Shop { n: string | null; k: number; c: string; /** the map knows who has it */ known?: boolean; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops */ up?: string[] }
 /** Shops: those the map names, on the house they are in or at the front nearest to where it puts them; and others where the map knows of few. */
 export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; up: string[]; seed: number; lot: Lot }
@@ -82,10 +82,10 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       // they are; the others are no shops, but the house's own door and a barred window. Krakow had one museum over twenty meters and an empty board beside it)
       let word = !s?.name && !s?.t && roll(f.seed, 60 + q) < (!known ? (plot.old ? 0.72 : 0.96) : row ? 0.42 : 0) ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
       for (let j = 1; word && j < 6 && (word.name === last || held(word.t)); j++) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + j * 1009 + q * 7 + k));
-      const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t ?? (!name && plot.old && e.L > 5 ? NO_SHOP : undefined), pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
+      const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t ?? (!name && plot.old && e.L > 5 && !/^guild/.test(f.h.kit.family) /* (behind a guild's front on the square there is a café or a shop, never a blank wall) */ ? NO_SHOP : undefined), pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
       last = name ?? '';
       if (!s?.name && name && t) keep(t, x, z);
-      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
+      out.push({ ...(s?.name ? { known: true } : {}), n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }
   return out;

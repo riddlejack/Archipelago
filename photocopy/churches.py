@@ -23,6 +23,7 @@ from . import facades as fa
 from . import masses as ms
 from . import ornament as o
 from . import roofs
+from . import storied
 from . import westfront
 from .masses import Mass, flat, gable, hip, shed
 from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
@@ -362,6 +363,10 @@ def _laid_on(j, parts: list) -> list:
 
 def raise_church(j, M, look, rng):
     parts = _aisles(j.tags.get("parts") or [], j.poly.area)
+    if look.spot and look.arch == 3 and (found := storied.pile(parts, look.spot[2])):  # a tower of storeys in stones of their own is built by itself (storied.py)
+        room = found[0][1].buffer(1.2)
+        parts = [({**q, "piled": True} if g.area < 1.05 * found[0][1].area and room.contains(g.centroid) and storied._high(q) > .3 * storied._high(found[-1][0]) else q, g) for q, g in parts]
+        j.tags["storeys"] = storied.storeys(found, j.ground, j.base, j.tags.get("name"), look.spot, j.family.walls[0] if j.family.skin == fa.ASHLAR else None)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     great = bool(parts or look.known) and look.arch == 3 and look.buttress and j.poly.area > 1800
     if great and j.laser is not None:
@@ -385,8 +390,18 @@ def raise_church(j, M, look, rng):
     if not measured:
         _as_seen(j, A, look)
     j.tags["towers"] = [(m.poly.centroid.x, m.poly.centroid.y, math.sqrt(m.poly.area), roofs.principal(m.poly)[0], m.eave, m.peak) for m in A if m.role == "tower"]
+    _timed(A)
     dress(j, M, A, look, rng)
     return max(m.peak for m in A), measured, False
+
+
+def _timed(A) -> None:
+    """Which storey of a tower tells the time: the highest that has room for it (`lower` is on those below)."""
+    towers = sorted((m for m in A if m.role == "tower"), key=lambda m: m.foot)
+    for m in towers:
+        side = math.sqrt(m.poly.area)
+        over = [q for q in towers if q is not m and q.foot > m.foot + 3 and q.poly.centroid.distance(m.poly.centroid) < .3 * side]
+        m.tags = {**m.tags, "lower": any(math.sqrt(q.poly.area) > max(5, .5 * side) and q.eave - q.foot > 1.1 * math.sqrt(q.poly.area) for q in over)}
 
 
 def _storeys(j, A) -> None:
@@ -720,6 +735,10 @@ def dress(j, M, A, look, rng):
                 A = [q for q in A if q is not m]
                 M.__dict__["porch"] = float(t.max() - reach(body).max())
                 break
+    if j.tags.get("storeys"):
+        if near:
+            storied.raise_(j, M, j.tags["storeys"], front, [m for m in A if not m.tags.get("piled")])
+        A = [m for m in A if not near or not m.tags.get("piled")]
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False
     towers = [m for m in A if m.role == "tower"]
@@ -1255,8 +1274,9 @@ def _lace(j, M, m, P, c, side, at=None):
 def tower(j, M, A, m, look, front, rng):
     """A shaft with strings, corner work, openings for the bells and a clock, and its cap."""
     near = j.near
-    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < .5:  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
-        m.poly = m.poly.convex_hull.simplify(.5)
+    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < (.62 if len(m.poly.exterior.coords) > 20 else .5):  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
+        hull, square = m.poly.convex_hull, shapely.oriented_envelope(m.poly)
+        m.poly = square if hull.area > .93 * square.area else hull.simplify(.5)  # (four walls whose corners the piers cut off are four walls: Delft)
     P = ms.corners(m.poly)
     if m.tags.get("stage") and m.tags.get("carries") and look.arch == 3 and near and len(P) != 8 and math.sqrt(m.poly.area) > 5:
         c = m.poly.centroid
@@ -1281,7 +1301,7 @@ def tower(j, M, A, m, look, front, rng):
         P, round_ = np.array([c + r * np.array([math.cos(t0 + i * math.pi / 4), math.sin(t0 + i * math.pi / 4)]) for i in range(8)]), False
         turn = lambda q: float(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - q[:, 1] * np.roll(q[:, 0], -1)))
         P = P if turn(P) * turn(ms.corners(m.poly)) > 0 else P[::-1]
-    others = [q for q in A if q is not m and q.role not in ("column", "pole", "tower") and q.poly.distance(shapely.Point(c)) < side]
+    others = [q for q in A if q is not m and q.role not in ("column", "pole", "tower") and q.poly.distance(shapely.Point(c)) < side and not (m.foot > ground + 20 and q.poly.area < .1 * m.poly.area)]
     clear = max([m.foot, ground] + [q.peak for q in others if q.peak < y1 and not (q.role == "deck" and q.foot > m.foot + 1)])  # where it leaves the roofs behind
     k = TRIM if look.white else BLANK
     if not m.cap and m.kind != roofs.FLAT:  # the map gave it a plain roof of its own
@@ -1299,6 +1319,9 @@ def tower(j, M, A, m, look, front, rng):
         P = q
         S = []
     # the stage where the bells hang
+    tells = look.clock and side > 2.3 and m.cap != "needle" and not m.tags.get("lower") and near
+    dial = .4 * side if tells and look.arch == 3 and len(P) == 8 and not round_ and m.foot > ground + 20 and y1 - m.foot > 1.3 * side else 0.0  # over the bells, where a storey leaves room for it
+    y1 -= dial
     bell = float(np.clip(side * 1.15, 2.2, max(2.3, min(0.34 * H, y1 - clear, .85 * (y1 - m.foot))))) if y1 - clear > 2.2 else 0
     if look.arch == 3 and len(P) == 8 and not round_:
         bell = min(bell, .8 * side)
@@ -1361,15 +1384,15 @@ def tower(j, M, A, m, look, front, rng):
         gap = y1 - bell - max(clear if inside or clear >= ground + first else ground + 5, ground + 5)
         for i in range(int(min(3, gap // 4.5))):
             o.opening(M, a, d, L / 2, min(0.7, L * 0.14), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))) + 1.5, look.arch, frame=0.1)
-        below = any(q is not m and q.role == "tower" and q.eave < m.foot + 3 and q.eave - q.foot > 12 and q.poly.centroid.distance(m.poly.centroid) < .4 * side for q in A)  # (Delft's great tower told the time three times over, storey by storey)
-        if look.clock and side > 2.3 and m.cap != "needle" and not below and not any(q is not m and q.role == "tower" and q.peak > m.peak + 4 and q.foot < m.eave - 3 for q in A):  # (one clock is enough: on the tallest)
-            r = side * 0.2
-            y = y1 - bell - r * 1.35
+        below = any(q is not m and q.role == "tower" and q.eave < m.foot + 3 and q.eave - q.foot > 12 and not q.tags.get("lower") and q.poly.centroid.distance(m.poly.centroid) < .4 * side for q in A)  # (Delft's great tower told the time three times over, storey by storey)
+        if tells and not below and not any(q is not m and q.role == "tower" and q.peak > m.peak + 4 and q.foot < m.eave - 3 for q in A):  # (one clock is enough: on the tallest)
+            r = min(side * 0.2, 0.4 * faces[0][2]) if len(P) == 8 else side * 0.2
+            y = y1 + dial * .48 if dial else y1 - bell - r * 1.35
             for a, d, L in faces:
                 if len(P) == 8 and abs(np.dot(o.out(d), front)) < .95 and abs(np.dot(o.out(d), (front[1], -front[0]))) < .95:
                     continue  # (four of its eight faces have one)
                 if y - r > (clear if not np.dot(o.out(d), front) > 0.9 else ground + 4):
-                    o.clock(M, o.at(a, d, L / 2, 0.02), d, y, r)
+                    o.clock(M, o.at(a, d, L / 2, 0.02), d, y, r, dark=look.dark)
     cap(j, M, m, P, c, look, front, True)
 
 
@@ -1470,6 +1493,8 @@ def cap(j, M, m, P, c, look, front, near):
                 _coping(M, ms.Side(tuple(a), tuple(dd), side, y, y, y + g, False, 0, 0), 0.10, 0.16)
     elif kind in ("broach", "spire", "steeple", "needle", "helm"):
         base = y
+        inset = look.arch == 3 and n == 8 and side > 5 and y > j.ground + 30 and h > 1.6 * side  # the spire of a great tower stands in from its last storey, behind a rail with pinnacles (Delft)
+        kind = "spire" if inset else kind
         w = side / 2
         if kind == "steeple":  # the New England way: a box, an open stage for the bell, a small drum, a needle
             t = h * 0.24
@@ -1500,7 +1525,7 @@ def cap(j, M, m, P, c, look, front, near):
             if near:
                 for p in P:
                     o.pinnacle(M, p + (c - p) * 0.09, d, side * 0.13, y, side * 0.75)
-            q = o.ngon(c, w * 0.94, 8, math.atan2(d[1], d[0]) + math.pi / 8)
+            q = P + (c - P) * .27 if inset else o.ngon(c, w * 0.94, 8, math.atan2(d[1], d[0]) + math.pi / 8)
         else:
             q = q8 if n == 4 else P
             if n == 4:  # half pyramids fill the square's corners

@@ -17,7 +17,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import facades as fa
-from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, road_tables, squares, stairs, suburb, surface
+from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, rampart, road_tables, squares, stairs, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
@@ -189,7 +189,7 @@ MAPPED = {**LAID, "brick": BLOCKS, "herringbone": HERRING, **dict.fromkeys(("mar
 
 def laid_in(w) -> list[str | None]:
     """For each kind of pavement, the library's material it is drawn in; None for those not met here."""
-    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | (set(np.unique(w.data["squares"][0][:, 5]).astype(int)) if w.data.get("squares") else set()) | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
+    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | {q[0] for b in w.data.get("bridges") or [] if (q := on_deck(w, b))} | (set(np.unique(w.data["squares"][0][:, 5]).astype(int)) if w.data.get("squares") else set()) | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
     own = {BLOCKS: "pave-block-concrete"} | OWN.get(cc, {})
     if cc == "VA" or w.place.get("rc") == "IT-62":
         own[SETTS] = "pave-sampietrini"
@@ -209,6 +209,40 @@ def said_to_be(said: str, h: Habit) -> int:
 def _hue(h: Habit, laid: int) -> tuple | None:
     """The colour of small stones, where they have their own."""
     return (h.cobble or _GREYISH) if laid == COBBLES else (h.sett or GREY) if laid == ROWS else h.sett if laid == SETTS else None
+
+
+def on_deck(w, b) -> tuple | None:
+    """What a bridge's carriageway is laid with where that is stones, and of what colour: a street of setts does not turn to tar over the river."""
+    if b.road is None or b.rail or b.more.get("aloft") or b.more.get("floor") or b.more.get("prom") or b.kind in ("boardwalk", "timber", "rope", "covered") or b.length < 3:
+        return None
+    said, h = b.more.get("laid") or b.tags.get("surface"), habit(w)
+    if said not in LAID or said == "concrete_plates":
+        return None
+    kind = said_to_be(said, h)
+    return kind, BRICK if said == "bricks" else _hue(h, kind) or (GREY if kind in (SETTS, ROWS) else town(w, h))
+
+
+def decked(w, first: int) -> tuple[np.ndarray, list]:
+    """The same as rows of points and runs, as `joints` leaves those of a street of stones; but how high it lies is told from the world's zero and not from the ground, which is the river's bed there.
+    `first`: how many points come before."""
+    P, runs, h = [], [], habit(w)
+    for b in w.data.get("bridges") or []:
+        if (laid := on_deck(w, b)) is None:
+            continue
+        n = max(5, round(b.length / .8) + 1)
+        s = np.linspace(0, b.length, n)
+        wide = np.broadcast_to(np.asarray(b.wide(s), float), n)
+        lo, hi = np.maximum(b.road[0], -wide + .2), np.minimum(b.road[1], wide - .2)
+        if (hi - lo).min() < 1:
+            continue
+        a, z = b.at(s, lo), b.at(s, hi)
+        out = (z - a) / np.hypot(*(z - a).T)[:, None]
+        along = np.gradient(b.at(s), axis=0)
+        skew = (out * along).sum(1) / np.maximum(np.hypot(*along.T), 1e-6)
+        P.append(np.column_stack([a, out, np.hypot(*(z - a).T), b.deck(s) + .016, s, np.ones(n), np.full(n, ACROSS), skew, np.zeros(n), np.zeros(n)]))
+        runs.append([first, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(float(abs(b.c[0, 0]) * .37 % 1), 3), 0, 1])
+        first += n
+    return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 12), np.float32)), runs
 
 
 def _pick(options, u):
@@ -803,6 +837,11 @@ def painted(w, plan: Plan) -> None:
     w.data["kerbs"] = np.column_stack([k, code]).astype(np.float32)
 
 
+def _share(s, said: str) -> float:
+    """How much of a street the map says this of."""
+    return sum((1 if b[1] is None else b[1]) - (b[0] or 0) for r in s.props.get("road_surface") or [] if r.get("value") == said for b in [r.get("between") or (0, 1)])
+
+
 def unkerbed(w, plan: Plan) -> list[tuple]:
     """The streets with no kerb that are laid from wall to wall, and with what: those for walking, and the narrow lanes of old towns."""
     h = habit(w)
@@ -813,7 +852,7 @@ def unkerbed(w, plan: Plan) -> list[tuple]:
         if s.props.get("subtype") != "road" or s.geom.geom_type != "LineString" or s.geom.length < 6 or surface.raised(s) or s.props.get("country"):
             continue
         said, narrow = tags(s), c in ("residential", "unclassified", "living_street", "service", "tertiary", "secondary") and surface.width_of(s) < 6.5
-        stones = next((said_to_be(v, h) for v in sorted(said) if v in LAID), None)
+        stones = next((said_to_be(v, h) for v in sorted(said, key=lambda v: (-_share(s, v), v)) if v in LAID), None)  # (of two kinds on one street, what most of it has)
         if stones is not None and h.setts == COBBLES and all(r.get("guessed") for r in s.props["road_surface"]):
             stones = COBBLES
         if c == "pedestrian" and not said & LOOSE or narrow and s not in plan.kerbed and not said & LOOSE:
@@ -1186,9 +1225,10 @@ def _pits(w, plan: Plan, across: float = 7.0, deep: float = 1.2, most: float = 1
     if not (hole & on).any():
         return
     walked = {id(q) for q in plan.kerbed}
+    room = (g.cx - g.half - 9, g.cz - g.half - 9, g.cx + g.half + 9, g.cz + g.half + 9)  # (not every shore of a sea that is broader than this)
     keep = [(q.geom.buffer(max(surface.width_of(q) / 2, 1.3) + 1.5), 1) for q in near.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q) and
             (q.props.get("class") == "steps" or q.props.get("class") in surface.CARRIAGE and id(q) not in walked)]
-    keep += [(q.geom.buffer(2), 1) for q in near.get("building", []) if not q.props.get("is_underground")] + [(q.geom.buffer(3), 1) for q in near.get("water", [])]
+    keep += [(q.geom.buffer(2), 1) for q in near.get("building", []) if not q.props.get("is_underground")] + [(shapely.make_valid(surface.cut(q.geom, *room)).buffer(3), 1) for q in near.get("water", [])]
     held = surface.rasterize(keep, g) > 0 if keep else np.zeros(y.shape, bool)
     wet = (w.data.get("wet") or {}).get(0)
     if wet is not None:
@@ -1352,6 +1392,8 @@ def _beyond(w, x: np.ndarray, z: np.ndarray, to: np.ndarray, far: np.ndarray, ow
     return out
 
 
+OVER = 3.0  # metres between the heights of two streets at one spot of the map, from which on one runs over the other: they do not meet
+APART = 1.5  # and between two that run side by side: one lies above the other along a wall (a lane on a quay by the Eiffel Tower sank to the road into the tunnel beside it, by up to five metres)
 MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that comes into it still leans as that climbs, and what of that is its pavement
 
 
@@ -1406,7 +1448,7 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
         for i, found in enumerate(tree.query_ball_point(p, 1.3)):
             for e in found:
                 a, k = which[e]
-                if a == b:
+                if a == b or abs(up[a][k] - up[b][i]) > OVER:
                     continue
                 d, was = math.dist(p[i], laid[a][0][k]), last.get(a)
                 if was and i - was[0] < 9:
@@ -1462,15 +1504,19 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
             on = np.where(tip, np.abs(off), d) <= half + (WALKED + MOUTH) / 2
             on &= ~tip | (np.abs(past) <= 1)
             for e in (-1, 1):
-                j, more = i, None
-                while 0 <= j < n and on[j]:
-                    more = high[j] - up[b][j]
-                    if j != i or e > 0:
-                        total[j] += more * 50
-                        share[j] += 50
+                j, mouth = i, (half + MOUTH) / step[b]
+                while 0 <= j < n and on[j] and (abs(high[j] - up[b][j]) <= APART or abs(j - i) <= mouth):
                     j += e
-                if more is None:
+                if 0 <= j < n and on[j]:  # they run on side by side, but on two levels: it is let go where they begin to part
+                    while abs(j - i) > mouth and abs(high[j - e] - up[b][j - e]) > APART / 3:
+                        j -= e
+                if j == i:
                     continue
+                along = np.arange(i, j, e)
+                more = high[j - e] - up[b][j - e]
+                along = along if e > 0 else along[1:]
+                total[along] += (high[along] - up[b][along]) * 50
+                share[along] += 50
                 far = min(40, max(8, abs(more) / RAMP))
                 rest = np.arange(j, n if e > 0 else -1, e)[:int(far / step[b]) + 1]
                 f = _ease((np.arange(len(rest)) + 1) * step[b] / far)
@@ -1483,7 +1529,7 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
         for b, those in enumerate(meets):
             for i, a, k, _ in those if drives[b] else ():
                 more = up[a][k] - up[b][i]
-                if a < b or not .05 <= abs(more) <= 1.5 or _might(*laid[b][3:]) < laid[a][3] - .8 or _might(*laid[a][3:]) < laid[b][3] - .8:
+                if a < b or not .05 <= abs(more) <= APART or _might(*laid[b][3:]) < laid[a][3] - .8 or _might(*laid[a][3:]) < laid[b][3] - .8:
                     continue
                 far = min(40, max(8, abs(more) / 2 / RAMP))
                 for q, at, by in ((a, k, -more / 2), (b, i, more / 2)):
@@ -1737,8 +1783,37 @@ def trodden(w) -> list[tuple]:
             and not s.props.get("country") and not surface.raised(s) and s.geom.geom_type == "LineString" and s.geom.length > 2]
 
 
+def from_orbit(w, found: list) -> None:
+    """The colour of the great open places as the satellite measured it, instead of what the country's are like: Delft's market is gray, though the Dutch lay red bricks,
+    and Siena's is brick. A dot of its picture is ten metres wide, so only what lies well clear of the houses counts, no lawn or crown, and of the rest
+    the lighter half, for the other lies in some house's shade."""
+    w.data["seen_stone"], w.data["town_stone"] = [], None
+    sat, g = (w.data.get("sats") or [None])[0], w.grids[0]
+    if sat is None or not found:
+        return
+    n = sat.shape[0]
+    for q in getattr(p := shapely.union_all([shapely.make_valid(q).buffer(.4) for q in found]), "geoms", [p]):
+        core = q.buffer(-5)
+        if core.area < 400:
+            continue
+        on = surface.rasterize([(core, 1)], replace(g, n=n)) > 0
+        c = sat[on].astype(float)
+        c = c[(c[:, 1] < 1.04 * c[:, 0]) & (c.sum(1) > .2)]
+        if len(c) * (2 * g.half / n) ** 2 < max(400, .4 * core.area):
+            continue
+        light = c.sum(1)
+        w.data["seen_stone"].append((q, tuple(float(v) for v in np.clip(np.median(c[light >= np.median(light)], 0), .04, .55))))
+    much = [q.area for q, _ in w.data["seen_stone"]]
+    if sum(much) > 1500:
+        w.data["town_stone"] = tuple(float(v) for v in np.average([c for _, c in w.data["seen_stone"]], axis=0, weights=much))
+    if much:
+        w.note("colour of the squares", "surveyed", "Sentinel-2", f"{len(much)} wide enough for the satellite to see their stones")
+
+
 def town(w, h: Habit) -> tuple:
     """The colour of the stone that streets and squares for walking are laid with: a town buys it from one quarry, and a seam between two grays down the middle of a square is nobody's."""
+    if w.data.get("town_stone"):
+        return w.data["town_stone"]
     at = getattr(w, "frame", None)
     return h.tint[int((abs(at.lat) * 61.7 + abs(at.lon) * 37.3) % 1 * len(h.tint))] if at is not None else h.tint[0]
 
@@ -1759,8 +1834,13 @@ def _stone(w, plan: Plan | None = None):
                 return c
         if court is not None and court.contains(shapely.Point(x, z)):
             return OLD_BRICK
-        if laid in (BLOCKS, HERRING) and (blocks or ours):
-            return blocks or BRICK
+        if laid in (BLOCKS, HERRING) and blocks:
+            return blocks
+        for g, c in w.data.get("seen_stone") or ():
+            if g.contains(shapely.Point(x, z)):
+                return c
+        if laid in (BLOCKS, HERRING) and ours:
+            return BRICK
         return _hue(h, laid) or (h.slab if laid == SLABS and h.slab else town(w, h))
     small = w.place.get("cc") in surface.SMALL_STONES
     ours = w.place.get("cc") in STREET  # where the picture from the air tells brick from all else
@@ -2050,6 +2130,7 @@ def lay(w) -> None:
     if w.data.get("bridges"):  # the street comes up to the deck, and goes no farther
         bridges.dig(w, w.data["bridges"])
         joins.lay(w)
+        rampart.lay(w)
     ledge.lay(w, before)
     _unheld(w)
     embank.sharp(w)  # (the fine edge of a wall was reckoned from the ground as it was before: a kerb climbed it by half a man's height)
@@ -2066,6 +2147,7 @@ def lay(w) -> None:
     if found and runs:
         edge = shapely.union_all([shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * np.maximum(k[:, 4:5] - .06, .1))[::-1]])).buffer(0) for k in (points[r[0]:r[0] + r[1]].astype(float) for r in runs)])
         found = [(p, k) for g, k in found for q in [g.difference(edge)] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 4]
+    from_orbit(w, [g for g, _ in found])
     if lots := squares.aprons(w, plan):
         found = [(g, CONCRETE) for g in lots] + [(p, k) for g, k in found for p in getattr(g.difference(shapely.union_all(lots)), "geoms", [g.difference(shapely.union_all(lots))]) if p.geom_type == "Polygon" and p.area > 6]
     if banks := ledges(w):

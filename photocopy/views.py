@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, ghats, greatwall, islet, landmarks, marvels, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, waterlane, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, ghats, greatwall, islet, landmarks, marketview, marvels, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, waterlane, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -1775,6 +1775,10 @@ def _found(w, reach: float, many: int) -> list[dict]:
     for v, x, z, yaw, up, _, name in waterlane.views(w, reach, lambda x, z: _open(w, x, z, by=1.2)):
         laned.add((x, z))
         rows.append((v - (0 if w.look is None else 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))), x, z, yaw, 0.0, up, (name,)))
+    for v, x, z, yaw, up, _, name in marketview.views(w, reach, lambda x, z: _open(w, x, z, by=1.5)):
+        # (what a town is known by goes first where it stands on the square: Brussels' town hall, Delft's church)
+        held = any(r[0] > 4.8 and isinstance(r[6], tuple) and (r[1], r[2]) not in laned and math.hypot(r[1] - x, r[2] - z) < 70 for r in rows)
+        rows.append((v - .9 * held - (0 if w.look is None else 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))), x, z, yaw, 0.0, up, (name,)))
     hung = {(r[1], r[2]) for r in hung} | {(r[1], r[2]) for r in gorges if (r[1], r[2]) in framed}
     rows.sort(key=lambda r: -r[0])
     out, names, sails = [], set(), set()

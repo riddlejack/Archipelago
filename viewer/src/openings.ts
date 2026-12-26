@@ -128,6 +128,9 @@ export function shutBy(doc: WorldDoc): number {
   return hour >= 21 || hour < 7 ? share + (south ? 0.25 : 0.15) : share;
 }
 
+/** Where somebody stands when the world opens, and how far round there no shop is shut: a blank steel shutter filled a quarter of the first picture of Kraków. */
+export function greeted(doc: Pick<WorldDoc, 'views'>): [x: number, z: number, r: number] { const v = doc.views?.[0]; return v ? [v.x, v.z, 17] : [0, 0, -1]; }
+
 /** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; (In America New York has them, a Main Street has none.) And how many of the rollers somebody has written on: in towns that
  *  hang geraniums out, in India, most of Africa and the Arab world hardly one;
  *  how many shutters are closed; and how many shops are shut once it is dark: hardly any round a square of lit boards, which lives by its evenings. */
@@ -142,9 +145,9 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
 /** What the fronts of shops are, as shares of a street: open to the street over a counter, with no glass; an opening in a wall of plaster or stone, no wider than it has
  *  to be; a wooden window of many small panes; glazed doors that slide past each other. The rest is plate glass from pier to pier, as in America. */
 export function fronts(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
-  // (in a famous old center nobody may break its walls open for plate glass)
+  // (in a famous old center a joiner has built most shops a front from pier to pier, long ago or in that manner; the others have a framed opening in the wall. Troyes, Lucca)
   const told = usually(doc);
-  return doc.old && told[1] > 0.3 ? [told[0], Math.min(0.9, told[1] + 0.15), told[2], 0] : told;
+  return doc.old ? [told[0], told[1] * 0.7, told[2], 0] : told;
 }
 function usually(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
   const cc = (doc.place.cc ?? '').toUpperCase(), of = (list: string): boolean => cc.length === 2 && list.includes(cc);

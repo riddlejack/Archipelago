@@ -368,6 +368,7 @@ def find(w) -> None:
             return
         s, p, n, half = q
         b = Bridge(s, p, n, half, np.zeros(len(s)), np.zeros(len(s)), None, name, {k: v for k, v in tags.items() if k != "level"}, outline=poly)  # (the map's own `level` is a word; ours, below, is a number)
+        laid: dict[str, float] = {}
         for f in members:
             m = np.asarray(f.geom.segmentize(4).coords)[:, :2]
             i = np.argmin(((m[:, None] - p[None]) ** 2).sum(-1), 1)
@@ -377,7 +378,13 @@ def find(w) -> None:
             train = f.props.get("subtype") == "rail"
             b.lines.append((float(np.median(v)), 3.2 if train else surface.width_of(f), "rail" if train else f.props.get("class"), way * surface.one_way(f), f.geom.length))
             b.tags["level"] = max(b.tags.get("level", 0), _level(f))
+            for r in f.props.get("road_surface") or []:
+                if r.get("value") and not r.get("guessed") and f.props.get("class") in surface.CARRIAGE:
+                    a, z = r.get("between") or (0, 1)
+                    laid[r["value"]] = laid.get(r["value"], 0) + f.geom.length * ((1 if z is None else z) - (a or 0))
             b.name = b.name or (f.name if f.props.get("class") in surface.CARRIAGE else None)
+        if laid:
+            b.more["laid"] = max(laid, key=laid.get)  # what cars drive on there, by the map
         if any(f.props.get("rest") for f in members):
             b.more["rest"] = True  # the road goes on from its ends as a bridge
         for _, nm, t in others:
@@ -605,6 +612,8 @@ def lay(w) -> None:
         refuges.tell(w, b)
         b.kind, b.more = _kind(b, where, b.more)
         b.more.pop("leads", None)
+        if where == "low" and b.kind == "arch" and not b.more.get("stone") and (b.tags.get("material") in ("stone", "granite", "limestone", "sandstone") or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
+            b.more["stone"] = "#aaa292"  # Belgium's towns built theirs of the Meuse's and Euville's limestone from the railways on (St Michael's in Ghent); an older one, and any of Holland's, is of brick
         _stand(w, b)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
         if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):
@@ -1068,16 +1077,18 @@ def _approach(w, b, more: float, least: float, ends) -> float:
     if below.any():
         s = b.s[cKDTree(b.c).query(q[below])[1]]
         high[below] = np.minimum(high[below], np.maximum(high[below].max() - np.maximum(np.minimum(s, b.length - s) - min(4, .1 * b.length), 0) / 1.2, 0))
-    field = w.data.setdefault("_up", np.zeros_like(y))
+    field, road = w.data.setdefault("_up", (np.zeros_like(y), np.zeros(y.shape, bool)))
     field[m] = np.maximum(field[m], high)
+    road[m] |= np.where(ok, d - half[keep][k], 9).min(1) <= 1.6
     return up
 
 
 def _raised(w, B) -> None:
     """The ground, once every bridge has asked for its banks, and the ends of those that another one's bank reaches."""
-    field, g = w.data.pop("_up", None), w.grids[0]
-    if field is None:
+    had, g = w.data.pop("_up", None), w.grids[0]
+    if had is None:
         return
+    field = had[0]
     for b in B:
         out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
         want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
@@ -1089,6 +1100,7 @@ def _raised(w, B) -> None:
             b.y = b.y + more[0] * (1 - u) + more[1] * u
         b.more.pop("up", None)
     w.ground[0] = (w.ground[0] + field).astype(w.ground[0].dtype)
+    w.data["ramps"] = had  # between houses their sides are walls: rampart.py
 
 
 def _over_the_street(b, need, thick) -> None:

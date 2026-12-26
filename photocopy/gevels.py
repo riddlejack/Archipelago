@@ -16,6 +16,7 @@ STONE = .11  # the coping on it
 # how many of a family's street gables are built up, and what they end in
 HABITS = {
     "canal house": (.95, {"neck": 4, "bell": 3.5, "spout": 2, "step": 1.5}),
+    "dutch town house": (.92, {"step": 3, "neck": 2.5, "spout": 2.5, "bell": 2}),
     "flemish house": (.85, {"step": 5, "spout": 2, "bell": 1.5, "neck": .5}),
     "town of the middle": (.30, {"bell": 3, "spout": 2, "step": 2}),
 }
@@ -36,7 +37,7 @@ def wanted(j, ts, ys, L: float, front: bool, rng) -> str:
         return ""
     names, w = zip(*habit[1].items())
     kind = str(rng.choice(names, p=np.array(w) / sum(w)))
-    return "step" if kind == "neck" and L > 8.5 else kind
+    return "step" if L > {"neck": 8.5, "bell": 7.5}.get(kind, 99) else kind  # (a bell five windows wide is a barn's)
 
 
 def side(kind: str, H: float, e: float, r: float) -> list[tuple[float, float]]:

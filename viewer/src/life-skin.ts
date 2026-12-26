@@ -322,10 +322,10 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.M
     const e1 = vec2(cos(th), sin(th)).mul(B.x).toVar(), e2 = vec2(cos(B.z.sub(th)), sin(B.z.sub(th))).mul(B.y).toVar(), e3 = vec2(cos(p3), sin(p3)).mul(a3).toVar(), quarter = (q: N) => vec2(q.y.negate(), q.x);
     const go = quarter(e1).sub(quarter(e2)).add(quarter(e3).mul(3)).mul(B.w).toVar(), pull = e1.add(e2).add(e3.mul(9)).mul(B.w).mul(B.w).negate().toVar();
     const pace = max(length(go), 0.001).toVar(), way = go.div(pace).toVar(), beside = vec2(way.y.negate(), way.x).toVar();
-    // each keeps its own loose place in the flock; a large bird on broad wings swings about less and never tips up on one
+    // each keeps its own loose place in the flock; a large bird on broad wings swings about less and never tips up on one, and only the swifts and swallows lean over by more than 35 degrees
     const heavy = smoothstep(0.45, 0.8, S).toVar(), nu = abs(B.w).mul(mix(4.3, 1.5, heavy)).add(0.08).toVar(), wide = min(pace.mul(0.22), 3.2).mul(flies).toVar(), q1 = clock.mul(nu).add(seed.mul(37)).toVar(), wob = sin(q1).mul(wide).toVar();
     const still = vec2(cos(B.z), sin(B.z)), head = normalize(mix(way.mul(pace).add(beside.mul(cos(q1).mul(wide).mul(nu))), still, stands)).toVar();
-    const lateral = dot(beside, pull).sub(sin(q1).mul(wide).mul(nu).mul(nu)), most = mix(1.05, 0.55, heavy), roll = clamp(atan(lateral.div(9.8)), most.negate(), most).mul(flies).toVar();
+    const lateral = dot(beside, pull).sub(sin(q1).mul(wide).mul(nu).mul(nu)), most = mix(mix(float(1.05), float(0.62), smoothstep(0.18, 0.32, S)), float(0.5), heavy), roll = clamp(atan(lateral.div(9.8)), most.negate(), most).mul(flies).toVar();
     const at = A.xz.add(mix(e1.add(e2).add(e3), vec2(0), stands)).add(beside.mul(C.y.add(wob)).mul(oneMinus(stands))).toVar();
 
     // wingbeats come in bouts, more or fewer by kind
@@ -445,7 +445,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
             }
             on.assign(smoothstep(0.05, 0.13, d2.sub(d1)).mul(smoothstep(0.30, 0.48, P.y)));
           }).ElseIf(kind.lessThan(6.5), () => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); })
-          .ElseIf(kind.greaterThan(8.5), () => { other.assign(col.mul(0.42)); on.assign(smoothstep(-0.5, 0.9, sin(t.mul(12.5664).add(hair.mul(2)))).mul(0.62).mul(mix(float(0.35), float(1), smoothstep(0.42, 0.62, P.y)))); }); // a tabby's, soft-edged and of its own coat's color, faint on the belly
+          .ElseIf(kind.greaterThan(8.5), () => { other.assign(col.mul(0.42)); on.assign(smoothstep(0.0, 1.0, sin(t.mul(8.6).add(mid.mul(3.2)).add(hair.mul(1.6)))).mul(0.62).mul(smoothstep(0.38, 0.62, big.mul(0.5).add(hair.mul(0.5))).mul(0.65).add(0.35)).mul(mix(float(0.35), float(1), smoothstep(0.42, 0.62, P.y)))); }); // a tabby's: soft-edged, of its own coat's color, uneven and broken, faint on the belly
       });
       col.assign(mix(col, other.mul(hair.mul(0.5).add(0.75)), on));
       // wool: each sheep greyer or whiter than the next, each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind

@@ -12,6 +12,8 @@ import { told, turn, within, type Shape } from './plot';
 
 /** what a place is to the street: a shop by kind (facades.py's numbers), an office that may have a window (9), a public house with its name on it (10), or nothing one sees (-1) */
 export const OFFICE = 9, PUBLIC = 10;
+/** a cupboard for parcels, inside a shop of another name */
+const LOCKER = /\b(lockers?|vinted go|packstation|paczkomat|inpost|amazon hub|pickup point|afhaalpunt|pakketautomaat)\b/i;
 
 /** by the word for its kind, the finest there is first. The first line that fits wins. */
 const KINDS: [number, RegExp][] = [
@@ -54,6 +56,8 @@ const streetWords = (s: string): string[] => loose(s).split(' ').map((w) => SHOR
 /** The words of a street that tell it from another one; all of them where none would be left. */
 function core(words: string[]): string[] { const c = words.filter((w) => !WAYS.test(w)); return c.length ? c : words; }
 
+/** What stands on a square for three weeks of the year, or has a tower instead of a shop window, though a map has it as a gallery or a place for music: "Prague Easter Market" stood over the door of a kiosk, beside "Old City Hall". */
+const NO_SHOP = /\b(easter|christmas|xmas|flea|farmers'?|weekly) market\b|(weihnachts|oster|floh|wochen)markt|march(é|e) (de no(ë|e)l|aux puces)|mercat(o|ini?) di natale|mercad(o|illo) de navidad|jarmar(k|ek)|^((the|old|new|altes|neues|stary|nowy|star(á|a)|nov(á|a)|starom(ě|e)stsk(á|a)) )?((city|town) hall|rathaus|ratusz|radnice|h(ô|o)tel de ville|stadhuis|ayuntamiento|municipio)( .{0,14})?$/iu;
 /** companies' ends, and what no board says */
 const FORM = /\b(inc|incorporated|llc|l l c|ltd|limited|corp|corporation|pvt|gmbh|mbh|ug|ohg|kg|gbr|e k|sarl|sas|sasu|eurl|sci|bv|b v|vof|v o f|nv|sp z o o|spolka|ltda|eireli|me|epp|s a|srl|llp|plc|co)\.?$/i;
 /** How alike two names are to whoever stands before the shop: the same words but for what kind of shop it is. */
@@ -177,8 +181,9 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const { props: q } = s, [x, z] = s.p[0], name = untranslated(cc, String(q['@name'] ?? '').replace(/\s+/g, ' ').trim()), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
     if (Math.max(Math.abs(x), Math.abs(z)) > reach || !name || name.length > 60 || conf < 0.3) continue;
     if (/closed/.test(status)) { shut.push({ heard: heard(name), x, z }); continue; }
-    if (GONE.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
+    if (GONE.test(name) || LOCKER.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
     const taxon = told<{ primary?: string; hierarchy?: string[] }>(q, 'taxonomy'), word = (taxon?.primary ?? String(q.basic_category ?? q.category ?? '')).toLowerCase(), kind = kindOf(word, [...(taxon?.hierarchy ?? []), String(q.basic_category ?? '')].reverse().join('>').toLowerCase());
+    if (kind !== PUBLIC && NO_SHOP.test(name)) continue;
     const from = (told<{ dataset?: string }[]>(q, 'sources') ?? []).map((v) => String(v.dataset)), register = from.some((v) => v === 'BrightQuery') && !from.some((v) => /meta|Foursquare|Microsoft|AllThePlaces|Uberall/.test(v));
     // (what only a register of firms knows is a firm's name, at times its owner's, at the address it was registered at)
     if (register && (FORM.test(loose(name)) || conf < 0.6)) continue;
@@ -199,7 +204,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const { props: q } = s, [x, z] = s.p[0], shop = q.shop ? String(q.shop) : '', other = String(q.amenity ?? q.tourism ?? q.office ?? ''), name = String(q.name ?? '').trim();
     if (Math.max(Math.abs(x), Math.abs(z)) > reach || !name || name.length > 60 || GONE.test(name)) continue;
     const kind = shop ? (OF_SHOPS.find(([, w]) => w.test(shop)) ?? [7])[0] : AMENITY[other] ?? -1;
-    if (kind < 0) continue;
+    if (kind < 0 || (kind !== PUBLIC && NO_SHOP.test(name))) continue;
     if (kind < 9) met++;
     const word = SAID[shop] ?? (shop || other), house = houseAt(x, z, 5);
     if (kind === PUBLIC) names.push({ name, word, x, z, house });

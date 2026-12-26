@@ -9,7 +9,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
   /** an old town: one stone for its streets, squares and yards alike */ one?: boolean; /** the map tells its slabs from its setts */ told?: boolean; /** where yards are tarred or cemented over whenever somebody has the money, and dusty all year */ rough?: boolean;
-  foot: [number, number][]; shared: number; /** what a street of stones between kerbs is laid with, and what the map calls setts */ setts: number; hewn?: number; sett: number[] | null; /** the color of stones as they were found */ cobble?: number[] | null; ramps: number; mat: number; guide: number;
+  foot: [number, number][]; shared: number; /** what a street of stones between kerbs is laid with, and what the map calls setts */ setts: number; hewn?: number; /** the color of bricks on edge, where a town is laid with them from wall to wall */ brick?: number[]; /** its broad old streets have a lane of setts between walks of slabs */ carts?: boolean; sett: number[] | null; /** the color of stones as they were found */ cobble?: number[] | null; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
 export const habit = (kit: Kit): Habit => (kit.paving as { habit?: Habit } | null)?.habit ?? PLAIN;
@@ -526,6 +526,7 @@ function pinches(p: ConstructorParameters<typeof Line>[0], houses: Houses): [num
 function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<string, number>, city: boolean): number {
   const lane = r.country && ['residential', 'unclassified', 'living_street'].includes(r.cls);
   let w = own > 0 ? Math.min(own, 40) : WIDTH[r.cls] ?? 4;
+  if (r.cls === 'track') return Math.min(w, 6); // (a wider one is the strip of land kept for it)
   if (!CARRIAGE.has(r.cls)) return w;
   const usual: Record<string, number> = { ...open, trunk: (open.primary ?? 7) + 0.5 };
   if (!own) {
