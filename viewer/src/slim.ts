@@ -260,6 +260,8 @@ export function slim(renderer: THREE.WebGPURenderer): void {
   const soft = /swiftshader|llvmpipe|software/i.test(`${device.adapterInfo?.architecture} ${device.adapterInfo?.description}`);
   const how = q.get('slim') ?? (soft ? 'off' : PHONE ? 'half' : device.features.has('texture-compression-bc') ? 'pack' : 'off');
   if (how !== 'half' && how !== 'pack') return;
+  /** how often each was filled anew: what changes again and again, as the telephone on a rider's handlebar does several times a second, is left as it comes */
+  const anew = new WeakMap<THREE.Texture, number>();
   const plain = new WeakMap<THREE.Texture, N>(), able = (t: N): boolean => {
     const { width: w, height: h } = b.get(t).texture ?? {};
     return !!w && t.format === THREE.RGBAFormat && t.type === THREE.UnsignedByteType && (!t.isRenderTargetTexture || t === done) && !t.isStorageTexture && !t.isFramebufferTexture && !t.isCubeTexture && !t.isData3DTexture && !t.isVideoTexture
@@ -314,7 +316,7 @@ export function slim(renderer: THREE.WebGPURenderer): void {
     (renderer as N)._textures.get(t).generation = -++n;
   };
   const slimmer = (t: N): void => {
-    if (!able(t)) return;
+    if (!able(t) || (anew.get(t) ?? 0) > 2) return;
     const d = b.get(t), from = d.texture, desc = d.textureDescriptorGPU;
     if (how === 'half') swap(t, halve(from, desc));
     else {
@@ -336,7 +338,7 @@ export function slim(renderer: THREE.WebGPURenderer): void {
   b.updateTexture = function (t: N, o: N) {
     const d = plain.get(t);
     // it is filled anew: that wants the whole of it again
-    if (d) { const old = b.get(t).texture; plain.delete(t); swap(t, device.createTexture(d)); setTimeout(() => old.destroy()); }
+    if (d) { const old = b.get(t).texture; anew.set(t, (anew.get(t) ?? 0) + 1); plain.delete(t); swap(t, device.createTexture(d)); setTimeout(() => old.destroy()); }
     update.call(this, t, o);
     if (t.mipmaps?.length) slimmer(t);
   };

@@ -16,6 +16,7 @@ import { clear, paintMaterial, roadMaterial } from './carriage';
 import { Bed, POINTS, STONE, lifted, type CarriageDoc, type PavingGot, type Piece } from './paving-sums';
 import { Surfaces, type Surface } from './materials';
 import type { Horizon } from './horizon';
+import { madeOf } from './houses-seen';
 import type { Ground } from './roads';
 import type { Ring, Source, WorldDoc } from './load';
 
@@ -29,6 +30,9 @@ export interface PavingDoc { /** grates in the gutters of streets without kerbs:
 
 /** plain concrete among the close-up layers */
 const FINE = 23;
+
+/** many squares to one draw (paving-sums.ts `gathered`); `?paving=apart` has a draw for each */
+const TOGETHER = new URLSearchParams(globalThis.location?.search ?? '').get('paving') !== 'apart';
 
 export class Paving {
   readonly group = new THREE.Group();
@@ -58,7 +62,7 @@ export class Paving {
       const sheets = terrain.sheets(cx, cz, far + 60);
       return aside('paved', {
         sheets, sink: d.skins ? terrain.sinks.map((m) => terrain.all.indexOf(m)) : [], ring: { cx, cz, half }, n: p.n, road: road && index ? { points: road, index, doc: c! } : null, kerbs: d.points ? { points: kerbs, runs: d.runs, mats: d.mats ?? [] } : null,
-        squares: square && tri ? { points: square, index: tri } : null, paint: d.strips && d.skins ? paint : null,
+        squares: square && tri ? { points: square, index: tri } : null, paint: d.strips && d.skins ? paint : null, together: TOGETHER,
       });
     };
     const lawn = GRASS.map((id) => doc.materials?.list?.find((q) => q.id === id)).find((q) => q); // what the lawns of the place are of
@@ -77,11 +81,17 @@ export class Paving {
   }
 
   private add(all: Piece[], mat: THREE.Material, order = 0): void {
-    for (const { lists, index } of all) {
+    for (const { lists, index, parts } of all) {
       const g = new THREE.BufferGeometry(), n = lists.position.length / 3;
       for (const [k, a] of Object.entries(lists)) g.setAttribute(k, new THREE.BufferAttribute(a, a.length / n));
       g.setIndex(new THREE.BufferAttribute(index, 1));
       const m = new THREE.Mesh(g, mat);
+      if (parts) {
+        const each = parts.map(({ start, count, box: b }) => ({ start, count, box: new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])) })), box = (g.boundingBox = new THREE.Box3());
+        for (const e of each) box.union(e.box);
+        g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        madeOf(m, each);
+      }
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       m.renderOrder = order;
