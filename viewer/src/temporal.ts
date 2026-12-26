@@ -784,7 +784,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         }
         // (a post that stands nearer stays before a car that has come behind it)
         const before: N = max(abs(mine.x), abs(mine.y)).lessThan(0.1).and(metres(said(u)).lessThan(best.mul(0.97)));
-        If(best.lessThan(1e8), () => { u.assign(before.select(u, there)); }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => { u.subAssign(mine.mul(uSteps).div(uOut)); });
+        If(best.lessThan(1e8), () => { u.assign(before.select(u, there)); }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => {
+          // (not if that is somebody who stands before it: of a car that goes by behind them nobody knows what came out, and it was they themselves, so that everybody at the kerb stood there twice, and
+          // the lamp post with them. The car as it was here will do. GitHub's Mac, Times Square, 2026-12-26)
+          const c: N = u.sub(mine.mul(uSteps).div(uOut)).clamp(0, 1).toVar();
+          If(metres(said(c)).greaterThan(metres(said(u)).mul(0.93)), () => { u.assign(c); });
+        });
       }
       // (nor is a piece of one's own hands to be seen where they are not)
       If(uOwn.greaterThan(0).and(min(metres(said(at)), metres(said(u))).lessThan(uOwn)), () => { u.assign(at); });
