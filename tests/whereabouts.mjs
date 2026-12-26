@@ -2,7 +2,7 @@
 // be found?   node --experimental-strip-types --no-warnings tests/whereabouts.mjs
 import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent("export const resolve = (s, c, next) => next(/^\\.\\.?\\//.test(s) && !/\\.\\w+$/.test(s) ? s + '.ts' : s, c);"));
-const F = await import('../viewer/src/whereabouts/fit.ts'), { search } = await import('../viewer/src/whereabouts/search.ts'), { work } = await import('../viewer/src/whereabouts/sums.ts'), { skylineOf, outlineOf } = await import('../viewer/src/whereabouts/outline.ts');
+const F = await import('../viewer/src/whereabouts/fit.ts'), { search } = await import('../viewer/src/whereabouts/search.ts'), { work } = await import('../viewer/src/whereabouts/sums.ts'), { skylineOf, outlineOf, traced } = await import('../viewer/src/whereabouts/outline.ts');
 const { country, photo } = await import('./whereabouts-land.mjs');
 
 let bad = 0;
@@ -26,4 +26,9 @@ for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = (y * w + x) 
 const line = skylineOf(px, w, h), miss = Array.from(line, (v, x) => Math.abs(v - edge(x))).sort((a, b) => a - b), out = outlineOf(px, w, h, line);
 check(miss[Math.floor(w * 0.9)] < 2, `the edge of the sky within ${miss[Math.floor(w * 0.9)].toFixed(1)} pixels for nine columns of ten`);
 check(out.w.every((v) => v > 0) && Math.abs(out.y[100] * 160 - (100 - edge(out.x[100] * 160 + 160))) < 1.5, 'and its outline');
+// a paler hill behind them, the way haze has it, and a line traced by a hand that shakes: the pale one is meant
+const pale = (x) => 60 + 14 * Math.sin(x / 40), hand = Array.from({ length: 21 }, (_, i) => [i / 20, (pale(Math.min(w - 1, (i / 20) * w)) + (i % 2 ? 2 : -2)) / h]);
+for (let x = 0; x < w; x++) for (let y = Math.ceil(pale(x)); y < edge(x); y++) { const k = (y * w + x) * 4, g = (Math.imul(k, 2654435761) >>> 24) / 40; px.set([98 + g, 134 + g, 190 + g, 255], k); }
+const by = traced(px, w, h, [hand.slice(0, 9), hand.slice(11)]), errs = Array.from(by.x, (x, i) => (by.w[i] ? Math.abs(by.y[i] * 160 - (100 - pale(x * 160 + 160))) : 0)).sort((a, b) => a - b);
+check(errs[Math.floor(errs.length * 0.9)] < 2 && by.w.some((v) => !v), `a traced line finds the pale hill's own edge, ${errs[Math.floor(errs.length * 0.9)].toFixed(1)} pixels off, and leaves the gap`);
 process.exit(bad ? 1 : 0);

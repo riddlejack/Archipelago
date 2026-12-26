@@ -34,8 +34,8 @@ async function find({ photo, places, lens, guess, skyline, land, line, data, car
   // Two ways to read the line: the network's and the plain one. Clouds fool either now and then, and rarely both alike; where they differ, both are looked for.
   // Where somebody has traced the far land, that goes before both.
   // (less than a third of the photo's width with an edge of the sky: nothing to go by; a sixth will do where somebody says that it is far land)
-  const told = !!line?.length || !!land?.length, lines = (line?.length ? [traced(photo.data, photo.w, photo.h, line)] : [...(skyline ? [outlineOf(photo.data, photo.w, photo.h, skyline)] : []), outlineOf(photo.data, photo.w, photo.h)].map((o) => (land?.length ? only(o, land) : o))).filter((o) => spoken(o) >= (told ? 1 / 6 : 1 / 3));
-  if (skyline && lines.length > 1 && unlike(lines[0], lines[1]) < 0.12) lines.pop();
+  const told = !!line?.length || !!land?.length, lines = (line?.length ? [true, false].map((faint) => traced(photo.data, photo.w, photo.h, line, faint)) : [...(skyline ? [outlineOf(photo.data, photo.w, photo.h, skyline)] : []), outlineOf(photo.data, photo.w, photo.h)].map((o) => (land?.length ? only(o, land) : o))).filter((o) => spoken(o) >= (told ? 1 / 6 : 1 / 3));
+  if ((skyline || line?.length) && lines.length > 1 && unlike(lines[0], lines[1]) < 0.12) lines.pop();
   if (!lines.length || !places.length) { post({ found: { spots: [], sure: 'no', ahead: 0 }, ridges: [], read: [], took, card: false }); return; }
   if (guess) for (const o of lines) o.guess = guess;
   lines.forEach((outline, of) => tell({ outline, of }));
