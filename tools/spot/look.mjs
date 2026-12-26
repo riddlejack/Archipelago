@@ -93,6 +93,7 @@ const server = createServer(async (q, r) => {
   try {
     const head = Object.fromEntries(['range', 'if-none-match', 'accept'].filter((k) => q.headers[k]).map((k) => [k, q.headers[k]]));
     if (head.range) head['accept-encoding'] = 'identity';
+    u.searchParams.delete('look'); // (the key is nobody else's business)
     const a = await fetch(new URL(`.${u.pathname}${u.search}`, site), { method: q.method, headers: head, signal: stop.signal });
     const keep = Object.fromEntries([...a.headers].filter(([k]) => !/^(content-encoding|transfer-encoding|connection|keep-alive|set-cookie|strict-transport-security|alt-svc)$/.test(k) && !(k === 'content-length' && a.headers.has('content-encoding'))));
     r.writeHead(a.status, keep);
