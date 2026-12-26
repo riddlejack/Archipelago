@@ -129,6 +129,9 @@ export class Probe {
     this.pmrem = new THREE.PMREMGenerator(renderer as never);
   }
 
+  /** Is there a picture of the street yet? */
+  get taken(): boolean { return this.much.value > 0; }
+
   /** The sky has changed. */
   bake(): void {
     this.stale = true;
@@ -157,7 +160,7 @@ export class Probe {
       if (this.much.value) { this.much.value = 0; on.value = 0; this.next = 0; this.was.x = 1e9; this.lay(1); }
       return 0;
     }
-    if (this.settling > 0 && !this.next) { this.settling--; this.lay(this.settling ? 0.3 : 1); }
+    if (this.settling > 0 && !this.next) { this.settling--; this.lay(this.settling ? 0.3 : 1); on.value = this.settling ? on.value + (1 - on.value) * 0.3 : 1; }
     const now = performance.now(), moved = this.was.distanceTo(eye);
     // (with water in sight, which is drawn from below as well, it takes its time; it once never came, and every shop by a canal mirrored open sky)
     const turn = +(this.frame % (wait ? 6 : 2) === 0);
@@ -204,8 +207,8 @@ export class Probe {
     this.when = performance.now();
     this.blur();
     spot.value.copy(c.position);
-    // for one who walks it comes in over a few frames
-    if (look || !this.much.value) { this.settling = 0; this.much.value = on.value = 1; this.lay(1); } else { this.settling = 8; }
+    // for one who walks it comes in over a few frames, the first as well: the light on a whole street's paving once changed between two of them
+    if (look) { this.settling = 0; this.much.value = on.value = 1; this.lay(1); } else { this.settling = 8; this.much.value = 1; }
   }
 
   /** The six squares over the sky, blurred for each roughness. */
