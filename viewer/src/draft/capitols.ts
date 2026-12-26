@@ -32,6 +32,21 @@ export interface Capitol { is: 'body' | 'dome'; tip: number; r: number; wall: Rg
 
 const circle = (x: number, z: number, r: number, n: number): number[] => Array.from({ length: n }, (_, i) => [x + Math.cos((i * 2 * Math.PI) / n) * r, z + Math.sin((i * 2 * Math.PI) / n) * r]).flat();
 
+/** Which way an outline lies: along its longer side, and how long and how deep it is. */
+export function lie(p: ArrayLike<number>): { way: Pt; long: number; deep: number } {
+  let c = 0, s = 0;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], a = 4 * Math.atan2(dz, dx), L = Math.hypot(dx, dz); c += L * L * Math.cos(a); s += L * L * Math.sin(a); }
+  const a0 = Math.atan2(s, c) / 4, span = (ux: number, uz: number): number => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < p.length; i += 2) { const d = p[i] * ux + p[i + 1] * uz; lo = Math.min(lo, d); hi = Math.max(hi, d); } return hi - lo; };
+  const way: Pt = [Math.cos(a0), Math.sin(a0)], long = span(...way), deep = span(-way[1], way[0]);
+  return deep > long ? { way: [-way[1], way[0]], long: deep, deep: long } : { way, long, deep };
+}
+/** How high the dome of the capitol of that name at that spot rises; 0 where there is none. */
+export function tipOf(plot: Plot, name: string, x: number, z: number): number {
+  if (!NAMED.test(name)) return 0;
+  for (const [la, lo, tip] of CAPITOLS) { const [X, Z] = plot.frame.plan(la, lo); if (Math.hypot(X - x, Z - z) < 120) return tip; }
+  return 0;
+}
+
 /** Makes a capitol out of whatever the map has of one: its walls as they are drawn, at the height most of them have, and one dome over its middle. */
 export function capitols(all: Lot[], plot: Plot): Lot[] {
   const { lat, lon } = plot.frame;
@@ -51,11 +66,7 @@ export function capitols(all: Lot[], plot: Plot): Lot[] {
     // the middle: a round piece of it says where, or else the outline does
     const round = mine.filter((l) => l !== whole && l.area > 40 && l.rings[0].length >= 22 && l.area > 0.86 * (l.around ** 2 / (4 * Math.PI)) && Math.hypot(l.x - whole.x, l.z - whole.z) < 0.4 * Math.sqrt(whole.area)).sort((a, b) => b.told - a.told || b.area - a.area), mid = round[0] ?? whole;
     // which way it lies, and how long it is
-    const p = whole.rings[0]; let c = 0, s = 0;
-    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], a = 4 * Math.atan2(dz, dx), L = Math.hypot(dx, dz); c += L * L * Math.cos(a); s += L * L * Math.sin(a); }
-    const a0 = Math.atan2(s, c) / 4, span = (ux: number, uz: number): number => { let lo_ = Infinity, hi = -Infinity; for (let i = 0; i < p.length; i += 2) { const d = p[i] * ux + p[i + 1] * uz; lo_ = Math.min(lo_, d); hi = Math.max(hi, d); } return hi - lo_; };
-    let way: Pt = [Math.cos(a0), Math.sin(a0)], long = span(...way), deep = span(-way[1], way[0]);
-    if (deep > long) { way = [-way[1], way[0]]; [long, deep] = [deep, long]; }
+    const { way, long, deep } = lie(whole.rings[0]);
     // how high its walls stand: as most of what is told, never as high as the dome
     const low = mine.filter((l) => l.from < 1 && l.told > 9 && l.told < 0.52 * tip && l.area > 0.05 * whole.area).sort((a, b) => a.told - b.told);
     let half = low.reduce((q, l) => q + l.area, 0) / 2, body = Math.min(34, Math.max(0.4 * Math.min(tip, 50), 0.29 * tip));
