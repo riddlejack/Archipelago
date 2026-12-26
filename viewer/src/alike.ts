@@ -30,10 +30,10 @@ export function alikeTo(renderer: THREE.WebGPURenderer, target: THREE.RenderTarg
     if (t && pass && outputs === pass.outputs && (t === on || t === pass.target)) c.id = pass.id ??= c.id;
     return c;
   };
-  nodes.getForRender = function (...a: N[]) {
-    if (!on || !pass || r._renderTarget !== on) return made.apply(this, a);
+  nodes.getForRender = function (a: N, b: N) { // (asked several times for each thing drawn: no list of what was asked is made)
+    if (!on || !pass || r._renderTarget !== on) return made.call(this, a, b);
     r._renderTarget = pass.target;
-    try { return made.apply(this, a); } finally { r._renderTarget = on; }
+    try { return made.call(this, a, b); } finally { r._renderTarget = on; }
   };
   // (three tells pipelines of one shader apart by the first picture alone)
   backend.getRenderCacheKey = function (o: N) { const all = o.context.textures; return key.call(this, o) + (all && all.length > 1 ? `,${all.length}` : ''); };
