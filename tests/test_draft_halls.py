@@ -11,8 +11,8 @@ RUN = """
 import { buildSync } from 'esbuild';
 import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/halls-');
-buildSync({ stdin: { contents: "export { raise } from './draft/houses-raise'; export { Mesh } from './draft/houses-mesh'; export { castled, towered, shaft } from './draft/palaces'; export { hides, floorsOf, wayOf } from './draft/moots';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
-const { raise, Mesh, castled, towered, shaft, hides, floorsOf, wayOf } = await import(dir + '/b.mjs');
+buildSync({ stdin: { contents: "export { raise } from './draft/houses-raise'; export { Mesh } from './draft/houses-mesh'; export { bodied, castled, towered, shaft } from './draft/palaces'; export { hides, floorsOf, wayOf } from './draft/moots';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
+const { bodied, raise, Mesh, castled, towered, shaft, hides, floorsOf, wayOf } = await import(dir + '/b.mjs');
 const box = (x, z, w, d) => [x, z, x, z + d, x + w, z + d, x + w, z], own = { family: 'town house', use: 'house', where: 'centre', share: 1, facts: Array.from({ length: 72 }, (_, i) => (i === 3 ? 16 : 0.3)), items: [], front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], back: [0, 0, 0, 0, 0], bay: 3, storey: 3.2 };
 const lot = (name, ring, told, more = {}) => ({ rings: [ring], x: (ring[0] + ring[4]) / 2, z: (ring[1] + ring[5]) / 2, area: (ring[4] - ring[0]) * (ring[5] - ring[1]), s: { props: { '@name': name, class: more.cls ?? '', height: told } }, seed: 7, far: 0, use: 'civic', told, floors: 0, from: 0, rise: 0, roof: null, part: false, group: name, ...more });
 const town = (lat, lon) => {
@@ -34,7 +34,9 @@ const town = (lat, lon) => {
   const front = glass.filter((q) => q[2] > -1 && q[2] < 0.01);
   return { tips: all.map((l) => l.fort.tip), forts: all.map((l) => l.fort?.is), houses: M.count, walls: M.rows.n / 16 - 1, wrong, triangles: M.I.n / 3, left: Math.min(...front.map((q) => q[0])), high: Math.max(...front.map((q) => q[1])), low: Math.min(...front.map((q) => q[1])), stone: M.facts.a[3 + M.facts.n / M.count] };
 };
-console.log(JSON.stringify({ siena: town(43.3186, 11.3317), florence: town(43.7698, 11.2556), rows: floorsOf(0, 24.6), hut: floorsOf(0, 7).floors, plain: wayOf(44.49, 11.34) }));
+const wing = lot('', box(20, 20, 13, 13), 27); wing.s.props.height = null; // (a wing nobody measured)
+const vecchio = bodied(lot('Palazzo Vecchio', box(0, 0, 78, 78), 0), [lot('Torre di Arnolfo', box(0, 0, 8.7, 8.7), 94), wing], true);
+console.log(JSON.stringify({ vecchio, siena: town(43.3186, 11.3317), florence: town(43.7698, 11.2556), rows: floorsOf(0, 24.6), hut: floorsOf(0, 7).floors, plain: wayOf(44.49, 11.34) }));
 """
 
 
@@ -50,4 +52,5 @@ def test_halls():
     assert siena["walls"] <= 8  # those of the towers: what hangs on a house's wall, machines and washing, asks for a row
     assert siena["left"] > 7.5 and siena["high"] < 23.6 and siena["low"] > 9  # none behind the tower or in the corbels, and none of these in the foot
     assert abs(out["rows"]["first"] - 9.3) < 0.4 and out["rows"]["floors"] == 2 and out["hut"] == 1 and out["plain"] == "plain"
+    assert 36 < out["vecchio"] < 43  # told from its tower's 94 meters, not from the wing
     assert siena["triangles"] < 110000
