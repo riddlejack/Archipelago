@@ -3,7 +3,7 @@
 // the running text, sentence by sentence, in eleven languages. `colours` measures a photograph. `fetchFacts` asks for both from a visitor's page. A wrong fact is worse than none:
 // whatever may be told of another building, of a plan, or of a time long gone, is left alone.
 import { rising, type Rising } from './skyline';
-import { outside, WITHIN, type Seen } from './reading';
+import { outside, where as whereabouts, WITHIN, type Seen, type Where } from './reading';
 import type { Known } from './site';
 
 export type Tongue = 'en' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pl' | 'nl' | 'sv' | 'ru' | 'tr';
@@ -361,7 +361,7 @@ export function skyline(rgba: ArrayLike<number>, w: number, h: number): Rising |
 }
 
 /** The color of the walls and the roof, measured off a photograph from outside by plain daylight; {sure: 0} for a drawing, an inside, a night, a dusk. */
-export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = ''): Colours {
+export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = '', where?: Where): Colours {
   const n = w * h, no: Colours = { sure: 0 }; if (w < 40 || h < 40 || rgba.length < n * 4) return no;
   const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n); let grey = 0, white = 0, dark = 0;
   for (let i = 0; i < n; i++) { const [a, b, c] = lab(LIN[rgba[i * 4]], LIN[rgba[i * 4 + 1]], LIN[rgba[i * 4 + 2]]); L[i] = a; A[i] = b; B[i] = c; const s = Math.hypot(b, c); if (s < 0.008) grey++; if (a > 0.95 && s < 0.02) white++; if (a < 0.3) dark++; }
@@ -378,25 +378,27 @@ export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = ''
   const cloudy = share > 0.08 && Math.hypot(sa, sb) < 0.03 && sl > 0.7, da = cloudy ? Math.max(-0.012, Math.min(0.012, sa)) : 0, db = cloudy ? Math.max(-0.012, Math.min(0.012, sb)) : 0;
   // what may be building: not sky, not leaves, nor deep shade, nor burnt; most of it mid-picture, little at the lower edge
   const first = new Int32Array(w).fill(-1); for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (!sky[y * w + x]) { if (y + 2 < h && !sky[(y + 1) * w + x] && !sky[(y + 2) * w + x]) { first[x] = y; break; } }
-  const W = new Float32Array(n), lit: number[] = []; let green = 0, all = 0;
+  const side = Math.max(w, h), share_ = (of: ArrayLike<number>, x: number, y: number): number => { const u = Math.max(0, Math.min(12.999, ((x + 0.5 + (side - w) / 2) / side) * 14 - 0.5)), v = Math.max(0, Math.min(12.999, ((y + 0.5 + (side - h) / 2) / side) * 14 - 0.5)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * 14 + i; return (of[k] * (1 - a) + of[k + 1] * a) * (1 - b) + (of[k + 14] * (1 - a) + of[k + 15] * a) * b; };
+  const W = new Float32Array(n), R = new Float32Array(where ? n : 0), lit: number[] = []; let green = 0, all = 0;
   for (let y = 0; y < h * 0.9; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x; if (sky[i]) continue; const a = A[i], b = B[i], l = L[i], c = Math.hypot(a, b); all++;
     if ((a < -0.022 && b > 0.018) || (a < -0.012 && b > 0.045 && l < 0.7)) { green++; const copper = b < 0.035 && l > 0.5; if (!copper) continue; }
     if (l < 0.33 || rgba[i * 4] > 251 && rgba[i * 4 + 1] > 251 && rgba[i * 4 + 2] > 248 || (b < -0.05 && c > 0.06)) continue;
-    const u = (x / w - 0.5) / 0.3, v = y / h; W[i] = Math.exp(-u * u) * (v > 0.72 ? Math.max(0.05, 1 - (v - 0.72) * 5.5) : 1); if (W[i] > 0.2) lit.push(l);
+    const u = (x / w - 0.5) / 0.3, v = y / h; W[i] = Math.exp(-u * u) * (v > 0.72 ? Math.max(0.05, 1 - (v - 0.72) * 5.5) : 1); if (W[i] > 0.2) lit.push(l); if (where) { R[i] = W[i] * share_(where.roof, x, y) ** 2; W[i] *= 0.02 + share_(where.wall, x, y) ** 2; }
   }
   if (lit.length < 0.04 * n) return no; if (green > 0.6 * all) sure *= 0.5;
   // heaps of like colors: by lightness coarsely, by hue finely
   interface Heap { w: number; l: number; a: number; b: number; up: number; at: number[] }
-  const heaps = new Map<number, Heap>();
+  const heaped = (W: ArrayLike<number>): (Omit<Heap, 'at'> & Heap)[] => { const heaps = new Map<number, Heap>();
   for (let i = 0; i < n; i++) if (W[i] > 0) { const x = i % w, y = (i - x) / w, a = A[i] - da, b = B[i] - db, k = Math.floor(a / 0.022 + 40) * 1000 + Math.floor(b / 0.022 + 40), q = heaps.get(k) ?? (heaps.set(k, { w: 0, l: 0, a: 0, b: 0, up: 0, at: [] }), heaps.get(k)!); q.w += W[i]; q.a += a * W[i]; q.b += b * W[i]; q.l += L[i] * W[i]; q.up += W[i] * (first[x] >= 0 && y - first[x] < h * 0.09 ? 1 : 0); q.at.push(i); }
-  const list = [...heaps.values()].map((q) => ({ ...q, l: q.l / q.w, a: q.a / q.w, b: q.b / q.w, up: q.up / q.w })).sort((a, b) => b.w - a.w), total = list.reduce((a, q) => a + q.w, 0);
+  return [...heaps.values()].map((q) => ({ ...q, l: q.l / q.w, a: q.a / q.w, b: q.b / q.w, up: q.up / q.w })).sort((a, b) => b.w - a.w); };
+  const list = heaped(W), total = list.reduce((a, q) => a + q.w, 0);
   // (a wall's heap is the heaviest, with those beside it; bright counts more than dim, for the dim ones are its shades)
   const near = (p: { a: number; b: number }, q: { a: number; b: number }): number => Math.hypot(p.a - q.a, p.b - q.b), mass = (p: typeof list[0]): number => list.reduce((s, q) => s + (near(p, q) < 0.026 ? q.w : 0), 0) * (0.55 + p.l) * (p.b < -0.018 ? 0.4 : 1) * (p.a < -0.016 && p.b < 0.05 ? 0.3 : 1) * (1 + 9 * Math.min(0.11, Math.max(0, p.a + 0.3 * p.b))); // (gray is also the street and the shade, green is copper; a warm color is a wall's own)
   const head = list.slice(0, 14).sort((a, b) => mass(b) - mass(a))[0]; if (!head) return no;
-  const middle = (of: typeof list, share: number, dull: number): Lab => {
-    const at = of.flatMap((q) => q.at).sort((a, b) => L[a] - L[b]), from = Math.floor(at.length * (share - 0.17)), to = Math.min(at.length, Math.floor(at.length * (share + 0.17))); let s = 0, l = 0, a = 0, b = 0;
-    for (let i = from; i < to; i++) { const j = at[i], k = W[j]; s += k; l += L[j] * k; a += (A[j] - da) * k; b += (B[j] - db) * k; } return [l / s, (a / s) * dull, (b / s) * dull];
+  const middle = (of: typeof list, share: number, dull: number, K: ArrayLike<number> = W): Lab => {
+    const some = of.flatMap((q) => q.at), sure_ = where ? some.filter((i) => K[i] > 0.1) : some, at = (sure_.length > 40 ? sure_ : some).sort((a, b) => L[a] - L[b]), from = Math.floor(at.length * (share - 0.17)), to = Math.min(at.length, Math.floor(at.length * (share + 0.17))); let s = 0, l = 0, a = 0, b = 0;
+    for (let i = from; i < to; i++) { const j = at[i], k = K[j]; s += k; l += L[j] * k; a += (A[j] - da) * k; b += (B[j] - db) * k; } return [l / s, (a / s) * dull, (b / s) * dull];
   };
   const body = list.filter((q) => near(head, q) < 0.024), weight = body.reduce((a, q) => a + q.w, 0) / total, red0 = head.a > 0.03 && head.a > 0.62 * head.b, wall = middle(body, red0 ? 0.42 : 0.62, red0 ? 1.05 : 0.95); if (red0) wall[0] *= 0.94; if (wall[2] < 0.004) { wall[2] = 0.004 + 0.25 * (wall[2] - 0.004); wall[1] *= 0.4; } // (blue is the shade's color, not the stone's)
   // how bright it really is: the lightest things about are nearly white, so a dim picture is lifted and no wall is purer than paint or darker than lava
@@ -407,8 +409,14 @@ export function colours(rgba: ArrayLike<number>, w: number, h: number, kind = ''
   const out: Colours = { wall: hexOf(bound(wall, red0 ? 0.42 : 0.55, 0.94, red0 ? 1 : lift)), sure: Math.round(sure * 100) / 100 };
   // the roof: what lies along the skyline and is not of the wall's color; tile, slate, copper, gold. None for a tower or a lighthouse
   if (!/lighthouse|tower/.test(kind)) {
-    const roofs = list.filter((q) => near(head, q) > 0.036 && q.up > 0.3 && q.w > 0.018 * total).sort((a, b) => b.w * b.up - a.w * a.up), r = roofs[0];
-    if (r) { const of = list.filter((q) => near(r, q) < 0.028 && near(head, q) > 0.03), m = middle(of, 0.48, 1), red = m[1] > 0.03 && m[2] > 0.02, verd = m[1] < -0.02 && m[2] > -0.008, gold = m[2] > 0.085 && m[1] < 0.03 && m[0] > 0.55, slate = Math.hypot(m[1], m[2]) < 0.03 && m[2] > -0.022 && m[0] < wall[0] - 0.08; if ((red || verd || gold || slate) && of.reduce((a, q) => a + q.w, 0) > 0.03 * total) out.roof = hexOf(bound(m, 0.36, 0.8, 1)); }
+    const roofed = (from: typeof list, r: typeof list[0] | undefined, K: ArrayLike<number>, least: number): string | undefined => {
+      if (!r) return undefined; const of = from.filter((q) => near(r, q) < 0.028 && (K === R || near(head, q) > 0.03)); if (of.reduce((a, q) => a + q.w, 0) <= least) return undefined;
+      const m = middle(of, 0.48, 1, K), red = m[1] > 0.03 && m[2] > 0.02, verd = m[1] < -0.02 && m[2] > -0.008, gold = m[2] > 0.085 && m[1] < 0.03 && m[0] > 0.55, slate = Math.hypot(m[1], m[2]) < 0.03 && m[2] > -0.022 && m[0] < wall[0] - 0.08; return red || verd || gold || slate ? hexOf(bound(m, 0.36, 0.8, 1)) : undefined;
+    };
+    // (where one knows which part is roof, that part tells; else what lies along the skyline)
+    if (where) { const tiles = heaped(R), whole = tiles.reduce((a, q) => a + q.w, 0); out.roof = (whole > 0.006 * n ? roofed(tiles, tiles[0], R, 0.4 * whole) : undefined) ?? colours(rgba, w, h, kind).roof; }
+    else out.roof = roofed(list, list.filter((q) => near(head, q) > 0.036 && q.up > 0.3 && q.w > 0.018 * total).sort((a, b) => b.w * b.up - a.w * a.up)[0], W, 0.03 * total);
+    if (!out.roof) delete out.roof;
   }
   return out;
 }
@@ -442,7 +450,7 @@ async function look(url: string, kind: string, wait: number, see?: See): Promise
   try {
     const i = await createImageBitmap(b), seen = see ? await see(i, kind).catch(() => null) : null, k = Math.min(1, 330 / Math.max(i.width, i.height * 0.75)), w = Math.round(i.width * k), h = Math.round(i.height * k);
     const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return { sure: 0, seen };
-    g.drawImage(i, 0, 0, w, h); i.close(); const px = g.getImageData(0, 0, w, h).data; return { ...colours(px, w, h, kind), seen, rises: skyline(px, w, h) };
+    g.drawImage(i, 0, 0, w, h); i.close(); const px = g.getImageData(0, 0, w, h).data; return { ...colours(px, w, h, kind, seen ? whereabouts(seen) : undefined), seen, rises: skyline(px, w, h) };
   } catch { return { sure: 0 }; }
 }
 /** The facts of up to a few dozen buildings: one question to the catalogue, one to each encyclopedia that is needed (English first, a home language for what English does not have), and one small picture each if `photos`.
