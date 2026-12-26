@@ -1,0 +1,422 @@
+[
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film fly-over",
+  "engine": "chrome",
+  "shots": [
+   "chicago-fly-over-00.jpg",
+   "chicago-fly-over-01.jpg",
+   "chicago-fly-over-02.jpg",
+   "chicago-fly-over-03.jpg",
+   "chicago-fly-over-04.jpg",
+   "chicago-fly-over-05.jpg",
+   "chicago-fly-over-06.jpg",
+   "chicago-fly-over-07.jpg",
+   "chicago-fly-over-08.jpg",
+   "chicago-fly-over-09.jpg",
+   "chicago-fly-over-10.jpg",
+   "chicago-fly-over-11.jpg"
+  ],
+  "says": [
+   [
+    "chicago-fly-over-00.jpg",
+    [
+     -161.14,
+     330.03,
+     58.65
+    ],
+    1
+   ],
+   [
+    "chicago-fly-over-01.jpg",
+    [
+     -163.17,
+     330.03,
+     59.39
+    ],
+    2
+   ],
+   [
+    "chicago-fly-over-02.jpg",
+    [
+     -165.2,
+     330.03,
+     60.13
+    ],
+    2
+   ],
+   [
+    "chicago-fly-over-03.jpg",
+    [
+     -167.24,
+     330.03,
+     60.87
+    ],
+    2
+   ],
+   [
+    "chicago-fly-over-04.jpg",
+    [
+     -169.27,
+     330.03,
+     61.61
+    ],
+    3
+   ],
+   [
+    "chicago-fly-over-05.jpg",
+    [
+     -171.31,
+     330.03,
+     62.35
+    ],
+    3
+   ],
+   [
+    "chicago-fly-over-06.jpg",
+    [
+     -173.34,
+     330.03,
+     63.09
+    ],
+    3
+   ],
+   [
+    "chicago-fly-over-07.jpg",
+    [
+     -175.38,
+     330.03,
+     63.83
+    ],
+    4
+   ],
+   [
+    "chicago-fly-over-08.jpg",
+    [
+     -177.41,
+     330.03,
+     64.57
+    ],
+    4
+   ],
+   [
+    "chicago-fly-over-09.jpg",
+    [
+     -179.45,
+     330.03,
+     65.31
+    ],
+    5
+   ],
+   [
+    "chicago-fly-over-10.jpg",
+    [
+     -181.48,
+     330.03,
+     66.05
+    ],
+    5
+   ],
+   [
+    "chicago-fly-over-11.jpg",
+    [
+     -183.52,
+     330.03,
+     66.79
+    ],
+    6
+   ]
+  ],
+  "card": {
+   "textures": 915,
+   "buffers": 394,
+   "most": 1524,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film fly-slow",
+  "engine": "chrome",
+  "shots": [
+   "chicago-fly-slow-00.jpg",
+   "chicago-fly-slow-01.jpg",
+   "chicago-fly-slow-02.jpg",
+   "chicago-fly-slow-03.jpg",
+   "chicago-fly-slow-04.jpg",
+   "chicago-fly-slow-05.jpg",
+   "chicago-fly-slow-06.jpg",
+   "chicago-fly-slow-07.jpg",
+   "chicago-fly-slow-08.jpg",
+   "chicago-fly-slow-09.jpg",
+   "chicago-fly-slow-10.jpg",
+   "chicago-fly-slow-11.jpg"
+  ],
+  "says": [
+   [
+    "chicago-fly-slow-00.jpg",
+    [
+     -8.97,
+     120.03,
+     3.26
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-01.jpg",
+    [
+     -10.09,
+     120.03,
+     3.67
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-02.jpg",
+    [
+     -11.25,
+     120.03,
+     4.09
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-03.jpg",
+    [
+     -12.44,
+     120.03,
+     4.53
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-04.jpg",
+    [
+     -13.68,
+     120.03,
+     4.98
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-05.jpg",
+    [
+     -14.95,
+     120.03,
+     5.44
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-06.jpg",
+    [
+     -16.24,
+     120.03,
+     5.91
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-07.jpg",
+    [
+     -17.57,
+     120.03,
+     6.39
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-08.jpg",
+    [
+     -18.92,
+     120.03,
+     6.89
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-09.jpg",
+    [
+     -20.3,
+     120.03,
+     7.39
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-10.jpg",
+    [
+     -21.7,
+     120.03,
+     7.9
+    ],
+    0
+   ],
+   [
+    "chicago-fly-slow-11.jpg",
+    [
+     -23.12,
+     120.03,
+     8.41
+    ],
+    0
+   ]
+  ],
+  "card": {
+   "textures": 916,
+   "buffers": 389,
+   "most": 1514,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film fly-side",
+  "engine": "chrome",
+  "shots": [
+   "chicago-fly-side-00.jpg",
+   "chicago-fly-side-01.jpg",
+   "chicago-fly-side-02.jpg",
+   "chicago-fly-side-03.jpg",
+   "chicago-fly-side-04.jpg",
+   "chicago-fly-side-05.jpg",
+   "chicago-fly-side-06.jpg",
+   "chicago-fly-side-07.jpg",
+   "chicago-fly-side-08.jpg",
+   "chicago-fly-side-09.jpg",
+   "chicago-fly-side-10.jpg",
+   "chicago-fly-side-11.jpg"
+  ],
+  "says": [
+   [
+    "chicago-fly-side-00.jpg",
+    [
+     -35.96,
+     161.09,
+     -98.81
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-01.jpg",
+    [
+     -36.62,
+     161.39,
+     -100.6
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-02.jpg",
+    [
+     -37.18,
+     161.7,
+     -102.16
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-03.jpg",
+    [
+     -37.76,
+     161.99,
+     -103.75
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-04.jpg",
+    [
+     -38.27,
+     162.28,
+     -105.15
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-05.jpg",
+    [
+     -38.8,
+     162.54,
+     -106.6
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-06.jpg",
+    [
+     -39.34,
+     162.78,
+     -108.08
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-07.jpg",
+    [
+     -39.82,
+     163.02,
+     -109.4
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-08.jpg",
+    [
+     -40.31,
+     163.25,
+     -110.76
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-09.jpg",
+    [
+     -40.76,
+     163.47,
+     -111.98
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-10.jpg",
+    [
+     -41.22,
+     163.67,
+     -113.26
+    ],
+    0
+   ],
+   [
+    "chicago-fly-side-11.jpg",
+    [
+     -41.64,
+     163.87,
+     -114.41
+    ],
+    0
+   ]
+  ],
+  "card": {
+   "textures": 917,
+   "buffers": 395,
+   "most": 1518,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
