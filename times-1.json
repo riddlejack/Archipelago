@@ -1,0 +1,341 @@
+[
+ {
+  "name": "reine",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   22.2
+  ],
+  "pictures": [
+   81.2
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "emilion",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   24
+  ],
+  "pictures": [
+   93.8,
+   99.2
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "emilion",
+  "what": "time",
+  "engine": "chrome",
+  "failed": "Error: page.evaluate: Execution context was destroyed, most likely because of a navigation.",
+  "says": "",
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":66534,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"2491 49323 renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\",\"2554 51322 renderContext_12:   4096x2048 r8unorm (1)\",\"2555 51323 renderContext_12:   4096x2048 r8unorm (1)\",\"2556 51323 renderContext_12:   4096x2048 r8unorm (1)\",\"2557 51323 renderContext_12:   4096x2048 r8unorm (1)\",\"2558 51323 renderContext_12:   4096x2048 r8unorm (1)\",\"2559 51324 renderContext_12:   4096x2048 r8unorm (1)\",\"2560 51324 renderContext_12:   4096x2048 r8unorm (1)\",\"2561 51324 renderContext_12:   4096x2048 r8unorm (1)\",\"2562 51324 renderContext_12:   4096x2048 r8unorm (1)\",\"2563 51325 renderContext_12:   4096x2048 r8unorm (1)\",\"2564 51325 renderContext_12:   4096x2048 r8unorm (1)\"],\"of\":96,\"last\":[\"46766 createBuffer  1048576\",\"46788 copyExternalImageToTexture ImageBitmap 2048x2048 rgba8unorm-srgb flip false from 2048x2048\",\"46835 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} rgba8unorm-srgb 11\",\"46835 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm-srgb 11\",\"46835 createBuffer  1048576\",\"46913 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} rgba8unorm 11\",\"46913 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm 11\",\"46913 createBuffer  1048576\",\"46999 createTexture  {\\\"width\\\":512,\\\"height\\\":512,\\\"depthOrArrayLayers\\\":1} rgba8unorm 10\",\"47000 createTexture  {\\\"width\\\":512,\\\"height\\\":512,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm 10\",\"47006 copyExternalImageToTexture ImageBitmap 1024x1024 rgba8unorm-srgb flip false from 1024x1024\",\"47023 createTexture  {\\\"width\\\":512,\\\"height\\\":512,\\\"depthOrArrayLayers\\\":1} rgba8unorm-srgb 10\",\"47023 createTexture  {\\\"width\\\":512,\\\"height\\\":512,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm-srgb 10\",\"47072 createTexture  {\\\"width\\\":256,\\\"height\\\":256,\\\"depthOrArrayLayers\\\":8} bc7-rgba-unorm 9\"],\"textures\":545,\"buffers\":123,\"most\":1079,\"longest\":[{\"n\":2492,\"at\":49324,\"sure\":14739,\"ms\":14748,\"what\":\"renderContext_13:  finish near 288x162 r32float (1)\"},{\"n\":2462,\"at\":49061,\"sure\":823,\"ms\":835,\"what\":\"renderContext_12:   4096x2048 r8unorm (1)\"},{\"n\":12,\"at\":5678,\"sure\":706,\"ms\":754,\"what\":\"clear: draw  6912x1408 rgba8unorm (1)\"},{\"n\":2424,\"at\":48742,\"sure\":369,\"ms\":380,\"what\":\"renderContext_12:   1024x1024 r8unorm (1)\"},{\"n\":2420,\"at\":48738,\"sure\":350,\"ms\":362,\"what\":\"renderContext_12:   1024x1024 r8unorm (1)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown"
+  ]
+ },
+ {
+  "name": "Riquewihr",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 50.5,
+  "there": 64,
+  "stops": [
+   {
+    "at": 989,
+    "ms": 264,
+    "card": []
+   },
+   {
+    "at": 1843,
+    "ms": 299,
+    "card": []
+   },
+   {
+    "at": 3139,
+    "ms": 307,
+    "card": []
+   },
+   {
+    "at": 3498,
+    "ms": 350,
+    "card": []
+   },
+   {
+    "at": 6074,
+    "ms": 336,
+    "card": []
+   },
+   {
+    "at": 7337,
+    "ms": 314,
+    "card": [
+     "submit 31 10"
+    ]
+   },
+   {
+    "at": 7651,
+    "ms": 2213,
+    "card": [
+     "submit 27 42",
+     "createShaderModule 4 32"
+    ]
+   },
+   {
+    "at": 9864,
+    "ms": 591,
+    "card": []
+   },
+   {
+    "at": 10455,
+    "ms": 3450,
+    "card": [
+     "writeTexture 68 2812",
+     "submit 96 42",
+     "createShaderModule 7 14"
+    ]
+   },
+   {
+    "at": 13905,
+    "ms": 1341,
+    "card": [
+     "writeTexture 6 142",
+     "submit 27 56"
+    ]
+   },
+   {
+    "at": 15246,
+    "ms": 1369,
+    "card": [
+     "writeTexture 6 155",
+     "submit 46 11"
+    ]
+   },
+   {
+    "at": 16615,
+    "ms": 288,
+    "card": []
+   },
+   {
+    "at": 17267,
+    "ms": 359,
+    "card": []
+   },
+   {
+    "at": 17627,
+    "ms": 423,
+    "card": []
+   },
+   {
+    "at": 18291,
+    "ms": 537,
+    "card": [
+     "writeTexture 15 468",
+     "createBindGroup 161 16"
+    ]
+   },
+   {
+    "at": 19433,
+    "ms": 785,
+    "card": []
+   },
+   {
+    "at": 20983,
+    "ms": 347,
+    "card": []
+   },
+   {
+    "at": 22009,
+    "ms": 738,
+    "card": []
+   },
+   {
+    "at": 22860,
+    "ms": 295,
+    "card": []
+   },
+   {
+    "at": 23346,
+    "ms": 263,
+    "card": [
+     "submit 13 34"
+    ]
+   },
+   {
+    "at": 23610,
+    "ms": 419,
+    "card": [
+     "submit 38 80"
+    ]
+   },
+   {
+    "at": 24414,
+    "ms": 349,
+    "card": [
+     "submit 38 41"
+    ]
+   },
+   {
+    "at": 24763,
+    "ms": 519,
+    "card": [
+     "submit 26 16"
+    ]
+   },
+   {
+    "at": 25424,
+    "ms": 353,
+    "card": [
+     "submit 13 17"
+    ]
+   },
+   {
+    "at": 26429,
+    "ms": 472,
+    "card": []
+   },
+   {
+    "at": 31991,
+    "ms": 581,
+    "card": []
+   },
+   {
+    "at": 32572,
+    "ms": 582,
+    "card": []
+   },
+   {
+    "at": 33871,
+    "ms": 331,
+    "card": []
+   },
+   {
+    "at": 39850,
+    "ms": 1497,
+    "card": [
+     "writeTexture 23 979",
+     "createBuffer 116 25",
+     "createBindGroup 143 12"
+    ]
+   },
+   {
+    "at": 41810,
+    "ms": 437,
+    "card": []
+   },
+   {
+    "at": 42247,
+    "ms": 498,
+    "card": []
+   },
+   {
+    "at": 42845,
+    "ms": 294,
+    "card": []
+   },
+   {
+    "at": 43139,
+    "ms": 362,
+    "card": []
+   },
+   {
+    "at": 43728,
+    "ms": 1619,
+    "card": [
+     "writeTexture 13 109",
+     "copyExternalImageToTexture 2 57",
+     "createShaderModule 29 14"
+    ]
+   },
+   {
+    "at": 47990,
+    "ms": 3093,
+    "card": [
+     "writeTexture 50 2733",
+     "submit 53 35",
+     "getMappedRange 490 30",
+     "copyExternalImageToTexture 1 10"
+    ]
+   },
+   {
+    "at": 51136,
+    "ms": 603,
+    "card": []
+   },
+   {
+    "at": 58262,
+    "ms": 251,
+    "card": []
+   }
+  ],
+  "profile": null,
+  "busy": {},
+  "webgpu": true,
+  "settled": 39.257700000000014,
+  "still": {
+   "ms": 30.041111111111242,
+   "mid": 29.399999999965075,
+   "page": 7.893333333332299,
+   "pageMid": 7.2000000000116415,
+   "slow": 36.09999999997672,
+   "triangles": 6770738,
+   "draws": 430,
+   "drawn": "1872x1053"
+  },
+  "cost": {},
+  "without": {},
+  "tried": {},
+  "asks": {
+   "passes": 23.9,
+   "setPipeline": 114.25,
+   "setBindGroup": 226.05,
+   "setVertexBuffer": 545.25,
+   "drawIndexed": 246.3,
+   "draw": 13.9
+  },
+  "life": {
+   "people": 0,
+   "cars": 32,
+   "tenth": 0.04,
+   "cores": 3,
+   "sums": 229.70000000001164
+  },
+  "ride": {
+   "ms": 32.265999999999764,
+   "mid": 30.099999999976717,
+   "page": 25.943333333331392,
+   "pageMid": 25,
+   "slow": 47.09999999997672,
+   "triangles": 4648645,
+   "draws": 331,
+   "drawn": "1440x810"
+  },
+  "seen": {
+   "fps": 21.96310198865908,
+   "slow": 84.59999999997672,
+   "worst": 283.3999999999942,
+   "ratio": 0.5142960375020476,
+   "drawn": "1481x833"
+  },
+  "faults": [],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1208,\"called\":2077,\"map\":3552,\"sat\":4392,\"close\":6983,\"heights\":7009,\"places\":7115,\"rise\":7115,\"water\":9702,\"roads\":28616,\"near\":29896,\"ground\":30823,\"houses\":31280,\"trees\":38579,\"views\":39994,\"afield\":40034,\"pictures\":40035,\"yards\":40035,\"all\":40048}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
