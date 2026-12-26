@@ -23,12 +23,11 @@ import cv2
 import numpy as np
 import torch
 
-from .index import Index, spots
+from .index import MOST, Index, spots
 from .nets import Nets, picture
 from .space import SURE, Space
 
 LOOK = 12  # finds whose points are compared; twenty find no more
-MOST = 512  # points of each photo in that comparison
 
 
 def agree(a: dict, b: dict, m: np.ndarray) -> int:

@@ -25,12 +25,15 @@ const nameOf = (l: Lot): string => String(l.s.props['@name'] ?? '');
 /** How high the walls of a palace, or of a church's nave, stand that nobody has measured. */
 export const guess = (area: number, holy: boolean): number => (holy ? Math.min(24, 5 + 0.42 * Math.sqrt(area)) : Math.min(21, 11 + 0.14 * Math.sqrt(area)));
 
+/** How high the walls of a house stand that nobody has measured, beside a tower so high: a town's hall is told from that (Florence's stands to 0.45 of it, Siena's to a third). */
+export const untold = (whole: Lot, tower: number, old: boolean): number => (old && tower > 45 && whole.area > 600 && MOOT.test(nameOf(whole)) ? 0.41 * tower : guess(whole.area, whole.use === 'church' || whole.use === 'mosque'));
+
 /** How high the house itself is where the only parts that reach the ground are towers: not as high as they. Nothing where that is no riddle. */
 export function bodied(whole: Lot, low: Lot[], old: boolean): number {
-  const high = Math.min(...low.map((q) => q.told));
+  const known = low.filter((q) => q.s.props.height), high = Math.min(...(known.length ? known : low).map((q) => q.told)); // (one nobody measured has been given what its house has, and tells nothing)
   if (!low.length || high < 24 || low.some((q) => q.area > 0.16 * whole.area || q.told < 1.6 * Math.sqrt(q.area))) return 0;
   if (whole.told && whole.told < 0.8 * high) return whole.told;
-  const by = whole.floors ? whole.floors * (old ? (MOOT.test(nameOf(whole)) ? 6.4 : 4.4) : 3.5) + 1 : old && MOOT.test(nameOf(whole)) && whole.area > 600 ? 0.41 * high /* (Florence's 0.45 of its tower's, Siena's a third) */ : guess(whole.area, whole.use === 'church' || whole.use === 'mosque');
+  const by = whole.floors ? whole.floors * (old ? (MOOT.test(nameOf(whole)) ? 6.4 : 4.4) : 3.5) + 1 : untold(whole, high, old);
   return Math.min(by, 0.7 * high);
 }
 

@@ -3,7 +3,7 @@
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
 import { bared, cuts, hold, offCut, middle, parting, shelves, terraces, type Hold } from './hold';
-import { flights, ramped, stairs } from './stairs';
+import { ended, flights, ramped, stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
@@ -179,6 +179,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const closed = (x: number, z: number): boolean => inside(x, z) || (plot.shore?.wet[Math.floor(z + HALF) * 2 * HALF + Math.floor(x + HALF)] ?? 0) === 1;
   ramped(low, plot, (x, z, q) => field.read(x, z, q, false) < 2.8 || closed(x, z));
   flights(all, plot, (x, z) => field.read(x, z) < 2.8 || closed(x, z));
+  ended(all, plot, inside);
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };
@@ -371,7 +372,9 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   if (gardens?.rows.length) files['garden.gzb'] = gardens.rows;
   Object.assign(files, bridges.files); Object.assign(doc, bridges.doc);
   doc.streets = streets(all, plot, raised);
-  doc.things = points.filter((s) => String(s.props.class) in POINTS && !(s.props.class === 'bollard' && inside(s.p[0][0], s.p[0][1]))).map((s) => { const [x, z] = s.p[0]; return [POINTS[String(s.props.class)], +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]; });
+  // (where the fire brigade's water has its lid in the pavement no red pillar stands: one stood alone in the middle of Lucca's square)
+  const lids = /^(IT|DE|NL|BE|GB|IE|ES|DK|SE|NO|FI|JP|CZ|SI)$/.test(plot.kit.cc);
+  doc.things = points.filter((s) => String(s.props.class) in POINTS && !(lids && s.props.class === 'fire_hydrant') && !(s.props.class === 'bollard' && inside(s.p[0][0], s.p[0][1]))).map((s) => { const [x, z] = s.p[0]; return [POINTS[String(s.props.class)], +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]; });
   doc.things.push(...docks(plot));
   const stood = streetThings(K, strip.first, field, plot, trade, passed, doc.things as unknown as Thing[]);
   doc.things.push(...stood as unknown as typeof doc.things);

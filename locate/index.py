@@ -15,6 +15,7 @@ import numpy as np
 
 SMALL = 512
 EARTH = 111195.0
+MOST = 512  # points of each photo when two are compared
 ROOM = 60.0  # metres within which finds are one spot
 LUCK = 12  # points that agree by chance
 
