@@ -280,7 +280,8 @@ def hung(w, steep: float = .85, least: float = 1.0):
     g, y = w.grids[0], w.ground[0].astype(np.float32)
     # (from the middle of a cell to the middle of the next the ground is a ramp, and only that ramp is steep: a slope taken over a cell on either side would nibble at the street)
     dx, dz = np.diff(y, axis=1), np.diff(y, axis=0)
-    on = np.hypot(dx[1:] + dx[:-1], dz[:, 1:] + dz[:, :-1]) / 2 > steep * g.cell
+    falls = np.hypot(dx[1:] + dx[:-1], dz[:, 1:] + dz[:, :-1]) / 2
+    on = falls > steep * g.cell
     lab, n = ndimage.label(on, np.ones((3, 3)))
     if not n:
         return None
@@ -289,8 +290,10 @@ def hung(w, steep: float = .85, least: float = 1.0):
     on = np.r_[False, (high > least) & (ndimage.sum_labels(on, lab, each) * g.cell**2 >= 3)][lab]
     if not on.any():
         return None
+    # (the bank's foot and brow go with it, and its outline is drawn round the cells and not through them: scraps of tar as big as a doormat were left leaning along its edge)
+    on |= ndimage.binary_dilation(on, np.ones((3, 3))) & (falls > .45 * steep * g.cell)
     at = Affine(g.cell, 0, g.cx - g.half + g.cell / 2, 0, g.cell, g.cz - g.half + g.cell / 2)
-    return shapely.union_all([shapely.geometry.shape(q).simplify(.75 * g.cell).buffer(0) for q, v in shapes(on.astype(np.uint8), mask=on, transform=at) if v])
+    return shapely.union_all([shapely.geometry.shape(q).simplify(.75 * g.cell).buffer(.25 * g.cell, join_style="mitre") for q, v in shapes(on.astype(np.uint8), mask=on, transform=at) if v])
 
 
 def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
