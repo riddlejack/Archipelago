@@ -43,6 +43,8 @@ const bad = await page.evaluate(async () => {
   const flood = (over) => () => { const w = a.water.mesh, d = a.doc.water; a.water.mesh = new Float32Array([-300, over, -300, 300, over, -300, 300, over, 300, -300, over, 300]); files.flood = new Uint32Array([0, 1, 2, 0, 2, 3]).buffer; a.doc.water = { ...d, index: 'flood' }; return () => { a.water.mesh = w; a.doc.water = d; }; };
   await broken('house under water', ['houses'], hx, hz, flood(door + 1), 25);
   await broken('road under water', ['roads'], sx, sz, flood(g(sx, sz) + 1), 900);
+  // (a house in the plan that nobody has put a roof on)
+  await broken('hole in a roof', ['roofs'], sx, sz, () => { const q = S.plan, { solid, top } = q, r = (x, z) => Math.hypot(x - sx, z - sz) < 3; q.solid = function (x, z) { return r(x, z) || solid.call(this, x, z); }; q.top = function (x, z) { return r(x, z) ? g(sx, sz) + 6 : top.call(this, x, z); }; return () => { q.solid = solid; q.top = top; }; }, 3);
   const tree = (x, y, z) => () => { const was = P.slice(0, 12); P.set([x, y, z, 9, 3], 0); return () => P.set(was, 0); };
   const sunk = a.trees.sunk[0];
   await broken('tree through a house', ['trees'], hx, hz, tree(hx, g(hx, hz) - sunk, hz));

@@ -1479,6 +1479,33 @@ def stumps(w) -> None:
         flooded(w, lump)
 
 
+def lapped(w) -> None:
+    """A step of the shore that lies lower than the sea beside it is the sea's: a notch a stride wide between two rocks or under a house on stilts, dry by the map and up to a metre and a half
+    under the water (Reine). The same along a river that is held level through a town. Not behind a wall, where the ground was dug away for it,
+    nor a polder."""
+    wet, level, sea = (w.data.get("wet") or {}).get(0), (w.data.get("water_level") or [None])[0], (w.data.get("water_sea") or [None])[0]
+    by = wet if w.data.get("held") else sea
+    if wet is None or level is None or by is None or not by.any():
+        return
+    h, g = w.ground[0], w.grids[0]
+    far, (i, j) = ndimage.distance_transform_edt(~by, return_indices=True)
+    lev = np.asarray(level)[i, j]
+    low = ~wet & (far * g.cell < 6) & (h < lev - .15)
+    if (walls := [shapely.LineString(np.asarray(q[0], float)[:, :2]).buffer(.75 * g.cell) for q in w.data.get("embanked") or [] if len(q[0]) > 1]):
+        low &= surface.rasterize([(q, 1) for q in walls], g) == 0  # (what lies before its face is water, and what lies behind is not joined to it)
+    lab, n = ndimage.label(low)
+    if not n:
+        return
+    ok = np.bincount(lab.ravel(), minlength=n + 1) * g.cell ** 2 < 60
+    joined = np.zeros(n + 1, bool)
+    joined[np.unique(lab[ndimage.binary_dilation(by)])] = True
+    ok &= joined
+    ok[0] = False
+    if (low := ok[lab]).any():
+        wet[low], level[low] = True, lev[low]
+        flooded(w, low)
+
+
 def _dammed(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray, air: np.ndarray | bool) -> np.ndarray:
     """A pond on a slope has a dam, though a coarse survey may not know of it. Without one its water stood metres over the wood below it, whose crowns came up out of it."""
     pond = wet & ~runs
