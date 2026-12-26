@@ -25,6 +25,8 @@ interface More { yaw?: number; shear?: number; pitch?: number; extra?: number; c
 export interface Place { height(x: number, z: number): number; classAt(x: number, z: number): number }
 
 const set = (s: string): Set<string> => new Set(s.split(' '));
+/** what nobody may hang up on a famous old square: dishes, machines, washing */
+const NOT_THERE = new Set<Part>(['dish', 'windowUnit', 'fanUnit', 'sheet']);
 /** where outdoor units hang on walls and washing hangs on balconies, where a dish is on every other roof, where boxes of flowers are on every sill */
 const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL PS JO LB EG MA TN DZ LY SA AE QA OM KW BH YE IQ IR PK IN BD LK NP CN TW HK MO JP KR VN TH KH LA MM MY SG ID PH BR MX AR CL CO PE UA RU KZ UZ');
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
@@ -121,15 +123,20 @@ export class Layout {
 
   // ----------------------------------------------------------------------------------------------------- putting a thing up
 
+  /** On a famous old square, where nobody may hang up a dish, a machine or a bill. */
+  private kept_(): boolean { const w = this.w; return !!this.doc.folk?.clear?.some(([x, z, r]) => Math.hypot(w.x0 + (w.dx * w.L) / 2 - x, w.z0 + (w.dz * w.L) / 2 - z) < r + 70); }
+
   /** Put a part on the wall in hand: its middle u metres along, its foot at height y, starting `out` metres from the wall. */
   private put(part: Part, u: number, y: number, out: number, sx: number, sy: number, sz: number, c: Rgb, skin: number, reach: number, m: More = {}): void {
     if (this.bare && reach * this.reach < 160) return;
+    if (NOT_THERE.has(part) && this.kept_()) return;
     const w = this.w, above = Math.max(0, Math.min(4000, Math.round((y - w.ground) * 4)));
     this.cell[part].push(w.x0 + w.dx * u, y, w.z0 + w.dz * u, this.yaw + (m.yaw ?? 0), sx, sy, sz, m.shear ?? 0, c[0], c[1], c[2], m.code ?? skin, m.pitch ?? 0, out, m.extra ?? 0, Math.min(255, Math.floor(reach * this.reach)) + 256 * above);
   }
   /** The same for what runs out from the wall: its middle `out` metres from it, its thickness across. */
   private across(part: Part, u: number, y: number, out: number, long: number, sy: number, thick: number, c: Rgb, skin: number, reach: number, m: More = {}): void {
     if (this.bare && reach * this.reach < 160) return;
+    if (NOT_THERE.has(part) && this.kept_()) return;
     const w = this.w, above = Math.max(0, Math.min(4000, Math.round((y - w.ground) * 4)));
     this.cell[part].push(w.x0 + w.dx * u - w.dz * out, y, w.z0 + w.dz * u + w.dx * out, this.yaw - Math.PI / 2, long, sy, thick, m.shear ?? 0, c[0], c[1], c[2], m.code ?? skin, m.pitch ?? 0, -thick / 2, m.extra ?? 0, Math.min(255, Math.floor(reach * this.reach)) + 256 * above);
   }
@@ -469,7 +476,7 @@ export class Layout {
           const y = v < 0.5 ? g + 0.22 : g + Math.min(high - 0.35, 2.35);
           this.put('ledge', u, y, 0, 0.30, 0.20, 0.018, dim(c, 0.9), SKIN.plain, 40);
           for (let q = 0; q < 4; q++) this.put('ledge', u, y + 0.03 + q * 0.043, 0.016, 0.24, 0.016, 0.004, [0.02, 0.02, 0.02], SKIN.plain, 14);
-        } else if (r < (free ? 0.86 : 0.6) && wide > 1.4) { // bills, in a row or alone, the new one over the old
+        } else if (r < (free ? 0.86 : 0.6) && wide > 1.4 && !this.kept_()) { // bills, in a row or alone, the new one over the old
           const many = 1 + Math.floor(v * Math.min(4, wide / n / 0.6)), size = 0.36 + 0.16 * this.r(213, k);
           for (let q = 0; q < many; q++) {
             const at = u + (q - (many - 1) / 2) * (size + 0.05), t = this.r(214, k * 5 + q), y = g + 1.15 + 0.3 * v + 0.06 * (t - 0.5), tone = BILLS[Math.floor(this.r(215, k + (v < 0.5 ? 0 : q)) * BILLS.length)];

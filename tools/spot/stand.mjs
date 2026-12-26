@@ -9,6 +9,7 @@
 //   --pin     NAME:ACROSS,DOWN=LATITUDE,LONGITUDE,HEIGHT   where the thing is in the photo, as shares of its width and height from the top left corner, and on the map.
 //             DOWN and HEIGHT may be left out. HEIGHT: how many metres above the sea that very point is (a peak's top). With DOWN but no HEIGHT: the point where the thing meets the ground or
 //             the water. With ACROSS alone only its direction counts: best for the ends of capes and islands, trees and roofs
+//   --numbers FILE.json[,FILE.json] of map.mjs --numbers: then a pin may say =#37 in place of latitude and longitude
 //   --line    the far land's edge or the sea's horizon against the sky, as for spot.mjs. With 8 to 16 points of a hilly skyline no pin is needed: every direction is tried
 //   --across  degrees the photo sees across its width, if its file says so; --about: what you think (a phone upright 52, lying 67, its wide lens 82 and 104)
 //   --try     a spot you have in mind, LATITUDE,LONGITUDE, as often as you like: then only these are weighed against each other, each drawn as a picture of its own
@@ -28,7 +29,7 @@ import { chrome } from './chrome.mjs';
 import { fine } from './fine.mjs';
 import { heights, mx, my, RAD, tile } from './sheet.mjs';
 
-const me = fileURLToPath(import.meta.url), argv = process.argv.slice(2), pins = [], spotsAt = [], flags = {}; let photo = null;
+const me = fileURLToPath(import.meta.url), argv = process.argv.slice(2), pins = [], spotsAt = [], later = [], flags = {}; let photo = null;
 const stop = (why) => { console.error(why); process.exit(2); };
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) { photo = argv[i]; continue; }
@@ -36,7 +37,12 @@ for (let i = 0; i < argv.length; i++) {
   const v = argv[++i] ?? '';
   if (k === 'try') { spotsAt.push(v.split(',').map(Number)); continue; }
   if (k !== 'pin') { flags[k] = v; continue; }
-  const m = v.match(/^(?:([^=]*):)?\s*([^=]+)=(.+)$/), [x, y] = (m?.[2] ?? '').split(',').map((s) => (s.trim() ? +s : NaN)), [a, o, h] = (m?.[3] ?? '').split(',').map((s) => (s.trim() ? +s : NaN));
+  later.push(v);
+}
+// (a numbered place of map.mjs is as good as a latitude and longitude)
+const numbered = new Map((flags.numbers ?? '').split(',').filter(Boolean).flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))).map((p) => [p.n, p]));
+for (const v of later) {
+  const m = v.replace(/=#(\d+)/, (_, n) => { const p = numbered.get(+n) ?? stop(`no number ${n}`); return `=${p.lat},${p.lon}${p.h ? `,${p.h}` : ''}`; }).match(/^(?:([^=]*):)?\s*([^=]+)=(.+)$/), [x, y] = (m?.[2] ?? '').split(',').map((s) => (s.trim() ? +s : NaN)), [a, o, h] = (m?.[3] ?? '').split(',').map((s) => (s.trim() ? +s : NaN));
   if (!(x >= -0.05 && x <= 1.05 && Math.abs(a) < 85 && Math.abs(o) <= 180)) stop(`not understood: --pin "${v}"`);
   pins.push({ name: m[1]?.trim() || `point ${pins.length + 1}`, x, y: Number.isFinite(y) ? y : null, lat: a, lon: o, h: Number.isFinite(h) ? h : null });
 }
@@ -129,7 +135,7 @@ const tall = H / W; let P = pins.map((p) => { const [e, n] = to(p.lat, p.lon); l
   // (a rock in the sea: the map knows its top, the photo shows where it meets the water)
   const foot = low <= 0.5 && g > 3 ? 0 : null; return { ...p, e, n, g, foot, u: 2 * p.x - 1, v: p.y === null ? null : (1 - 2 * p.y) * tall }; });
 const L = line.length > 16 ? Array.from({ length: 16 }, (_, i) => line[Math.round((i * (line.length - 1)) / 15)]) : line, Q = L.map(([x, y]) => ({ u: 2 * x - 1, v: (1 - 2 * y) * tall }));
-const given = flags.across ? 1 / Math.tan((+flags.across * RAD) / 2) : flags.about ? 1 / Math.tan((+flags.about * RAD) / 2) : 1 / Math.tan(((W >= H ? 67 : 53) * RAD) / 2), loose = flags.across ? 0.015 : flags.about ? 0.15 : 0.3;
+const given = flags.across ? 1 / Math.tan((+flags.across * RAD) / 2) : flags.about ? 1 / Math.tan((+flags.about * RAD) / 2) : 1 / Math.tan(((W >= H ? 67 : 53) * RAD) / 2), loose = flags.across ? 0.015 : flags.about ? 0.25 : 0.35; // (eyes take a long lens for an ordinary one, so a guess of theirs binds little)
 /** a camera: [east, north, bearing, tilt, lean, focal length, metres above the measured ground more than the eye's], angles in radians, the focal length in halves of the width */
 const seen = (c, e, n, z, eye) => {
   const dx = e - c[0], dy = n - c[1], d2 = dx * dx + dy * dy, dz = z - eye - d2 * BEND, sb = Math.sin(c[2]), cb = Math.cos(c[2]), sp = Math.sin(c[3]), cp = Math.cos(c[3]);
@@ -211,7 +217,18 @@ function find(starts, quick = false) {
 }
 let list = tried.length ? (P.length ? byPoints(starts) : bySky(starts)) : find(starts);
 /** how far the spot could move before it fits clearly worse, metres */
-const room = ({ c, s }) => { let far = 3; for (let k = 0; k < 12; k++) for (let d = 5; d < 800; d *= 1.5) { const a = (k * Math.PI) / 6, e = [...c]; e[0] += d * Math.sin(a); e[1] += d * Math.cos(a); if (fixed(e).s < s + 1.3) far = Math.max(far, d); else break; } return far; };
+const room = ({ c, s }) => {
+  const mid = P.length ? [...P].sort((a, b) => Math.hypot(a.e - c[0], a.n - c[1]) - Math.hypot(b.e - c[0], b.n - c[1]))[P.length >> 1] : null; let far = 3;
+  for (let k = 0; k < 12; k++) for (let d = 5, missed = 0; d < 1500 && missed < 2; d *= 1.5) {
+    const a = (k * Math.PI) / 6, e = [...c]; e[0] += d * Math.sin(a); e[1] += d * Math.cos(a); let t = fixed(e).s;
+    if (mid && t >= s + 1.3) { // farther off with a longer lens the photo looks nearly the same: turned to what lies in its middle, and that as large as before
+      const z = [...e], before = Math.hypot(mid.e - c[0], mid.n - c[1]), now = Math.max(5, Math.hypot(mid.e - e[0], mid.n - e[1]));
+      z[2] += Math.atan2(mid.e - e[0], mid.n - e[1]) - Math.atan2(mid.e - c[0], mid.n - c[1]); z[5] *= Math.min(4, Math.max(0.4, now / before)); t = Math.min(t, fixed(z).s);
+    }
+    if (t < s + 1.3) { far = Math.max(far, d); missed = 0; } else missed++;
+  }
+  return far;
+};
 const fixed = (e, withLine = true) => { let s = cost(e, withLine), c = e; for (let k = 0, st = [0.01, 0.006, 0.004, 0.03 * e[5], 3]; k < 9; k++) { let m = false; for (let i = 2; i < 7; i++) for (const w of [1, -1]) { const d = [...c]; d[i] += w * st[i - 2]; const t = cost(d, withLine); if (t < s) { s = t; c = d; m = true; break; } } if (!m) st = st.map((x) => x / 2); } return { c, s }; };
 if (tried.length) list = list.map((a, i) => ({ ...fixed(fixed(a.c).c), i })).sort((a, b) => a.s - b.s);
 const out = resolve(flags.out ?? dirname(photo)), name = basename(photo, extname(photo)), deg = (r) => (((r / RAD) % 360) + 360) % 360, say = (v, k) => +v.toFixed(k), spots = [];
