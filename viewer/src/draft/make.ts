@@ -411,8 +411,9 @@ function tamed(kit: Kit, how: Living, built: number): Kit['doc']['life'] {
   // (by the spot itself too: the pastures of a region end where its towns begin)
   const kind = how !== 'country' ? how : built > 0.06 && kit.kind !== 'city' ? 'suburb' : kit.kind;
   if (kind !== 'city' && kind !== 'suburb') return kit.doc.life;
-  const least = kind === 'city' ? 0.6 : 1.25;
-  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < least || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
+  // deer do come to the lawns of an American suburb; elsewhere a town by day has its squirrels, cats, dogs and monkeys, and a fallow deer on the grass by Pisa's cathedral is a mistake
+  const lawns = kind === 'suburb' && LAWNED.test(kit.cc) ? 1.25 : 0.3;
+  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < lawns || /\bdog$|macaque/.test(s.name) || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
 }
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
