@@ -71,7 +71,7 @@ What photos taught, and what is easy to get wrong:
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
   pleated sheet to its middle, and then fingers that hang from `bends` on. A sugar palm's are stiff and cut deeper (`fan="star"`), and each blade is bent down from the end of its own stalk
-  (`held`: the stalk's share, `nods`: how far), so the head is a ball of fans that face you; `folds`: how far a dead one has shut.
+  (`held`: the stalk's share, `nods`: how far), so the head is a ball of fans that face you; `folds`: how far a dead one has shut, `keel`: how far a live one is folded along its midrib, `tucked`: how far up the dead skirt begins.
   Make a palm as tall as it gets: a lower one keeps its whole head and stands with part of its stem under the ground (`rooted` in viewer/src/tree-field-sums.ts). `stubs`, `booted`: how many feet of old fronds, and over what share of the stem; `neck`: how
   far it swells under the crown.
 * A hemlock is known from afar by its tip, which bows over: `nod` says how much of it. A black spruce by its lowest boughs, of which some are `dead`.

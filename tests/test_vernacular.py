@@ -418,3 +418,10 @@ def test_the_family_says_how_many_roofs_are_red_and_the_satellite_which():
     red = [fa.linear(got[i])[0] > 3 * fa.linear(got[i])[2] for i in range(60)]
     assert red == [False] * 20 + [True] * 40
     assert v._ranked(jobs[:9]) == {}
+
+
+def test_the_old_middle_of_a_town_is_told_to_the_viewer():
+    """Some twenty of its rules are for old towns only: small signs, doors in stone, shops behind piers. Finished places never said that they are one."""
+    from photocopy import oldtowns
+    assert all(oldtowns.old(*at) for at in ((51.0544, 3.7206), (52.0116, 4.3593), (43.3183, 11.3316)))  # Ghent, Delft, Siena
+    assert not any(oldtowns.old(*at) for at in ((41.88, -87.62), (50.8467, 4.3525), (43.60, -110.80)))  # Chicago; a big city's middle, with rules of its own; Wyoming

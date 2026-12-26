@@ -151,6 +151,10 @@ def corners(j, M) -> int:
     H = j.height
     if H <= ARCADED or (run := show(j)) is None:
         return 0
+    if told := j.tags.get("turrets"):  # somebody drew where they stand
+        for x, z, r in told:
+            turret(M, (x, z), min(r, 1.7), j.ground + H * .30 + 1.6, j.ground + H, .74 * H)
+        return len(told)
     a, d, n, lo, hi = run
     R, many = roofs.rings(j.poly)[0], 0
     for u, s in ((lo, 1), (hi, -1)):
