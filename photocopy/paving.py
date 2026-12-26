@@ -17,7 +17,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import facades as fa
-from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, rampart, road_tables, squares, stairs, suburb, surface
+from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, quarters, rampart, road_tables, squares, stairs, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
@@ -49,6 +49,7 @@ class Habit:
     setts: int = SETTS  # what a street of stones between kerbs is laid with
     hewn: int = SETTS  # and what the map calls setts
     sett: tuple | None = None  # their colour, where it is not a pavement's
+    brick: tuple | None = None  # the colour of bricks on edge, where towns are laid with them from wall to wall
     cobble: tuple | None = None  # and that of stones out of the river or the field, with the earth that is trodden over them; None where the rock tells (FIELD)
     ramps: float = .95  # how many crossings have their kerb let down
     mat: int = 0  # what the blind are told by there (MATS), and whether a line of it runs along big pavements too
@@ -79,7 +80,8 @@ HABITS: dict[str, Habit] = {
     **dict.fromkeys("IT VA SM".split(), replace(SOUTH, sett=(.108, .105, .102))), **dict.fromkeys("MT GR CY HR AL ME FR MC GE AM AZ TR".split(), SOUTH), "FR": replace(SOUTH, walk=((TAR, 3), (STONE, 1)), kerb=(.31, .30, .28)), "MC": replace(SOUTH, walk=((TAR, 1),)), "ES": replace(SOUTH, walk=((SMALL, 4), (STONE, 1)), tint=((.33, .32, .30), WARM), wide=1.0), "AD": SOUTH,
     "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8, setts=ROWS, hewn=ROWS), "BR": replace(LATIN, cobble=(.215, .178, .137), setts=ROWS, hewn=ROWS, walk=((SETTS, 4), (SMALL, 2), (CONCRETE, 1)), tint=((.36, .35, .33), (.28, .27, .25), (.25, .235, .215))),
     **dict.fromkeys("DE AT CH LI LU BE NL DK CZ SI SK HU PL".split(), CENTRE), "PL": replace(CENTRE, walk=((SLABS, 2), (SMALL, 2), (SETTS, 1))), **dict.fromkeys("SE NO FI IS EE LV LT RU UA BY MD RO BG RS BA MK XK KZ KG UZ TJ TM MN".split(), EAST), **dict.fromkeys("SE NO FI IS".split(), replace(EAST, walk=((SMALL, 4), (TAR, 2), (BLOCKS, 1)))),
-    "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29), (.27, .15, .11)), setts=BLOCKS),
+    # Holland has no stone: lanes, quays and shopping streets are bricks on edge, purple red (measured in photos of the streets of Delft, Leiden and Haarlem: 96,86,86, 98,77,76, 100,86,84)
+    "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29), (.27, .15, .11)), setts=BLOCKS, brick=(.128, .09, .084), foot=((BLOCKS, 6), (SMALL, 1)), shared=.8),
     **dict.fromkeys("IN PK BD LK NP BT MV AF".split(), SOUTH_ASIA), "MV": replace(SOUTH_ASIA, walk=((BLOCKS, 1),), tint=((.34, .33, .31), (.33, .22, .17)), painted=.5, wide=.6, foot=((BLOCKS, 1),), shared=1.0),
     **dict.fromkeys("SA AE QA KW BH OM YE IQ IR JO SY LB EG LY TN DZ MA PS IL".split(), GULF), "IR": replace(GULF, sett=(.27, .25, .215)), "IL": replace(GULF, painted=.3, kerb2=(.10, .20, .45)),
     **dict.fromkeys("TH VN LA KH MM MY SG ID PH BN TL TW".split(), SE_ASIA), "TH": replace(SE_ASIA, kerb2=(.45, .05, .04), painted=.45), "SG": replace(SE_ASIA, painted=0, walk=((CONCRETE, 1),)), "ID": replace(SE_ASIA, walk=((BLOCKS, 4), (SMALL, 1))), "VN": replace(SE_ASIA, walk=((SMALL, 4), (BLOCKS, 1)), tint=((.27, .25, .23), (.25, .15, .12), (.25, .24, .20))), "PH": replace(SE_ASIA, walk=((CONCRETE, 2), (BLOCKS, 1)), tint=((.25, .24, .225), (.22, .21, .195))), "MY": replace(SE_ASIA, walk=((BLOCKS, 2), (SMALL, 2))), "TW": replace(SE_ASIA, painted=.2, kerb2=(.45, .05, .04), middle=YELLOW, corners=True),
@@ -164,6 +166,13 @@ def habit(w) -> Habit:
     return replace(h, setts=COBBLES, foot=((COBBLES, sum(n for _, n in rest) * min(share / max(1 - share, .1), 9)), *rest), shared=max(h.shared, share))
 
 
+def _aged(w) -> bool:
+    """Whether the middle of the place is a town's old center."""
+    if "aged" not in w.data:
+        w.data["aged"] = bool(quarters.old(w, "low", np.zeros((1, 2)))[0])
+    return w.data["aged"]
+
+
 def _habit(w) -> Habit:
     at = getattr(w, "frame", None)
     for la, lo, km, h in MIDDLE if at is not None else ():
@@ -174,6 +183,8 @@ def _habit(w) -> Habit:
     h = PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
     if necropolis.dug(w):  # among Egypt's tombs visitors walk on the same limestone, from the same hills
         h = replace(h, slab=(.40, .335, .235), tint=((.38, .315, .22), (.42, .35, .25)))
+    if h.brick and at is not None and hasattr(w, "data") and _aged(w):
+        h = replace(h, foot=((BLOCKS, 1),), shared=1.0)
     if embank.village(w):  # sawn slabs are for cities: a village has setts or blocks under its feet, and tar beside its road
         h = replace(h, foot=tuple(q for q in h.foot if q[0] in (SETTS, BLOCKS, COBBLES)) or h.foot, walk=tuple(q for q in h.walk if q[0] not in (SLABS, STONE)) or h.walk)
     return h
@@ -208,7 +219,7 @@ def said_to_be(said: str, h: Habit) -> int:
 
 def _hue(h: Habit, laid: int) -> tuple | None:
     """The colour of small stones, where they have their own."""
-    return (h.cobble or _GREYISH) if laid == COBBLES else (h.sett or GREY) if laid == ROWS else h.sett if laid == SETTS else None
+    return (h.cobble or _GREYISH) if laid == COBBLES else (h.sett or GREY) if laid == ROWS else h.sett if laid == SETTS else h.brick if laid == BLOCKS else None
 
 
 def _pick(options, u):
@@ -1812,6 +1823,8 @@ def _stone(w, plan: Plan | None = None):
             return BLOCKS
         if small:
             return SETTS
+        if h.brick and any(g.contains(c) and q[0] < 1.3 * q[1] for g, q in w.data.get("seen_stone") or ()):
+            return SETTS  # (no bricks where the satellite sees none: Delft's market is of small gray stones)
         if ours and plan is not None:
             return BLOCKS if _brick(w, plan, place) else _pick([q for q in h.foot if q[0] not in (TAR, BLOCKS, COBBLES)] or [(CONCRETE, 1)], luck(c.x, c.y))
         return _pick([q for q in h.foot if q[0] not in (TAR, COBBLES)] or h.foot, luck(c.x, c.y))  # (the squares of a cobbled town were what it had slabs for)
