@@ -33,7 +33,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [43.76984, 11.25529, 133, 16], // Over Piazza della Signoria to Palazzo Vecchio, Florence (chosen by eye)
   [43.77533, 11.25929, 221, 'Via dei Servi'], // Via dei Servi to the dome, Florence (chosen by eye)
   [40.84810, 14.25441, 246, 'Via Benedetto Croce'], // Spaccanapoli, Naples
-  [43.31865, 11.33115, 130, 17.5], // Over the Campo to its palace and tower, Siena (chosen by eye)
+  [43.31865, 11.33115, 130, 20], // Over the Campo to its palace and tower, Siena (chosen by eye)
   [43.40205, 10.85982, 238, 14], // Over Piazza dei Priori to its palace, Volterra (chosen by eye)
   [43.11205, 12.38892, 214, 13], // From before the cathedral to Palazzo dei Priori and down the Corso, Perugia (chosen by eye)
   [43.46775, 11.04315, 55, 12], // The towers over the palace's square, San Gimignano (chosen by eye)
