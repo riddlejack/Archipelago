@@ -7,6 +7,7 @@ export interface Rising {
   /** how many towers rise from the same roof, alike in height: 1, 2 ... */ many: number;
   /** from its tip down to where sky ends on one side, over the width of its shaft */ free: number;
   /** of that, the part that narrows to the tip: a spire, a dome, a lantern */ cap: number;
+  /** of two alike: from the middle of the one to the middle of the other */ apart?: number;
   /** width up on the shaft over width at the foot of what is seen */ thin: number;
   /** the colors down its shaft from the gallery, each with the share of the free height where it begins */ tones: { at: number; l: number; a: number; b: number }[];
   /** 0 to 1 */ sure: number;
@@ -65,12 +66,13 @@ function against(sky: Uint8Array, L: Float32Array, A: Float32Array, B: Float32Ar
   const worth = (f: typeof found[0]): number => { const u = (f.p.x / w - 0.5) / 0.42; return (f.s.n / h) * Math.min(1, f.s.wide / (w * 0.05)) * Math.exp(-u * u) * Math.min(1.5, f.s.n / f.s.wide); };
   found.sort((a, b) => worth(b) - worth(a)); const best = found[0]; if (!best) return null; const { p, s } = best, free = s.n / s.wide;
   const alike = found.filter((f) => f === best || (Math.abs(f.s.wide - s.wide) < 0.3 * s.wide && Math.abs(f.p.y - p.y) < 0.3 * s.n && f.s.n > 0.5 * s.n));
+  const mate = alike.length === 2 ? alike.find((f) => f !== best)! : null, axis = (f: typeof best): number => { const q = f.p.rows[Math.min(f.p.rows.length, f.s.n) - 1]; return (q[1] + q[2]) / 2; }, apart = mate ? Math.abs(axis(mate) - axis(best)) / ((s.wide + mate.s.wide) / 2) : undefined;
   // its colors, off the middle of each row: a tenth of the shaft at a time, like ones joined
   const tones: Rising['tones'] = [], steps = Math.min(40, Math.max(6, Math.floor((s.n - s.cap) / 3)));
   for (let k = 0; k < steps; k++) { const v: [number, number, number][] = []; for (let i = s.cap + Math.floor(((s.n - s.cap) * k) / steps); i < s.cap + Math.floor(((s.n - s.cap) * (k + 1)) / steps); i++) { const [y, a, b] = p.rows[i]; for (let x = Math.round(a + (b - a) * 0.22); x <= Math.round(a + (b - a) * 0.78); x++) { const j = y * w + x; if (!sky[j]) v.push([L[j], A[j], B[j]]); } }
     if (!v.length) continue; const mid = (c: number): number => { const q = v.map((z) => z[c]).sort((a, b) => a - b); return q[q.length >> 1]; }; tones.push({ at: k / steps, l: mid(0), a: mid(1), b: mid(2) }); }
   const sure = Math.min(1, s.n / (h * 0.2)) * Math.min(1, s.wide / 10) * (free > 0.9 ? 1 : 0.5) * (found.length > 6 ? 0.3 : 1) * (s.wide > w * 0.6 || free > 11 ? 0 : 1); // (a line with that many peaks is a wood's, or a sky full of cloud)
-  return { v: worth(best), r: { many: alike.length, free, cap: s.cap / s.wide, thin: s.thin, tones, sure, box: [Math.round((p.rows[s.n - 1][1] + p.rows[s.n - 1][2]) / 2), p.y, p.rows[s.n - 1][0], s.wide] } };
+  return { v: worth(best), r: { many: alike.length, ...(apart ? { apart } : {}), free, cap: s.cap / s.wide, thin: s.thin, tones, sure, box: [Math.round((p.rows[s.n - 1][1] + p.rows[s.n - 1][2]) / 2), p.y, p.rows[s.n - 1][0], s.wide] } };
 }
 
 /** The belts of a painted tower, from the gallery down: white, red or black, and where each begins as a share of what is seen of the shaft. Null for a plain one, or a doubtful one. */

@@ -3,7 +3,7 @@
 // the running text, sentence by sentence, in eleven languages. `colours` measures a photograph. `fetchFacts` asks for both from a visitor's page. A wrong fact is worse than none:
 // whatever may be told of another building, of a plan, or of a time long gone, is left alone.
 import { rising, type Rising } from './skyline';
-import type { Seen } from './reading';
+import { outside, WITHIN, type Seen } from './reading';
 import type { Known } from './site';
 
 export type Tongue = 'en' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pl' | 'nl' | 'sv' | 'ru' | 'tr';
@@ -429,7 +429,7 @@ async function once<T>(url: string, wait: number, read: (r: Response) => Promise
 }
 const api = <T>(host: string, q: Record<string, string>, wait: number): Promise<T | null> => once(`https://${host}/w/api.php?${new URLSearchParams({ ...q, format: 'json', formatversion: '2', origin: '*' })}`, wait, (r) => r.json() as Promise<T>);
 const lots = <T>(l: T[], n: number): T[][] => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
-interface Page { title: string; missing?: boolean; pageprops?: { wikibase_item?: string }; thumbnail?: { source: string }; pageimage?: string; revisions?: { slots: { main: { content: string } } }[]; imageinfo?: { thumburl?: string; descriptionurl?: string }[]; coordinates?: { lat: number; lon: number }[] }
+interface Page { title: string; missing?: boolean; pageprops?: { wikibase_item?: string }; thumbnail?: { source: string }; pageimage?: string; revisions?: { slots: { main: { content: string } } }[]; imageinfo?: { thumburl?: string; descriptionurl?: string; mime?: string }[]; imagerepository?: string; coordinates?: { lat: number; lon: number }[] }
 interface Claim { mainsnak: { datavalue?: { value: { amount?: string; unit?: string; id?: string } & string } } }
 interface Entity { sitelinks?: Record<string, { title: string }>; claims?: Record<string, Claim[]> }
 const plain = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter((q) => q.length > 3 && !/^(saint|church|cathedral|basilica|mosque|temple|palace|castle|lighthouse|the|santa|sankt|tower)$/.test(q));
@@ -451,6 +451,11 @@ export function fetchFacts(list: readonly Wanted[], o: { photos?: boolean; /** m
   const wait = o.wait ?? 4000, key = (q: Wanted): string => `${q.id ?? `${q.name}@${q.lat?.toFixed(3)},${q.lon?.toFixed(3)}`}${o.photos === false ? '' : '+'}`, fresh = [...new Map(list.filter((q) => !had.has(key(q))).map((q) => [key(q), q])).values()];
   if (fresh.length) { const all = gather(fresh, o.photos !== false, wait, o.see).catch(() => fresh.map(() => null)), at = Date.now(); fresh.forEach((q, i) => had.set(key(q), all.then((l) => { if (!l[i] && at < quiet) had.delete(key(q)); return l[i]; }))); }
   return Promise.all(list.map((q) => had.get(key(q)) ?? null));
+}
+/** Of an article's pictures up to four photographs that may show the building itself: open ones (they lie in the common store), named after it, no plans, arms, insides or details. */
+export function another(pages: readonly Page[], mine: readonly string[], not: string): Page[] {
+  const file = (u: string): string => decodeURIComponent(u).split('/').pop()!.replace(/^\d+px-/, ''), was = file(not), n = (p: Page): number => plain(p.title).filter((w) => mine.includes(w)).length;
+  return pages.filter((p) => { const q = p.imageinfo?.[0]; return p.imagerepository === 'shared' && q?.thumburl && q.mime === 'image/jpeg' && file(q.thumburl) !== was && n(p) > 0 && !/\b(interiors?|inside|innen\w*|interieur|intérieur|interno|altar\w*|organs?|orgel|orgue|crypt|nave|choir|windows?|vitra\w*|details?|plans?|map|portrait|bishop|tomb|statue|drawing|gravure|lithogra\w*|1[5-8]\d\d)\b/i.test(p.title); }).sort((a, b) => n(b) - n(a)).slice(0, 4);
 }
 async function gather(list: Wanted[], photos: boolean, wait: number, see?: See): Promise<(Found | null)[]> {
   const ids = list.map((q) => (/^Q\d+$/.test(q.id ?? '') ? q.id! : '')), out: (Found | null)[] = list.map(() => null), thumb: (string | undefined)[] = [], entity = new Map<string, Entity>();
@@ -481,7 +486,21 @@ async function gather(list: Wanted[], photos: boolean, wait: number, see?: See):
   if (!photos) return out;
   const bare = every.filter((i) => !thumb[i] && entity.get(ids[i])?.claims?.P18?.[0]?.mainsnak.datavalue), file = new Map(bare.map((i) => [`File:${String(entity.get(ids[i])!.claims!.P18[0].mainsnak.datavalue!.value)}`, i]));
   await Promise.all(lots([...file.keys()], 40).map(async (l) => { const r = await api<{ query?: { pages?: Page[] } }>('commons.wikimedia.org', { action: 'query', titles: l.join('|'), prop: 'imageinfo', iiprop: 'url', iiurlwidth: '330' }, wait); for (const p of r?.query?.pages ?? []) { const i = file.get(p.title); if (i === undefined) continue; thumb[i] = p.imageinfo?.[0]?.thumburl; out[i] ??= { known: {}, sure: 0 }; out[i]!.photo = p.imageinfo?.[0]?.descriptionurl; } }));
-  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const f = out[i], c = await look(thumb[i]!, list[i].kind ?? '', wait, f ? see : undefined); if (f && c.seen) f.seen = c.seen; if (f && c.rises && c.rises.sure >= SURE) f.known.rises = c.rises; if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
+  // what a picture told; if it shows an altar or a platform, nothing of it counts
+  const told = (i: number, c: Awaited<ReturnType<typeof look>>): boolean => {
+    const f = out[i]; if (!f) return true; if (c.seen && list[i].kind !== 'lighthouse' && outside(c.seen) < WITHIN) return false; if (c.seen) f.seen = c.seen;
+    if (c.rises && c.rises.sure >= SURE) f.known.rises = c.rises; if (c.sure >= SURE) { f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } return true;
+  };
+  const jobs = every.filter((i) => thumb[i]), again: number[] = [], four = async (l: number[], of: (i: number) => Promise<void>): Promise<void> => { await Promise.all(Array.from({ length: 4 }, async () => { for (let i = l.shift(); i !== undefined; i = l.shift()) await of(i); })); };
+  await four(jobs, async (i) => { if (!told(i, await look(thumb[i]!, list[i].kind ?? '', wait, out[i] ? see : undefined))) again.push(i); });
+  // then another of its article's pictures, the one that shows most of it from outside: of those that carry its name, for the rest are of its neighbors and its bishops
+  await four(again.slice(0, 6), async (i) => {
+    const at = /^https:\/\/(\w+\.wikipedia\.org)\/wiki\/(.+)$/.exec(out[i]?.page ?? ''), mine = plain(list[i].name ?? ''); if (!at || !see || !mine.length) return;
+    const r = await api<{ query?: { pages?: Page[] } }>(at[1], { action: 'query', generator: 'images', titles: decodeURIComponent(at[2]).replace(/_/g, ' '), gimlimit: '40', prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: '330' }, wait);
+    const l = another(r?.query?.pages ?? [], mine, thumb[i]!); let best: { c: Awaited<ReturnType<typeof look>>; p: Page; v: number } | null = null;
+    for (const p of l) { const c = await look(p.imageinfo![0].thumburl!, list[i].kind ?? '', wait, see), v = c.seen ? outside(c.seen) : -1; if (v > 0.01 && (!best || v > best.v)) best = { c, p, v }; }
+    if (best) { told(i, best.c); out[i]!.photo = best.p.imageinfo![0].descriptionurl ?? out[i]!.photo; }
+  });
   return out;
 }
 /** Below this a color is a guess, and the stone of the land is the better one. */

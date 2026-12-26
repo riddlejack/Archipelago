@@ -1,8 +1,8 @@
 // WHAT A PHOTOGRAPH TELLS OF A BUILDING. eye.ts turns a picture into 512 numbers; here is what they say, by one small table of straight sums (read.bin, 147 kB): whether it is a ruin; how many towers, where they stand and how they
 // end; whether a castle has battlements, pointed roofs or no roof at all; what a palace has before its door, how it is roofed, what rises over it; in whose manner it is built, what kind of front
 // a church shows, how a lighthouse is painted and whether its shaft is round, and whether walls are white, gray or brick. The table holds
-// no building. It was fitted on 706 open photographs sorted by hand and, for the manners, on 6,000 more whose building's style stands in the open catalogue. On buildings it was not fitted on
-// it is right, all together and where it is surer than for the other half: towers 79 and 94 of a hundred, their tops 86 and 97, castles 88 and 94, roofs 77 and 93, what rises over a palace 86
+// no building. It was fitted on 1,100 open photographs sorted by hand and, for the manners, on 6,000 more whose building's style stands in the open catalogue. On buildings it was not fitted on
+// it is right, all together and where it is surer than for the other half: towers 79 and 94 of a hundred, where a single one stands 72 and 81, their tops 87 and 99, castles 88 and 94, roofs 77 and 93, what rises over a palace 86
 // and 98, what stands before its door 73 and 87, manners of churches 68 and 81, of palaces 64 and 77, fronts of churches 56 and 72, paint of lighthouses 78 and 95. Where it isn't sure the habit of the land has the say, and what an article tells goes over what is seen.
 import { brief, LANDS_OF, type Kind } from './brief';
 import type { Known, Site } from './site';
@@ -37,6 +37,9 @@ const WORDS: Record<'church' | 'civic', [string, RegExp][]> = {
   church: [['gothic', /gothic|perpendicular|manueline/], ['romanesque', /romanesque|norman arch|pre-?roman/], ['baroque', /baroque|rococo|churriguer|mannerism|renaissance/], ['classical', /classic|palladian|georgian|greek revival|empire style/], ['byzantine', /byzantine|russian|orthodox/], ['modern', /modern|brutal|contemporary|art deco|expression|international|functional/]],
   civic: [['gothic', /gothic|medieval|tudor/], ['renaissance', /renaissance|mannerism|palladian/], ['baroque', /baroque|rococo/], ['classical', /classic|georgian|greek revival|federal|empire style/], ['eclectic', /eclectic|beaux|second empire|histor|revival|nouveau|romantic|moderni/], ['modern', /modern|brutal|contemporary|art deco|international|functional/]],
 };
+/** Whether a picture shows a building from outside: under 0 it likely doesn't, under `WITHIN` it is an altar, a staircase, a platform, a street. */
+export function outside(seen: Seen): number { const o = sums(seen, 'outside'); return o[0] - Math.max(...o.slice(1)); }
+export const WITHIN = -0.03;
 /** What the photograph adds to the record of a building; an empty record if it shows its inside, a detail, or nothing sure. */
 export function readings(s: Site, seen: Seen): Partial<Known> {
   const k = s.known, out: Partial<Known> = {}, says: string[] = [], o = sums(seen, 'outside'), b = brief(s);
@@ -64,7 +67,7 @@ export function readings(s: Site, seen: Seen): Partial<Known> {
     const t = answer(seen, 'towers'), pair = k?.rises && k.rises.sure > 0.7 && k.rises.many === 2 && t.is !== 'two' && t.p < 0.7, n = k?.towers ?? (pair ? 2 : t.p > 0.45 ? { two: 2, one: 1, none: 0, dome: undefined }[t.is] : undefined); /* (two alike against the sky are two) */ if (n !== undefined && k?.towers === undefined) { out.towers = n; if (n === 2) says.push('twin towers'); } if (t.is === 'dome' && t.p > 0.5 && k?.towers === undefined && k?.domes === undefined) { out.domes = 1; says.push('crossing dome'); }
     { const f = answer(seen, 'front'), now = brief({ ...s, known: { ...(k ?? { kind: s.kind, styles: [] }), ...out } }).manner; if (/renaissance|baroque|classical/.test(now) && !/portico|bell gable|front/.test(said) && f.p > ({ 'two-storey front': 0.6, 'columned porch': 0.5, 'simple front': 0.45 } as Record<string, number>)[f.is]) says.push(f.is); }
     if (n === 1 && !/(front|side|crossing|central|ridge) t|campanile/.test(said)) { const q = answer(seen, 'place'); if (q.p > 0.55) says.push(`${{ front: 'front', side: 'side', cross: 'crossing' }[q.is]} tower`); }
-    if (n && !/spires|topped|domed towers/.test(said)) { const q = answer(seen, 'cap'); if (q.p > 0.5) says.push({ spire: 'pointed spires', flat: 'flat-topped towers', dome: 'domed towers' }[q.is]); }
+    if (n && !/spires|topped|domed towers/.test(said)) { const q = answer(seen, 'cap'), helm = k?.rises && k.rises.sure > 0.7 && k.rises.cap > 0.45; /* (what narrows against the sky is not flat, whatever it looks like) */ if (q.p > 0.5 && !(helm && q.is === 'flat')) says.push({ spire: 'pointed spires', flat: 'flat-topped towers', dome: 'domed towers' }[q.is]); }
   } else if (kind === 'castle') { const q = answer(seen, 'castle'); if (q.p > (q.is === 'battlements' ? 0.75 : 0.5)) says.push(q.is, ...(q.is === 'roofless' ? [] : ['whole'])); }
   else {
     if (modern) { if (!styles.length) out.styles = ['modern']; } else {
