@@ -41,8 +41,11 @@ export function capitols(all: Lot[], plot: Plot): Lot[] {
     const [x0, z0] = plot.frame.plan(la, lo), sheet = (r: ArrayLike<number>): number => { let v = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) v += r[j] * r[i + 1] - r[i] * r[j + 1]; return Math.abs(v / 2); };
     const found = (plot.map.building ?? []).filter((q) => q.kind === 3 && NAMED.test(String(q.props['@name'] ?? '')) && Math.hypot(q.p[0][0] - x0, q.p[0][1] - z0) < 200).map((q) => ({ q, area: sheet(q.p[0]) })).sort((a, b) => b.area - a.area)[0], one = found && all.find((l) => l.group === found.q.id);
     if (!one || found.area < 700) continue;
-    const line = Array.from(found.q.p[0]); let sx = 0, sz = 0, sa = 0, around = 0;
+    let line = Array.from(found.q.p[0]); let sx = 0, sz = 0, sa = 0, around = 0;
     for (let i = 0, j = line.length - 2; i < line.length; j = i, i += 2) { const v = line[j] * line[i + 1] - line[i] * line[j + 1]; sa += v; sx += (line[j] + line[i]) * v; sz += (line[j + 1] + line[i + 1]) * v; around += Math.hypot(line[i] - line[j], line[i + 1] - line[j + 1]); }
+    // (round the way the lots' own outlines go, or its walls would face inward)
+    const own = one.rings[0]; let turn = 0; for (let i = 0, j = own.length - 2; i < own.length; j = i, i += 2) turn += own[j] * own[i + 1] - own[i] * own[j + 1];
+    if (turn * sa < 0) { const back: number[] = []; for (let i = line.length - 2; i >= 0; i -= 2) back.push(line[i], line[i + 1]); line = back; }
     const whole: Lot = all.find((l) => l.group === found.q.id && !l.part) ?? { ...one, rings: [line], x: sx / (3 * sa), z: sz / (3 * sa), area: found.area, around, told: 0, part: true };
     const mine = all.filter((l) => l.group === whole.group || (l.part && l.area > 25 && Math.hypot(l.x - whole.x, l.z - whole.z) < 0.35 * Math.sqrt(whole.area)));
     // the middle: a round piece of it says where, or else the outline does
@@ -138,15 +141,16 @@ export function porticoed(M: Mesh, h: House, c: Capitol, top: number): void {
     for (let i = 0; i <= n; i++) { const u = Math.min(e.L - 0.55, Math.max(0.55, (i * e.L) / n)), cx = e.x + e.dx * u + nx * 0.14, cz = e.z + e.dz * u + nz * 0.14; M.box(cx, cz, e.dx, e.dz, 0.46, 0.2, first, high, TRIM); }
     M.ledge([e.x, e.z], [e.x + e.dx * e.L, e.z + e.dz * e.L], first - 0.75, first - 0.1, 0.42);
   }
-  // the outermost wall of either long side, right before the dome
-  for (const side of [1, -1]) {
-    const ox = -c.way[1] * side, oz = c.way[0] * side;
+  // the outermost wall of either long side, right before the dome (and of all four where it lies as a cross, as Madison's does)
+  const [wx, wz] = c.way, sides: [number, number, number][] = [[-wz, wx, c.deep], [wz, -wx, c.deep]];
+  if (c.deep > 0.85 * c.long) sides.push([wx, wz, c.long], [-wx, -wz, c.long]);
+  for (const [ox, oz, through] of sides) {
     let best: House['edges'][number] | null = null, out = -Infinity;
     for (const e of h.edges) {
       const nx = -e.dz, nz = e.dx, u = (c.x - e.x) * e.dx + (c.z - e.z) * e.dz, d = (e.x - c.x) * ox + (e.z - c.z) * oz;
       if (nx * ox + nz * oz > 0.95 && e.L > 8 && u > 1 && u < e.L - 1 && d > out) { out = d; best = e; }
     }
-    if (!best || out < 0.32 * c.deep) continue;
+    if (!best || out < 0.32 * through) continue;
     const e = best, u0 = (c.x - e.x) * e.dx + (c.z - e.z) * e.dz, half = Math.min(u0 - 0.3, e.L - u0 - 0.3, Math.max(8, 0.13 * c.long)), many = half > 10 ? 8 : 6, deep = 4.2, y1 = Math.min(high - 0.4, h.ground + 0.86 * H), at = (u: number, o: number): Pt => [e.x + e.dx * (u0 + u) + ox * o, e.z + e.dz * (u0 + u) + oz * o];
     if (half < 5) continue;
     const box = (u: number, U: number, o: number, O: number, y: number, Y: number, kind = TRIM, under = false): void => { const [x, z] = at((u + U) / 2, (o + O) / 2); M.box(x, z, e.dx, e.dz, (U - u) / 2, (O - o) / 2, y, Y, kind, kind, under); };
@@ -163,7 +167,7 @@ export function porticoed(M: Mesh, h: House, c: Capitol, top: number): void {
     M.tri(o, o + 1, o + 2); M.tri(o, o + 2, o + 1);
     const l = Math.hypot(half + 0.6, tall);
     for (const s of [-1, 1]) { // its two slopes, as thick as a cornice, back to the wall
-      const n = [(e.dx * s * tall) / l, (half + 0.6) / l, (e.dz * s * tall) / l] as const, p = (u: number, v: number, w: number): [number, number, number] => { const [x, z] = at(u * s, v); return [x, w, z]; }, back = -(0.2 * c.deep), Y = y + tall, k = 0.55;
+      const n = [(e.dx * s * tall) / l, (half + 0.6) / l, (e.dz * s * tall) / l] as const, p = (u: number, v: number, w: number): [number, number, number] => { const [x, z] = at(u * s, v); return [x, w, z]; }, back = -(0.2 * through), Y = y + tall, k = 0.55;
       const face = (q_: [number, number, number][], nx: number, ny: number, nz: number, kind: number): void => M.flat4(s > 0 ? q_ : [...q_].reverse(), nx, ny, nz, kind);
       face([p(half + 0.6, deep + 0.5, y + k), p(half + 0.6, back, y + k), p(0, back, Y + k), p(0, deep + 0.5, Y + k)], ...n, TRIM);
       face([p(half + 0.6, deep + 0.5, y), p(half + 0.6, deep + 0.5, y + k), p(0, deep + 0.5, Y + k), p(0, deep + 0.5, Y)], ox, 0, oz, TRIM);
