@@ -16,12 +16,13 @@ from . import nd as ndimage
 
 LEAST = .5  # metres a bank must be high somewhere to be a wall...
 LOW = .28  # ...which goes on until it is as low as a kerb or two
-SHORT = 5.0  # metres of it that are worth building
+SHORT = 2.5  # metres of it that are worth building
 BEHIND = .7  # metres behind the wall's line that it hides: between two cells the ground is a ramp
 
 
 def lay(w) -> None:
-    """Takes what `bridges` raised (w.data["ramps"]: by how much, and where a road lies on it) and puts walls in place of its banks, where the ground beside is paved."""
+    """Takes what `bridges` and `joins` raised (w.data["ramps"]: by how much, and where a road lies on it) and puts walls in place of its banks, where the ground beside is paved.
+    Leaves in w.data["ramp_foot"] what is to stay as low as it is there."""
     had, g = w.data.pop("ramps", None), w.grids[0]
     if had is None:
         return
@@ -48,7 +49,7 @@ def lay(w) -> None:
         ring = np.column_stack([ndimage.gaussian_filter1d(ring[:, i], 2.0, mode="wrap") for i in (0, 1)])
         ln = shapely.LineString(np.vstack([ring, ring[:1]]))
         n = int(ln.length)
-        if n < SHORT:
+        if n < 8:
             continue
         p = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.arange(n) / n * ln.length))
         t = np.roll(p, -1, 0) - np.roll(p, 1, 0)
@@ -100,6 +101,8 @@ def lay(w) -> None:
     h = h.copy()
     h[m] = np.where(down, np.where(v > -.5, np.minimum(was[m], F[k]), was[m]), h[m])
     w.ground[0] = h
+    low = w.data["ramp_foot"] = np.zeros(h.shape, bool)
+    low[m] = down
     out = w.data["embanked"] = list(w.data.get("embanked") or [])
     for p, _, top, foot in new:
         for a in range(0, len(p) - 1, 14):
