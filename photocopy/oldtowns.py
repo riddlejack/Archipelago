@@ -11,6 +11,7 @@ one asks vernacular.py, which asks this.)
 
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass
 
@@ -392,6 +393,12 @@ TOWNS = (
 )
 
 
+@functools.lru_cache(maxsize=256)
+def at(lat: float, lon: float) -> Old | None:
+    """The old town whose middle a place is, or None."""
+    return next((q for q in TOWNS if not q.core and any(math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km for la, lo, km in q.spots)), None)
+
+
 def old(lat: float, lon: float) -> bool:
     """Whether a place is the old middle of one of these towns: signs are small there, doors stand in stone and shops behind piers (`old` in the viewer)."""
-    return any(not q.core and math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km for q in TOWNS for la, lo, km in q.spots)
+    return at(lat, lon) is not None

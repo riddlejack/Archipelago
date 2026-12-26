@@ -51,9 +51,9 @@ function tops(w: Hold, k: number): Fronts['screens'] {
   for (let i = 0; i + 1 < w.p.length; i += 2) { const to = Math.min(i + 3, w.p.length); let up = 0; for (let j = i; j < to; j++) up = Math.max(up, w.up ? w.far[j] - w.road[j] + 0.35 : 0.8); out.push([w.p.slice(i, to), up, w.up ? 0.2 : 0.07, `hold ${k}`]); }
   return out;
 }
-/** Italy's old towns are floored with broad flags, each region's from its own hills: gray sandstone in Tuscany, trachyte in Venice, black lava round Vesuvius and Etna,
+/** Italy's old towns are floored with broad flags, each region's from its own hills: gray sandstone in Tuscany, trachyte in Venice and Bologna, black lava round Vesuvius and Etna,
  *  pale limestone in Puglia, dark stone in Genoa. Small cubes in fans are Rome's and the north's. */
-const FLAGS: [RegExp, number[]][] = [[/^it-(firenze|siena|toscana)$/, [0.215, 0.208, 0.195]], [/^it-venezia$/, [0.2, 0.193, 0.183]], [/^it-napoli$/, [0.115, 0.113, 0.112]], [/^it-(genova|liguria)$/, [0.17, 0.17, 0.168]], [/^it-(puglia|sicilia)$/, [0.38, 0.345, 0.285]]];
+const FLAGS: [RegExp, number[]][] = [[/^it-(firenze|siena|toscana|lucca)$/, [0.215, 0.208, 0.195]], [/^it-(venezia|burano|bologna)$/, [0.2, 0.193, 0.183]], [/^it-napoli$/, [0.115, 0.113, 0.112]], [/^it-(genova|liguria)$/, [0.17, 0.17, 0.168]], [/^it-(puglia|sicilia)$/, [0.38, 0.345, 0.285]]];
 const flagged = (plot: Plot): number[] | null => {
   if (!plot.old || !plot.kit.paving.laid[6]) return null;
   if (plot.kit.id === 'it-sicilia' && Math.hypot(plot.frame.lat - 37.55, plot.frame.lon - 15.05) < 0.45) return [0.115, 0.113, 0.112]; // (Catania and Taormina under Etna)
