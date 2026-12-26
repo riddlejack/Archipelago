@@ -1068,16 +1068,18 @@ def _approach(w, b, more: float, least: float, ends) -> float:
     if below.any():
         s = b.s[cKDTree(b.c).query(q[below])[1]]
         high[below] = np.minimum(high[below], np.maximum(high[below].max() - np.maximum(np.minimum(s, b.length - s) - min(4, .1 * b.length), 0) / 1.2, 0))
-    field = w.data.setdefault("_up", np.zeros_like(y))
+    field, road = w.data.setdefault("_up", (np.zeros_like(y), np.zeros(y.shape, bool)))
     field[m] = np.maximum(field[m], high)
+    road[m] |= np.where(ok, d - half[keep][k], 9).min(1) <= 1.6
     return up
 
 
 def _raised(w, B) -> None:
     """The ground, once every bridge has asked for its banks, and the ends of those that another one's bank reaches."""
-    field, g = w.data.pop("_up", None), w.grids[0]
-    if field is None:
+    had, g = w.data.pop("_up", None), w.grids[0]
+    if had is None:
         return
+    field = had[0]
     for b in B:
         out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
         want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
@@ -1089,6 +1091,7 @@ def _raised(w, B) -> None:
             b.y = b.y + more[0] * (1 - u) + more[1] * u
         b.more.pop("up", None)
     w.ground[0] = (w.ground[0] + field).astype(w.ground[0].dtype)
+    w.data["ramps"] = had  # between houses their sides are walls: rampart.py
 
 
 def _over_the_street(b, need, thick) -> None:

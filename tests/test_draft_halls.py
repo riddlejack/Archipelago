@@ -1,0 +1,53 @@
+"""The town halls of Italy's free towns in a rough draft: windows of two or three lights and none behind the tower, a foot of stone in Siena, an open chapel, every face outward."""
+import json
+import pathlib
+import shutil
+import subprocess
+
+import pytest
+
+ROOT = pathlib.Path(__file__).parent.parent
+RUN = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/halls-');
+buildSync({ stdin: { contents: "export { raise } from './draft/houses-raise'; export { Mesh } from './draft/houses-mesh'; export { castled, towered, shaft } from './draft/palaces'; export { hides, floorsOf, wayOf } from './draft/moots';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
+const { raise, Mesh, castled, towered, shaft, hides, floorsOf, wayOf } = await import(dir + '/b.mjs');
+const box = (x, z, w, d) => [x, z, x, z + d, x + w, z + d, x + w, z], own = { family: 'town house', use: 'house', where: 'centre', share: 1, facts: Array.from({ length: 72 }, (_, i) => (i === 3 ? 16 : 0.3)), items: [], front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], back: [0, 0, 0, 0, 0], bay: 3, storey: 3.2 };
+const lot = (name, ring, told, more = {}) => ({ rings: [ring], x: (ring[0] + ring[4]) / 2, z: (ring[1] + ring[5]) / 2, area: (ring[4] - ring[0]) * (ring[5] - ring[1]), s: { props: { '@name': name, class: more.cls ?? '', height: told } }, seed: 7, far: 0, use: 'civic', told, floors: 0, from: 0, rise: 0, roof: null, part: false, group: name, ...more });
+const town = (lat, lon) => {
+  const all = [lot('Palazzo Pubblico', box(0, -20, 44, 20), 25), lot('Torre', box(0.5, -7, 7, 7), 80, { part: true, use: 'church', group: 'T' }), lot('', box(2, -5.5, 4, 4), 88, { part: true, use: 'church', group: 'T', from: 70 }), lot('Cappella', box(-1, 0.2, 7, 9), 6, { part: true, use: 'church', cls: 'chapel' }), lot('Cappella', box(-1, 0.2, 7, 9), 10, { part: true, use: 'church', cls: 'chapel', from: 6, roof: 'gabled' })];
+  const kit = { cc: 'IT', rc: 'IT-52', houses: [own] };
+  towered(all, { old: true, kit, frame: { lat, lon } }, 14);
+  const made = all.map((l) => {
+    const p = l.rings[0], k = castled(own, kit, l.fort), edges = [0, 2, 4, 6].map((i) => { const j = (i + 2) % 8, L = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]); return { x: p[i], z: p[i + 1], dx: (p[j] - p[i]) / L, dz: (p[j + 1] - p[i + 1]) / L, L, face: 3, beside: -1e9, ga: 0, gb: 0, room: 9, gap: 20, shops: 0, shop: 0 }; });
+    return { rings: l.rings, edges, x: l.x, z: l.z, area: l.area, base: 0, ground: 0, eave: l.fort.is === 'tower' ? shaft(l.fort, l.area) : l.told - 0.45, rise: 0, foot: l.from || -0.4, hung: l.from > 0, floors: 0, roof: 'flat', kit: k, facts: Float32Array.from(k.facts), seed: 7, far: 0, use: k.use, dome: '', fort: l.fort, open: false, afloat: null, stacks: 0, way: [1, 0] };
+  });
+  for (const h of made) if (h.fort.is === 'body') hides(h, made);
+  const M = new Mesh(); for (const h of made) raise(M, h);
+  let wrong = 0; const glass = [], P = M.P.a, N = M.N.a, I = M.I.a, K = M.K.a;
+  for (let t = 0; t < M.I.n; t += 3) {
+    const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], u = [0, 1, 2].map((q) => P[b + q] - P[a + q]), v = [0, 1, 2].map((q) => P[c + q] - P[a + q]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = Math.hypot(...n); if (l > 1e-5 && (n[0] * N[a] + n[1] * N[a + 1] + n[2] * N[a + 2]) / l < 20) wrong++;
+    if (K[I[t]] === 11) glass.push([P[a], P[a + 1], P[a + 2]]);
+  }
+  const front = glass.filter((q) => q[2] > -1 && q[2] < 0.01);
+  return { tip: Math.max(...all.map((l) => l.fort.tip)), forts: all.map((l) => l.fort?.is), houses: M.count, walls: M.rows.n / 16 - 1, wrong, triangles: M.I.n / 3, left: Math.min(...front.map((q) => q[0])), high: Math.max(...front.map((q) => q[1])), low: Math.min(...front.map((q) => q[1])), stone: M.facts.a[3 + M.facts.n / M.count] };
+};
+console.log(JSON.stringify({ siena: town(43.3186, 11.3317), florence: town(43.7698, 11.2556), rows: floorsOf(0, 24.6), hut: floorsOf(0, 7).floors, plain: wayOf(44.49, 11.34) }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_halls():
+    out = json.loads(subprocess.run(["node", "--input-type=module", "-e", RUN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout)
+    print(out)
+    siena, florence = out["siena"], out["florence"]
+    assert siena["forts"] == florence["forts"] == ["body", "tower", "chapel"]  # the chapel's two parts are one hall, and the stage on the tower is of its own crown
+    assert siena["tip"] == 88
+    assert siena["houses"] == 4 and florence["houses"] == 3  # brick on a foot of its own stone, and stone all over
+    assert siena["wrong"] == florence["wrong"] == 0
+    assert siena["walls"] <= 4  # those of the tower: what hangs on a house's wall, machines and washing, asks for a row
+    assert siena["left"] > 7.5 and siena["high"] < 23.6 and siena["low"] > 9  # none behind the tower or in the corbels, and none of these in the foot
+    assert abs(out["rows"]["first"] - 9.3) < 0.4 and out["rows"]["floors"] == 2 and out["hut"] == 1 and out["plain"] == "plain"
+    assert siena["triangles"] < 60000

@@ -1,0 +1,149 @@
+// THE BODY OF A GREAT GOTHIC CHURCH. The map draws one as fifty blocks, or as a single one, and tells how high each is. What was missing is all that makes a cathedral of
+// them: between every two buttresses one tall window with its tracery, a pierced parapet and pinnacles along the eaves, gables with crockets and a cross. (Cologne's
+// choir stood there like a row of concrete silos, Strasbourg like dark slabs, Segovia like a warehouse.)
+import { BLANK, IRON, TRIM, type Mesh, type Pt } from './houses-mesh';
+import { lancet, pinnacle } from './belfries';
+import { near } from './helms';
+import type { Edge, House } from './houses-raise';
+
+/** What a piece of it needs to know: from where on each of its walls can be seen, over the roofs of the pieces that stand before it, and which walls are buried altogether. */
+export interface Gothic { bare: number[]; pier: boolean }
+
+/** Great churches in one piece, or with flat towers, in countries where the rule does not look for them: latitude, longitude, metres round it. */
+const BODIES: readonly (readonly [number, number, number])[] = [[40.95, -4.1253, 75], [42.5994, -5.5669, 70], [42.3407, -3.7044, 75], [40.9606, -5.6665, 80], [37.386, -5.9926, 90], [39.8572, -4.0237, 85], [39.5675, 2.6483, 75], [41.3839, 2.1764, 65]];
+/** Of what stone, where the map's color is wrong or missing. */
+const STONES: readonly (readonly [number, number, number, readonly [number, number, number]])[] = [[48.5818, 7.7511, 80, [0.36, 0.215, 0.15]], [40.95, -4.1253, 80, [0.5, 0.385, 0.235]]];
+
+/** Those of them that stand near here. */
+export const bodies = (lat: number, lon: number): Pt[] => near(BODIES, lat, lon);
+
+const top = (h: House): number => h.ground + h.eave;
+function within(p: number[], x: number, z: number): boolean {
+  let on = false;
+  for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) on = !on;
+  return on;
+}
+
+/** What the map tells wrongly of such a church, mended before its towers are looked for: the height of the whole on its smallest scraps, and a spire cut into slices. */
+export function mended(all: House[], some: House[]): void {
+  const high = Math.max(0, ...some.map(top));
+  for (const h of some) if (!h.hung && h.eave > 40 && h.eave > 12 * Math.sqrt(h.area) && top(h) > high - 6) { h.eave = Math.min(9, 3 + Math.sqrt(h.area)); h.roof = 'flat'; h.rise = 0; }
+  const gone = new Set<House>();
+  for (const b of [...some].sort((p, q) => q.area - p.area)) if (b.area > 30 && b.area < 330 && !gone.has(b)) {
+    let last = b, n = 0;
+    const on: House[] = [];
+    for (;;) { // (each slice thinner than the one it lies on, no higher than a room or two)
+      const next = some.filter((o) => o !== last && !on.includes(o) && o.hung && o.area < last.area * 0.82 && o.foot - top(last) > -1.6 && o.foot - top(last) < (last.area < 0.2 * b.area ? 9 : 1.6) && o.eave + o.ground - o.foot < 8 && Math.hypot(o.x - b.x, o.z - b.z) < 2).sort((p, q) => q.area - p.area)[0];
+      if (!next) break;
+      on.push(next); last = next; n++;
+    }
+    if (n < 4 || last.area > b.area * 0.2) continue;
+    // (and where the map leaves out what bears it, it goes down to the roof below: Strasbourg's octagon was eight turrets round nothing)
+    if (b.hung) { const under = Math.max(b.ground, ...some.filter((o) => o !== b && !gone.has(o) && !on.includes(o) && o.area > b.area && top(o) < b.foot + 1 && within(o.rings[0], b.x, b.z)).map(top)); if (under < b.foot - 2) b.foot = under; }
+    b.rise = top(last) + last.rise - top(b) + 1.5; b.roof = 'pyramidal';
+    for (const o of on) gone.add(o);
+    for (const o of all) if (o !== b && o.hung && o.foot > top(b) + 0.5 * b.rise && o.area < 12 && Math.hypot(o.x - b.x, o.z - b.z) < 3) gone.add(o); // (and the ball on its tip)
+    for (const o of some) if (o !== b && o.hung && o.foot > top(b) - 8 && top(o) <= top(b) + 1 && Math.hypot(o.x - b.x, o.z - b.z) < 2) gone.add(o); // (and the slab laid round its foot)
+  }
+  for (const h of some) if (h.hung && h.roof === 'flat' && h.area < 9 && top(h) - h.foot > 14) { h.roof = 'pyramidal'; h.rise = 1.9 * Math.sqrt(h.area); } // (a stair turret ends in a point)
+  if (gone.size) { all.splice(0, all.length, ...all.filter((h) => !gone.has(h))); some.splice(0, some.length, ...some.filter((h) => !gone.has(h))); }
+}
+
+/** Which pieces are of a Gothic body. `great` are the great towers. */
+export function gothic(all: House[], great: House[], lat: number, lon: number): void {
+  const k = 111195 * Math.cos((lat * Math.PI) / 180), at = (h: House, list: typeof BODIES): boolean => list.some(([a, b, r]) => Math.hypot((b - lon) * k - h.x, (lat - a) * 111195 - h.z) < r);
+  const own = all.filter((h) => h.use === 'church' && !h.fort && !h.marble && h.far < 2 && h.rings.length > 0), domed = own.filter((h) => /^(dome|onion)$/.test(h.roof) && h.area > 60);
+  const mine = own.filter((h) => !domed.some((d) => Math.hypot(d.x - h.x, d.z - h.z) < 70) && (at(h, BODIES) || great.some((t) => t.area > 25 && Math.hypot(t.x - h.x, t.z - h.z) < 105)));
+  if (mine.length > 420) return;
+  for (const h of mine) {
+    const s = STONES.find(([a, b, r]) => Math.hypot((b - lon) * k - h.x, (lat - a) * 111195 - h.z) < r);
+    if (s) { s[3].forEach((v, i) => { h.facts[i] = v; h.facts[8 + i] = Math.min(0.62, v * 1.12); }); h.facts[3] = 19; }
+    else { // (one church is of one stone, whatever color the map gives a scrap of it)
+      const t = [...great].sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
+      if (t && t !== h && !h.belfry && (t.facts[3] === 19 || t.facts[3] === 16)) for (const i of [0, 1, 2, 3, 8, 9, 10]) h.facts[i] = t.facts[i];
+    }
+    if (h.belfry || h.open || h.dome) continue;
+    const y1 = top(h);
+    h.gothic = { pier: h.area < 48 && Math.max(...h.edges.map((e) => e.L)) < 0.3 * (y1 - h.foot) && Math.min(...h.edges.map((e) => e.L)) > 1.6 && y1 - h.foot > 1.6 * Math.sqrt(h.area), bare: h.edges.map((e) => {
+      const x = e.x + (e.dx * e.L) / 2 - e.dz * 0.9, z = e.z + (e.dz * e.L) / 2 + e.dx * 0.9;
+      let y = h.hung ? h.foot : Math.max(e.ga, e.gb);
+      for (const o of mine) if (o !== h && o.foot < y + 2 && Math.abs(o.x - x) < 90 && Math.abs(o.z - z) < 90 && within(o.rings[0], x, z)) y = Math.max(y, top(o) + (o.roof === 'flat' ? 0.4 : Math.min(o.rise, 9) * 0.55));
+      return y;
+    }) };
+    h.towered = true; h.facts[23] = 3;
+    if (h.roof === 'flat') { h.facts[4] = 0.2; h.facts[5] = 0.198; h.facts[6] = 0.195; h.facts[7] = 14; } // (lead or stone flags, never red tiles)
+    if (h.roof !== 'flat' && h.facts[7] !== 20 && h.facts[7] !== 22) { h.facts[7] = 21; if (h.facts[4] > 0.2) { h.facts[4] = 0.12; h.facts[5] = 0.122; h.facts[6] = 0.128; } } // (its roof is of slate, not of plaster)
+  }
+}
+
+/** A traceried window: lights side by side under one arch, a circle over them. `p` as in `lancet`. */
+function traceried(M: Mesh, p: (u: number, o: number) => Pt, mid: number, half: number, y0: number, y1: number, fine: boolean): void {
+  lancet(M, p, mid, half, y0, y1, false, false);
+  const n = half > 2.2 ? 4 : half > 1.5 ? 3 : half > 0.75 ? 2 : 1, spring = y1 - 1.73 * half, [ux, uz] = ((): Pt => { const a = p(0, 0), b = p(1, 0); return [b[0] - a[0], b[1] - a[1]]; })();
+  for (let i = 1; i < n; i++) { const c = p(mid - half + (2 * half * i) / n, 0.07); M.box(c[0], c[1], ux, uz, 0.08, 0.07, y0, spring + (n === 2 ? 0.1 : 0.25) * half, TRIM); }
+  if (y1 - y0 > 9 * 1.2) for (let y = y0 + 4.2; y < spring - 2; y += 4.2) { const c = p(mid, 0.05); M.box(c[0], c[1], ux, uz, half, 0.045, y, y + 0.16, TRIM); }
+  if (n > 1) { // the circle, on the heads of the lights
+    const r = half * 0.42, y = spring + half * 0.72, m = fine ? 14 : 8, at = (q: number, t: number, o: number): [number, number, number] => { const c = p(mid + q * Math.cos(t), o); return [c[0], y + q * Math.sin(t), c[1]]; };
+    for (let i = 0; i < m; i++) { const s = (i * 2 * Math.PI) / m, t = ((i + 1) * 2 * Math.PI) / m; M.flat4([at(r * 0.78, s, 0.13), at(r, s, 0.13), at(r, t, 0.13), at(r * 0.78, t, 0.13)], -uz, 0, ux, TRIM); }
+    if (fine) for (let i = 0; i < 4; i++) { const t = (i * Math.PI) / 2 + Math.PI / 4, a = at(0, t, 0.12), b = at(r * 0.85, t, 0.12), w = 0.05; M.flat4([[a[0] - ux * w, a[1], a[2] - uz * w], [a[0] + ux * w, a[1], a[2] + uz * w], [b[0] + ux * w, b[1], b[2] + uz * w], [b[0] - ux * w, b[1], b[2] - uz * w]], -uz, 0, ux, TRIM); }
+  }
+}
+
+/** Dresses one of its walls, laid blank before, from where it can be seen up to `y1`, or up to its gable (`rim`). */
+export function dressed(M: Mesh, h: House, i: number, y1: number, rim: (u: number) => number, front: boolean): void {
+  const e: Edge = h.edges[i], g = h.gothic!, L = e.L, v0 = g.bare[i], H = y1 - v0, fine = h.far === 0, low = v0 < Math.max(e.ga, e.gb) + 1 && !h.hung, peak = rim(L / 2);
+  if (L < 1.3 || Math.max(y1, peak) - v0 < 2.5 || e.beside > y1 - 2) return;
+  const at = (u: number, o: number): Pt => [e.x + e.dx * u - e.dz * o, e.z + e.dz * u + e.dx * o];
+  const gabled = peak > y1 + 1.2;
+  if (g.pier) { // a pier, or a piece hardly broader than one: mouldings where it steps back, a blind panel, and a pinnacle on it
+    if (L >= 5 && H > 7) for (let q = 0, n = Math.round(L / 2.9), W = L / n; q < n; q++) for (let s = 0, m = Math.max(1, Math.round(H / 13)), S = H / m; s < m; s++) { // (its long sides: blind arches in two rows)
+      const a = v0 + S * s + S * 0.14, b = v0 + S * (s + 1) - Math.min(2, S * 0.14), c = W * (q + 0.5), w = W * 0.36, up = b - w * 1.73;
+      for (const k of [-1, 1]) { const t = at(c + k * w, 0.06); M.box(t[0], t[1], e.dx, e.dz, 0.11, 0.08, a, up, TRIM); for (const [f, g_] of [[0, 0.55], [0.55, 1]] as const) { const A = at(c + k * w * (1 - f) , 0.13), B = at(c + k * w * (1 - g_), 0.13), yf = up + Math.sqrt(4 - (2 - f) ** 2) * w, yg = up + Math.sqrt(4 - (2 - g_) ** 2) * w, [P, Q, yp, yq] = k < 0 ? [A, B, yf, yg] : [B, A, yg, yf]; M.upright(P[0], P[1], Q[0], Q[1], yp - 0.12, yp + 0.16, yq + 0.16, TRIM, 0, 0, yq - 0.12); } }
+      const t = at(c, 0.05); M.box(t[0], t[1], e.dx, e.dz, 0.07, 0.06, a, up + w, TRIM);
+    }
+    if (L > 1.6 && L < 5 && H > 7) for (let y = v0 + H * 0.3; y < y1 - 5; y += Math.max(7, H * 0.33)) { const w = L * 0.24, c = at(L / 2, 0.05); M.box(c[0], c[1], e.dx, e.dz, 0.07, 0.06, y, y + 4.2, TRIM); for (const s of [-1, 1]) { const q = at(L / 2 + s * w, 0.05); M.box(q[0], q[1], e.dx, e.dz, 0.08, 0.06, y, y + 4.4, TRIM); } }
+    for (let y = v0 + Math.max(4, H * 0.27); y < y1 - 1; y += Math.max(6, H * 0.33)) M.ledge(at(0, 0), at(L, 0), y - 0.35, y, 0.18);
+    M.ledge(at(0, 0), at(L, 0), y1 - 0.4, y1, 0.22);
+    if (gabled || i === 0) { const c = at(gabled ? L / 2 : 0.5, -0.6); pinnacle(M, c[0], c[1], e.dx, e.dz, Math.min(0.62, 0.2 + H * 0.014), Math.max(y1, gabled ? peak - 0.4 : y1), Math.min(7, 2.4 + H * 0.12)); }
+    return;
+  }
+  const one = gabled && L > 6 && L < 22, n = one ? 1 : L < 3.6 ? 1 : Math.max(1, Math.round(L / (H > 16 ? 6.4 : 5.2))), W = L / n, half = one ? Math.min(3.8, L * 0.27) : Math.min(2, W * (n > 1 || L > 4 ? 0.27 : 0.2));
+  const y0 = v0 + (front ? H * 0.42 : low ? Math.max(2.2, H * 0.2) : Math.min(2.4, H * 0.14)), y2 = y1 - Math.max(0.7, Math.min(2, H * 0.07)) + (one ? Math.min(peak - y1, half) * 0.6 : 0), tall = y2 - y0;
+  if (tall > 3 * half && H > 3.6) for (let b = 0; b < n; b++) {
+    const mid = W * (b + 0.5);
+    // (a window hardly ever is more than nine times as high as half its breadth: over that there are two, one above the other)
+    if (tall > 13 * half + 3) { const cut = y0 + tall * 0.46; traceried(M, at, mid, half, y0, cut, fine); traceried(M, at, mid, half, cut + 1.3, y2, fine); M.ledge(at(W * b + 0.5, 0), at(W * (b + 1) - 0.5, 0), cut + 0.45, cut + 0.75, 0.2); } else traceried(M, at, mid, half, y0, y2, fine);
+  }
+  // ---- the buttresses, with their weathering and what stands on them
+  const deep = Math.min(low ? 1.5 : 0.8, W * 0.2, low ? Math.max(0, e.room - 0.5) : 9), wide = Math.min(0.62, W * 0.1), spire = Math.min(6.5, 2 + H * 0.13);
+  if (H > 6 && deep > 0.25 && L > 3.6) for (let b = 0; b <= n; b++) {
+    const u = Math.min(L - wide, Math.max(wide, W * b)), foot = low ? Math.min(e.ga, e.gb) - 0.3 : v0 - 1.5, step = v0 + H * 0.55, c = at(u, deep / 2), d = at(u, deep * 0.32);
+    M.box(c[0], c[1], e.dx, e.dz, wide, deep / 2, foot, step, BLANK, TRIM); M.box(d[0], d[1], e.dx, e.dz, wide * 0.86, deep * 0.32, step, y1 - 0.2, BLANK, TRIM);
+    if (b < n || n < 3 || h.edges.length > 24) { const q = at(u, deep * 0.2); pinnacle(M, q[0], q[1], e.dx, e.dz, wide * 0.72, y1 - 0.1, spire); }
+  }
+  M.ledge(at(0, 0), at(L, 0), y1 - 0.45, y1 - 0.1, 0.28);
+  if (low && H > 8) M.ledge(at(0, 0), at(L, 0), y0 - 0.75, y0 - 0.45, 0.2);
+  if (!gabled) { // ---- the pierced parapet
+    const c = at(L / 2, 0.02), posts = Math.max(1, Math.round(L / (fine ? 0.8 : 2)));
+    if (L > 2) { M.box(c[0], c[1], e.dx, e.dz, L / 2, 0.12, y1 - 0.1, y1 + 0.18, TRIM); M.box(c[0], c[1], e.dx, e.dz, L / 2, 0.12, y1 + 1, y1 + 1.2, TRIM); for (let s = 0; s < posts; s++) { const q = at((L * (s + 0.5)) / posts, 0.02); M.box(q[0], q[1], e.dx, e.dz, 0.12, 0.09, y1 + 0.16, y1 + 1.02, TRIM); } }
+    return;
+  }
+  // ---- a gable: its coping with crockets, a circle in it, a cross on it, and a pinnacle at either end
+  const steps = Math.max(4, Math.round((peak - y1) / 1.1));
+  for (const s of [0, 1]) {
+    const from = (t: number): number => (s ? L - (L / 2) * t : (L / 2) * t);
+    for (let q = 0; q < steps; q++) { const u = from((q + 0.5) / steps), y = rim(u), c = at(u, 0.05); if (y > y1 + 0.2) M.box(c[0], c[1], e.dx, e.dz, (L / steps) * 0.27, 0.2, y - 0.25, y + 0.3, TRIM); const k = at(from((q + 1) / steps - 0.02), 0.05), v = rim(from((q + 1) / steps - 0.02)); if (fine) M.turned(k[0], k[1], [[0, v + 0.15], [0.26, v + 0.5], [0, v + 0.8]], 4, TRIM); }
+    const c = at(from(0.02), -0.3); pinnacle(M, c[0], c[1], e.dx, e.dz, Math.min(0.7, L * 0.045), y1, spire * 1.2);
+  }
+  const up = peak - y1, r = Math.min(up * 0.18, L * 0.12);
+  if (r > 0.5) { const y = y1 + up * (one ? 0.52 : 0.34), m = 16; for (const [r0, r1, o, kind] of [[0, r, 0.03, IRON], [r, r * 1.22, 0.16, TRIM]] as const) for (let s = 0; s < m; s++) { const q = (d: number, t: number): [number, number, number] => { const c = at(L / 2 + d * Math.cos(t), o); return [c[0], y + d * Math.sin(t), c[1]]; }, a = (s * 2 * Math.PI) / m, b = ((s + 1) * 2 * Math.PI) / m; M.flat4([q(r0, a), q(r1, a), q(r1, b), q(r0, b)], -e.dz, 0, e.dx, kind); } }
+  const c = at(L / 2, -0.15), s = Math.min(1.5, 0.5 + up * 0.09);
+  cross(M, c[0], c[1], e.dx, e.dz, peak, s);
+}
+
+/** What a Gothic gable or spire ends in: a stem, and leaves that open to four sides, twice. */
+export function cross(M: Mesh, x: number, z: number, dx: number, dz: number, y: number, s: number): void {
+  M.box(x, z, dx, dz, s * 0.09, s * 0.09, y - 0.2, y + s * 2.1, TRIM);
+  for (const [v, l] of [[0.75, 0.62], [1.45, 0.42]]) { M.box(x, z, dx, dz, s * l, s * 0.13, y + s * v, y + s * (v + 0.24), TRIM); M.box(x, z, dx, dz, s * 0.13, s * l, y + s * v, y + s * (v + 0.24), TRIM); }
+  M.turned(x, z, [[0, y + s * 1.95], [s * 0.17, y + s * 2.15], [0, y + s * 2.5]], 5, TRIM);
+}

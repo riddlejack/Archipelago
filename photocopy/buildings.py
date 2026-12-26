@@ -1390,7 +1390,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     trim = fa.paint(f.trim, rng, .05)
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
-    elif told_wall and f.name in ("church", "castle", "castle hall", "castle tower") and skin == fa.ASHLAR:  # cut from the same stone: a gray cathedral had wreaths of gold (Burgos)
+    elif told_wall and f.name in ("church", "castle", "castle hall", "castle tower", "cloth hall") and skin == fa.ASHLAR:  # cut from the same stone: a gray cathedral had wreaths of gold (Burgos)
         trim = .75 * wall * min(1.1, .8 / float(wall.max())) + .25 * trim
     infill = fa.paint(f.infill, own) if f.infill else wall
     # boards under wide eaves stay brown; where rain and sun reach them they go grey; new ones are the colour of honey
@@ -1832,6 +1832,9 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
+LOW = 9.0  # metres: what is lower than a wall by so much, an arcade or a porch before it, leaves it the front it is (Brussels' town hall was blind above its arcade)
+
+
 def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None, feet: np.ndarray | None = None) -> list[np.ndarray]:
     """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
     `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses).
@@ -1887,7 +1890,8 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         look = (to * N[i]).sum(1) / dist
         room[i] = np.where(look > .5, np.minimum(room[i], np.maximum(dist - half - .3, 0)), room[i])
         sight = shapely.linestrings(np.stack([mid[i] + N[i] * 0.8, mid[i] + to * 0.98], 1))
-        si, _ = tree.query(sight, predicate="intersects")
+        si, k = tree.query(sight, predicate="intersects")
+        si = si[tops[k] > tops[who[i[si]]] - LOW]
         clear = np.ones(len(i), bool)
         clear[si] = False
         face[i[(look > 0.75) & (dist < half + 26) & clear & (L[i] > 1.2)]] = FRONT
@@ -1897,7 +1901,8 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         for t in (0.25, 0.5, 0.75):
             a = A + d * t
             i = np.unique(shapely.STRtree(squares).query(shapely.points(a + N * 5.0), predicate="dwithin", distance=4.0)[0])
-            si, _ = tree.query(shapely.linestrings(np.stack([a[i] + N[i] * 0.8, a[i] + N[i] * 5.0], 1)), predicate="intersects")
+            si, k = tree.query(shapely.linestrings(np.stack([a[i] + N[i] * 0.8, a[i] + N[i] * 5.0], 1)), predicate="intersects")
+            si = si[tops[k] > tops[who[i[si]]] - LOW]
             i = np.setdiff1d(i, i[si])
             face[i[L[i] > 1.2]] = FRONT
     ya, yb = w.height(A[:, 0], A[:, 1]), w.height(B[:, 0], B[:, 1])
