@@ -2,6 +2,7 @@
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { belfries } from './belfries';
+import { borne } from './borne';
 import { marbled } from './marble';
 import { LAWNED } from './ground';
 import { era, unlike, type Stuff } from './registers';
@@ -16,6 +17,7 @@ import { POINTED } from './houses-church';
 import { capitols, hued, stately, type Capitol } from './capitols';
 import { bodied, castled, shaft, towered, untold, type Fort } from './palaces';
 import { hides } from './moots';
+import { looks, turned } from './moots-heads';
 
 /** metres out to which a house has all it can have, and to which it is more than walls and a roof */
 const CLOSE = 380, NEAR = 900;
@@ -148,7 +150,8 @@ function lots(plot: Plot): Lot[] {
     const away = Math.hypot(ax, az), tol = away < NEAR ? 0.14 : 0.45, rings = [plain(p0, tol)];
     if (rings[0].length < 6) return null;
     let area = turn(rings[0]), cx = 0, cz = 0;
-    if (Math.abs(area) < 5 || (away > NEAR && Math.abs(area) < 24)) return null;
+    // (twice its area. A column is a part of its own: without them what they carry hung in the air at the Parthenon)
+    if (Math.abs(area) < (part && n0(s.props.height) > 2.5 ? 0.6 : 5) || (away > NEAR && Math.abs(area) < 24)) return null;
     // the middle of it, and the way round that the walls want
     const o = rings[0];
     for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) { const c = (o[j] - ax) * (o[i + 1] - az) - (o[i] - ax) * (o[j + 1] - az); cx += (o[j] + o[i] - 2 * ax) * c; cz += (o[j + 1] + o[i + 1] - 2 * az) * c; }
@@ -198,6 +201,7 @@ function lots(plot: Plot): Lot[] {
     }
     out.push(whole);
   }
+  borne(out);
   // the count of a house is two bytes in the files: the nearest have it
   if (out.length > 65000) { out.sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z); out.length = 65000; }
   return out;
@@ -265,7 +269,7 @@ function main(all: Lot[], plot: Plot, streets: Cells<Line>): void {
   const doors = new Cells<[number, number]>(32), got: [Lot, number][] = [];
   for (const s of plot.map.place ?? []) if (s.p[0]) doors.add(s.p[0][0], s.p[0][1], [s.p[0][0], s.p[0][1]]);
   for (const l of all) {
-    if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 70 || l.area > 3000 || !/^(house|flats|shop|office|)$/.test(l.use) || l.told > 21 || l.floors > 6 || (l.roof && l.roof !== 'flat')) continue;
+    if (l.far > 1 || l.part || l.open || '@known' in l.s.props || l.from > 1 || l.area < 70 || l.area > 3000 || !/^(house|flats|shop|office|)$/.test(l.use) || l.told > 21 || l.floors > 6 || (l.roof && l.roof !== 'flat')) continue;
     const o = l.rings[0];
     let near = false, trade = 0;
     for (let i = 0; i < o.length && !near; i += 2) streets.near(o[i], o[i + 1], 24, (s) => { near ||= offLine(s, o[i], o[i + 1]) < s.half + 10; });
@@ -281,7 +285,7 @@ const inside = (o: number[], x: number, z: number): boolean => { let is = false;
 
 /** Houses round a yard that the map draws as one ring (Cusco has whole blocks of them): one beside the other along its street and its back, and wings between. */
 function wings(l: Lot): Lot[] | null {
-  if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 260 || l.area > 7000 || l.told > 15 || l.floors > 4 || !/^(house|flats|shop|)$/.test(l.use) || l.s.props['@name']) return null;
+  if (l.far > 1 || l.part || l.open || '@known' in l.s.props || l.from > 1 || l.area < 260 || l.area > 7000 || l.told > 15 || l.floors > 4 || !/^(house|flats|shop|)$/.test(l.use) || l.s.props['@name']) return null;
   const o = l.rings[0], yard = l.rings.slice(1).reduce((a, b) => (Math.abs(turn(b)) > Math.abs(turn(a)) ? b : a));
   if (Math.abs(turn(yard)) / 2 < 30) return null;
   let L = 0, ux = 1, uz = 0;
@@ -325,7 +329,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
   for (const l of all) {
     const o = l.rings[0], round_ = (plot.old || lively) && l.rings.length > 1 ? wings(l) : null;
     if (round_) { out.push(...round_); continue; }
-    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < (plot.living === 'city' || plot.old ? 100 : 200) || l.area > (lively ? 30000 : plot.old ? 7000 : 3000) || (lively && l.told > 29) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 29 : 21) || l.floors > (lively ? 8 : 6) || (l.s.props['@name'] && !lively)) { out.push(l); continue; }
+    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || '@known' in l.s.props || l.from > 1 || l.rings.length > 1 || l.area < (plot.living === 'city' || plot.old ? 100 : 200) || l.area > (lively ? 30000 : plot.old ? 7000 : 3000) || (lively && l.told > 29) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 29 : 21) || l.floors > (lively ? 8 : 6) || (l.s.props['@name'] && !lively)) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
@@ -378,7 +382,7 @@ function terraces(all: Lot[], plot: Plot, /** hears how: whose steps run which w
   const dug = /^(CH|AT|DE|LI|SI|CZ|SK|PL|NO|SE|FI|IS|DK|EE|LV|LT)$/.test(plot.kit.cc);
   for (const [who, l] of all.entries()) {
     const o = l.rings[0], broad = dug || l.use === 'shed';
-    if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 34 || l.use === 'church' || l.use === 'civic' || l.use === 'mosque' || l.area > 2500) { out.push(l); continue; }
+    if (l.far > 1 || l.part || l.open || '@known' in l.s.props || l.from > 1 || l.area < 34 || l.use === 'church' || l.use === 'civic' || l.use === 'mosque' || l.area > 2500) { out.push(l); continue; }
     // how the ground falls under it, by all its corners and the middles of its walls
     let lo = Infinity, hi = -Infinity, xx = 0, xz = 0, zz = 0, xy = 0, zy = 0, mean = 0;
     const at: [number, number, number][] = [];
@@ -545,6 +549,8 @@ function chooser(plot: Plot) {
       if (k.row !== party > 0.18) s += 0.4;
       // (in a town's middle hardly two that lean on each other are of one builder and one year)
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
+      // (and in Flanders a plastered front stands between brick ones: five in a row and nobody knew it for Ghent)
+      if (k.family === 'flemish house' && k.facts[3] !== BRICK) for (const q of beside) s += q.facts[3] !== BRICK ? 1.7 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
       // (a kind of house that is built of brick is of brick in nine cases of ten, and rendered over in the tenth)
@@ -1035,7 +1041,11 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       if (roll(dice(`${way},${off}`) * 4294967296 | 0, 11) > 0.2) delete h.walk;
     }
   });
+  // (its heights were read off its front: they count from the ground there, however far the street beside it falls)
+  for (const h of made) { const f = h.fort?.is === 'body' && !h.fort.block ? h.fort.hall?.fronts?.[0].faces ?? h.fort.hall?.block?.sun?.[2] : undefined, e = f === undefined ? undefined : h.edges.filter((e) => e.L > 8 && turned(looks(e), f) < 35).sort((a, b) => b.L - a.L)[0]; if (!e) continue; const by = (e.ga + e.gb) / 2 - h.ground; h.ground += by; for (const q of made) if (q !== h && (q.fort?.bells || q.fort?.block) && Math.hypot(q.x - h.x, q.z - h.z) < 80) q.ground = h.ground; }
   for (const h of made) if (h.fort?.is === 'body' && h.far < 2) hides(h, made);
+  // (the steps end where the hall's door is, whatever the ground does under them)
+  for (const h of made) if (h.fort?.is === 'fan') h.ground = made.find((q) => q.fort?.hall && q.fort.is === 'body' && Math.hypot(q.x - h.x, q.z - h.z) < 80)?.ground ?? h.ground;
   const shops = trades(plot, made, owner);
   // ---- and up they go
   const M = new Mesh();

@@ -1878,6 +1878,8 @@ def build(w: World, log=None) -> World:
     dossier.unsaid(w)
     surface.open_roads(w)
     log(f"facts about the place: {len(w.data['dossier'])}")
+    if walls := bridges.off_ground(w):
+        log(f"decks of bridges that the survey took for ground: {walls} points")
     _houses_off(w)
     _unshade(w)
     _covers(w)

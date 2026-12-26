@@ -80,6 +80,7 @@ export class Rows {
   }
 
   private one(put: Put, x: number, z: number, yaw: number, road = false): boolean {
+    if (this.roads.doc.folk?.clear?.some(([a, b, r]) => Math.hypot(x - a, z - b) < r)) return false;
     const i = this.n++, cx = Math.floor(x / 4), cz = Math.floor(z / 4), at = (a: number, b: number): number => a * 4096 + b;
     // (two streets that meet each have a row of their own: no two stand in the same spot)
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [X, Z, w] of this.stood.get(at(cx + a, cz + b)) ?? []) { const s = Math.sin(w), c = Math.cos(w); if (Math.abs((x - X) * s + (z - Z) * c) < 1.8 && Math.abs((x - X) * c - (z - Z) * s) < 0.55) return false; }
