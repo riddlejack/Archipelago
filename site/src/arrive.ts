@@ -71,7 +71,7 @@ const LANDS: Record<string, string> = {
   island: 'Martha\'s Vineyard|Edgartown|41.389|-70.5133;Bali|Ubud|-8.4961|115.2622;Maui|Paia|20.9025|-156.3727;Oʻahu|Waikiki|21.2793|-157.8294;Kauai|Hanalei|22.203|-159.4957;Hawaii|Hilo|19.7074|-155.0816;' +
     'Santorini|Oia|36.4622|25.3757;Corsica|Ajaccio|41.9264|8.7376;Java|Yogyakarta|-7.8014|110.3647;Hokkaido|Sapporo|43.0619|141.3543;Crete|Chania|35.5121|24.0191;' +
     'Skye|Portree|57.413|-6.1944;Tenerife|La Orotava|28.3899|-16.5236;Hong Kong Island|Central|22.283|114.1545;Long Island|Montauk|41.0347|-71.9443;' +
-    'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;Mont-Saint-Michel|the causeway|48.6315|-1.5085;',
+    'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;Mont-Saint-Michel|the causeway|48.63158|-1.50831;',
   archipelago: 'Hawaiian Islands|Waikiki|21.2793|-157.8294;Lofoten|Reine|67.9325|13.0888;Madeira|Funchal|32.6497|-16.9087;Galápagos Islands|Puerto Ayora|-0.7472|-90.3134;' +
     'Canary Islands|Las Palmas|28.1289|-15.4349;',
   city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;' +
@@ -104,7 +104,7 @@ const LANDS: Record<string, string> = {
   // and a sight that nobody has finished by hand: where its pictures are taken from
   bridge: 'Golden Gate Bridge|Battery Spencer|37.8276|-122.4817;Charles Bridge|Smetanovo nábřeží|50.0857|14.4132;Rialto Bridge|Riva del Vin|45.4375|12.335;Ponte Vecchio|Lungarno Acciaiuoli|43.76895|11.2515;Millau Viaduct|the Tarn valley|44.0855|3.04;Pont du Gard|the river bank|43.9467|4.5371;',
   wall: 'Alhambra|San Nicolás|37.18108|-3.5927;',
-  castle: 'Edinburgh Castle|Grassmarket|55.94735|-3.1956;Prague Castle|Smetanovo nábřeží|50.0857|14.4132;Neuschwanstein Castle|Marienbrücke|47.55475|10.749;Windsor Castle|the Long Walk|51.4765|-0.6062;',
+  castle: 'Edinburgh Castle|Grassmarket|55.94735|-3.1956;Prague Castle|Smetanovo nábřeží|50.0857|14.4132;Neuschwanstein Castle|Marienbrücke|47.55496|10.74941;Windsor Castle|the Long Walk|51.4765|-0.6052;',
   'ancient site': 'Machu Picchu|the guardhouse|-13.1655|-72.5448;',
   tower: 'CN Tower|Toronto Islands|43.625|-79.38;',
   building: 'Burj Khalifa|Business Bay|25.187|55.2745;Palace of Versailles|Place d\'Armes|48.80375|2.1255;Potala Palace|Potala Square|29.6536|91.1172;Himeji Castle|Sannomaru Square|34.8363|134.6927;Osaka Castle|before the moat|34.6856|135.5262;Gateway of India|the square|18.9227|72.8335;',

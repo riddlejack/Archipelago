@@ -151,7 +151,9 @@ function lots(plot: Plot): Lot[] {
     if (s.kind !== 3 || s.props.is_underground === true || !s.p.length) return null;
     const p0 = s.p[0], ax = p0[0], az = p0[1];
     if (Math.hypot(ax, az) > plot.reach + 200 && !s.props['@far']) return null;
-    const away = Math.hypot(ax, az), tol = away < NEAR ? 0.14 : 0.45, rings = [plain(p0, tol)];
+    const away = Math.hypot(ax, az), height = n0(s.props.height) - n0(s.props.min_height), slim = part && height > 2.5 && p0.length > 10 && Math.abs(turn(p0)) / 2 < Math.min(24, height ** 2 / 7);
+    // (a column stays round, and so do the ends of the walls between the columns: the Brandenburg Gate stood on planks)
+    const tol = away < NEAR ? (slim ? 0.03 : 0.14) : 0.45, rings = [plain(p0, tol)];
     if (rings[0].length < 6) return null;
     let area = turn(rings[0]), cx = 0, cz = 0;
     // (twice its area. A column is a part of its own: without them what they carry hung in the air at the Parthenon)
