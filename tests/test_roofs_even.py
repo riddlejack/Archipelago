@@ -25,3 +25,14 @@ def test_wings_at_one_height_share_a_roof():
     out = _one_roof([({"id": "b", "height": 15.5}, b), ({"id": "a", "height": 15.0}, a), ({"id": "t", "height": 26.0}, tower)])
     assert [q["id"] for q, _ in out] == ["a", "t"] and abs(out[0][1].area - a.area - b.area) < 1
     assert len(_one_roof([({"height": 15.0, "roof_shape": "gabled"}, a), ({"height": 15.0, "roof_shape": "dome"}, b)])) == 2
+
+
+def test_a_slope_that_was_only_seen_on_one_side_of_the_ridge_falls_again_on_the_other():
+    x, z = (q.ravel() for q in np.meshgrid(np.arange(-7, 7, 1.), np.arange(-3, 0, 1.)))  # (nothing came back from the far half, but for a return from its eaves)
+    house = shapely.box(-7.3, -3.3, 7.3, 3.3)
+    b, = roofs.measured(house, np.r_[x, 1.], np.r_[z, 3.], np.r_[13.5 + .8 * z, 10.9], 1., 0.)
+    far = b.top(np.linspace(-7, 7, 9), np.full(9, 3.2))
+    assert b.kind == roofs.GABLE and b.top(0, .1) < 14.2 and (far < 12).all() and (far > 10).all()
+    x, z = (q.ravel() for q in np.meshgrid(np.arange(-7, 7, 1.), np.arange(-3, 3.1, 1.)))  # but a lean-to that was seen whole stays one
+    b, = roofs.measured(house, x, z, 13.5 + .8 * z, 1., 0.)
+    assert b.kind == roofs.SHED and b.top(0, 3.2) > 15.5

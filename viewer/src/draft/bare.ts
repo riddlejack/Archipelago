@@ -1,7 +1,7 @@
 // THE GROUND UNDER A TOWN. Where no laser flew, the survey is a radar's from orbit, thirty metres to a point, and it saw roofs: a flat city lies in
 // swells as high as its houses, and its streets run up and down them. What the lowest points round about say is the ground is taken there
 // (photocopy/sources/dem.py `bare` does the same for a surveyed world).
-import type { Land, Shape } from './plot';
+import { told, type Land, type Shape } from './plot';
 import { blur } from './raster';
 import { fill } from './roads-field';
 
@@ -62,6 +62,54 @@ export function bare(lands: Land[], houses: Shape[], reach: number): number {
     if (w > 0.01) { const d = (v[q] - at(low, x, z) - 0.3) * w; v[q] -= d; if (d > most) most = d; }
   }
   return most;
+}
+
+type Rule = { value?: number; values?: string[]; between?: [number | null, number | null] | null };
+/** Of some bridges the survey kept the deck as ground: over the quays of Porto the upper one of the Ponte Luiz I stood as a wall fifty metres high and ten thick, the streets
+ *  below ran up and down it, and the lower one ended on top. What falls away steeply on both sides under a bridge is no hill, and the ground goes on there as it
+ *  does beside it. Says of how many points. */
+export function unspanned(land: Land, ways: Shape[]): number {
+  const { h, n, half, cell } = land, FIN = 17, FAR = 26, HIGH = 4, BANK = 5, spans: { p: ArrayLike<number>; a: number; b: number }[] = [], ends = new Map<string, number>();
+  const at = (p: ArrayLike<number>, d: number): [number, number, number, number] => {
+    let i = 2, long = 0;
+    for (; ; i += 2, d -= long) { long = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (d <= long || i + 2 >= p.length) break; }
+    const u = (p[i] - p[i - 2]) / (long || 1), v = (p[i + 1] - p[i - 1]) / (long || 1);
+    return [p[i - 2] + u * d, p[i - 1] + v * d, u, v];
+  };
+  const key = (p: ArrayLike<number>, d: number): string => { const [x, z] = at(p, d); return `${Math.round(x)},${Math.round(z)}`; };
+  for (const s of ways) {
+    if (s.kind !== 2 || (s.props.subtype !== 'road' && s.props.subtype !== 'rail')) continue;
+    const over = [...(told<Rule[]>(s.props, s.props.subtype === 'rail' ? 'rail_flags' : 'road_flags') ?? []).filter((f) => f.values?.includes('is_bridge')), ...(told<Rule[]>(s.props, 'level_rules') ?? []).filter((r) => (r.value ?? 0) > 0)];
+    if (!over.length) continue;
+    for (const p of s.p) {
+      let all = 0;
+      for (let i = 2; i < p.length; i += 2) all += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+      const own = new Set(over.map((r) => `${(r.between?.[0] ?? 0) * all} ${(r.between?.[1] ?? 1) * all}`)); // (most are told twice, as a bridge and as a storey)
+      for (const q of own) { const [a, b] = q.split(' ').map(Number); if (b - a < 1) continue; spans.push({ p, a, b }); for (const d of [a, b]) ends.set(key(p, d), (ends.get(key(p, d)) ?? 0) + 1); }
+    }
+  }
+  let set = 0;
+  for (const { p, a, b } of spans) {
+    // (the last steps lie on the abutment, unless another piece of the bridge goes on from there)
+    const from = a + (ends.get(key(p, a)) === 1 ? BANK : 0), to = b - (ends.get(key(p, b)) === 1 ? BANK : 0);
+    for (let d = from; d <= to; d += Math.max(1, cell * 0.7)) {
+      const [x, z, u, v] = at(p, d);
+      if (Math.max(Math.abs(x), Math.abs(z)) > half - FAR - 2 * cell) continue;
+      const spot = (e: number): number => Math.floor((z + u * e + half) / cell) * n + Math.floor((x - v * e + half) / cell);
+      // how high it is beside it, on either hand; where between them the fin stands; and whether it falls away at both its edges
+      const side = (e: 1 | -1, m: number, k: number, share: number): number => { const q: number[] = []; for (let g = m; g <= k; g += Math.max(1, cell / 2)) q.push(h[spot(g * e)]); return q.sort((c, w) => c - w)[Math.floor(q.length * share)]; };
+      let left = side(-1, FIN - 2, FAR, 0.3), right = side(1, FIN - 2, FAR, 0.3), west = -20, east = 20, top = -Infinity;
+      const foot = (e: number): number => left + ((right - left) * (Math.min(east, Math.max(west, e)) - west)) / (east - west);
+      for (let e = -4; e <= 4; e++) top = Math.max(top, h[spot(e)] - foot(e));
+      if (top < HIGH) continue;
+      const edge = (e: 1 | -1): number => { for (let k = 0; k < FIN; k++) if (h[spot(k * e)] - h[spot((k + Math.max(2, 1.5 * cell)) * e)] > 0.45 * top) return k; return -1; };
+      const l = edge(-1), r = edge(1), out = Math.max(3, 1.5 * cell);
+      if (l < 0 || r < 0) continue;
+      left = side(-1, l + out, l + out + 6, 0.5); right = side(1, r + out, r + out + 6, 0.5); west = -l - out; east = r + out;
+      for (let e = -FIN; e <= FIN; e += cell / 2) { const q = spot(e), y = foot(e); if (h[q] > y + 0.25 * top) { h[q] = y; set++; } }
+    }
+  }
+  return set;
 }
 
 /** Where a laser flew, what it could not see is the ground under a house: there the survey runs straight from one side to the other, and that guess begins a

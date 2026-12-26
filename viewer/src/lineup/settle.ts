@@ -50,7 +50,9 @@ class Edges {
 
 export class Settler {
   readonly w: number; readonly h: number; readonly k: number; private gx: Float32Array; private gy: Float32Array; private loud: Float32Array; private rim: Float32Array | null; private deep: Float32Array | null; private edges: Edges; private half: number;
+  private shows: Reading['shows'];
   constructor(private draw: Draw, photo: Picture, read: Reading) {
+    this.shows = read.shows;
     const k = this.k = LONG / Math.max(photo.w, photo.h), w = this.w = Math.round(photo.w * k), h = this.h = Math.round(photo.h * k), g = blur(gray(photo, w, h), w, h, 1.1), s = slopes(g, w, h);
     this.gx = s.x; this.gy = s.y; this.half = Math.hypot(w, h) / 2; this.edges = new Edges(draw);
     const W = w >> 3, H = h >> 3; this.loud = resize(blur(resize(s.size, w, h, W, H), W, H, 2.5), W, H, w, h);
@@ -154,8 +156,43 @@ export class Settler {
     const n = Math.ceil((sigma * 2.5) / STEP), k = Float32Array.from({ length: 2 * n + 1 }, (_, i) => Math.exp(-(((i - n) * STEP) ** 2) / (2 * sigma * sigma))); let top = 0; for (const v of k) top += v; const by = 1 / Math.sqrt(top * 1.2);
     for (const p of all) { const s = new Float32Array(N), l = p.line; for (let i = 0; i < N; i++) { let v = 0; for (let q = Math.max(0, i - n), e = Math.min(N - 1, i + n); q <= e; q++) v += l[q] * k[q - i + n]; s[i] = v * by; } p.soft = s; }
   }
+  /** The photo's own skyline, column by column in the pixels of this step: where the second network's sky ends, moved to the strongest line close by; and whether a house is below it. */
+  private open: { y: Float32Array; house: Uint8Array } | null | undefined;
+  private outline(): { y: Float32Array; house: Uint8Array } | null {
+    if (this.open !== undefined) return this.open;
+    const { w, h, gx, gy } = this, s = this.shows; if (!s) return (this.open = null);
+    const n = s.w * s.h, [sky, house] = [0, 1].map((k) => resize(s.map.slice(k * n, (k + 1) * n), s.w, s.h, w, h)), y = new Float32Array(w).fill(NaN), under = new Uint8Array(w), wide = Math.ceil((1.2 * w) / s.w);
+    for (let x = 0; x < w; x++) {
+      if (sky[x + 2 * w] < 0.5) continue; let v = 2; while (v < h && sky[v * w + x] >= 0.5) v++; if (v >= h - 2) continue;
+      let best = 0, at = v; for (let q = Math.max(2, v - wide); q <= Math.min(h - 3, v + wide); q++) { const i = q * w + x, g = Math.hypot(gy[i], 0.5 * gx[i]) * Math.exp(-0.5 * ((q - v) / (wide * 0.5)) ** 2); if (g > best) { best = g; at = q; } }
+      y[x] = best > 12 ? at : v; let b = 0; for (const o of [0.6, 1, 1.5]) b += house[Math.min(h - 1, Math.round(at + o * wide)) * w + x]; under[x] = b > 1.6 ? 1 : 0;
+    }
+    return (this.open = { y, house: under });
+  }
+  /** Maps know the heights of houses badly, and the photo knows them well where a roof stands against the sky. Every house that does is made as high as the photo has it, seen from here.
+   *  Answers by how many pixels of a thousand their skyline was off in the middle, before. */
+  roofs(c: Eight, moved: Map<number, Moved>, turns = 3): number {
+    const o = this.outline(), { w, h } = this, A = new Float64Array(3), B = new Float64Array(3); let first = NaN; if (!o) return first;
+    for (let t = 0; t < turns; t++) {
+      const r = rotation(c[3], c[4], c[5]), { depth, part } = this.draw.survey([c[0], c[1], c[2]], r, c[6], w, h, moved), all = new Map<number, number[]>(), off: number[] = [];
+      for (let x = 2; x < w - 2; x += 2) {
+        if (!(o.y[x] > 3)) continue; let y = 0; while (y < h && depth[y * w + x] === Infinity) y++; if (y < 1 || y >= h) continue;
+        const i = y * w + x, id = part[i], d = depth[i], by = o.y[x] - y; if (id < 0) continue; if (o.house[x]) off.push(Math.abs(by));
+        if (!o.house[x] && by < 0) continue; // a tree above a roof says nothing; open sky where the roof should be does
+        const a = (x + 0.5 - w / 2) / c[6], b = (h / 2 - y) / c[6], P = [c[0] + d * (r[0] * a + r[1] * b - r[2]), c[1] + d * (r[3] * a + r[4] * b - r[5]), c[2] + d * (r[6] * a + r[7] * b - r[8])];
+        if (!this.put(c, r, P, A) || !this.put(c, r, [P[0], P[1] + 1, P[2]], B)) continue; const per = B[1] - A[1]; if (per > -0.3) continue;
+        const l = all.get(id); if (l) l.push(by / per); else all.set(id, [by / per]);
+      }
+      if (!t) first = off.length < 12 ? NaN : (off.sort((a, b) => a - b)[off.length >> 1] * 1000) / LONG;
+      for (const [id, l] of all) {
+        if (l.length < 5) continue; l.sort((a, b) => a - b); const [foot, roof] = this.draw.spans(Math.floor(id / 1e7), id % 1e7), was = moved.get(id) ?? { part: id, x: 0, z: 0, roof: 0 }, tall = roof - foot, up = Math.max(-0.7 * tall, Math.min(1.2 * tall + 4, was.roof + l[l.length >> 1]));
+        if (tall + up > 2) moved.set(id, { ...was, roof: up });
+      }
+    }
+    return first;
+  }
   /** Tests leave some of the houses out, to see whether those come to lie on their lines as well. */
-  only: ((part: number) => boolean) | null = null; how = { power: 1.5, near: 0.02, share: 0.5, off: 5, jump: 0.2, floor: 0.15, flat: 1, wide: 6, eye: 0.7, spread: 2.5, deep: 1.5, keep: 2, sigmas: [5, 3, 1.5, 0.8] };
+  only: ((part: number) => boolean) | null = null; how = { power: 1.5, near: 0.02, share: 0.5, off: 5, jump: 0.2, floor: 0.15, flat: 0.5, wide: 6, eye: 0.7, spread: 2.5, deep: 1.5, keep: 1, sigmas: [5, 3, 1.5, 0.8] };
   /** How well it all fits, 0 to 1. Whoever fits well as a whole counts more than many that fit a little: a few wrong heights must not pull. */
   private fits(groups: { weight: number; list: Piece[]; part: number }[], c: Eight, moved: Map<number, Moved>): number {
     const r = rotation(c[3], c[4], c[5]), o = this.o, { power } = this.how; let sum = 0, all = 0;
@@ -175,8 +212,8 @@ export class Settler {
     return sum ? on / sum : 0;
   }
   /** The whole step. `free` are the meters by which houses may be off the map, and their roofs. */
-  settle(from: View, free: { spot: number; roof: number } | null = { spot: 0.8, roof: 2 }): Settled {
-    let c: Eight = Float64Array.from([...from, 0]); c[6] *= this.k; const start = c.slice(), moved = new Map<number, Moved>(), dim = 8;
+  settle(from: View, free: { spot: number; roof: number } | null = { spot: 0.8, roof: 2 }, given: Map<number, Moved> = new Map()): Settled {
+    let c: Eight = Float64Array.from([...from, 0]); c[6] *= this.k; const start = c.slice(), moved = new Map(given), dim = 8;
     let all = this.reads(c, moved); const before = this.lies(all, c, moved); let score = 0, first = 0;
     // where what is seen stands, in the middle: a step forward goes with a longer lens
     const reach = (): number => { const r = rotation(c[3], c[4], c[5]), d = all.map((p) => [-((p.a[0] - c[0]) * r[2] + (p.a[1] - c[1]) * r[5] + (p.a[2] - c[2]) * r[8]), p.weight]).sort((a, b) => a[0] - b[0]); return Math.max(8, d[d.length >> 1]?.[0] ?? 100); };
@@ -194,14 +231,14 @@ export class Settler {
       if (!free) return; this.soften(all, sigma); const r = rotation(c[3], c[4], c[5]), o = this.o, groups = new Map<number, Piece[]>(); for (const p of all) if (p.part >= 0) { const g = groups.get(p.part); if (g) g.push(p); else groups.set(p.part, [p]); }
       for (const [part, list] of groups) {
         const was = moved.get(part) ?? { part, x: 0, z: 0, roof: 0 }, high = this.draw.spans(Math.floor(part / 1e7), part % 1e7), tall = Math.max(free.roof, 0.03 * (high[1] - high[0]));
-        const good = (m: Moved) => { let s = 0; for (const p of list) if (this.off(p, c, r, m, o)) s += p.weight * this.under(p, o); return s - 0.9 * ((m.x * m.x + m.z * m.z) / free.spot ** 2 + (m.roof / tall) ** 2); };
+        const good = (m: Moved) => { let s = 0; for (const p of list) if (this.off(p, c, r, m, o)) s += p.weight * this.under(p, o); return s - 0.9 * ((m.x * m.x + m.z * m.z) / free.spot ** 2 + ((m.roof - (given.get(part)?.roof ?? 0)) / tall) ** 2); };
         let best = was, top = good(was); for (const by of [1, 0.5, 0.25, 0.12]) for (let turn = 0; turn < 6; turn++) { const old = top; for (const [i, j, k] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [0, 0, 2.5], [0, 0, -2.5]]) { const m = { part, x: best.x + i * by * free.spot, z: best.z + j * by * free.spot, roof: best.roof + k * by * tall }; if (Math.hypot(m.x, m.z) > 2.5 * free.spot || Math.abs(m.roof) > 2.5 * tall) continue; const v = good(m); if (v > top + 1e-4) { top = v; best = m; } } if (top === old) break; }
         if (best.x || best.z || best.roof) moved.set(part, best);
       }
     };
     // From one start it stays in the nearest hollow, half of the time. So it sets out from several spots round it, each with the turn and lens that keep the middle of the picture in place.
     const { spread, keep, sigmas } = this.how, base = c, read = all, D0 = reach(), tries: { c: Eight; score: number }[] = [];
-    for (const [go, side] of spread ? [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] : [[0, 0]]) {
+    for (const [go, side] of spread ? [[0, 0], [1, 0], [-1, 0]] : [[0, 0]]) {
       const f = Math.max(-0.5 * D0, Math.min(0.5 * D0, go * spread * this.how.deep)), l = side * Math.min(spread, D0 * 0.3), a = base[3] * RAD; c = base.slice(); all = read; c[0] += f * Math.sin(a) + l * Math.cos(a); c[2] += -f * Math.cos(a) + l * Math.sin(a); c[3] -= l / D0 / RAD; c[6] *= 1 - f / D0;
       if (go || side) all = this.reads(c, moved); camera(sigmas[0], sigmas[0] * 1.6, 25); all = this.reads(c, moved); camera(sigmas[1], sigmas[1] * 1.6, 15); tries.push({ c, score });
     }

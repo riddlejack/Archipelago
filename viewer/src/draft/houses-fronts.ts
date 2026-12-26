@@ -175,14 +175,16 @@ const HABITS: Record<string, [number, [Ends, number][]]> = {
 };
 /** The orders on a guild's front: a pilaster between every two windows, floor by floor, each floor with its own beam and cornice, capitals gilded on some, and a gilded
  *  vase on the gable's tip. `top`: where the wall ends under the gable; `tip`: the middle and the height of the gable, where it has one. */
-export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, where its windows are */ from: number, wideAll: number, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number): void {
-  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = wideAll / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
+export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, where its windows are */ from: number, wideAll: number, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number, /** a window's foot over its floor, and its height */ [sill, tall]: readonly [number, number] = [0, 0]): void {
+  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = wideAll / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, cross = tall > 1.6 && roll(seed, 173) < 0.6, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
   if (half < 0.07) return;
   const block = (u: number, w: number, out: number, y0: number, y1: number, kind = TRIM): void => { const c = Math.min(e.L - w, Math.max(w, u)); M.box(e.x + e.dx * c + (nx * out) / 2, e.z + e.dz * c + (nz * out) / 2, e.dx, e.dz, w, out / 2, y0, y1, kind); };
   for (let k = 0; k < g.floors; k++) {
     const y0 = g.first + k * g.storey, y1 = Math.min(y0 + g.storey, top);
     if (y1 - y0 < 2) break;
     M.ledge(a, b, y0 - 0.34, y0 - 0.1, 0.1); M.ledge(a, b, y0 - 0.1, y0 + 0.03, 0.24);
+    // (the cross of stone in every window, two low lights over two tall ones)
+    if (cross) for (let i = 0; i < m; i++) { const u = from + (i + 0.5) * bw, y = y0 + sill; block(u, 0.055, 0.03, y, y + tall); block(u, wide / 2, 0.028, y + tall * 0.6, y + tall * 0.6 + 0.11); }
     for (let i = 0; i <= m; i++) {
       const u = from + i * bw;
       block(u, half + 0.05, 0.17, y0 + 0.03, y0 + 0.34);
@@ -205,6 +207,28 @@ export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, w
     const [r0, h0] = vase[j], [r1, h1] = vase[j + 1], t0 = (s * 2 * Math.PI) / sides, t1 = t0 + (2 * Math.PI) / sides, t = (t0 + t1) / 2, l = Math.hypot(h1 - h0, r1 - r0) || 1, up = (r0 - r1) / l, flat_ = (h1 - h0) / l, p = (r: number, q: number, h: number): V3 => [cx + Math.cos(q) * r, foot + h, cz + Math.sin(q) * r];
     face(M, [p(r0, t0, h0), p(r0, t1, h0), p(r1, t1, h1), p(r1, t0, h1)], [Math.cos(t) * flat_, up, Math.sin(t) * flat_], rich ? GILT : TRIM);
   }
+}
+/** What a whole row under one roof has over its middle instead of gables: the arc of a great pediment on a low attic, and vases along the cornice (the Dukes of Brabant, Brussels). */
+export function fronton(M: Mesh, e: Edge, top: number, seed: number): void {
+  const nx = -e.dz, nz = e.dx, c = e.L / 2, w = Math.min(9, e.L * 0.17), foot = top + 0.06, attic = foot + 1.1, rise = w * 0.42, N = 12, OUT = 0.1, BACK_ = -1.1, dir: V3 = [e.dx, 0, e.dz];
+  const at = (s: number, y: number, o: number): V3 => [e.x + e.dx * s + nx * o, y, e.z + e.dz * s + nz * o], flat = (s: number, o: number): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o];
+  const R = (w * w + rise * rise) / (2 * rise), high = (s: number): number => attic + Math.sqrt(Math.max(0, R * R - (s - c) * (s - c))) - (R - rise);
+  for (let i = 0; i < N; i++) {
+    const s0 = c - w + (2 * w * i) / N, s1 = c - w + (2 * w * (i + 1)) / N, y0 = high(s0), y1 = high(s1), a = flat(s0, OUT), b = flat(s1, OUT), p = flat(s1, BACK_), q = flat(s0, BACK_), k = Math.hypot(s1 - s0, y1 - y0), up: V3 = [(e.dx * (y0 - y1)) / k, (s1 - s0) / k, (e.dz * (y0 - y1)) / k];
+    M.upright(a[0], a[1], b[0], b[1], foot, y0, y1, BLANK);
+    M.upright(p[0], p[1], q[0], q[1], foot, y1, y0, BLANK);
+    for (const [lo, hi, o] of [[-0.02, 0.2, 0.42], [-0.3, -0.02, 0.24]]) { // (the cornice bends over it in two steps)
+      face(M, [at(s0, y0 + lo, o), at(s1, y1 + lo, o), at(s1, y1 + hi, o), at(s0, y0 + hi, o)], [nx, 0, nz], TRIM);
+      face(M, [at(s0, y0 + hi, o), at(s1, y1 + hi, o), at(s1, y1 + hi, BACK_ - 0.05), at(s0, y0 + hi, BACK_ - 0.05)], up, TRIM);
+      face(M, [at(s0, y0 + lo, OUT), at(s1, y1 + lo, OUT), at(s1, y1 + lo, o), at(s0, y0 + lo, o)], [-up[0], -up[1], -up[2]], TRIM);
+    }
+  }
+  for (const s of [-1, 1]) { const a = flat(c + s * w, s > 0 ? OUT : BACK_), b = flat(c + s * w, s > 0 ? BACK_ : OUT); M.upright(a[0], a[1], b[0], b[1], foot, attic + 0.2, attic + 0.2, BLANK); }
+  M.ledge(flat(c - w - 0.1, OUT), flat(c + w + 0.1, OUT), attic - 0.12, attic + 0.08, 0.2);
+  // a shield in the middle of it, and the vases
+  const boss = (rad: number, o: number): void => { const y = attic + rise * 0.48; face(M, Array.from({ length: 14 }, (_, k): V3 => at(c + Math.cos((k * Math.PI) / 7) * rad * 0.8, y + Math.sin((k * Math.PI) / 7) * rad, o)), [nx, 0, nz], roll(seed, 153) < 0.7 && rad < 0.8 ? GILT : TRIM); };
+  boss(rise * 0.34, OUT + 0.04); boss(rise * 0.24, OUT + 0.09);
+  for (let s = 1.2; s < e.L - 0.8; s += 4.4) if (Math.abs(s - c) > w + 0.8) { const [x, z] = flat(s, 0); M.box(x, z, dir[0], dir[2], 0.24, 0.24, foot - 0.02, foot + 0.55, TRIM); M.box(x, z, dir[0], dir[2], 0.17, 0.17, foot + 0.55, foot + 1.0, TRIM); M.box(x, z, dir[0], dir[2], 0.08, 0.08, foot + 1.0, foot + 1.3, TRIM); }
 }
 /** Along a square no guild built what its neighbor had: they take turns. */
 const TURNS: Ends[] = ['tier', 'step', 'neck', 'tier', 'bell', 'step'];

@@ -2,8 +2,8 @@
 // is told in its row and a house in its record follows photocopy/buildings.py; what is flat on a wall is the shader's affair.
 import { Mesh, ACCENT, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
-import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
-import { beside, churchfront, westward } from './houses-church';
+import { FRAMED, PORCH, SKIRT, crowned, fronton, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
+import { beside, churchfront, westward, aisle, bays as aisles } from './houses-church';
 import { porticoed, rotunda, type Capitol } from './capitols';
 import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
@@ -248,7 +248,9 @@ export function raise(M: Mesh, h: House): boolean {
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     if (i === west) n = beside(e);
-    if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || h.marble.how === 'arcaded')) n = 0;
+    const piers = i !== west && near && !h.marble && !h.gothic && !h.towered ? aisles(h, e, wallTop - h.ground) : 0;
+    if (piers) n = 0;
+    if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || (h.marble.how === 'arcaded' && edges.length > 9))) n = 0;
     if (h.gothic && near) n = 0;
     if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
@@ -325,13 +327,15 @@ export function raise(M: Mesh, h: House): boolean {
     // ---- what stands out from it
     if (h.gothic) dressed(M, h, i, wallTop, rim(peak, wallTop, e.L), i === west);
     if (i === west) for (const u of h.gothic && e.L > 26 ? [0.18, 0.5, 0.82] : [0.5]) churchfront(M, h, i, rim(peak, wallTop, e.L), u);
+    if (piers) aisle(M, h, e, piers, wallTop - h.ground);
     if (line) crowned(M, e, ends!, line, peak!, wallTop, off < 200 && ((k.family === 'canal house' && style[5] < 0.85) || (k.family === 'dutch town house' && style[5] < 0.1)), /^guild/.test(k.family));
     // (where a Dutch front has no gable it ends in a white frieze and a deep wooden cornice with the gutter in it)
     if (street && !line && !peak && !h.hung && GABLED.test(k.family) && e.L > 2.4 && off < 260) {
       const p: Pt = [ax, az], q: Pt = [ax + e.dx * e.L, az + e.dz * e.L];
       M.ledge(p, q, wallTop - 0.62, wallTop - 0.54, 0.1); M.ledge(p, q, wallTop - 0.54, wallTop - 0.2, 0.05); M.ledge(p, q, wallTop - 0.2, wallTop - 0.08, 0.26); M.ledge(p, q, wallTop - 0.08, wallTop + 0.08, 0.36);
     }
-    if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0) orders(M, e, seen0, seenL, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' || ends === 'tier' ? 0.6 : 0.42)] : null, h.seed);
+    if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0) orders(M, e, seen0, seenL, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' || ends === 'tier' ? 0.6 : 0.42)] : null, h.seed, [f[22], f[21]]);
+    if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0 && !line && !lift && e.L > 24) fronton(M, e, wallTop, h.seed);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
 // (on lawns yards.ts has said which houses have one, for the beds and the walk to the door begin where it ends: on the wall with the door)
@@ -699,6 +703,24 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
         if (!h.far) for (let i = 0; i < set; i++) M.turned(x + (dx * ((2 * i + 1) / set - 1) * (l - 0.08)), z + (dz * ((2 * i + 1) / set - 1) * (l - 0.08)), [[0.12, y + up], [0.09, y + up + 0.35], [0, y + up + 0.35]], 6, BRICKS);
       }
     }
+  }
+  // (in France a stack goes up along the wall between two houses, halfway down the slope, and must stand over the ridge to draw: that is what a street sees of its
+  // chimneys, those on the ridge are hidden behind the eaves. Dijon had none for whoever walked there)
+  if (roof && sk && !h.far && !h.hung && h.area > 45 && /^(french|burgundian|old french|parisian|brussels|flemish)/.test(k.family)) {
+    let ridge = 0, put = 0;
+    for (let i = 3 * edges.length + 2; i < sk.nodes.length; i += 3) ridge = Math.max(ridge, sk.nodes[i]);
+    const front = edges.reduce((a, e) => (e.face === FRONT && e.L > a.L ? e : a), { L: 0, x: 0, z: 0, dx: 1, dz: 0 } as Edge);
+    if (front.L) edges.forEach((e, i) => {
+      if (put > 1 || e.L < 5 || Math.abs(e.dx * front.dx + e.dz * front.dz) > 0.5 || roll(h.seed, 180 + i) > 0.62) return;
+      const s = Math.min(e.L - 1, Math.max(1, e.L * (0.3 + 0.12 * roll(h.seed, 190 + i)))), near_ = Math.hypot(e.x - front.x - front.dx * front.L * 0.5, e.z - front.z - front.dz * front.L * 0.5) < Math.hypot(e.x + e.dx * e.L - front.x - front.dx * front.L * 0.5, e.z + e.dz * e.L - front.z - front.dz * front.L * 0.5), u = near_ ? s : e.L - s;
+      const l = 0.45 + 0.35 * roll(h.seed, 200 + i), w = 0.24, x = e.x + e.dx * u + e.dz * (w + 0.06), z = e.z + e.dz * u - e.dx * (w + 0.06), y = roof.at(x, z), up = Math.min(Math.max(ridge + 0.35, y + 1.1), y + 3.4);
+      if (!inside(out, x + e.dx * l, z + e.dz * l) || !inside(out, x - e.dx * l, z - e.dz * l) || (e.beside > up - 0.6)) return;
+      put++;
+      M.box(x, z, e.dx, e.dz, l, w, y - 1.3, up, roll(h.seed, 210) < 0.45 ? BRICKS : BLANK);
+      M.box(x, z, e.dx, e.dz, l + 0.07, w + 0.07, up - 0.16, up + 0.03, TRIM);
+      const n = l > 0.62 ? 4 : 3;
+      for (let j = 0; j < n; j++) { const t = ((2 * j + 1) / n - 1) * (l - 0.08); M.turned(x + e.dx * t, z + e.dz * t, [[0.12, up], [0.09, up + 0.38], [0, up + 0.38]], 6, BRICKS); }
+    });
   }
   if (shape === 'mansard' && !h.far) for (const e of edges) {
     if (e.face !== FRONT || e.L < 4) continue;

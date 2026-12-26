@@ -6,6 +6,7 @@ const tests = [
   ['all in one line, as some apps paste it', 'PLACE 41.88880, -87.62420 | 0.1 km | 70 % | Chicago PLACE 48.85, 2.35 | 3 km | 5 % | Paris', [[41.8888, -87.6242, 0.1, 0.7, 'Chicago'], [48.85, 2.35, 3, 0.05, 'Paris']]],
   ['with stars, a list, another minus, no units', '1. **PLACE \u221245.65000, 168.40000 | 0.3 | 40 | Lumsden, New Zealand**', [[-45.65, 168.4, 0.3, null, null]]],
   ['compass letters and meters', 'PLACE 33.8568° S, 151.2153° E | 150 m | 90% | Opera House', [[-33.8568, 151.2153, 0.15, 0.9, 'Opera House']]],
+  ['a far edge with decimals is no place', 'PLACE 45.18500, 5.72600 | 0.01 km | 90 % | Grenoble\nLINE 26.9,23.6 27.7,22.9', [[45.185, 5.726, 0.01, 0.9, 'Grenoble']]],
   ['only coordinates', '48.8584, 2.2945', [[48.8584, 2.2945, 5, null, '']]],
   ['told not to guess', 'ASK ME', 'ask'],
   ['the question itself, pasted by mistake', question('https://example.org/spot/'), null],
