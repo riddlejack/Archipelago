@@ -9,7 +9,10 @@ import { Decks } from '../decks';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
-import { cleared, handmade, instead, roadway, stood } from './made';
+import { FIRST, follow as filled, greats, seated } from './great/find';
+import { listed } from './great/known';
+import { learn } from './great/learn';
+import { type Made as Standing, cleared, handmade, instead, roadway, stood } from './made';
 import { SHOWN, known, recall } from './moots-known';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
@@ -125,6 +128,8 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     beyond: towers(data, frame, REACH).catch(() => []),
     // (what people built by hand for the shared world, near or on the horizon: the Eiffel Tower)
     handmade: (thrifty ? Promise.resolve([]) : handmade(data, frame, REACH)).catch((e) => { console.warn('draft: nothing made by hand', e); return []; }),
+    // (which of its houses are great buildings, and how old: a few kilobytes)
+    great: listed(data, frame, REACH).catch(() => []),
     outer: thrifty ? null : lend('outer', { lat, lon, to: AFIELD }).catch(() => undefined),
     segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v, data, REACH)),
     base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
@@ -593,6 +598,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   lined(map, lines); // (before anything is laid beside a street)
   const housedBy = await housing;
   map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
+  // ---- its great buildings, by rule, beside the rest
+  const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]), grand = greats(map, list, frame, kit.cc, REACH, free_), learned = learn(grand, list, o.data), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l, i) => (l.length ? (i ? Promise.resolve() : learned).then(() => o.lend('great', l.map(({ site, fine }) => ({ site, fine })))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
@@ -631,6 +638,10 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   });
   skied.catch(() => null);
   if (known_) await skied;
+  const places_ = seated(grand, plot);
+  (hand as Standing[]).push(...places_);
+  if (grand.length) { const lit = grand.filter((g) => /lighthouse/.test(`${g.site.kind} ${g.site.known?.kind ?? ''}`)); map.light = map.light?.filter((q) => !lit.some((g) => Math.hypot(g.x - q.p[0][0], g.z - q.p[0][1]) < 100)); map.infrastructure = map.infrastructure?.filter((q) => q.props.class !== 'lighthouse' || !q.p[0] || !lit.some((g) => Math.hypot(g.x - q.p[0][0], g.z - q.p[0][1]) < 100)); }
+  mark('great');
   // (nor does which house stands where: who puts them up begins now, and is told how the ground lies when the streets are laid. The towers miles off come with them, where those are known by now)
   const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, light: [...(map.light ?? []), ...(map.infrastructure ?? []).filter((q) => q.props.class === 'lighthouse')], land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
   const free = (s: Shape): boolean => !instead(hand, s.p[0]);
@@ -649,6 +660,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
   join(H.lands, 0, 1.5); // (banks, quays and streets have changed the near square alone: at its edge it meets the next once more)
+  // (the masons have worked beside all this)
+  const [close_, yon_] = await Promise.all(masons), stands_ = [...close_, ...yon_.map((q) => ({ ...q, at: q.at + FIRST }))];
+  filled(places_, grand, stands_);
   stood(hand, way.files, way.doc, plot.ground);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
@@ -788,6 +802,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const named = await called, rail = trams(way.rails, map.infrastructure ?? [], way.named, kit.cc ?? '', named.town ?? '', !!(kit.doc.traffic as { left?: boolean } | undefined)?.left);
   const doc = {
     ...papers(named), ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), ...first_, ...(rail ? { trams: rail.doc } : {}),
+    ...(stands_.length ? { greats: stands_.map(({ at, it, top }) => { const g = grand[at], x = g.x + it.door[0], z = g.z + it.door[1]; return { name: g.site.name, kind: g.site.known?.kind ?? g.site.kind, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1), front: Math.round(it.front), top: +top.toFixed(1), reach: Math.round(g.reach) }; }) } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     peaks: peaks(plot, [...base, ...mid, ...rest.points]), overlooked: [],
     receipt: [
@@ -796,6 +811,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(sat ? [{ part: 'ground colour', how: 'surveyed', source: 'Contains modified Copernicus Sentinel-2 data', detail: sat.from.join(', ') }] : []),
       ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
+      ...(stands_.length ? [{ part: 'great buildings', how: 'invented', source: 'Photocopy, Overture Maps, Wikidata', detail: `${count(stands_.length, 'church, castle or the like', 'churches, castles and the like')} raised by rule on their mapped outlines${list.length ? ', in the manner and of the age the open catalogue gives' : ''}: heights are the map\'s where it has them; what is carved on them is what is usual for their kind, not what really is there` }] : []),
       ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
       ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
       ...(blocks ? [{ part: 'houses past the near mile', how: 'inferred', source: 'Overture Maps', detail: `${count(blocks.length / EACH, 'block')} out to ${(AFIELD / 1000).toFixed(0)} km: their outlines are the map's, their heights and colors those of houses near by that are as large` }] : []),

@@ -2081,7 +2081,7 @@ def raise_all(w, log) -> None:
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None), where)
-    from . import landmarks, pueblo, skyline, things, tiers
+    from . import byrule, landmarks, pueblo, skyline, things, tiers
     raw = []
     said, year = fronts.merge(w), era(w)
     towers = _bridges_own(w)
@@ -2126,7 +2126,7 @@ def raise_all(w, log) -> None:
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
     raw = [q for q in raw if not (q[2] and _on_a_hump(w, *q[:2]))]
     raw = [(vernacular.works(p, poly.area, w.place.get("cc") or ""), poly, near, xy) for p, poly, near, xy in raw]
-    raw = _once_each(raw)
+    raw = byrule.take(w, _once_each(raw), said)
     scan = w.data["scans"][0]
     if home and home.plot and (scan is None or not scan.measured.any()):
         raw = vernacular.plots(raw, home, said)

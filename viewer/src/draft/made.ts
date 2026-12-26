@@ -22,7 +22,8 @@ interface Told {
   road?: number[];
   corners?: number; triangles?: number; spans?: number; low?: number[]; wide?: number[]; fronts?: number[][]; members?: number; groups?: number;
 }
-export interface Made extends Told { x: number; z: number; /** its hull, where it stands */ takes: number[] | null; part: { [K in typeof ORDER[number][0]]: Float32Array | Uint32Array | Uint16Array | Int8Array | Uint8Array } }
+export interface Made extends Told { x: number; z: number; /** its hull, where it stands */ takes: number[] | null; part: { [K in typeof ORDER[number][0]]: Float32Array | Uint32Array | Uint16Array | Int8Array | Uint8Array };
+  /** raised by rule (great/find.ts): its corners are plain metres and its triangles plain numbers; how high its floor lies, and how far its foundation goes down below that */ raw?: true; foot?: number; deep?: number }
 
 /** In a file one after the other (made.py), so many numbers to a corner, a triangle, a member, a group or a span. */
 const ORDER = [['arc', Float32Array, 'corners', 1], ['water', Float32Array, 'corners', 1], ['index', Uint32Array, 'triangles', 3], ['members', Float32Array, 'members', 12], ['groups', Float32Array, 'groups', 9], ['spans', Float32Array, 'spans', 8],
@@ -102,6 +103,7 @@ export function cleared(all: Made[], map: Plot['map']): Shape[] {
 
 /** How high its foot lies. */
 export function footing(t: Made, ground: Plot['ground']): number {
+  if (t.foot !== undefined) return t.foot;
   if (!t.over) return ground(t.x, t.z);
   let y = Infinity;
   for (let i = 0; i < t.over.length; i += 2) y = Math.min(y, ground(t.x + t.over[i], t.z + t.over[i + 1]));
@@ -137,6 +139,16 @@ export function stood(all: Made[], files: Files, doc: Partial<WorldDoc>, ground:
     for (const [j, t] of all.entries()) {
       const m = t.part, c = t.corners ?? 0, [lx, ly, lz] = t.low ?? [], [wx, wy, wz] = t.wide ?? [], y = feet[j], from = fronts.length, q = m.position, of = m.index;
       if (!c) continue;
+      if (t.raw) {
+        for (let k = 0; k < c * 3; k += 3) { P[v * 3 + k] = q[k] + t.x; P[v * 3 + k + 1] = q[k + 1] + y; P[v * 3 + k + 2] = q[k + 2] + t.z; }
+        S.set(m.stuff, v); N.set(m.normal, v * 3); C.set(m.colour, v * 3); Z.set(m.size, v); A.set(m.arc, v); W.set(m.water, v);
+        for (let k = 0; k < of.length; k++) I[i + k] = of[k] + v;
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; // (what is out of sight is not drawn, so each says where it stands)
+        for (let k = 0; k < c * 3; k++) { const e = k % 3, a = P[v * 3 + k]; if (a < lo[e]) lo[e] = a; if (a > hi[e]) hi[e] = a; }
+        spans.push(i, of.length, ...lo, ...hi);
+        v += c; i += of.length;
+        continue;
+      }
       for (let k = 0; k < c; k++) {
         const o = (v + k) * 3;
         P[o] = t.x + lx + (q[k * 3] / 65535) * wx; P[o + 1] = y + ly + (q[k * 3 + 1] / 65535) * wy; P[o + 2] = t.z + lz + (q[k * 3 + 2] / 65535) * wz;

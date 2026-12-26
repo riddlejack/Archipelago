@@ -26,7 +26,7 @@ from .serve import DIST
 
 PLACE = ("coarse", "exact", "hidden")
 MIME = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml",
-        ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".wasm": "application/wasm"}
+        ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".wasm": "application/wasm", ".js": "text/javascript"}
 
 
 class CannotExport(RuntimeError):
@@ -231,6 +231,9 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
             s["n"] = None
         for b in (doc.get("water") or {}).get("bodies") or []:
             b["name"] = None
+        for i, g in enumerate(doc.get("great") or []):  # a church's name is an address, and so is its number in the map
+            g["site"] |= {"id": str(i), "name": ""}
+            (g["site"].get("known") or {}).pop("name", None)
         for s in (doc.get("folk") or {}).get("spots") or []:
             s.pop("name", None)
         for p in doc.get("photos") or []:
@@ -262,6 +265,9 @@ permission notice shall be included in all copies or substantial portions of the
 EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
 THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
+
+
+MASONS = "byrule-worker-"  # the one script beside the page's own: it raises great buildings by rule, in worlds that have them (viewer/src/byrule.ts)
 
 
 def _inline_viewer(dist: Path) -> tuple[str, str, str, dict[str, bytes]]:
@@ -297,7 +303,7 @@ def _inline_viewer(dist: Path) -> tuple[str, str, str, dict[str, bytes]]:
     page = re.sub(r"<script\b([^>]*)>(.*?)</script>", script, page, flags=re.S)
     page = re.sub(r"<link\b[^>]*>", link, page)
     code = "\n".join(scripts)
-    chunks = [f for f in dist.rglob("*.js") if f.relative_to(dist).as_posix() not in used]
+    chunks = [f for f in dist.rglob("*.js") if f.relative_to(dist).as_posix() not in used and not f.name.startswith(MASONS)]
     if chunks:
         raise CannotExport(f"the viewer was built in pieces ({chunks[0].name}); build it as one script")
     rest = {}
@@ -324,6 +330,8 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     worn = {w for t in (doc.get("folk") or {}).get("throngs") or [] for w in (t.get("stage") or {}).get("wear") or []}
     if not worn & {"vestment", "bishop", "choir"}:  # and robes that fell on somebody who sits, for a Mass (viewer/src/street.ts asks the same)
         rest.pop("people/robes.bin", None)
+    if not doc.get("great"):
+        rest = {n: raw for n, raw in rest.items() if not Path(n).name.startswith(MASONS)}
     herds = {s.get("form") for s in (doc.get("life") or {}).get("species") or []}  # an animal modelled for close by goes where there is one
     rest = {n: raw for n, raw in rest.items() if not n.startswith("life/") or Path(n).stem in herds}
     title = doc.get("title") or "A place"

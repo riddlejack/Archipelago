@@ -155,6 +155,23 @@ def test_a_modelled_animal_goes_along_only_where_one_lives(bundle, dist, tmp_pat
     assert 'data-file="life/sheep.bin"' in page and 'data-file="life/horse.bin"' not in page
 
 
+def test_the_masons_go_along_only_where_there_is_a_great_building(bundle, dist, tmp_path):
+    (dist / "atlas" / "land.json").unlink()
+    (dist / "assets" / "byrule-worker-Ab_1-x.js").write_text("onmessage=()=>{}")
+    world = tmp_path / "minster"
+    shutil.copytree(bundle, world)
+    doc = json.loads((world / "world.json").read_text())
+    for great, there in ((None, False), ([{"site": {"id": "a", "kind": "church"}, "x": 0, "y": 0, "z": 0, "fine": 1, "deep": 2}], True)):
+        doc["great"] = great
+        (world / "world.json").write_text(json.dumps(doc))
+        page = export.html(world, tmp_path / "x.html", dist=dist).read_text()
+        assert ('data-file="assets/byrule-worker-Ab_1-x.js"' in page) == there
+    assert export.MIME[".js"] == "text/javascript"  # a worker's script by any other name is refused
+    doc["great"][0]["site"] |= {"name": "Testdorf Minster", "known": {"kind": "church", "name": "Testdorf Minster", "styles": []}}
+    (world / "world.json").write_text(json.dumps(doc))
+    assert "Minster" not in json.dumps(export.shareable(world, "hidden")[0])
+
+
 @pytest.fixture
 def dist(tmp_path):
     d = tmp_path / "dist"
