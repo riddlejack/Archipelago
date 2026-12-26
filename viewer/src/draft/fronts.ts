@@ -116,6 +116,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** Half of a Balinese split gate: tiers of brick between courses of tuff, each a step farther back, but sheer on the side one goes in by. (dx, dz): the way its wall runs off. */
   const candi = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    // (it stands free, clear of the eaves: in Ubud two were pushed up under a shop's)
+    for (let k = 0; k < 8; k++) if (solid(x + 0.5 * dx + 1.9 * Math.cos((k * Math.PI) / 4), z + 0.5 * dz + 1.9 * Math.sin((k * Math.PI) / 4))) return;
     const y = plot.ground(x, z), tuff = tone('#77736a');
     let y0 = -0.3, out = 0.95, deep = 0.42;
     const tier = (y1: number, by: number, stuff: number, c: number[]): void => {
@@ -212,7 +214,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   const mapped = new Uint8Array(N * N), cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   // (a fence of boards closes a garden; out on the headland by the Golden Gate one hid the view that people climb up for)
   const roofs = new Filed<[number, number]>(32);
-  for (const s of plot.map.building ?? []) if (s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < REACH + 100) roofs.put([s.p[0][0], s.p[0][1]], s.p[0][0], s.p[0][1]);
+  // (a hall as great as an opera house keeps no garden: a board fence stood before Sydney's)
+  for (const s of plot.map.building ?? []) if (s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < REACH + 100 && Math.abs(turn(s.p[0])) / 2 < 1500) roofs.put([s.p[0][0], s.p[0][1]], s.p[0][0], s.p[0][1]);
   const homely = (x: number, z: number): boolean => roofs.near(x, z, 32).some(([a, b]) => Math.hypot(a - x, b - z) < 32);
   for (const s of plot.map.infrastructure ?? []) {
     const w = String(s.props.class ?? '');

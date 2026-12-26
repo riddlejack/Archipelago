@@ -5,7 +5,7 @@ import { lie, tipOf } from './capitols';
 import { within, type Plot, type Shape } from './plot';
 
 /** `tips`: where it is tallest, and how tall it is there */
-interface Great { x: number; z: number; high: number; wide: number; fame: number; name: string; tips: [x: number, z: number, high: number][]; ids: Set<string>; /** a capitol: its outline (capitols.ts) */ seat?: ArrayLike<number>; /** the draft's middle lies in it: somebody has asked for this very house */ asked?: true; /** a bridge: its outline */ span?: ArrayLike<number>; /** a house: its own */ plan?: ArrayLike<number> }
+interface Great { x: number; z: number; high: number; wide: number; fame: number; name: string; tips: [x: number, z: number, high: number][]; ids: Set<string>; /** a capitol: its outline (capitols.ts) */ seat?: ArrayLike<number>; /** the draft's middle lies in it: somebody has asked for this very house */ asked?: true; /** a bridge: its outline */ span?: ArrayLike<number>; /** a house: its own */ plan?: ArrayLike<number>; /** in how many languages it has a name */ told?: number }
 interface Wall { x: number; z: number; r: number; p: ArrayLike<number>; top: number; id: string }
 type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>;
 type Found = ViewDoc & { worth: number };
@@ -41,8 +41,11 @@ function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
     if (!asked && kind.some((k) => /embassy|consulate|diplomatic/.test(k)) || /konsolos|consulat|consolato|konsulat|embass|botschaft|embajad/i.test(name)) continue;
     if (!asked && (r < 9 || (grand ? fame < 2 && r < 22 : fame < 5))) continue;
     const high = told || Math.min(30, 8 + r * 0.6), tips = mine.filter((q) => tall(q) > 0.6 * high).map((q): [number, number, number] => { const [a, b] = middle(q.p[0]); return [a, b, tall(q)]; });
-    greats.push({ x, z, high, wide: r, ...(asked && { asked, plan: p }), fame: asked ? 60 : fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
+    greats.push({ x, z, high, wide: r, ...(asked && { asked, plan: p }), told: fame, fame: asked ? 60 : fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name, tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
   }
+  // (a mall that lies round the foot of the Petronas Towers was not asked for: the best known one was)
+  const asked = greats.filter((g) => g.asked).sort((a, b) => (b.told ?? 0) - (a.told ?? 0));
+  for (const g of asked.slice(1)) { delete g.asked; g.fame = g.told ?? 0; }
   // (and whoever types a bridge stands on it, over the water, and wants to see it from the bank)
   for (const s of plot.map.infrastructure ?? []) {
     if (s.kind !== 3 || !s.p[0] || !/bridge|viaduct|aqueduct/.test(`${s.props.subtype} ${s.props.class}`) || (!within(s.p, 0, 0) && Math.hypot(s.p[0][0], s.p[0][1]) > 700)) continue;

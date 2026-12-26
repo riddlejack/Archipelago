@@ -5,7 +5,7 @@ import { roll, type Edge, type House } from './houses-raise';
 import type { Lot } from './houses';
 import { Side, head, machicoulis, overhang, walk, wayOf, within, type Way } from './moots';
 import { headed, looks, turned } from './moots-heads';
-import { EXTRAS, known, type Bells, type Crown, type Extra, type Hall, type Head } from './moots-known';
+import { EXTRAS, GRAY, known, type Bells, type Crown, type Extra, type Hall, type Head } from './moots-known';
 import type { KitHouse, Plot } from './plot';
 
 /** `body`: a town hall of the Middle Ages, with battlements; `tower`: slender, with a gallery on brackets and a smaller stage on top, up to `tip` metres over its ground;
@@ -106,9 +106,18 @@ function remembered(all: Lot[], plot: Plot): void {
     if (!body.length) continue;
     const gone = new Set<Lot>();
     for (const l of body) { l.told = hall.high; l.from = 0; l.floors = 0; l.roof = null; l.rise = 0; l.part = true; l.fort = { is: 'body', tip: 0, toothed: true, way, hall }; }
-    if (hall.block) { const [x, z] = f.plan(...hall.block.at); for (const l of all) if (!body.includes(l) && l.part && l.area > 120 && on(x, z, l)) { l.told = hall.block.high; l.fort = { is: 'body', tip: 0, toothed: true, way, hall, block: true }; } }
+    if (hall.deep) {
+      // what was built on behind it later is lower and has a roof of tiles
+      const l = body[0], p = l.rings[0], n = p.length, faces = hall.fronts![0].faces, sides = Array.from({ length: n / 2 }, (_, i) => { const j = (i * 2 + 2) % n, dx = p[j] - p[i * 2], dz = p[j + 1] - p[i * 2 + 1]; return { dx, dz, L: Math.hypot(dx, dz), x: p[i * 2], z: p[i * 2 + 1] }; }), e = sides.filter((s) => turned(looks(s), faces) < 35).sort((a, b) => b.L - a.L)[0];
+      if (e) {
+        const nx = -e.dz / e.L, nz = e.dx / e.L, cut = (back: boolean): number[] => { const out: number[] = [], far = (i: number): number => ((p[i] - e.x) * nx + (p[i + 1] - e.z) * nz + hall.deep![0]) * (back ? -1 : 1); for (let i = 0; i < n; i += 2) { const j = (i + 2) % n, a = far(i), b = far(j); if (a >= 0) out.push(p[i], p[i + 1]); if (a >= 0 !== b >= 0) { const t = a / (a - b); out.push(p[i] + (p[j] - p[i]) * t, p[i + 1] + (p[j + 1] - p[i + 1]) * t); } } return out; };
+        const [front, rear] = [cut(false), cut(true)], shaped = (r: number[]): Pick<Lot, 'rings' | 'x' | 'z' | 'area' | 'around'> => { let area = 0, around = 0, x = 0, z = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { area += r[j] * r[i + 1] - r[i] * r[j + 1]; around += Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]); x += r[i]; z += r[i + 1]; } return { rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area: Math.abs(area) / 2, around }; };
+        if (rear.length > 5 && front.length > 5) { all.push({ ...l, ...shaped(rear), told: hall.deep[1], fort: { ...l.fort!, hall: { at: hall.at, high: hall.deep[1], crown: 'eaves' } } }); Object.assign(l, shaped(front)); }
+      }
+    }
+    if (hall.block) { const [x, z] = f.plan(...hall.block.at); for (const l of all) if (!body.includes(l) && l.part && l.area > 120 && on(x, z, l)) { l.told = hall.block.high; l.from = Math.min(l.from, hall.high - 4); l.fort = { is: 'body', tip: 0, toothed: true, way, hall, block: true }; } }
     for (const b of hall.bells ?? []) {
-      const [x, z] = f.plan(...b.at), fort = { is: 'tower' as const, tip: b.tip, toothed: true, way, hall, bells: b, head: b.head }, own = b.half ? undefined : all.filter((l) => l.part && !body.includes(l) && l.area < 200 && on(x, z, l)).sort((p, q) => q.area - p.area)[0];
+      const [x, z] = f.plan(...b.at), fort = { is: 'tower' as const, tip: b.tip, toothed: true, way, hall: b.wall ? { at: hall.at, high: hall.high, wall: b.wall, trim: b.wall } : hall, bells: b, head: b.head }, own = b.half ? undefined : all.filter((l) => l.part && !body.includes(l) && l.area < 200 && on(x, z, l)).sort((p, q) => q.area - p.area)[0];
       // (what else the map draws of it is of its head)
       for (const l of all) if (l !== own && !body.includes(l) && l.area < 200 && l.told > hall.high && Math.hypot(l.x - x, l.z - z) < (b.half ?? 3.5) + 1) gone.add(l);
       if (own) { own.told = b.tip; own.fort = fort; own.roof = null; own.rise = 0; continue; }
@@ -178,12 +187,12 @@ function seat(l: Lot, half: number): [number, number, number, number] | null {
 
 /** The kit's house a fort is built as: the region's own, in brick or cut stone, with tall floors, few windows under round arches, no shutters and no shops. */
 export function castled(k: KitHouse, kit: Plot['kit'], fort: Fort): KitHouse {
-  if (fort.is === 'chapel' || fort.extra) { const f = [...k.facts], c = [0.6, 0.56, 0.48]; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = c[q]; f[8 + q] = c[q] * 1.1; f[4 + q] = 0.24; f[16 + q] = [0.26, 0.23, 0.18][q]; } f[3] = 19; f[7] = 14; f[15] = 0; f[28] = 0; f[37] = 1; f[48] = 0.2; f[62] = 0; if (fort.extra) { f[56] = f[57] = f[58] = f[59] = 0; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = [0.58, 0.52, 0.435][q]; f[8 + q] = [0.52, 0.36, 0.29][q]; f[4 + q] = [0.07, 0.115, 0.1][q]; } } return { ...k, facts: f, roof: 'flat', items: [] }; }
+  if (fort.is === 'chapel' || fort.extra) { const f = [...k.facts], c = fort.bays ? [0.37, 0.295, 0.2] : [0.6, 0.56, 0.48]; /* (the Loggia dei Lanzi is of brown sandstone, the chapels of marble) */ for (const q of [0, 1, 2]) { f[q] = f[44 + q] = c[q]; f[8 + q] = c[q] * 1.1; f[4 + q] = 0.24; f[16 + q] = [0.26, 0.23, 0.18][q]; } f[3] = 19; f[7] = 14; f[15] = 0; f[28] = 0; f[37] = 1; f[48] = 0.2; f[62] = 0; if (fort.extra) { f[56] = f[57] = f[58] = f[59] = 0; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = [0.58, 0.52, 0.435][q]; f[8 + q] = [0.52, 0.36, 0.29][q]; f[4 + q] = [0.07, 0.115, 0.1][q]; } } return { ...k, facts: f, roof: 'flat', items: [] }; }
   if (!fort.toothed) return k;
   const near = kit.houses.filter((q) => /^(house|shop|flats)$/.test(q.use) && q.where === 'centre'), rough = near.find((q) => q.facts[3] === 24 && q.facts[56] > 0), bricks = near.find((q) => q.facts[3] === 16 && !/tower/.test(q.family)) ?? near.find((q) => q.facts[3] === 16), own = (fort.way === 'stone' ? rough : null) ?? bricks ?? rough ?? near[0];
   if (!own) return k;
   fort.rock = rough?.facts.slice(56, 60);
-  const f = [...own.facts], told = fort.hall, brick = told?.wall ? !!told.brick : told?.brick || fort.way === 'siena' || (fort.way !== 'stone' && (BRICK_LANDS.test(kit.rc) || near.filter((q) => q.facts[3] === 16).reduce((a, q) => a + q.share, 0) > 0.4)), wall = told?.wall ?? (brick ? [0.4, 0.225, 0.145] : [0.43, 0.32, 0.195]), pale = told?.trim ?? (brick ? [0.58, 0.53, 0.44] : [0.42, 0.33, 0.215]), tower = fort.is === 'tower';
+  const f = [...own.facts], told = fort.hall, brick = told?.wall ? !!told.brick : told?.brick || fort.way === 'siena' || (fort.way !== 'stone' && (BRICK_LANDS.test(kit.rc) || near.filter((q) => q.facts[3] === 16).reduce((a, q) => a + q.share, 0) > 0.4)), wall = told?.wall ?? (fort.plain && fort.way === 'stone' ? GRAY : brick ? [0.4, 0.225, 0.145] : [0.43, 0.32, 0.195]), pale = told?.trim ?? (brick ? [0.58, 0.53, 0.44] : [0.42, 0.33, 0.215]), tower = fort.is === 'tower';
   for (const q of [0, 1, 2]) { f[q] = f[44 + q] = wall[q]; f[8 + q] = pale[q]; }
   if (told?.smooth) f[56] = f[57] = f[58] = f[59] = 0; else if (!brick && rough) f[57] *= 1.6; // (in blocks half a metre high)
   if (!tower) { f[16] = 0.2; f[17] = 0.095; f[18] = 0.06; if (fort.way === 'siena') for (const q of [0, 1, 2]) f[8 + q] = [0.66, 0.61, 0.52][q]; }
@@ -246,6 +255,7 @@ export function embattled(M: Mesh, h: House, fort: Fort, top: number): number {
     }
     // the wall goes straight up, a moulding at most: so in the hills. Arches under the battlements are Florence's and Siena's
     if (crown === 'flat') { const q = wider(p, 0.24), tall = fort.hall?.round ? 2.6 : 1.75; M.level([q], top - 0.12, TRIM, false); flare(M, q, q, top - 0.12, top + 0.16, TRIM); M.level([q], top + 0.16, TRIM); teeth(M, p, top + 0.1, fort.hall?.round ? 1.5 : 1.2, tall, 0.55, fort.hall?.round); return top + tall; }
+    if (crown === 'eaves') { const q = wider(p, 0.9); M.level([q], top - 0.25, TRIM, false); flare(M, q, q, top - 0.25, top + 0.05, TRIM); const r = wider(p, -6); flare(M, q, r, top + 0.05, top + 2.4, PITCHED); M.level([r], top + 2.4, PITCHED); return top + 2.4; }
     if (crown === 'rail') {
       const q = wider(p, 0.7), r = wider(p, 0.25); M.level([q], top - 0.45, TRIM, false); flare(M, q, q, top - 0.45, top, TRIM); M.level([q], top, TRIM); flare(M, r, r, top, top + 0.25, TRIM); flare(M, r, r, top + 0.95, top + 1.2, TRIM); M.level([r], top + 0.95, TRIM, false); M.level([r], top + 1.2, TRIM);
       if (h.far < 1) for (const e of h.edges) for (let u = 0.2, k = 0; u < e.L; u += 0.42, k++) M.box(e.x + e.dx * u - e.dz * 0.05, e.z + e.dz * u + e.dx * 0.05, e.dx, e.dz, k % 8 ? 0.09 : 0.24, k % 8 ? 0.09 : 0.2, top + 0.25, top + 0.95, TRIM);
