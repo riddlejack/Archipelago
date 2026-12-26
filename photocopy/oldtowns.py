@@ -32,7 +32,7 @@ HOUSES = (
       balcony=JULIET, balconies=.7, shops=.4, sides=.3, roof="#c4a878 #b89b6c", roof_skin=STUCCO),
     F("white haveli", "#efeae0 #ebe5d9 #f2eee5 #e6dfd0 #efeae0 #dcc9a8", skin=STUCCO, trim="#f2eee5 #e6dfd0", sash="#5b4030 #35608a", accent="#5b4030 #35608a #35604f", fh=3.2, gh=3.5, bay=2.4, ww=.85, wh=1.5, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.22, band=.5, cornice=(.4, .28), brackets=True,
       balcony=JULIET, balconies=.5, shops=.55, sides=.35, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
-    F("bazaar house", "#d3a26c #c98a5f #dcbf8c #c4745a #b9a38c #d8cebb #8fadb2 #a9b594 #e0cfa8 #b5654a", skin=STUCCO, trim="#e6dcc8 #d3c4a8", sash="#5b4030 #7a6a58 #3f5f56", accent="#5b4030 #35604f #35608a #7a3a2c", fh=3.2, gh=3.6, bay=2.4, ww=.95, wh=1.6, sill=.6, panes=(2, 2), arch=1, surround=FRAME, reveal=.18, band=.6,
+    F("bazaar house", "#d3a26c #c98a5f #dcbf8c #c4745a #b9a38c #d8cebb #8fadb2 #a9b594 #e0cfa8 #b5654a", skin=STUCCO, trim="#e6dcc8 #d3c4a8", sash="#5b4030 #7a6a58 #3f5f56", accent="#5b4030 #35604f #35608a #7a3a2c", fh=3.2, gh=3.6, bay=2.4, ww=.95, wh=1.6, sill=.6, panes=(2, 2), arch=0, surround=FRAME, reveal=.16, band=.3,
       cornice=(.35, .28), balcony=RUNNING, balconies=.55, ac=.12, shops=.92, sides=.25, stain=.6, roof=_TERRACE, roof_skin=STUCCO),
     F("ochre colonial house", "#dfb052 #d9a848 #e6bd66 #e3b85c #efe9da #ead2a0", skin=STUCCO, trim="#f2efe6 #f2efe6", sash="#efece2 #5b4030", accent="#5b4030 #6b5a44 #35604f #8a8f8c", fh=3.8, gh=4.1, bay=2.8, ww=1.05, wh=2.1, sill=.5, panes=(2, 3), arch=1, surround=FRAME, reveal=.22, shutters=.85, band=.5, base=.25,
       cornice=(.35, .35), balcony=JULIET, balconies=.35, pitched=.25, kind="hipped", pitch=.45, eaves=.35, sides=.5, stain=.2, roof=_TILES, roof_skin=TILE),
@@ -93,7 +93,7 @@ HOUSES = (
       shops=.35, sides=.3, roof="#d3c3a0 #c6b592", roof_skin=STUCCO),
     F("neapolitan house", "#d9a865 #c98a5e #b8604a #e0c89a #d8cdb4 #cfae82 #b9af9c #dcb682 #c47a5a", skin=STUCCO, trim="#d8cfba #b9b2a4 #9a948a", sash="#5b4a3a #8a8478 #e6e0d2", accent="#4a5a48 #5a4636 #6b5a48 #7a7468", fh=3.7, gh=4.6, bay=2.7, ww=1.1, wh=2.45, sill=.08, panes=(2, 3), surround=FRAME, reveal=.2, shutters=.35, band=.3, cornice=(.35, .4), pitched=.35, kind="hipped", pitch=.33,
       balcony=JULIET, balconies=.92, shops=.8, sides=.3, eaves=.2, roof="#a5674a #9a5a40 #b07a5c #8d8a84", roof_skin=TILE),
-    F("sienese house", "#b8795f #b5715a #bd8268 #b98672 #c08c74 #ad6f58", skin=BRICK, trim="#a89680 #b5a48e #9c8570", sash="#5b4030 #6f5a44", accent="#35503c #4a3a2c #3f5a48", fh=3.3, gh=3.8, bay=2.7, ww=1.0, wh=1.75, sill=.75, panes=(2, 2), arch=1, surround=NONE, reveal=.24, shutters=.8, cornice=(.15, .15), pitched=.95, pitch=.33, eaves=.7,
+    F("sienese house", "#bd8a66 #b8825e #c49470 #b07a56 #c79c7c #b58c68", skin=BRICK, trim="#a89680 #b5a48e #9c8570", sash="#5b4030 #6f5a44", accent="#35503c #4a3a2c #3f5a48", fh=3.3, gh=3.8, bay=2.7, ww=1.0, wh=1.75, sill=.75, panes=(2, 2), arch=1, surround=NONE, reveal=.1, shutters=.8, cornice=(.15, .15), pitched=.95, pitch=.33, eaves=.7,
       shops=.55, sides=.35, roof="#a5674a #9a5a40 #b07a5c", roof_skin=TILE),
     F("bolognese house", "#c4683f #b8573a #cf8448 #cc7850 #d9a25c #bf6244 #dcb27a", skin=STUCCO, trim="#d9bd92 #cda87a", sash="#5b4030 #6f5a44", accent="#35503c #5b4030 #6b3a28", fh=3.4, gh=4.3, bay=2.7, ww=1.0, wh=1.85, sill=.7, panes=(2, 2), surround=FRAME, reveal=.18, shutters=.9, band=.5, cornice=(.35, .3), brackets=True, pitched=.95,
       pitch=.33, eaves=.6, shops=.75, sides=.35, roof=_TILES, roof_skin=TILE),
@@ -234,7 +234,7 @@ TOWNS = (
     O("es-salamanca", ((40.9650, -5.6640, 1.5), (39.4740, -6.3700, 1.0), (42.3410, -3.7040, .5), (42.5990, -5.5690, .5)), "city", "Salamanca", "golden stone town 1", "golden stone town 5; spanish town 1", 9.0, 5),
     O("mt-valletta", ((35.8980, 14.5130, 4.0), (35.8860, 14.4030, 2.0)), "city", "Valletta", "maltese house 1", "maltese house 1", 7.0, 6),
     O("it-firenze", ((43.7700, 11.2550, 3.0), (43.8430, 10.5030, 1.5), (43.7160, 10.4010, 1.5)), "city", "Florence, Lucca and Pisa", "florentine stucco 5; tuscan stone 1", "florentine stucco 9; tuscan stone 1", 9.0, 6),
-    O("it-siena", ((43.3190, 11.3310, 1.8),), "town", "Siena", "sienese house 5; florentine stucco 2; tuscan stone .6", "sienese house 5; florentine stucco 2; tuscan stone .6", 8.0, 5),
+    O("it-siena", ((43.3190, 11.3310, 1.8),), "town", "Siena", "sienese house 5; florentine stucco 2.6; tuscan stone .5", "sienese house 5; florentine stucco 2.6; tuscan stone .5", 8.0, 5),
     O("it-bologna", ((44.4940, 11.3430, 2.0), (44.8380, 11.6200, 1.5), (44.6460, 10.9260, 1.3), (44.4170, 12.2010, .7)), "city", "Bologna", "bolognese house 1", "bolognese house 1", 9.0, 5),
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
@@ -266,7 +266,8 @@ TOWNS = (
     # (timbered houses beside granite ones in Brittany, beside plastered ones along the Loire and in Burgundy: without these rows Dinan was all gray stone and Troyes all plaster)
     O("fr-dinan", ((48.4545, -2.0450, .6), (47.6570, -2.7565, .5), (47.9955, -4.1020, .5), (48.1240, -1.2130, .4), (48.5785, -3.8280, .4), (47.6650, -2.9790, .4), (47.6990, -2.3365, .3), (48.0075, -2.0900, .3)), "town", "the timbered towns of Brittany", "half timbered 4; breton granite 4; harled house 1", "half timbered 5; breton granite 3.5; harled house 1", 6.5, 5),  # Dinan, Vannes, Quimper, Vitre, Morlaix, Auray, Rochefort
     # (flat brown tile there, where the Loire and the coast have slate)
-    O("fr-troyes", ((48.2975, 4.0750, .7), (47.7980, 3.5680, .5), (47.3220, 5.0410, .7), (47.9540, 3.3950, .3), (47.4910, 3.9080, .4)), "town", "the old towns of Champagne and Burgundy", "half timbered 4; french town house 4; stone village .6", "half timbered 6; french town house 4.5", 6.0, 5),  # Troyes, Auxerre, Dijon, Joigny, Noyers
+    O("fr-troyes", ((48.2975, 4.0750, .7), (47.9540, 3.3950, .3), (47.4910, 3.9080, .4)), "town", "the timbered towns of Champagne", "half timbered 7; french town house 2.6; stone village .2", "half timbered 7; french town house 2.6", 6.0, 5),  # Troyes, Joigny, Noyers
+    O("fr-dijon", ((47.3220, 5.0410, .7), (47.7980, 3.5680, .5)), "town", "the old towns of Burgundy", "french town house 6; half timbered 2; stone village .8", "french town house 7; half timbered 2.4", 6.0, 5),  # Dijon, Auxerre
     O("fr-tours", ((47.3950, .6830, .8), (47.0820, 2.3980, .7), (47.4700, -.5540, .7), (48.0090, .1970, .6)), "town", "the old towns of the Loire", "half timbered 4; french town house 5; stone village 1", "half timbered 6; french town house 6; old french town .4", 6.5, 5),  # Tours, Bourges, Angers, Le Mans
     O("fr-provence", ((43.9490, 4.8070, .8), (43.5290, 5.4490, .6), (43.6965, 7.2760, .5), (43.6770, 4.6290, .6), (43.6110, 3.8770, .6), (43.6010, 1.4430, 1.0), (43.9280, 2.1420, .5), (42.6990, 2.8950, .5)), "town"),
     O("fr-lyon", ((45.7625, 4.8275, .7), (45.8990, 6.1270, .5), (49.6110, 6.1310, .5)), "city"),
