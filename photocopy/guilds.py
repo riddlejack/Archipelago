@@ -15,6 +15,7 @@ NAMES = re.compile(r"\b(grote markt|grand[- ’']?place|place des h[ée]ros|kore
 COUNTRIES = ("BE", "FR", "NL")
 FAMILY = "guild house"
 TURNS = ("tier", "step", "neck", "tier", "bell", "step")  # no guild built what its neighbour had
+GREAT = 550  # square metres from which it is a whole row, or a hall, under one roof along the square
 ROOM = 1.10  # the part of a gable's window wall that stands proud of it
 
 
@@ -59,8 +60,8 @@ def height(f, poly, seed: int, known: float | None, lat: float) -> float:
     if known and known >= 9:
         up = max(2, round((known - .35 - f.gh) / f.fh))
     else:
-        up = (3 if poly.area > 600 else 2 if seed % 10 < 6 else 3) + (lat > 51.0)
-    return f.gh + min(up, 5) * f.fh + .35 + (0 if poly.area > 600 else (seed // 10000 % 100 / 100 - .35) * 1.3)  # (no two cornices of a row meet)
+        up = (3 if poly.area > GREAT else 2 if seed % 10 < 6 else 3) + (lat > 51.0)
+    return f.gh + min(up, 5) * f.fh + .35 + (0 if poly.area > GREAT else (seed // 10000 % 100 / 100 - .35) * 1.3)  # (no two cornices of a row meet)
 
 
 def turns(jobs, ground) -> None:
@@ -71,7 +72,7 @@ def turns(jobs, ground) -> None:
     c = ground.centroid
     ours.sort(key=lambda j: math.atan2(j.poly.centroid.y - c.y, j.poly.centroid.x - c.x))
     for i, j in enumerate(ours):
-        j.tags = {**j.tags, "guild": 1 + i}
+        j.tags = {**j.tags, "guild": 1 + i, "square": (c.x, c.y)}
 
 
 def gable(nth: int, L: float) -> str:
@@ -145,9 +146,41 @@ def turned(M, at, foot: float, line, sides: int, kind) -> None:
             M.face([q(r1, t0, h1), q(r1, t1, h1), q(r0, t1, h0), q(r0, t0, h0)], (math.cos(t) * flat, up, math.sin(t) * flat), kind)
 
 
-def fronton(M, p, d, L: float, top: float, seed: int, kinds) -> None:
-    """What a whole row under one roof has over its middle instead of gables: the arc of a great pediment on a low attic, and vases along the cornice (the Dukes of Brabant, Brussels)."""
+def broadside(R, front, at, least: float = 22.0):
+    """The longest front of a great house on its square: corner points of a run of walls that hardly turn, of those `front` says look on a street. A map draws such a
+    front in ten pieces. None where it has none so long. `at`: the middle of the square."""
+    n, best = len(R), None
+    d = np.roll(R, -1, 0) - R
+    L = np.hypot(d[:, 0], d[:, 1])
+    a = np.arctan2(d[:, 1], d[:, 0])
+    ok = lambda i: bool(front[i]) or L[i] < 1.2
+    for i in range(n):
+        if not ok(i) or L[i] < 1.2:
+            continue
+        run, k, got = [R[i], R[(i + 1) % n]], (i + 1) % n, L[i]
+        while k != i and ok(k) and (abs(math.remainder(a[k] - a[i], 2 * math.pi)) < .3 or L[k] < .5):
+            run.append(R[(k + 1) % n])
+            got, k = got + L[k], (k + 1) % n
+        run = np.array(run)
+        m, e = run.mean(0), run[-1] - run[0]
+        if got < least or at is not None and -e[1] * (at[0] - m[0]) + e[0] * (at[1] - m[1]) < .5 * np.hypot(*e) * np.hypot(at[0] - m[0], at[1] - m[1]):  # (it has to look at the square, not into a lane)
+            continue
+        if best is None or got > best[0]:
+            best = got, run
+    return None if best is None else best[1]
+
+
+def fronton(M, line, top: float, seed: int, kinds) -> None:
+    """What a whole row under one roof has over its middle instead of gables: the arc of a great pediment on a low attic, and vases along the cornice (the Dukes of Brabant, Brussels).
+    `line`: the front, from one corner to the other."""
     BLANK, TRIM, GILT = kinds
+    line = np.asarray(line, float)
+    along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    L = float(along[-1])
+    on = lambda s: np.array([np.interp(s, along, line[:, 0]), np.interp(s, along, line[:, 1])])
+    d = on(L / 2 + min(9.0, L * .17)) - on(L / 2 - min(9.0, L * .17))
+    d = d / np.hypot(*d)
+    p = on(L / 2) - d * L / 2
     nx, nz = -d[1], d[0]
     c, w, foot, OUT, BACK = L / 2, min(9.0, L * .17), top + .06, .10, -1.1
     attic, rise = foot + 1.1, w * .42
@@ -174,4 +207,4 @@ def fronton(M, p, d, L: float, top: float, seed: int, kinds) -> None:
         M.face([at(c + math.cos(t) * r * .8, y + math.sin(t) * r, o) for t in np.arange(14) * math.pi / 7], (nx, 0.0, nz), GILT if seed % 10 < 7 and o > OUT + .05 else TRIM)
     for s in np.arange(1.2, L - .8, 4.4):
         if abs(s - c) > w + .8:
-            turned(M, flat(s, 0), foot, [(r * 1.3, h * 1.15) for r, h in VASE], 6, TRIM)
+            turned(M, tuple(on(s)), foot, [(r * 1.3, h * 1.15) for r, h in VASE], 6, TRIM)

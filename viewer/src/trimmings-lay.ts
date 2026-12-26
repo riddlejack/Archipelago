@@ -836,6 +836,8 @@ export class Layout {
         if (got[(k + 1) * n + i0] || got[(k + 1) * n + i1]) continue;
         if (i1 - i0 < 3 && Array.from({ length: i1 - i0 + 1 }, (_, i) => i0 + i).some((i) => !kept(w, i, k) || bricked(w, i, k))) continue; // (nobody could step out onto it: a balcony on a blank wall in Istanbul)
         if (w.balcony === 6 && this.house(70 + k) < 0.2) continue;
+        // (nobody steps out through a wall: where this floor has no window behind it there is no balcony. Istanbul)
+        if (!Array.from({ length: i1 - i0 + 1 }, (_, j) => i0 + j).some((i) => kept(w, i, k) && !bricked(w, i, k))) continue;
         const y = w.first + k * w.storey;
         mark(k, i0, i1, 1);
         if (w.balcony === 5) { this.loggia(a, b, y, depth, k, i0); continue; }
