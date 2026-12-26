@@ -87,9 +87,9 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
     spired.forEach((t, i) => {
       const k = (i ? 1 : -1) * off, x = west.x + dx * k + ax * deep, z = west.z + dz * k + az * deep;
       for (const h of all) if (h !== t && h !== nave && Math.abs(side(h.x, h.z) - mid - k) < wide * 1.12 && Math.abs(far(h.x, h.z) - deep) < wide * 1.12 && h.area < 5 * wide * wide) gone.add(h);
-      t.twin = { x, z, ax, az, half: wide, base, tip }; t.gothic = undefined;
+      t.twin = { x, z, ax, az, half: wide, base, tip, inner: i ? -1 : 1 }; t.gothic = undefined;
     });
-    west.doors.forEach((d) => { if (d.u) { d.out = deep + wide * 0.84 + 0.15; d.u = Math.sign(d.u) * off; d.half = Math.min(d.half, wide * 0.3); } });
+    west.doors.forEach((d) => { if (d.u) { d.out = deep + wide * 0.84 + 0.15; d.u = Math.sign(d.u) * (off - wide * 0.34); d.half = Math.min(d.half, wide * 0.235); } });
     west.gap!.out = Math.max(west.gap!.out, deep + wide * 0.84 - 1.5); if (front !== nave) gone.add(front);
     for (const h of all) if (h.use === 'church' && !h.twin && h !== nave && top(h) < base + 30 && Math.abs(side(h.x, h.z) - mid) < off + wide && Math.abs(far(h.x, h.z) - deep) < 60 && span(h, far)[1] > deep + wide * 0.4) gone.add(h); // (porches and buttresses drawn in one piece round both)
     all.splice(0, all.length, ...all.filter((h) => !gone.has(h)));

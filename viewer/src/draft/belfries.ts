@@ -21,7 +21,7 @@ const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402
 const HOODS = (lat: number, lon: number): boolean => lat > 49.4 && lat < 51.7 && lon > 5.9 && lon < 9.6;
 
 /** Stone that a railway and a century of coal have blackened, how much of its light is left. */
-const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.16], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
+const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.085], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
 const soot = (la: number, lo: number): number => SOOTY.find(([a, b]) => Math.abs(a - la) < 0.0009 && Math.abs(b - lo) < 0.0014)?.[2] ?? 1;
 /** The outline of such a hood: how broad, how high. */
 export const HOOD: readonly Pt[] = [[1.06, 0], [0.86, 0.1], [0.74, 0.24], [0.66, 0.4], [0.5, 0.55], [0.26, 0.68], [0.15, 0.78], [0.05, 0.95], [0, 1]];
