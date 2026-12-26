@@ -40,7 +40,7 @@ export interface House {
   /** its tower, where the map draws none, wears a curved hood of slate */
   hooded?: boolean;
   /** faced with marble, white and dark (marble.ts) */
-  marble?: { how: Marble; course: number };
+  marble?: { how: Marble; course: number; /** no front of its own: an arm of a cross */ arm?: boolean; /** round things that stand before its walls: where, how wide, how high */ hides?: [number, number, number, number][] };
   /** how far it leans, east and south, to a metre of height */
   lean?: [number, number];
   /** Pisa's tower itself */
@@ -189,7 +189,7 @@ export function raise(M: Mesh, h: House): boolean {
   // the town halls of Siena stand on a foot of another stone (moots.ts)
   const footed = h.fort?.is === 'body' && h.fort.way === 'siena' && near && !h.hung && h.eave > 9.6;
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
-  const terraces = new Set<number>(), west = near && !(h.marble && edges.length > 9) ? (h.gothic ? h.gothic.door ?? -1 : westward(h, roof?.peak)) : -1;
+  const terraces = new Set<number>(), west = near && !(h.marble && (edges.length > 9 || h.marble.arm)) ? (h.gothic ? h.gothic.door ?? -1 : westward(h, roof?.peak)) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
     let valley = -1, least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
     const open = edges.map((e) => e.L > 5 && e.gap > 4 && e.beside < h.ground);

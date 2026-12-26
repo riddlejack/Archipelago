@@ -1398,6 +1398,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     boards = own.uniform(.6, 1) if age < .5 else own.uniform(0, .35) if age < .87 else own.uniform(1.2, 1.7)
     if f.boards:  # a region's own
         boards = max(0.0, float(own.choice(f.boards)) + own.uniform(-.12, .12))
+    elif f.name in ("church", "castle", "castle hall", "castle tower", "cloth hall"):  # the doors of these are of old oak, oiled every few years
+        boards = own.uniform(0, .12)
     return dict(infill=infill, cover=cover, boards=boards, wall=wall, skin=skin, roof=roof, roof_skin=roof_skin, trim=trim, sash=fa.paint(f.sash, rng, .06), accent=fa.paint(f.accent, rng, .12))
 
 

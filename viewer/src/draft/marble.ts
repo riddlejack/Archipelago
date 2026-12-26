@@ -44,17 +44,24 @@ export function marbled(all: House[], lat: number, lon: number): void {
         for (const o of all) if (o !== h && Math.hypot(o.x - h.x, o.z - h.z) < 9 && o.area < 900) gone.add(o); // (whatever else the map draws there would stand upright within it)
       }
       h.marble = { how, course };
+      if (how === 'arcaded' && !lean && !h.hung && h.edges.length > 8 && h.area > 60 && h.area < 180 && h.eave < 22) { h.roof = 'pyramidal'; h.rise = Math.sqrt(h.area) * 0.34; h.facts[4] = 0.36; h.facts[5] = 0.375; h.facts[6] = 0.37; h.facts[7] = 22; } // an apse, under half a cone
       h.towered = true;
       const f = h.facts;
       f[0] = 0.62; f[1] = 0.6; f[2] = 0.545; f[3] = 19; f[8] = 0.66; f[9] = 0.63; f[10] = 0.57; f[16] = dark[0]; f[17] = dark[1]; f[18] = dark[2];
     }
+  }
+  // of the arms of a cross only the longest shows its end to the west; and what stands out from a wall hides the windows behind it
+  const own = all.filter((h) => h.marble?.how === 'arcaded' && !gone.has(h) && !h.hung);
+  for (const h of own) {
+    h.marble!.arm = own.some((o) => o !== h && o.area > h.area && Math.hypot(o.x - h.x, o.z - h.z) < 0.6 * Math.sqrt(o.area));
+    h.marble!.hides = own.filter((o) => o !== h && o.edges.length > 8 && o.area < 400 && !o.lean).map((o) => [o.x, o.z, Math.sqrt(o.area / 2) + 0.6, o.ground + o.eave + o.rise]);
   }
   if (gone.size) all.splice(0, all.length, ...all.filter((h) => !gone.has(h)));
 }
 
 /** The tower everybody comes to see: a blind ground storey twice as high as any other, six galleries whose columns stand free before a wall in their shade, and a narrower bell chamber. */
 export function campanile(M: Mesh, h: House): number {
-  const fine = h.far === 0, R = 7.74, core = 6.1, LOW = 11.2, S = 6.05, g = h.ground, sides = fine ? 30 : 16;
+  const fine = h.far === 0, R = 7.74, core = 5.5, LOW = 11.2, S = 6.05, g = h.ground, sides = fine ? 30 : 16;
   const on = (r: number, t: number): Pt => [h.x + r * Math.cos(t), h.z + r * Math.sin(t)];
   /** a row of arches on a circle: `free` stands before a wall in the shade, else it lies on one */
   const arcade = (r: number, y0: number, y1: number, n: number, free: boolean, q: number): void => {
@@ -71,10 +78,14 @@ export function campanile(M: Mesh, h: House): number {
     }
     M.turned(h.x, h.z, [[r, lid], [r + 0.12, lid + 0.08], [r + 0.34, y1 - 0.18], [r + 0.34, y1], [core - 0.1, y1]], sides, TRIM);
   };
-  M.turned(h.x, h.z, [[R + 0.55, h.foot], [R + 0.55, g + 0.25], [R + 0.3, g + 0.3], [R + 0.3, g + 0.7], [R - 0.28, g + 0.75], [R - 0.28, g + LOW]], sides, BLANK);
-  for (let v = g + 2; v < g + LOW - 2; v += 1.5) M.turned(h.x, h.z, [[R - 0.265, v], [R - 0.265, v + 0.42]], sides, ACCENT); // its gray courses
+  M.turned(h.x, h.z, [[R + 0.55, h.foot], [R + 0.55, g + 0.25], [R + 0.3, g + 0.3], [R + 0.3, g + 0.7], [R - 0.55, g + 0.75], [R - 0.55, g + LOW]], sides, BLANK);
+  for (let v = g + 2; v < g + LOW - 2; v += 1.5) M.turned(h.x, h.z, [[R - 0.535, v], [R - 0.535, v + 0.34]], sides, ACCENT); // its gray courses
   arcade(R, g + 0.7, g + LOW, 15, false, 0.3);
-  const d = on(R - 0.27, Math.PI); M.upright(d[0], d[1] - 0.75, d[0], d[1] + 0.75, g + 0.7, g + 4, g + 4, IRON);
+  if (fine) for (let i = 0; i < 15; i++) { // (a lozenge of dark marble in the head of each arch)
+    const t = ((i + 0.5) * 2 * Math.PI) / 15, c = on(R - 0.52, t), dx = -Math.sin(t), dz = Math.cos(t), y = g + LOW - 2.5, w = 0.52;
+    for (const [q, o, kind] of [[w * 1.25, 0, TRIM], [w, 0.03, ACCENT], [w * 0.55, 0.06, TRIM]] as const) { const x = c[0] + Math.cos(t) * o, z = c[1] + Math.sin(t) * o; M.flat4([[x - dx * q, y, z - dz * q], [x, y - q, z], [x + dx * q, y, z + dz * q], [x, y + q, z]], Math.cos(t), 0, Math.sin(t), kind); }
+  }
+  const d = on(R - 0.52, Math.PI); M.upright(d[0], d[1] - 0.75, d[0], d[1] + 0.75, g + 0.7, g + 4, g + 4, IRON);
   for (let s = 0; s < 6; s++) {
     const y = g + LOW + S * s;
     M.turned(h.x, h.z, [[core, y], [core, y + S]], sides, BLANK);
@@ -83,8 +94,8 @@ export function campanile(M: Mesh, h: House): number {
     arcade(R - 0.05, y, y + S, 30, true, 0.17);
   }
   const top = g + LOW + S * 6, r = R * 0.74;
-  M.turned(h.x, h.z, [[r, top], [r, top + 0.5]], sides, BLANK); M.turned(h.x, h.z, [[r - 0.45, top], [r - 0.45, top + 7.6]], sides, BLANK);
-  for (let i = 0; i < 6; i++) { const t = (i * Math.PI) / 3 + 0.3, w = 0.85, p = on(r - 0.42, t), dx = -Math.sin(t), dz = Math.cos(t); for (let j = 0; j < 6; j++) { const a = -1 + j / 3, b = a + 1 / 3, y = (u: number): number => top + 4.3 + Math.sqrt(Math.max(0, 1 - u * u)) * w; M.upright(p[0] + dx * b * w, p[1] + dz * b * w, p[0] + dx * a * w, p[1] + dz * a * w, top + 0.9, y(b), y(a), IRON); } }
+  M.turned(h.x, h.z, [[r, top], [r, top + 0.5]], sides, BLANK); M.turned(h.x, h.z, [[r - 0.8, top], [r - 0.8, top + 7.6]], sides, BLANK);
+  for (let i = 0; i < 6; i++) { const t = (i * Math.PI) / 3 + 0.3, w = 0.85, p = on(r - 0.77, t), dx = -Math.sin(t), dz = Math.cos(t); for (let j = 0; j < 6; j++) { const a = -1 + j / 3, b = a + 1 / 3, y = (u: number): number => top + 4.3 + Math.sqrt(Math.max(0, 1 - u * u)) * w; M.upright(p[0] + dx * b * w, p[1] + dz * b * w, p[0] + dx * a * w, p[1] + dz * a * w, top + 0.9, y(b), y(a), IRON); } }
   arcade(r, top + 0.5, top + 7.9, 12, false, 0.2);
   M.level([Array.from({ length: sides }, (_, i) => on(r, (-i * 2 * Math.PI) / sides)).flat()], top + 7.9, TRIM);
   for (let i = 0; i < 28; i++) { const t = (i * Math.PI) / 14, c = on(R - 0.35, t); M.box(c[0], c[1], 1, 0, 0.025, 0.025, top, top + 1.1, IRON); } M.turned(h.x, h.z, [[R - 0.33, top + 1.05], [R - 0.33, top + 1.12]], sides, IRON);
@@ -93,6 +104,60 @@ export function campanile(M: Mesh, h: House): number {
 
 /** Bends what was just built of a house over: every point as far to the side as it stands high. */
 export function leaned(M: Mesh, h: House, from: number): void { const p = M.P.a, [x, z] = h.lean!; for (let i = from; i < M.P.n; i += 3) { const y = Math.max(0, p[i + 1] - h.ground); p[i] += x * y; p[i + 2] += z * y; } }
+
+/** The heights at which one order of a church of the Pisan kind ends and the next begins, over the ground: the same all round it, whatever pieces the map draws it in. */
+const ORDERS = [11.3, 20.6, 26.5, 32.5, 38.5];
+/** One wall of such a church: at its foot tall blind arches with lozenges in their heads, over them flat pilasters under a straight beam, over the aisles' roofs a row of small arches; on
+ *  the front to the west galleries whose columns stand free. Its windows are narrow, with round heads. */
+function arcades(M: Mesh, h: House, e: Edge, y0: number, y1: number, front: boolean): void {
+  const L = e.L, fine = h.far === 0, nx = -e.dz, nz = e.dx, at = (u: number, out: number): Pt => [e.x + e.dx * u + nx * out, e.z + e.dz * u + nz * out];
+  const strip = (u0: number, u1: number, v0: number, v1: number, kind: number, out: number, t0 = v1, t1 = v1): void => { const a = at(u0, out), b = at(u1, out); M.upright(a[0], a[1], b[0], b[1], v0, t0, t1, kind); };
+  const marks = [y0, ...ORDERS.map((v) => h.base + v).filter((v) => v > y0 + 2.6 && v < y1 - 3.4), y1], parts = fine ? 8 : 5;
+  /** half a circle over `mid`: what lies between it and the line `lid`, or, with `ring`, a band round it */
+  const arch = (mid: number, half: number, spring: number, lid: number, out: number, ring: number): void => {
+    for (let j = 0; j < parts; j++) {
+      const a = -1 + (2 * j) / parts, b = a + 2 / parts, y = (t: number, w: number): number => spring + Math.sqrt(Math.max(0, w * w - (t * half) ** 2));
+      if (ring) { const w = half + ring, c = -w + (2 * w * j) / parts, d = c + (2 * w) / parts, over = (u: number): number => spring + Math.sqrt(Math.max(0, w * w - u * u)), under = (u: number): number => (Math.abs(u) < half ? spring + Math.sqrt(half * half - u * u) : spring), A = at(mid + c, out), B = at(mid + d, out); M.upright(A[0], A[1], B[0], B[1], under(c), over(c), over(d), TRIM, 0, 0, under(d)); } else { const A = at(mid + a * half, out), B = at(mid + b * half, out); M.upright(A[0], A[1], B[0], B[1], y(a, half), lid, lid, TRIM, 0, 0, y(b, half)); }
+    }
+  };
+  const window = (mid: number, half: number, lo: number, hi: number): void => {
+    const spring = hi - half, c = at(mid, 1);
+    if (h.marble!.hides?.some(([x, z, r, y]) => lo < y + 0.4 && Math.hypot(x - c[0], z - c[1]) < r + half)) return;
+    for (let j = 0; j < parts; j++) { const a = -half + (2 * half * j) / parts, b = a + (2 * half) / parts, y = (u: number): number => spring + Math.sqrt(Math.max(0, half * half - u * u)); strip(a + mid, b + mid, lo, 0, IRON, 0.03, y(a), y(b)); }
+    arch(mid, half, spring, hi, 0.13, 0.17);
+    for (const k of [-1, 1]) { const p = at(mid + k * (half + 0.085), 0.06); M.box(p[0], p[1], e.dx, e.dz, 0.085, 0.07, lo, spring, TRIM); }
+    const p = at(mid, 0.1); M.box(p[0], p[1], e.dx, e.dz, half + 0.3, 0.13, lo - 0.18, lo, TRIM);
+  };
+  for (let s = 0; s + 1 < marks.length; s++) {
+    const v0 = marks[s], v1 = marks[s + 1], foot = v0 - h.base < 3, loft = v0 - h.base > 18, open = front && !foot, flat = !foot && !loft && !open;
+    const m = Math.max(1, Math.round(L / (foot ? 4.5 : open ? 1.9 : flat ? 3.1 : 2.7))), W = L / m, q = foot ? 0.24 : open ? 0.12 : 0.17, half = W / 2 - q, out = foot ? 0.34 : open ? 0.85 : 0.2;
+    const lid = v1 - 0.62, spring = lid - (flat ? 0.1 : Math.min(half, (v1 - v0) * 0.4) + 0.25), sill = v0 + (foot ? 0.55 : 0.12), door = foot && front;
+    // gray courses in the white, thin, and closer the higher one looks
+    for (let v = v0 + 1.2; v < lid - 0.5; v += 1.45) strip(0, L, v, v + 0.2, ACCENT, 0.012);
+    if (L > 0.8) { M.ledge(at(0, 0), at(L, 0), v1 - 0.34, v1 - 0.04, out + 0.22); M.ledge(at(0, 0), at(L, 0), v1 - 0.62, v1 - 0.34, out + 0.04); }
+    if (foot && L > 0.8) M.ledge(at(0, 0), at(L, 0), v0 - 0.4, sill - 0.12, 0.42);
+    if (open) strip(0, L, sill, lid, ACCENT, 0.01); // (the shade in the walk behind the columns)
+    const flank = (u: number): boolean => door && L > 14 && [0.2, 0.5, 0.8].some((k) => Math.abs(u - L * k) < 2.1);
+    for (let i = 0; i <= m; i++) {
+      if (flank(W * i)) continue;
+      const c = at(W * i, out - q * 0.7);
+      if (flat || loft) M.box(c[0], c[1], e.dx, e.dz, q, q * 0.7, sill, spring, TRIM); else M.turned(c[0], c[1], [[q * 1.5, sill], [q * 1.5, sill + 0.16], [q, sill + 0.28], [q * 0.88, spring - 0.3], [q * 1.45, spring - 0.04]], fine ? 8 : 5, TRIM);
+      M.box(c[0], c[1], e.dx, e.dz, q * 1.6, q * 1.35, spring - 0.05, spring + 0.17, TRIM);
+    }
+    if (flat) strip(0, L, spring + 0.1, lid, TRIM, out - 0.02);
+    else for (let i = 0; i < m; i++) arch(W * (i + 0.5), W / 2, spring + 0.1, lid + 0.02, out, 0);
+    if (open) continue;
+    for (let i = 0; i < m; i++) {
+      const u = W * (i + 0.5);
+      if (door && [0.2, 0.5, 0.8].some((k) => Math.abs(u - L * k) < 4)) continue;
+      if (foot && fine && half > 1.3) { // the lozenge, set into the arch's head
+        const y = spring + 0.25, c = (o: number): Pt => at(u, o);
+        for (const [w, o, kind] of [[0.92, 0.03, TRIM], [0.72, 0.05, ACCENT], [0.4, 0.07, TRIM], [0.22, 0.09, ACCENT]] as const) { const [x, z] = c(o); M.flat4([[x - e.dx * w, y, z - e.dz * w], [x, y - w, z], [x + e.dx * w, y, z + e.dz * w], [x, y + w, z]], nx, 0, nz, kind); }
+      }
+      if (i % 2 === (foot ? 1 : 0)) { const w = Math.min(foot ? 0.42 : 0.5, half * 0.42), tall = spring - sill; const hi = foot ? spring - 1.1 : flat ? spring - tall * 0.2 : spring; if (tall > 1.8) window(u, w, Math.max(sill + tall * 0.2, hi - (foot ? 2.9 : 3.5)), hi); }
+    }
+  }
+}
 
 /** Its inlay on one wall, from `y0` up to `y1`, and higher under a gable (`top`). The windows are cut here too, so that a frame never runs through one. */
 export function inlaid(M: Mesh, h: House, e: Edge, y0: number, y1: number, top: (u: number) => number, front: boolean): void {
@@ -105,6 +170,7 @@ export function inlaid(M: Mesh, h: House, e: Edge, y0: number, y1: number, top: 
   const reach = (v: number): [number, number] => { let a = 0, b = L; if (v > y1) { const n = 40; while (a < L && top(a) < v) a += L / n; while (b > a && top(b) < v) b -= L / n; } return [a, b]; };
   const peak = Math.max(y1, top(L / 2)), dome = h.roof === 'dome', drum = dome && L > 7 && H > 5, R = drum ? Math.min(2.7, H * 0.24, L * 0.17) : 0, eye = y1 - Math.min(H * 0.5, R * 1.32 + 2.6);
   if (how === 'arcaded') {
+    if (!dome && h.edges.length <= 8) { arcades(M, h, e, y0, y1, front); return; }
     const free = h.edges.length > 9 && !dome, n = Math.max(1, Math.round(H / (free ? 6.6 : 5.4))), S = H / n, m = Math.max(1, Math.round(L / (free ? 1.75 : 2.3))), W = L / m, half = W / 2 - 0.13, parts = fine ? 6 : 4;
     for (let s = 0; s < n; s++) {
       const v0 = y0 + S * s, v1 = v0 + S, open = free && s > 0, out = open ? 0.62 : 0.14, lid = v1 - 0.5, spring = lid - half - 0.25, sill = v0 + (s ? 0.1 : 0.5);

@@ -75,6 +75,16 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
 type P = (u: number, o: number) => Pt;
 const curve = (w: number, s: number): number => Math.sqrt(Math.max(0, 4 * w * w - (w + Math.abs(s)) ** 2)); // a pointed arch over an opening 2w wide
 
+/** The coping of a gable's edge from one point of a front to another, `u` growing: its face, its top, its underside, and leaves that curl up along it. */
+function coping(M: Mesh, p: P, u0: number, y0: number, u1: number, y1: number, o: number, thick: number, leaves: number): void {
+  const [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1], l = Math.hypot(u1 - u0, y1 - y0) || 1, sx = -(y1 - y0) / l, sy = (u1 - u0) / l, g = (u: number, y: number, d: number): [number, number, number] => { const c = p(u, d); return [c[0], y, c[1]]; };
+  const lo = -thick * 0.7, hi = thick * 0.5;
+  M.flat4([g(u0, y0 + lo, o), g(u1, y1 + lo, o), g(u1, y1 + hi, o), g(u0, y0 + hi, o)], -uz, 0, ux, TRIM);
+  M.flat4([g(u0, y0 + hi, o), g(u1, y1 + hi, o), g(u1, y1 + hi, o - 0.6), g(u0, y0 + hi, o - 0.6)], ux * sx, sy, uz * sx, TRIM);
+  M.flat4([g(u0, y0 + lo, o - 0.6), g(u1, y1 + lo, o - 0.6), g(u1, y1 + lo, o), g(u0, y0 + lo, o)], -ux * sx, -sy, -uz * sx, TRIM);
+  for (let i = 0; i < leaves; i++) { const k = (i + 0.5) / leaves, y = y0 + (y1 - y0) * k + hi - 0.05, c = p(u0 + (u1 - u0) * k + sx * 0.12, o - 0.25); M.turned(c[0], c[1], [[0.1, y], [0.24, y + 0.3], [0.17, y + 0.5], [0, y + 0.56]], 5, TRIM); }
+}
+
 /** A deep portal: orders that step back one behind the other, a carved field over a pair of doors, a steep gable before it. */
 function portal(M: Mesh, p: P, u: number, half: number, ground: number, peak: number, fine: boolean): void {
   const orders = 4, each = half * 0.15, inner = half, whole = half + orders * each + 0.45, spring = ground + half * 2.5, deep = Math.min(3, half * 1.3), n = fine ? 10 : 6, [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1];
@@ -110,8 +120,8 @@ function portal(M: Mesh, p: P, u: number, half: number, ground: number, peak: nu
   // steps before it
   for (let i = 0; i < 3; i++) { const c = p(u, deep / 2 + 0.3 + i * 0.18); M.box(c[0], c[1], ux, uz, whole * 0.94 - i * 0.1, deep / 2 + 0.75 - i * 0.36, ground - 1, ground - 0.42 + i * 0.16, TRIM); }
   // the gable: its coping, leaves up its edges, a wheel in it, a cross on it, a pinnacle at each end
-  const steps = Math.max(5, Math.round((peak - spring) / 1));
-  for (const k of [-1, 1]) for (let i = 0; i < steps; i++) { const s = k * whole * (1 - (i + 0.5) / steps), y = crown(s), c = p(u + s, deep - 0.05); M.box(c[0], c[1], ux, uz, (whole / steps) * 0.56, 0.24, y - 0.3, y + ((peak - spring) / steps) * 0.55, TRIM); if (fine) { const q = p(u + s, deep); M.turned(q[0], q[1], [[0, y + 0.3], [0.24, y + 0.75], [0, y + 1.1]], 4, TRIM); } }
+  const leaves = fine ? Math.max(4, Math.round((peak - crown(whole)) / 1.3)) : 0;
+  coping(M, p, u - whole, crown(whole), u, peak, deep + 0.12, 0.5, leaves); coping(M, p, u, peak, u + whole, crown(whole), deep + 0.12, 0.5, leaves);
   const eye = spring + curve(W, 0) + (peak - spring - curve(W, 0)) * 0.36, r = Math.min(half * 0.42, (peak - eye) * 0.36);
   if (r > 0.35) wheel(M, (x, d) => p(x, d + deep), u, eye, r, false);
   const t = p(u, deep - 0.2); cross(M, t[0], t[1], ux, uz, peak, Math.min(1.3, half * 0.34));
@@ -142,9 +152,9 @@ export function raiseWest(M: Mesh, w: West): void {
   } else { const r = Math.min(half * 0.66, (y1 - y) * 0.24); traceried(M, q, half, r, Math.max(y + 0.5, w.ground + w.doors[0].peak * 0.9), y1 - 1.6, w.fine); }
   ledge(y1);
   if (w.gap.gable < 2) return;
-  const t = w.gap.gable, m = p(0, 0), rim = (u: number): number => y1 + t * (1 - Math.abs(u) / half), n = Math.max(6, Math.round(t / 1.1));
+  const t = w.gap.gable, m = p(0, 0), n = Math.max(6, Math.round(t / 1.1));
   M.upright(a[0], a[1], m[0], m[1], y1, y1, y1 + t, BLANK); M.upright(m[0], m[1], b[0], b[1], y1, y1 + t, y1, BLANK);
-  for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const u = s * half * (1 - (i + 0.5) / n), c = p(u, 0.05); M.box(c[0], c[1], w.dx, w.dz, (half / n) * 0.56, 0.24, rim(u) - 0.3, rim(u) + 0.35 + (t / n) * 0.3, TRIM); if (w.fine) M.turned(c[0], c[1], [[0, rim(u) + 0.4], [0.28, rim(u) + 0.9], [0, rim(u) + 1.3]], 4, TRIM); }
+  coping(M, p, -half, y1, 0, y1 + t, 0.22, 0.6, w.fine ? n : 0); coping(M, p, 0, y1 + t, half, y1, 0.22, 0.6, w.fine ? n : 0);
   wheel(M, q, half, y1 + t * 0.36, Math.min(half * 0.24, t * 0.2), false);
   cross(M, p(0, -0.1)[0], p(0, -0.1)[1], w.dx, w.dz, y1 + t, 1.4);
 }
