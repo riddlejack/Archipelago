@@ -383,7 +383,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     asphalt, neck = suburb.edge(plan.roads, w.data.get("bulbs") or [])
     plan.asphalt = asphalt
     if plan.knots:  # a corner is rounded for cars to turn
-        round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(_mouth(v)) for k, v in plan.knots.items()]))
+        round_ = rounded(asphalt, [(k, _mouth(v)) for k, v in plan.knots.items()])
         asphalt = asphalt.union(round_).buffer(.05)
         w.data["corners"] = round_
     if neck is not None:
@@ -543,6 +543,17 @@ def _mouth(ways: list) -> float:
     """How far from where streets meet their corners are round."""
     a, b = sorted((surface.width_of(s) / 2 for s in ways), reverse=True)[:2]
     return math.hypot(a + 4.7, b) + 2
+
+
+def rounded(area, mouths: list, turn: float = 4.5, more: float = 6.0):
+    """The corners between streets, filled as cars turn there: `mouths` says where streets meet, and how far from there. A corner is filled whole or not at all: where
+    the circle about the meeting place ended halfway along it, as beside the hairpins of Lombard Street, its kerb had a notch a foot deep."""
+    round_ = area.buffer(turn).buffer(-turn)
+    near = shapely.union_all([shapely.Point(k).buffer(r) for k, r in mouths])
+    fill = [q for q in shapely.get_parts(round_.difference(area)) if q.geom_type == "Polygon" and q.area > .02 and q.intersects(near)]
+    far = shapely.union_all([shapely.Point(k).buffer(r + more) for k, r in mouths])
+    whole = [q for q in fill if far.covers(q)]
+    return shapely.union_all([round_.intersection(near), *(q.buffer(.02) for q in whole)])
 
 
 def _past_walls(w, plan, asphalt):
