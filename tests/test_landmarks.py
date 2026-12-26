@@ -563,3 +563,29 @@ def test_a_town_halls_gothic_tower_is_built_storey_over_storey():
     P, K = m["position"], m["kind"]
     lights = P[(K == o.HOLE) | (K == o.GLASS)][:, 1]
     assert 90 < P[:, 1].max() < 97 and all(((lights > y) & (lights < y + 9)).any() for y in (40, 48, 56, 63)), "open lights on every storey"
+
+
+def test_a_town_hall_with_nothing_but_its_name_is_seen_as_one():
+    """Leuven's, the most carved of them all: "civic" on the map, ten metres high, and one was shown the church across the street."""
+    from types import SimpleNamespace as NS
+    f = lambda name, g, **p: NS(name=name, geom=g, props=p)
+    hall = f("Stadhuis van Leuven", shapely.box(0, 0, 50, 36), subtype="civic", height=10.1, names={"primary": "Stadhuis van Leuven"})
+    near = {"building": [hall, f("Sint-Pieterskerk", shapely.box(0, 60, 80, 100), **{"class": "church"})]}
+    w = NS(place={"cc": "BE"}, data={"near": near}, frame=NS(lat=50.8790, lon=4.7009))
+    assert landmarks.signed_halls(w) == 1 and landmarks.signed_halls(w) == 0
+    assert hall.props["class"] == "townhall" and hall.props["height"] == 21
+    raw = [(dict(q.props, name=q.name), q.geom, True) for q in near["building"]]
+    assert landmarks.town_halls(w, raw) == 1 and raw[0][0]["cloth"] and raw[0][0]["height"] == 21
+
+
+def test_the_old_hall_in_a_block_of_offices_is_a_house_of_its_own():
+    """Leuven's stands at the corner of a block that the town has filled since, and the map draws the turrets at its corners. The laser's height is of its steep roof."""
+    from types import SimpleNamespace as NS
+    round_ = lambda x, z: ({"roof_shape": "pyramidal", "height": 40.0}, shapely.Point(x, z).buffer(1.5))
+    parts = [({"height": 33.0, "roof_shape": "hipped"}, shapely.box(0, 0, 30, 14)), *[round_(x, z) for x in (-1, 31) for z in (0, 14)], ({"height": 12.0}, shapely.box(0, 16, 30, 40))]
+    p = {"id": "a", "name": "Stadhuis van Leuven", "class": "townhall", "subtype": "civic", "by_name": True, "height": 33.0, "has_parts": True, "parts": parts}
+    raw = [(p, shapely.box(-3, -3, 33, 40), True), ({"id": "b", "class": "church"}, shapely.box(0, 60, 80, 100), True)]
+    assert landmarks.town_halls(NS(place={"cc": "BE"}, frame=NS(lat=50.8790, lon=4.7009)), raw) == 1 and len(raw) == 3
+    (rest, offices, *_), (hall, g, *_) = raw[0], raw[2]
+    assert hall["cloth"] and hall["eaves"] == 21 and len(hall["turrets"]) == 4 and 400 < g.area < 470
+    assert not rest.get("name") and not rest.get("cloth") and offices.intersection(g).area < 1

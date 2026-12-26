@@ -1,7 +1,8 @@
 // HOW HIGH THE HOUSES ARE, read off the photo: most heights on the map are guesses, or floors that somebody counted times three meters. Once the camera is known, the line
 // where a house ends against the sky tells its roof to the width of a pixel, and paper and copy are made that high. Only what is plain is taken: a house whose roof keeps the same
 // height over most of its width, and not a tree, a spire or a crane before it.
-import type { Blocks } from '../../../viewer/src/draft/paper';
+import type { Frame } from '../../../viewer/src/draft/frame';
+import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import type { Top } from '../../../viewer/src/draft/maker';
 import { axes, focal, type Camera } from './view';
 
@@ -48,6 +49,25 @@ export function roofs(line: ArrayLike<number>, w: number, h: number, c: Camera, 
   return out;
 }
 
+/** So high over the ground a camera stands on something: a balcony, a window, a roof. */
+export const UP = 6;
+/** What a camera high up stands on, told as in `roofs`: the map's houses are solid, and the walls round a window or a balcony would hide what the photo shows. So hardly more than its
+ *  foot is left: whoever leans on a windowsill sees nothing of the house. */
+export function under(b: Houses, spots: { x: number; y: number; z: number }[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const { x, y, z } of spots) for (let i = 0; i + 1 < b.start.length; i++) {
+    if (y - b.foot[i] < UP || b.roof[i] < y - 1.6) continue;
+    let is = false, off = Infinity;
+    for (let k = b.start[i], j = b.start[i + 1] - 1; k < b.start[i + 1]; j = k++) {
+      const ax = b.ring[2 * j] - x, az = b.ring[2 * j + 1] - z, ex = b.ring[2 * k] - x - ax, ez = b.ring[2 * k + 1] - z - az, t = Math.max(0, Math.min(1, -(ax * ex + az * ez) / (ex * ex + ez * ez || 1)));
+      off = Math.min(off, Math.hypot(ax + t * ex, az + t * ez));
+      if (az > 0 !== az + ez > 0 && ax - (az * ex) / ez > 0) is = !is;
+    }
+    if (is || off < 10) out.set(i, Math.min(out.get(i) ?? Infinity, b.foot[i] + 3));
+  }
+  return out;
+}
+
 /** The same with the photo itself: the edge of the sky is moved to the sharpest step in brightness close by, and leaves are told by their color. */
 export function tops(picture: HTMLImageElement, line: Float32Array, c: Camera, b: Houses, place: (x: number, z: number) => { lat: number; lon: number }): Top[] {
   const k = Math.min(1, 1600 / Math.max(picture.naturalWidth, picture.naturalHeight)), w = Math.round(picture.naturalWidth * k), h = Math.round(picture.naturalHeight * k), canvas = document.createElement('canvas');
@@ -67,10 +87,43 @@ export function tops(picture: HTMLImageElement, line: Float32Array, c: Camera, b
   const leaf = (x: number, y: number): boolean => { let n = 0; for (let j = 2; j < 10; j++) { const o = 4 * (Math.min(h - 1, Math.round(y) + j) * w + Math.floor(x)); if (px[o + 1] > 1.06 * px[o] && px[o + 1] > 1.15 * px[o + 2]) n++; } return n > 3; };
   const found = roofs(row, w, h, c, b, leaf);
   console.debug('roofs from the photo:', found.size, JSON.stringify([...found].slice(0, 12).map(([i, y]) => [+(b.roof[i] - b.foot[i]).toFixed(1), +(y - b.foot[i]).toFixed(1)])));
+  return told(found, b, place);
+}
+/** New roofs as the makers of paper and copy take them. */
+export function told(found: Map<number, number>, b: Houses, place: (x: number, z: number) => { lat: number; lon: number }, moved?: Map<number, [number, number]>): Top[] {
   return [...found].map(([i, y]) => {
     const ring = b.ring.subarray(2 * b.start[i], 2 * b.start[i + 1]);
     let area = 0;
     for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) area += (ring[j] * ring[k + 1] - ring[k] * ring[j + 1]) / 2;
-    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i] };
+    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
   });
+}
+
+/** One house of the paper, moved and with another roof: `i` is its number. */
+export function bend(b: Blocks, i: number, dx: number, dz: number, roof: number): void {
+  const { ring, start, from, index, position } = b, up = roof - b.roof[i];
+  let first = Infinity, last = -1;
+  for (let k = from[i]; k < from[i + 1]; k++) { first = Math.min(first, index[k]); last = Math.max(last, index[k]); }
+  for (let v = first; v <= last; v++) { position[3 * v] += dx; position[3 * v + 2] += dz; if (v & 1) position[3 * v + 1] += up; }
+  for (let k = start[i]; k < start[i + 1]; k++) { ring[2 * k] += dx; ring[2 * k + 1] += dz; }
+  b.roof[i] = roof;
+}
+/** A paper that was made before the photo had been read, with what the photo shows of its houses. */
+export function lifted(p: Paper, all: Top[], frame: Frame): Paper {
+  const again = (b?: Blocks): Blocks | undefined => {
+    if (!b || !all.length) return b;
+    const own: Blocks = { ...b, position: b.position.slice(), ring: b.ring.slice(), roof: b.roof.slice() };
+    for (const t of all) {
+      const [x, z] = frame.plan(t.lat, t.lon);
+      for (let i = 0; i < b.foot.length; i++) {
+        if (Math.abs(b.ring[2 * b.start[i]] - x) > 1 || Math.abs(b.ring[2 * b.start[i] + 1] - z) > 1) continue;
+        const [{ area }] = told(new Map([[i, 0]]), b, () => ({ lat: 0, lon: 0 }));
+        if (Math.abs(area / t.area - 1) > 0.02) continue;
+        bend(own, i, t.move?.[0] ?? 0, t.move?.[1] ?? 0, b.foot[i] + t.high);
+        break;
+      }
+    }
+    return own;
+  };
+  return { ...p, ...(p.houses ? { houses: again(p.houses) } : {}), ...(p.far ? { far: again(p.far) } : {}) };
 }

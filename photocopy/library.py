@@ -238,7 +238,7 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
         every[low] = number.setdefault(POLLARD, len(number))
     dense = {k: v for k in list(number) if (got := stand_in(k)) and (v := CROWDED.get(assets()[got[0]]["latin"])) and stand_in(v)}  # kin that borrow the one form borrow the other
     if dense:
-        shut = crowded(T)
+        shut = crowded(T) & (town < .5)  # (not among houses: there each had room, or was planted late, and a ball of leaves on a bare pole looks sawn)
         for k, v in dense.items():
             if (i := shut & (every == number[k])).any():
                 every[i] = number.setdefault(v, len(number))

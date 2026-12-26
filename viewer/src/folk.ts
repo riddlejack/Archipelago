@@ -130,6 +130,8 @@ export interface FolkDoc {
   throngs?: ThrongDoc[];
   /** the crowds that are always here (photocopy/crush.py): they walk by walkers.ts and stand by throng.ts */
   crush?: CrushDoc[];
+  /** squares where nobody may leave a scooter: x, z, how far round */
+  clear?: [number, number, number][];
 }
 
 /** degrees that the warmest hour of a day feels like, which SpotDoc.by goes by */

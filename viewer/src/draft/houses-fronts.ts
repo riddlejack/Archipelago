@@ -2,14 +2,16 @@
 // Australian one, the small roof over a Japanese ground floor, the stepped and curved gables of the Low Countries and the Hanse. As
 // photocopy/carpentry.py and photocopy/gevels.py build them for full worlds; what each kind of house has is told here by its family.
 import { BLANK, GILT, IRON, TIMBER, TRIM, WALL, type Mesh, type Pt } from './houses-mesh';
-import { roll, type Edge, type Grid } from './houses-raise';
+import { FRONT, roll, type Edge, type Grid } from './houses-raise';
 
 type V3 = [number, number, number];
 /** A flat piece of so many corners, facing n whichever way round they are told. */
 export function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
   const [a, b, c] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   const back = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] < 0, q = back ? [...p].reverse() : p, o = M.K.n;
-  for (const [x, y, z] of q) M.corner(x, y, z, n[0], n[1], n[2], 0, 0, kind, 0);
+  // (along the wall as the page counts it, or all of a stone's grain is drawn out into stripes: the undersides of Arequipa's arches)
+  const h = Math.hypot(n[0], n[2]) || 1;
+  for (const [x, y, z] of q) M.corner(x, y, z, n[0], n[1], n[2], (x * n[2] - z * n[0]) / h, 0, kind, 0);
   for (let i = 1; i + 1 < q.length; i++) M.tri(o, o + i, o + i + 1);
 }
 
@@ -162,28 +164,32 @@ export function skirt(M: Mesh, e: Edge, g: Grid): void {
 
 // ------------------------------------------------------------------------------------------------------------ gables
 
-type Ends = 'step' | 'neck' | 'bell' | 'spout';
+type Ends = 'step' | 'neck' | 'bell' | 'spout' | 'tier';
 /** How many of a family's street gables are built up past the roof, and what they end in. */
 const HABITS: Record<string, [number, [Ends, number][]]> = {
   'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
   'dutch town house': [0.92, [['step', 3], ['neck', 2.5], ['spout', 2.5], ['bell', 2]]],
-  'flemish house': [0.85, [['step', 5], ['spout', 2], ['bell', 1.5], ['neck', 0.5]]],
-  'guild house': [1, [['neck', 6], ['bell', 3]]],
+  'flemish house': [0.98, [['step', 6.5], ['spout', 2], ['bell', 0.8], ['tier', 0.7]]],
+  'guild house': [1, []],
+  'guild house of antwerp': [1, []],
+  'guild house in brick': [1, []],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
   'town of the middle': [0.3, [['bell', 3], ['spout', 2], ['step', 2]]],
 };
 /** The orders on a guild's front: a pilaster between every two windows, floor by floor, each floor with its own beam and cornice, capitals gilded on some, and a gilded
  *  vase on the gable's tip. `top`: where the wall ends under the gable; `tip`: the middle and the height of the gable, where it has one. */
-export function orders(M: Mesh, e: Edge, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number): void {
-  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = e.L / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
+export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, where its windows are */ from: number, wideAll: number, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number, /** a window's foot over its floor, and its height */ [sill, tall]: readonly [number, number] = [0, 0]): void {
+  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = wideAll / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, cross = tall > 1.6 && roll(seed, 173) < 0.6, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
   if (half < 0.07) return;
   const block = (u: number, w: number, out: number, y0: number, y1: number, kind = TRIM): void => { const c = Math.min(e.L - w, Math.max(w, u)); M.box(e.x + e.dx * c + (nx * out) / 2, e.z + e.dz * c + (nz * out) / 2, e.dx, e.dz, w, out / 2, y0, y1, kind); };
   for (let k = 0; k < g.floors; k++) {
     const y0 = g.first + k * g.storey, y1 = Math.min(y0 + g.storey, top);
     if (y1 - y0 < 2) break;
     M.ledge(a, b, y0 - 0.34, y0 - 0.1, 0.1); M.ledge(a, b, y0 - 0.1, y0 + 0.03, 0.24);
+    // (the cross of stone in every window, two low lights over two tall ones)
+    if (cross) for (let i = 0; i < m; i++) { const u = from + (i + 0.5) * bw, y = y0 + sill; block(u, 0.055, 0.03, y, y + tall); block(u, wide / 2, 0.028, y + tall * 0.6, y + tall * 0.6 + 0.11); }
     for (let i = 0; i <= m; i++) {
-      const u = i * bw;
+      const u = from + i * bw;
       block(u, half + 0.05, 0.17, y0 + 0.03, y0 + 0.34);
       block(u, half, 0.12, y0 + 0.34, y1 - 0.62);
       block(u, half + 0.03, 0.15, y1 - 0.62, y1 - 0.5, rich ? GILT : TRIM); block(u, half + 0.07, 0.19, y1 - 0.5, y1 - 0.34, rich && k === g.floors - 1 ? GILT : TRIM);
@@ -195,8 +201,8 @@ export function orders(M: Mesh, e: Edge, g: Grid, n: number, wide: number, top: 
   const high = tip[1] - top, H = Math.min(3.3, high * 0.62), w = Math.min(e.L * 0.44, high > 4.5 ? 3.3 : 1.7), l = Math.max(half, 0.1);
   if (H > 1.8 && w > 1.1) {
     const u0 = tip[0] - w / 2, y0 = top + 0.07, o = 0.05, [x, z] = [a[0] + e.dx * u0 + nx * o, a[1] + e.dz * u0 + nz * o];
-    M.upright(x, z, x + e.dx * w, z + e.dz * w, y0, y0 + H, y0 + H, WALL, M.row(w, { ground: y0, first: y0, storey: H, floors: 1 }, w > 2.6 ? 2 : 1, 0, -1, 0, 0, 0, x, z, e.dx, e.dz));
-    for (const u of [u0 - l * 0.4, u0 + w + l * 0.4]) { block(u, l, 0.17, y0, y0 + H - 0.24); block(u, l + 0.05, 0.22, y0 + H - 0.24, y0 + H - 0.04, rich ? GILT : TRIM); }
+    M.upright(x, z, x + e.dx * w, z + e.dz * w, y0, y0 + H, y0 + H, WALL, M.row(w, { ground: y0, first: y0, storey: H, floors: 1 }, w > 2.6 ? 2 : 1, FRONT, -1, 0, 0, 0, x, z, e.dx, e.dz));
+    for (const u of [u0 - l * 0.4, u0 + w + l * 0.4]) { block(u, l, 0.17, y0, y0 + H - 0.24); block(u, l + 0.05, 0.22, y0 + H - 0.24, y0 + H - 0.04); }
     M.ledge([a[0] + e.dx * (u0 - 0.3), a[1] + e.dz * (u0 - 0.3)], [a[0] + e.dx * (u0 + w + 0.3), a[1] + e.dz * (u0 + w + 0.3)], y0 + H - 0.04, y0 + H + 0.14, 0.3);
   }
   const foot = tip[1], cx = e.x + e.dx * tip[0] - nx * 0.12, cz = e.z + e.dz * tip[0] - nz * 0.12, vase: Pt[] = [[0.13, 0], [0.13, 0.14], [0.05, 0.2], [0.2, 0.5], [0.22, 0.66], [0.1, 0.78], [0.13, 0.86], [0.02, 1.12]], sides = 8;
@@ -205,13 +211,40 @@ export function orders(M: Mesh, e: Edge, g: Grid, n: number, wide: number, top: 
     face(M, [p(r0, t0, h0), p(r0, t1, h0), p(r1, t1, h1), p(r1, t0, h1)], [Math.cos(t) * flat_, up, Math.sin(t) * flat_], rich ? GILT : TRIM);
   }
 }
-/** What the gable of this front ends in, or nothing. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */
-export function gable(family: string, L: number, peak: readonly [number, number], eave: number, ground: number, seed: number): Ends | null {
+/** What a whole row under one roof has over its middle instead of gables: the arc of a great pediment on a low attic, and vases along the cornice (the Dukes of Brabant, Brussels). */
+export function fronton(M: Mesh, e: Edge, top: number, seed: number): void {
+  const nx = -e.dz, nz = e.dx, c = e.L / 2, w = Math.min(9, e.L * 0.17), foot = top + 0.06, attic = foot + 1.1, rise = w * 0.42, N = 12, OUT = 0.1, BACK_ = -1.1, dir: V3 = [e.dx, 0, e.dz];
+  const at = (s: number, y: number, o: number): V3 => [e.x + e.dx * s + nx * o, y, e.z + e.dz * s + nz * o], flat = (s: number, o: number): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o];
+  const R = (w * w + rise * rise) / (2 * rise), high = (s: number): number => attic + Math.sqrt(Math.max(0, R * R - (s - c) * (s - c))) - (R - rise);
+  for (let i = 0; i < N; i++) {
+    const s0 = c - w + (2 * w * i) / N, s1 = c - w + (2 * w * (i + 1)) / N, y0 = high(s0), y1 = high(s1), a = flat(s0, OUT), b = flat(s1, OUT), p = flat(s1, BACK_), q = flat(s0, BACK_), k = Math.hypot(s1 - s0, y1 - y0), up: V3 = [(e.dx * (y0 - y1)) / k, (s1 - s0) / k, (e.dz * (y0 - y1)) / k];
+    M.upright(a[0], a[1], b[0], b[1], foot, y0, y1, BLANK);
+    M.upright(p[0], p[1], q[0], q[1], foot, y1, y0, BLANK);
+    for (const [lo, hi, o] of [[-0.02, 0.2, 0.42], [-0.3, -0.02, 0.24]]) { // (the cornice bends over it in two steps)
+      face(M, [at(s0, y0 + lo, o), at(s1, y1 + lo, o), at(s1, y1 + hi, o), at(s0, y0 + hi, o)], [nx, 0, nz], TRIM);
+      face(M, [at(s0, y0 + hi, o), at(s1, y1 + hi, o), at(s1, y1 + hi, BACK_ - 0.05), at(s0, y0 + hi, BACK_ - 0.05)], up, TRIM);
+      face(M, [at(s0, y0 + lo, OUT), at(s1, y1 + lo, OUT), at(s1, y1 + lo, o), at(s0, y0 + lo, o)], [-up[0], -up[1], -up[2]], TRIM);
+    }
+  }
+  for (const s of [-1, 1]) { const a = flat(c + s * w, s > 0 ? OUT : BACK_), b = flat(c + s * w, s > 0 ? BACK_ : OUT); M.upright(a[0], a[1], b[0], b[1], foot, attic + 0.2, attic + 0.2, BLANK); }
+  M.ledge(flat(c - w - 0.1, OUT), flat(c + w + 0.1, OUT), attic - 0.12, attic + 0.08, 0.2);
+  // a shield in the middle of it, and the vases
+  const boss = (rad: number, o: number): void => { const y = attic + rise * 0.48; face(M, Array.from({ length: 14 }, (_, k): V3 => at(c + Math.cos((k * Math.PI) / 7) * rad * 0.8, y + Math.sin((k * Math.PI) / 7) * rad, o)), [nx, 0, nz], roll(seed, 153) < 0.7 && rad < 0.8 ? GILT : TRIM); };
+  boss(rise * 0.34, OUT + 0.04); boss(rise * 0.24, OUT + 0.09);
+  for (let s = 1.2; s < e.L - 0.8; s += 4.4) if (Math.abs(s - c) > w + 0.8) { const [x, z] = flat(s, 0); M.box(x, z, dir[0], dir[2], 0.24, 0.24, foot - 0.02, foot + 0.55, TRIM); M.box(x, z, dir[0], dir[2], 0.17, 0.17, foot + 0.55, foot + 1.0, TRIM); M.box(x, z, dir[0], dir[2], 0.08, 0.08, foot + 1.0, foot + 1.3, TRIM); }
+}
+/** Along a square no guild built what its neighbor had: they take turns. */
+const TURNS: Ends[] = ['tier', 'step', 'neck', 'tier', 'bell', 'step'];
+/** What the gable of this front ends in, or nothing. `nth`: which house of its row it is. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */
+export function gable(family: string, L: number, peak: readonly [number, number], eave: number, ground: number, seed: number, nth = 0): Ends | null {
   const habit = HABITS[family];
-  if (!habit || L < 3.2 || L > 12 || peak[1] - ground > 27 || Math.abs(peak[0] / L - 0.5) > 0.2 || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
+  // (a guild's front ends in its gable however broad it is: two of six windows in Antwerp stood under bare triangles of brick)
+  const guild = /^guild house/.test(family), broad = guild || family === 'flemish house';
+  if (!habit || L < 3.2 || L > (guild ? 22 : broad ? 17 : 12) || peak[1] - ground > (guild ? 34 : 27) || Math.abs(peak[0] / L - 0.5) > (broad ? 0.36 : 0.2) || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
+  if (broad && (L > 12 || Math.abs(peak[0] / L - 0.5) > 0.2)) return 'step';
+  if (guild) { const t = TURNS[((nth % 6) + 6) % 6]; return (t === 'neck' && L > 8) || (t === 'bell' && L > 7.5) ? 'tier' : t; }
   let u = roll(seed, 67) * habit[1].reduce((s, q) => s + q[1], 0);
   const kind = habit[1].find((q) => (u -= q[1]) < 0)?.[0] ?? 'step';
-  if (family === 'guild house') return kind === 'neck' && L > 8.5 ? 'bell' : kind;
   // (a bell is three windows wide. Over five of them, in Delft, it was a barn's; and where the ridge stands off the middle its two halves did not meet)
   return (kind === 'neck' && L > 8.5) || (kind === 'bell' && L > 7.5) ? 'step' : (kind === 'neck' || kind === 'bell') && Math.abs(peak[0] / L - 0.5) > 0.08 ? 'spout' : kind;
 }
@@ -219,12 +252,13 @@ export function gable(family: string, L: number, peak: readonly [number, number]
 function side(kind: Ends, H: number, e: number, r: number): Pt[] {
   const h = r - e;
   if (kind === 'step') {
-    const n = Math.min(7, Math.max(3, Math.round(h / 0.75))), w = Math.min(0.55, 0.3 * H), out: Pt[] = [[0, e]];
+    const n = Math.min(9, Math.max(3, Math.round(h / 0.75))), w = Math.min(0.55, 0.3 * H), out: Pt[] = [[0, e]];
     for (let k = 0; k < n; k++) { const y = e + ((h + 0.25) * (k + 1)) / n; out.push([((H - w) * k) / n, y], [((H - w) * (k + 1)) / n, y]); }
     return [...out, [H - w, r + 0.85], [H, r + 0.85]];
   }
   if (kind === 'neck') { const s = H - Math.min(1.7, Math.max(0.95, 0.44 * H)); return [[0, e], [0, e + 0.12], [s, e + (h * s) / H + 0.12], [s, r + 0.3], [H, r + 0.3]]; }
   if (kind === 'bell') return [[0, e], [0, e + 0.22], ...([[0.08, 0.1], [0.16, 0.27], [0.23, 0.46], [0.31, 0.66], [0.4, 0.83], [0.5, 0.945], [0.62, 1.005], [0.7, 1.02]] as Pt[]).map(([x, y]): Pt => [x * H, Math.max(e + 0.22, e + h * y + 0.12)]), [0.7 * H, r + 0.32], [H, r + 0.32]];
+  if (kind === 'tier') { const s1 = 0.34 * H, s2 = H - Math.max(0.8, 0.34 * H), y = e + Math.max(0.72 * h, ((s2 + 0.1) / H) * h); return [[0, e], [0, e + 0.15], [s1, e + (h * s1) / H + 0.12], [s1, y], [s2, y], [s2, r + 0.35], [H, r + 0.35]]; }
   const s = H - 0.42;
   return [[0, e], [0, e + 0.5], [0.5, e + 0.5], [s, e + (h * s) / H + 0.38], [s, r + 0.78], [H, r + 0.78]];
 }
@@ -234,7 +268,7 @@ export function outline(kind: Ends, L: number, [m, r]: readonly [number, number]
   return all.map(([s, y]) => [s, Math.max(y, roof(s) + (y > e ? 0.05 : 0))]);
 }
 /** What makes a gable of the wall that goes up to that outline: its back, its coping, scrolls and crest, and the beam things are hoisted by. The wall itself is the house's. */
-export function crowned(M: Mesh, e_: Edge, kind: Ends, line: readonly Pt[], [m, r]: readonly [number, number], e: number, hoist: boolean): void {
+export function crowned(M: Mesh, e_: Edge, kind: Ends, line: readonly Pt[], [m, r]: readonly [number, number], e: number, hoist: boolean, /** a guild's, with obelisks on its steps */ grand = false): void {
   const THICK = 0.32, STONE = 0.11, L = e_.L, nx = -e_.dz, nz = e_.dx, N: V3 = [nx, 0, nz], K: V3 = [-nx, 0, -nz], at = (s: number, y: number, o = 0): V3 => [e_.x + e_.dx * s + nx * o, y, e_.z + e_.dz * s + nz * o], flat = (s: number, o = 0): Pt => [e_.x + e_.dx * s + nx * o, e_.z + e_.dz * s + nz * o];
   const roof = (s: number): number => (s < m ? e + ((r - e) * s) / m : r - ((r - e) * (s - m)) / (L - m)), slant = (s0: number, y0: number, s1: number, y1: number, way = 1): V3 => { const k = Math.hypot(s1 - s0, y1 - y0) || 1, a = ((y0 - y1) / k) * way, b = ((s1 - s0) / k) * way; return [e_.dx * a, b, e_.dz * a]; };
   const less = (v: V3): V3 => [-v[0], -v[1], -v[2]];
@@ -274,8 +308,8 @@ export function crowned(M: Mesh, e_: Edge, kind: Ends, line: readonly Pt[], [m, 
     }
   };
   /** A slab of carved stone that fills the corner between the slope and the neck: a hollow curve that rolls up at its foot. */
-  const wing = (edge: number, neck: number, way: number): void => {
-    const a = edge + way * 0.1, lo = e + 0.28, hi = r - 0.12, p = Array.from({ length: 11 }, (_, i): Pt => { const t = i / 10, s = a + (neck - a) * t; return [s, Math.max(lo + (hi - lo) * (t < 1 ? 1 - Math.sqrt(Math.max(1 - t ** 2.2, 0)) * 0.92 : 1), roof(s) + 0.2 + 0.42 * Math.max(0, Math.sin(Math.PI * t)) ** 0.8)]; });
+  const wing = (edge: number, neck: number, way: number, lo = e + 0.28, hi = r - 0.12): void => {
+    const a = edge + way * 0.1, p = Array.from({ length: 11 }, (_, i): Pt => { const t = i / 10, s = a + (neck - a) * t; return [s, Math.max(lo + (hi - lo) * (t < 1 ? 1 - Math.sqrt(Math.max(1 - t ** 2.2, 0)) * 0.92 : 1), roof(s) + 0.2 + 0.42 * Math.max(0, Math.sin(Math.PI * t)) ** 0.8)]; });
     for (let i = 0; i < 10; i++) {
       const [s0, y0] = p[i], [s1, y1] = p[i + 1], up = slant(s0, y0, s1, y1, way);
       for (const [o, thick, n] of [[0.05, 0, N], [0.12, 0.13, N], [-0.16, 0, K]] as [number, number, V3][]) face(M, [at(s0, thick ? y0 - thick : roof(s0) - 0.15, o), at(s1, thick ? y1 - thick : roof(s1) - 0.15, o), at(s1, y1, o), at(s0, y0, o)], n, TRIM);
@@ -284,12 +318,24 @@ export function crowned(M: Mesh, e_: Edge, kind: Ends, line: readonly Pt[], [m, 
     }
     boss(edge + way * 0.34, lo + 0.12, 0.24, 0.15); boss(neck - way * 0.2, hi - 0.16, 0.17, 0.15);
   };
+  const obelisk = (s: number, y: number): void => { const [x, z] = flat(s, -0.12); M.turned(x, z, [[0.2, y - 0.03], [0.2, y + 0.16], [0.13, y + 0.2], [0.045, y + 1.05], [0, y + 1.16]], 4); };
   const peak = Math.max(...line.map((q) => q[1])) + STONE;
+  if (grand && kind === 'step') for (let j = 1; j + 1 < line.length; j++) if (line[j + 1][0] - line[j][0] > 0.01 && Math.abs(line[j + 1][1] - line[j][1]) < 0.01 && line[j][1] < r + 0.5) obelisk((line[j][0] + line[j + 1][0]) / 2, line[j][1] + STONE);
   if (kind === 'neck') {
     const w = m - line.find((q) => q[1] > r + 0.2)![0];
     wing(0, m - w, 1); wing(L, m + w, -1);
     crest(w + 0.1, peak, L < 6 ? 0.42 : 0.55, L % 1 < 0.5);
     M.ledge(flat(m - w), flat(m + w), r + 0.02, r + 0.16, 0.1);
+  } else if (kind === 'tier') {
+    // (two storeys of scrolls, an obelisk on every shoulder, and a pediment over the upper one)
+    const at1 = line.findIndex((q, j) => j > 1 && q[1] > line[j - 1][1] + 0.4 && Math.abs(q[0] - line[j - 1][0]) < 0.01), s1 = line[at1][0], y = line[at1][1], s2 = line[at1 + 1][0], w = m - s2;
+    for (const [edge, way, half] of [[0, 1, m], [L, -1, L - m]] as const) {
+      const a = edge + way * (s1 / m) * half, b = m - way * w * (half / m);
+      wing(edge, a, way, e + 0.28, y - 0.2); wing(a + way * 0.5, b, way, y + 0.2, r - 0.05);
+      obelisk(a + way * 0.24, y + STONE); if (half > 2) obelisk(edge + way * 0.24, e + 0.62);
+    }
+    M.ledge(flat(m - (m - s1)), flat(m + (L - m) * (1 - s1 / m)), y - 0.16, y, 0.14);
+    crest(w + 0.1, peak, 0.55, L % 1 < 0.6); M.ledge(flat(m - w), flat(m + w), r + 0.05, r + 0.2, 0.12);
   } else if (kind === 'bell') { crest(0.3 * m + 0.08, peak, 0.34, false); boss(0.24, e + 0.3, 0.25, 0.1); boss(L - 0.24, e + 0.3, 0.25, 0.1); }
   else if (kind === 'spout') M.ledge(flat(m - 0.42), flat(m + 0.42), r + 0.3, r + 0.4, 0.06);
   if (hoist) { // the beam and its hook
@@ -351,5 +397,20 @@ export function walkway(M: Mesh, e: Edge, g: Grid, deep: number, beam: number, u
       if (Math.min(y0, y1) < beam - 0.004) for (const [o, w] of [[0.004, 1], [thick, -1]]) face(M, [P(u0, o, y0), P(u1, o, y1), P(u1, o, beam), P(u0, o, beam)], [nx * w, 0, nz * w], BLANK);
       face(M, [P(u0, 0, y0), P(u1, 0, y1), P(u1, thick, y1), P(u0, thick, y0)], [e.dx * s, -c, e.dz * s], BLANK);
     }
+  }
+}
+/** The parapet of a house of the River Plate and its like: a rail on little turned posts between piers, and a ball or a vase on some. It hides a flat roof. */
+export function balustrade(M: Mesh, e: Edge, from: number, span: number, n: number, top: number, seed: number, /** seen from so near that one looks between its posts */ close: boolean): void {
+  const nx = -e.dz, nz = e.dx, back = 0.14, at = (s: number, o = -back): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o], m = Math.max(2, Math.round(n / (span / Math.max(n, 1) < 2.4 ? 2 : 1))), w = (span - 0.3) / m, foot = top - 0.02, H = 0.72, urns = roll(seed, 211) < 0.35;
+  const block = (s: number, half: number, thick: number, y0: number, y1: number): void => { const [x, z] = at(s); M.box(x, z, e.dx, e.dz, half, thick, y0, y1, TRIM); };
+  block(from + span / 2, span / 2, 0.12, foot, foot + 0.13); block(from + span / 2, span / 2, 0.13, foot + H - 0.1, foot + H);
+  for (let i = 0; i <= m; i++) {
+    const s = from + 0.15 + i * w;
+    block(s, 0.15, 0.14, foot + 0.12, foot + H - 0.09); block(s, 0.18, 0.17, foot + H - 0.02, foot + H + 0.06);
+    if (urns) { const [x, z] = at(s); M.turned(x, z, [[0.09, foot + H + 0.05], [0.05, foot + H + 0.14], [0.16, foot + H + 0.32], [0.17, foot + H + 0.42], [0.08, foot + H + 0.5], [0.1, foot + H + 0.56], [0, foot + H + 0.7]], close ? 8 : 5); }
+    if (i === m) break;
+    if (!close) { block(s + w / 2, w / 2 - 0.15, 0.03, foot + 0.12, foot + H - 0.09); continue; }
+    const k = Math.max(2, Math.round((w - 0.3) / 0.2));
+    for (let j = 0; j < k; j++) { const [x, z] = at(s + 0.15 + ((w - 0.3) * (j + 0.5)) / k); M.turned(x, z, [[0.045, foot + 0.12], [0.07, foot + 0.27], [0.03, foot + 0.46], [0.05, foot + H - 0.09]], 4); }
   }
 }

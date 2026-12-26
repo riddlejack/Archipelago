@@ -824,3 +824,21 @@ def test_cells_within_reach_of_points():
     x, z = g.centres()
     least = (np.hypot(x[..., None] - at[:, 0], z[..., None] - at[:, 1]) - far).min(-1)
     assert got[least <= 0].all() and not got[least > 2.5].any() and got.shape == (120, 120)
+
+
+def test_a_street_of_two_kinds_of_stone_has_what_most_of_it_has():
+    s = SimpleNamespace(props={"road_surface": [{"value": "paving_stones", "between": [0, .33]}, {"value": "sett", "between": [.33, None]}]})
+    assert paving._share(s, "sett") == pytest.approx(.67) and paving._share(s, "paving_stones") == pytest.approx(.33)
+    assert paving._share(SimpleNamespace(props={"road_surface": [{"value": "sett", "between": None}]}), "sett") == 1
+
+
+def test_a_corner_beside_a_hairpin_is_rounded_whole_or_not_at_all():
+    """Where the circle about a meeting of streets ended halfway along the rounded corner, the kerb had a notch a foot deep (Lombard Street)."""
+    bend = shapely.LineString([(0, 0), (-9, -2), (-14, -9), (-24, -9)]).buffer(2.9)
+    area = bend.union(shapely.LineString([(0, -40), (0, 40)]).buffer(5.5))
+    full = area.union(paving.rounded(area, [((0, 0), 12.6)])).buffer(.05).simplify(.012)
+    c = np.asarray(shapely.segmentize(full.exterior, .4).coords)[:-1]
+    to, by = np.roll(c, -1, 0) - c, c - np.roll(c, 1, 0)
+    turn = np.degrees(np.abs(np.arctan2(by[:, 0] * to[:, 1] - by[:, 1] * to[:, 0], (by * to).sum(1))))
+    assert turn[np.abs(c).max(1) < 20].max() < 60
+    assert full.symmetric_difference(area).area < 60 and not paving.rounded(area, [((200, 0), 12.6)]).area

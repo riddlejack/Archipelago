@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floodlight, floor, folk, geo, geysers, lanes, library, life, marvels, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floodlight, floor, folk, geo, geysers, lanes, library, life, marvels, oldtowns, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -234,13 +234,19 @@ def _paving(w: World, W: Writer) -> dict | None:
     k, p = w.data.get("kerbs"), w.data.get("paint")
     if k is None or not len(k) and not len(p) and not w.data.get("carriage") and not w.data.get("squares"):
         return None
-    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", _near(k, (2, 3))), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
+    runs = list(w.data["kerb_runs"])
+    on_bridges, more = paving.decked(w, len(k))
+    if more:
+        k, runs = np.concatenate([k, on_bridges[:, :k.shape[1]]]) if len(k) else on_bridges, [*runs, *more]
+    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", _near(k, (2, 3))), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in runs],
                 strips=len(p), paint=W.bin("p_paint", _near(p)))
     if w.data.get("squares"):
         points, tri = w.data["squares"]
         out["squares"] = dict(points=len(points), at=W.bin("p_squares", _near(points)), index=W.bin("p_squares_i", tri))
     if (over := things.treads(w)) is not None:
         out["floors"] = W.bin("p_floors", over)
+    if drains := w.data.get("drains"):
+        out["drains"] = drains
     if mats := w.data.get("mats"):
         out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
     if (studs := w.data.get("studs")) and studs[1]:
@@ -480,6 +486,8 @@ def _told(w: World, W: Writer, title: str | None, ident: str | None, photos: lis
     doc["look"] = w.look
     if (year := buildings.era(w)) < 2000:
         doc["era"] = year
+    if oldtowns.old(w.frame.lat, w.frame.lon):
+        doc["old"] = True
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     if w.data.get("in_the_way"):  # where a thing told in parts leaves nobody room (things.py)

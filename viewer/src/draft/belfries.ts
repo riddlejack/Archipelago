@@ -5,21 +5,23 @@ import { Mesh, BLANK, IRON, LEVEL, LOUVRE, PITCHED, TRIM, type Pt } from './hous
 import { offset, type House } from './houses-raise';
 import { bodies, cross, gothic, mended } from './cathedral';
 import { clock, famed, flyer, helm, helmed, type Helm } from './helms';
+import { storied } from './storied';
 
 const STONE = 19, PLASTER = new Set([10, 11, 12, 13, 14, 15, 16]);
 /** What a tower of a church is told, once all of them are known: whether another stage stands on it, and what its spire is made of. */
 export interface Belfry { /** the share of its top that the next stage takes up */ borne: number; /** a spire one sees the sky through */ open: '' | 'iron' | 'stone'; /** a slate cap that swings out over its eaves */ bell: boolean;
-  /** a crown the town is known by (helms.ts) */ helm?: Helm; clock?: boolean; /** arches the sky might be seen through, one to a side */ airy?: boolean; /** the outline whose corners' turrets hold it up with flying arches */ struts?: number[] }
+  /** a crown the town is known by (helms.ts) */ helm?: Helm; clock?: boolean; /** arches the sky might be seen through, one to a side */ airy?: boolean; /** the outline whose corners' turrets hold it up with flying arches */ struts?: number[];
+  /** a black dial before its openings */ dial?: boolean; /** it belongs to a tower that goes on above it: windows with tracery, for the bells hang higher up */ glazed?: boolean; /** a spire that stands in from the wall: how wide its foot is, and whether it wears a collar of spikes */ inset?: [number, number] }
 
 /** Where churches were built Gothic, or built on in that manner. */
 const LANDS = /^(FR|BE|LU|NL|GB|IE|DE|CH|CZ|NO|DK|SE|FI|EE|LV|US|CA|AU|NZ)$/;
 /** Spires of open work: latitude, longitude, stone or iron. */
-const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone']];
+const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402, 1.095, 'iron'], [47.9955, 7.8529, 'stone'], [48.3985, 9.9925, 'stone'], [50.9413, 6.9583, 'stone'], [48.5818, 7.7511, 'stone'], [47.5565, 7.5925, 'stone'], [49.0195, 12.0983, 'stone'], [46.9472, 7.4511, 'stone'], [42.3407, -3.7044, 'stone']];
 /** The slate country from the Eifel and the Mosel to the Sauerland and Hesse, whose church towers wear curved hoods. */
 const HOODS = (lat: number, lon: number): boolean => lat > 49.4 && lat < 51.7 && lon > 5.9 && lon < 9.6;
 
 /** Stone that a railway and a century of coal have blackened, how much of its light is left. */
-const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.25], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
+const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.085], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
 const soot = (la: number, lo: number): number => SOOTY.find(([a, b]) => Math.abs(a - la) < 0.0009 && Math.abs(b - lo) < 0.0014)?.[2] ?? 1;
 /** The outline of such a hood: how broad, how high. */
 export const HOOD: readonly Pt[] = [[1.06, 0], [0.86, 0.1], [0.74, 0.24], [0.66, 0.4], [0.5, 0.55], [0.26, 0.68], [0.15, 0.78], [0.05, 0.95], [0, 1]];
@@ -88,6 +90,8 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
   // (a tower of forty metres on a church of two thousand square metres is a minster's: York. South of the Main and in Austria such a one is as a rule baroque, unless it ends in a steep spire)
   const flat = /^(FR|BE|LU|NL|GB|IE|US|CA|AU|NZ)$/.test(cc), minster = towers.filter((t) => { const high = t.ground + t.eave + t.rise - t.base; return !t.belfry!.clock && !t.belfry!.bell && (flat || t.belfry!.open || t.rise > 1.8 * Math.sqrt(t.area)) && (high > 55 || (high > 34 && whole.some((h) => h.area > 1500 && Math.hypot(t.x - h.x, t.z - h.z) < 80))); });
   gothic(all, minster, lat, lon, /^(FR|ES|BE)$/.test(cc), !wide || (cc === 'DE' && lat < 48.6) || (cc === 'FR' && lat < 45));
+  for (const t of towers) if (minster.some((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 14 && o.ground + o.eave > t.ground + t.eave + 8)) t.belfry!.glazed = true;
+  storied(towers, all, cc, lat, lon);
 }
 function within(p: number[], x: number, z: number): boolean {
   let on = false;
@@ -107,7 +111,7 @@ export function lancet(M: Mesh, p: (u: number, o: number) => Pt, mid: number, ha
   const strip = (a: number, b: number, lo: [number, number], hi: [number, number], o: number, kind: number): void => { const A = p(mid + a, o), B = p(mid + b, o); M.upright(A[0], A[1], B[0], B[1], lo[0], hi[0], hi[1], kind, 0, 0, lo[1]); };
   for (let i = 0; i < n; i++) {
     const a = -half + (2 * half * i) / n, b = a + (2 * half) / n;
-    strip(a, b, [y0, y0], [arch(a, half), arch(b, half)], 0.02, IRON);
+    strip(a, b, [y0, y0], [arch(a, half), arch(b, half)], 0.02, M.glass);
     const c = -w + (2 * w * i) / n, d = c + (2 * w) / n, inner = (s: number): number => (Math.abs(s) < half ? arch(s, half) : spring);
     strip(c, d, [inner(c), inner(d)], [arch(c, w), arch(d, w)], 0.2, TRIM);
   }
@@ -137,6 +141,12 @@ function opened(M: Mesh, p: (u: number, o: number) => Pt, L: number, half: numbe
 }
 /** Does a wall that looks this way look towards a corner of the stage below? */
 const cornered = (p: number[] | undefined, h: House, nx: number, nz: number): boolean => !!p && Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2] - h.x, p[i * 2 + 1] - h.z]).some(([x, z]) => (x * nx + z * nz) / (Math.hypot(x, z) || 1) > 0.86);
+/** Is this one of the four sides of a tower that look the way its longest wall runs, or across it? */
+function turned(h: House, ring: number[], dx: number, dz: number): boolean {
+  if (ring.length < 14) return true;
+  const e = h.edges.reduce((a, b) => (b.L > a.L + 0.3 ? b : a)), c = Math.abs(e.dx * dx + e.dz * dz);
+  return c < 0.2 || c > 0.98;
+}
 /** A pinnacle: a square shaft with a steep cap and a knob. */
 export function pinnacle(M: Mesh, x: number, z: number, dx: number, dz: number, q: number, y: number, tall: number): void {
   M.box(x, z, dx, dz, q, q, y - 0.4, y + tall * 0.34, TRIM);
@@ -160,10 +170,11 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
       if (fine) M.ledge(a, b, y1 - 0.58, y1 - 0.42, 0.1);
       const q = square ? Math.min(1.1, across * 0.075) + 0.2 : 0.1, clear = L - 2 * q, last = s + 1 === stages, low = !h.hung && s === 0, lights = clear > 4.6 ? 2 : clear > 1.1 ? 1 : 0;
       if (!lights || tall < 3.2 || (low && y1 - h.ground < 7)) continue;
-      const solid = !h.hung && stages > 2 && s < stages * 0.4, half = Math.min(1.25, (clear / lights) * (turret ? 0.3 : solid ? 0.1 : 0.22)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = told.airy ? y + tall * 0.36 : Math.max(y + Math.max(1, tall * (solid ? 0.5 : last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9); // (its foot is nearly solid, with slits for the stair)
+      const solid = !h.hung && stages > 2 && s < stages * 0.4, half = Math.min(1.25, (clear / lights) * (turret ? (told.glazed ? 0.4 : 0.3) : solid ? 0.1 : told.glazed ? 0.32 : 0.22)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = told.airy ? y + tall * 0.36 : Math.max(y + Math.max(1, tall * (solid ? 0.5 : last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9); // (its foot is nearly solid, with slits for the stair)
       if (y2 - y0 < 3.4 * half) continue;
       if (told.airy) { opened(M, at, L, Math.min(1.6, L * 0.3), y, y0, y2, y1); if (told.clock && !cornered(told.struts, h, -dz, dx)) clock(M, at, L / 2, y + tall * 0.22, Math.min(L * 0.46, tall * 0.1)); continue; }
-      for (let c = 0; c < lights; c++) lancet(M, at, q + (clear * (c + 0.5)) / lights, half, y0, y2, true, fine, 0.3 * h.facts[0] + 0.59 * h.facts[1] + 0.11 * h.facts[2] < 0.2);
+      for (let c = 0; c < lights; c++) lancet(M, at, q + (clear * (c + 0.5)) / lights, half, y0, y2, !told.glazed, fine, 0.3 * h.facts[0] + 0.59 * h.facts[1] + 0.11 * h.facts[2] < 0.2);
+      if (told.dial && last && turned(h, ring, dx, dz)) clock(M, (u, o) => at(u, o + 0.32), L / 2, h.foot + (top - h.foot) * 0.36, Math.min(L * 0.4, H * 0.2));
       if (last && lights > 1 && fine) for (const u of [0, 0.5, 1]) { const c = at(q + clear * u, 0.1); M.box(c[0], c[1], dx, dz, 0.13, 0.16, y0 - 0.3, y1 - 0.4, TRIM); } // thin shafts between them
     }
     if (square) for (let i = 0; i < m; i++) { // the buttresses, one on each side of every corner, and the weathering where they step back
@@ -207,12 +218,12 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
     flyer(M, [x, y + across * 0.5, z], [h.x + dx * across * 0.5, y + across * 0.86, h.z + dz * across * 0.5], q * 0.5, 0.5);
   }
   if (told.helm) peak = Math.max(peak, helm(M, h, told.helm));
-  else if (h.rise > 0.5 && h.roof === 'pyramidal') peak = Math.max(peak, spire(M, h, told, offset(h.rings[0], () => core - (turret || told.bell ? -0.15 : told.open ? Math.min(0.9, across * 0.09) : 0.35)), top));
+  else if (h.rise > 0.5 && h.roof === 'pyramidal') peak = Math.max(peak, spire(M, h, told, offset(h.rings[0], () => core - (turret || told.bell ? -0.15 : told.inset ? (across / 2) * (1 - told.inset[0]) : told.open ? Math.min(0.9, across * 0.09) : 0.35)), top));
   return peak;
 }
 
 /** What it ends in: a steep cap, a curved hood of slate, or a cage of ribs that the sky shows through. */
-function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
+export function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): number {
   const m = ring.length / 2, tip = top + h.rise, at = (i: number, t: number, k = 1 - t): [number, number, number] => [h.x + (ring[(i % m) * 2] - h.x) * k, top + h.rise * t, h.z + (ring[(i % m) * 2 + 1] - h.z) * k];
   const face = (a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], kind: number): void => {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0] || c[0] - a[0], d[1] - a[1], d[2] - a[2] || c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -245,6 +256,11 @@ function spire(M: Mesh, h: House, told: Belfry, ring: number[], top: number): nu
   }
   const line: readonly Pt[] = told.bell ? HOOD : [[1.05, 0], [0.93, 0.05], [0, 1]]; // (a cap flares out a little over its eaves)
   for (let s = 0; s + 1 < line.length; s++) for (let i = 0; i < m; i++) face(at(i, line[s][1], line[s][0]), at(i + 1, line[s][1], line[s][0]), at(i + 1, line[s + 1][1], line[s + 1][0]), at(i, line[s + 1][1], line[s + 1][0]), PITCHED);
+  if (told.inset?.[1]) for (let i = 0; i < m; i++) { // a crown of spikes half way up
+    const a = at(i, 0.46, 0.8), b = at(i + 1, 0.46, 0.8), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
+    M.box((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (b[0] - a[0]) / l, (b[2] - a[2]) / l, l / 2, 0.16, a[1] - 0.3, a[1] + 0.35, TRIM);
+    M.turned(a[0], a[2], [[0.2, a[1] + 0.3], [0.13, a[1] + 1.1], [0.24, a[1] + 1.25], [0, a[1] + 3.2]], 6, TRIM);
+  }
   const l = Math.max(0.5, Math.sqrt(h.area) * 0.1), r = Math.max(0.06, l * 0.06);
   M.box(h.x, h.z, h.way[0], h.way[1], r, r, tip - 0.3, tip + l * 2, IRON); M.box(h.x, h.z, h.way[0], h.way[1], l * 0.55, r, tip + l * 1.25, tip + l * 1.25 + r * 2, IRON);
   return tip + l * 2;

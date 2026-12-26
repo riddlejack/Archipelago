@@ -116,6 +116,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** Half of a Balinese split gate: tiers of brick between courses of tuff, each a step farther back, but sheer on the side one goes in by. (dx, dz): the way its wall runs off. */
   const candi = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    // (it stands free, clear of the eaves: in Ubud two were pushed up under a shop's)
+    for (let k = 0; k < 8; k++) if (solid(x + 0.5 * dx + 1.9 * Math.cos((k * Math.PI) / 4), z + 0.5 * dz + 1.9 * Math.sin((k * Math.PI) / 4))) return;
     const y = plot.ground(x, z), tuff = tone('#77736a');
     let y0 = -0.3, out = 0.95, deep = 0.42;
     const tier = (y1: number, by: number, stuff: number, c: number[]): void => {
@@ -155,6 +157,24 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       for (const s of [1, -1]) quad([w[0] * s, 0, w[1] * s], [[-1, low - 0.05], [-1, up + 0.02], [1, up + 0.02], [1, low - 0.05]].map(([e, y]) => { const c = at(i, 0.03 * s, y); return [c[0] + u[0] * 0.03 * (e + 1), c[1], c[2] + u[1] * 0.03 * (e + 1)]; }), DRY, METAL, col, 0);
     }
   };
+  /** Posts and two rails, or three: what stands along a path, a paddock or a brink, and hides nothing. */
+  const rails = (p: number[][], up: number, col: number[]): void => {
+    const q = p.filter((_, i) => i % 2 === 0 || i === p.length - 1), g = heights(q), n = up > 1.15 ? 3 : 2;
+    for (let i = 0; i < q.length; i++) {
+      const [a, b] = i + 1 < q.length ? [q[i], q[i + 1]] : [q[i - 1], q[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], w = [-u[1], u[0]];
+      const at = (k: number, along: number, off: number, y: number): number[] => [q[k][0] + u[0] * along + w[0] * off, g[k] + y, q[k][1] + u[1] * along + w[1] * off];
+      for (const [e, f] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { // the post
+        const c = (t: number, y: number): number[] => at(i, 0.06 * (e + f * t), 0.06 * (f - e * t), y);
+        quad([u[0] * e + w[0] * f, 0, u[1] * e + w[1] * f], [c(-1, -0.3), c(-1, up), c(1, up), c(1, -0.3)], DRY, WOOD, col, 0);
+      }
+      quad([0, 1, 0], [at(i, -0.06, -0.06, up), at(i, -0.06, 0.06, up), at(i, 0.06, 0.06, up), at(i, 0.06, -0.06, up)], DRY, WOOD, col, 0);
+      if (i + 1 < q.length) for (let k = 0; k < n; k++) {
+        const y1 = up - 0.09 - (k * (up - 0.25)) / n, y0 = y1 - 0.11;
+        for (const s of [1, -1]) quad([w[0] * s, 0, w[1] * s], [at(i, 0, 0.025 * s, y0), at(i, 0, 0.025 * s, y1), at(i + 1, 0, 0.025 * s, y1), at(i + 1, 0, 0.025 * s, y0)], DRY, WOOD, col, 0);
+        quad([0, 1, 0], [at(i, 0, 0.025, y1), at(i, 0, -0.025, y1), at(i + 1, 0, -0.025, y1), at(i + 1, 0, 0.025, y1)], DRY, WOOD, col, 0);
+      }
+    }
+  };
   const screens: Fronts['screens'] = [], lines: number[][][] = [], signs: number[] = [];
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
@@ -192,13 +212,18 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   // ---- the ones that the map has (and nobody lays a wall of brick where the houses are of stone: Edinburgh, Bath)
   const homes_ = plot.kit.houses.filter((k) => k.use !== 'shed' && k.use !== 'tower'), bricks = homes_.filter((k) => k.facts[3] === 16).length > 0.25 * homes_.length;
   const mapped = new Uint8Array(N * N), cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+  // (a fence of boards closes a garden; out on the headland by the Golden Gate one hid the view that people climb up for)
+  const roofs = new Filed<[number, number]>(32);
+  // (a hall as great as an opera house keeps no garden: a board fence stood before Sydney's)
+  for (const s of plot.map.building ?? []) if (s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < REACH + 100 && Math.abs(turn(s.p[0])) / 2 < 1500) roofs.put([s.p[0][0], s.p[0][1]], s.p[0][0], s.p[0][1]);
+  const homely = (x: number, z: number): boolean => roofs.near(x, z, 32).some(([a, b]) => Math.hypot(a - x, b - z) < 32);
   for (const s of plot.map.infrastructure ?? []) {
     const w = String(s.props.class ?? '');
     if (s.kind === 1 || !/^(hedge|wall|fence|retaining_wall)$/.test(w) || (plot.living === 'city' && w === 'fence')) continue;
     const high = Math.min(3, Math.max(0.4, Number(s.props.height) || (w === 'hedge' ? 1.3 : w === 'fence' ? 1.6 : 1.15)));
     for (const r of s.p) {
       let run: number[][] = [];
-      const done = (): void => { if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'NL' || cc === 'AU' || (cc === 'GB' && bricks) ? 'brick' : cc === 'GB' ? 'stone' : (HAS[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1])?.front.some(([q, n]) => q === 'plaster' && (!!HAS[cc] || n > 35)) ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
+      const done = (): void => { if (run.length > 1 && w === 'fence' && ![0.1, 0.5, 0.9].some((t) => homely(run[Math.floor(t * run.length)][0], run[Math.floor(t * run.length)][1]))) { if (run.length > 2) rails(run, Math.min(1.25, high), tone(['#857a6c', '#7a6e60', '#8c8579'][Math.floor(dice(s.id, 'rail') * 3)])); out.told += run.length * 1.2; } else if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'NL' || cc === 'AU' || (cc === 'GB' && bricks) ? 'brick' : cc === 'GB' ? 'stone' : (HAS[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1])?.front.some(([q, n]) => q === 'plaster' && (!!HAS[cc] || n > 35)) ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
       for (let i = 0; i + 3 < r.length; i += 2) for (const q of steps([r[i], r[i + 1]], [r[i + 2], r[i + 3]]).slice(i ? 1 : 0)) {
         // (and in a city none a step or two before a house: that is where its shop opens on the pavement)
         const before = plot.living === 'city' && w !== 'retaining_wall' && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => solid(q[0] + 3.4 * Math.cos((k * Math.PI) / 4), q[1] + 3.4 * Math.sin((k * Math.PI) / 4)));

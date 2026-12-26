@@ -80,6 +80,7 @@ export class Rows {
   }
 
   private one(put: Put, x: number, z: number, yaw: number, road = false): boolean {
+    if (this.roads.doc.folk?.clear?.some(([a, b, r]) => Math.hypot(x - a, z - b) < r)) return false;
     const i = this.n++, cx = Math.floor(x / 4), cz = Math.floor(z / 4), at = (a: number, b: number): number => a * 4096 + b;
     // (two streets that meet each have a row of their own: no two stand in the same spot)
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [X, Z, w] of this.stood.get(at(cx + a, cz + b)) ?? []) { const s = Math.sin(w), c = Math.cos(w); if (Math.abs((x - X) * s + (z - Z) * c) < 1.8 && Math.abs((x - X) * c - (z - Z) * s) < 0.55) return false; }
@@ -91,7 +92,8 @@ export class Rows {
   bays(slots: Slot[], which: Set<number>, put: Put): void {
     for (const i of which) {
       const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (this.few ? 0.85 : 1.2) /* (backed to the kerb and turned to where they will ride off: one that stood square to it looked left across the lane) */ * (hash(i, 405) < 0.85 ? 1 : -1), full = this.few ? 0.1 + hash(i, 406) * 0.3 : 0.45 + hash(i, 406) * 0.5;
-      for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across, true); }
+      const row = this.few ? 0 : 4 + Math.floor(hash(i, 408) * 4); // (where everybody rides they stand side by side: one alone in a car's place in Savannakhet seemed left in the lane)
+      for (let j = 0; j < 7; j++) if (row ? j < row : hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across, true); }
     }
   }
 
@@ -127,11 +129,11 @@ export class Rows {
   /** On a square they stand in rows a few steps out from the houses, past where cafés have their tables, wheels to the wall; and one row where whoever arrives sees it.
    *  (Delft's market had none, and there are dozens.) */
   squares(cc: string, put: Put, free: (x: number, z: number) => boolean): void {
-    const much = pedalled(cc), v = this.roads.doc.views?.[0], laid = (x: number, z: number): boolean => stony(this.ground.classAt(x, z)) && !this.built.solid(x, z);
+    const much = pedalled(cc), laid = (x: number, z: number): boolean => stony(this.ground.classAt(x, z)) && !this.built.solid(x, z);
     if (much < 0.2) return;
-    const near: [number, number, number, number, number][] = [], CELL = 6, HALF = 170, X = v?.x ?? 0, Z = v?.z ?? 0;
+    const near: [number, number, number, number, number][] = [], CELL = 7, HALF = 245, looks = this.roads.doc.views?.length ? this.roads.doc.views : [{ x: 0, z: 0 }];
     for (let j = -HALF; j < HALF; j += CELL) for (let i = -HALF; i < HALF; i += CELL) {
-      const id = Math.round(X + i) * 7919 + Math.round(Z + j), x = X + i + hash(id, 440) * 4, z = Z + j + hash(id, 441) * 4;
+      const id = i * 7919 + j, x = i + hash(id, 440) * 4, z = j + hash(id, 441) * 4;
       if (!laid(x, z)) continue;
       let wall = 99, to = 0;
       for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8; for (let d = 1; d < Math.min(wall, 11); d++) if (this.built.solid(x + Math.sin(a) * d, z + Math.cos(a) * d)) { wall = d; to = a; break; } }
@@ -140,6 +142,8 @@ export class Rows {
       for (const t of [-0.6, 0, 0.6]) for (let d = 3; d < 19; d += 4) if (!laid(x - Math.sin(to + t) * d, z - Math.cos(to + t) * d)) open = false; // (no street: a square goes on behind them)
       if (open) near.push([x, z, to, this.ahead(x, z), id]);
     }
+    const far = (q: (typeof near)[0]): number => Math.min(...looks.map((o) => Math.hypot(o.x - q[0], o.z - q[1])));
+    near.sort((a, b) => far(a) - far(b)); // (there are so many and no more: where somebody looks first)
     const row = ([x, z, to, , id]: (typeof near)[0], least = 0): number => {
       const many = Math.max(least, 3 + Math.floor(hash(id, 442) * 9)), ux = Math.cos(to), uz = -Math.sin(to);
       let n = 0;

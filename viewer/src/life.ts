@@ -413,7 +413,7 @@ export class Life {
 
   /** Birds on the ground, at the water's edge or afloat. */
   private settle(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): number {
-    const S = s.size, B = birdForm(s.form), afloat = s.on === 'water', small = site.for(s.air || afloat ? 1 : S), best = small ? 9 + S * 38 : afloat || S > 0.7 ? 34 + S * 10 : 30, places = small && s.on !== 'edge' && s.on !== 'shore' ? [...new Set([s.on, 'grass', 'paving', 'rock', 'bare'])] : s.on === 'paving' ? ['paving', 'grass'] : s.on === 'shore' ? ['shore'] : [s.on];
+    const S = s.size, B = birdForm(s.form), afloat = s.on === 'water', small = site.for(s.air || afloat ? 1 : S), best = small ? 9 + S * 38 : afloat || S > 0.7 ? 34 + S * 10 : 30, places = small && s.on !== 'edge' && s.on !== 'shore' ? [...new Set([s.on, 'grass', 'paving', 'rock', 'bare'])].filter((q) => q !== 'paving' || s.on === q || !/^(heron|stork)$/.test(s.form)) /* (egrets of the pastures stood about in a paved street of Arequipa) */ : s.on === 'paving' ? ['paving', 'grass'] : s.on === 'shore' ? ['shore'] : [s.on];
     let c: [number, number] | null = null, on = '';
     for (on of places) if ((c = site.find(r, (x, z) => site.suits(on, x, z), S * 0.6, best, afloat ? 30 : small ? 9 : 16, afloat ? 220 : 150, 900, !!s.air))) break;
     if (!c) return 0;

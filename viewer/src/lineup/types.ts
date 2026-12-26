@@ -24,12 +24,20 @@ export interface Guess {
   bearing?: number | null; bearingError?: number;
   /** degrees from the top of the picture to its bottom, one or several to try */
   vfov?: number | number[] | null;
+  /** where nobody knows the lens: about how many degrees the photo sees along its longer side, by eye, good to some 25 percent */
+  across?: number | null;
   /** the eye's height over the ground, 1.6 if not said */
   eye?: number;
 }
 export interface Placed { position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number }
 export interface Lined {
   pose: Placed;
+  /** the lens's bend: a point r half-diagonals from the middle lies r * (1 + bend * r * r) from it in the photo; 0 where it was not looked for */
+  bend: number;
+  /** houses that the photo shows to be otherwise than the map: the number of the house in `scene.houses` (or its `part`), by how many meters it stands farther east and south, and by how many its roof is higher */
+  houses: { part: number; x: number; z: number; roof: number }[];
+  /** how far the houses' skyline is from the photo's in the middle, in thousandths of its longer side: as the map has them, and at the end. null where no roof stands against the sky */
+  off: [before: number, after: number] | null;
   /** 'yes': the page may say that it fits. 'maybe': show it and let the person decide. 'no': it is only the best of nothing. */
   sure: 'yes' | 'maybe' | 'no';
   /** how well the edges of photo and world lie on each other, 0 to 1 */

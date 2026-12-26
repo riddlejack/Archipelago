@@ -23,6 +23,8 @@ const formed = metres.map((d) => form(1 / d)), nothing = form(0);
 export const SHOWN = 3;
 /** What a view loses at the rim of where it was told to look: leaving the likeliest spot has to be earned. */
 const STRAY = 0.12;
+/** The same where the direction is known as well: whoever knows that has seen the spot on a map. */
+const HELD = 0.25;
 export interface Found { view: View; score: number }
 interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number; /** rows it reaches into */ rows: number[]; /** for sky, a house and far ground, how much better each point goes with it than with ground close by; and that itself, summed */ goes: Float64Array[][]; plain: number }
 /** The photo at the size of the climb. */
@@ -32,10 +34,11 @@ export interface Fine { w: number; h: number; k: number; far: Float32Array[]; /*
 
 export class Finder {
   private fft = new FFT(NX); private lookup: Int32Array; private stretch: Float32Array; private small: Small; private fine: Fine; private judge: Judge | null; private high: { a: Uint8Array; x0: number; z0: number; step: number; n: number } | null = null;
-  readonly up: Upright; readonly fs: number[]; drawn = 0;
+  /** the lens in pixels, where somebody guessed it */ private about: number | null; readonly up: Upright; readonly fs: number[]; drawn = 0;
   constructor(readonly draw: Draw, readonly scene: Scene, readonly photo: Picture, readonly read: Reading, readonly guess: Guess, onCard = true) {
-    const given = guess.vfov == null ? null : [guess.vfov].flat(), long = Math.max(photo.w, photo.h), wide = (v: number) => (2 * Math.atan(long / 2 / lens(photo.h, v))) / RAD;
-    const fovs = given ? given.flatMap((v) => [wide(v) * 0.92, wide(v), wide(v) * 1.08]) : [28, 36, 46, 58, 72];
+    const long = Math.max(photo.w, photo.h), about = guess.vfov == null && guess.across ? long / 2 / Math.tan((guess.across * RAD) / 2) : null; this.about = about;
+    const given = guess.vfov != null ? [guess.vfov].flat() : null, wide = (v: number) => (2 * Math.atan(long / 2 / lens(photo.h, v))) / RAD;
+    const fovs = given ? given.flatMap((v) => [wide(v) * 0.92, wide(v), wide(v) * 1.08]) : [...new Set([28, 36, 46, 58, 72, ...(guess.across ? [guess.across * 0.88, guess.across * 1.13] : [])])];
     this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.up.level = read.level; this.fs = given ? given.map((v) => lens(photo.h, v)) : this.up.f;
     // which pixel of the four faces every point of the all-round picture lies in, and how much longer its ray is than its distance along the view
     this.lookup = new Int32Array(NX * NY); this.stretch = new Float32Array(NX * NY);
@@ -79,10 +82,11 @@ export class Finder {
     }
     return this.high;
   }
-  /** Whether a house stands over that spot. */
+  /** Whether a house stands over that spot; one that ends below the eye is none to somebody high up. */
   private indoors(x: number, z: number): boolean {
-    const { a, x0, z0, step, n } = this.plan(), i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step);
-    return i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] === HOUSE && Number.isNaN(this.deck(x, z));
+    const { a, x0, z0, step, n } = this.plan(), i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step), k = (j * n + i) * 4, up = this.guess.eye ?? 1.6;
+    if (i < 0 || j < 0 || i >= n || j >= n || a[k + 3] !== HOUSE || !Number.isNaN(this.deck(x, z))) return false;
+    return up < 6 || !(((a[k] * 256 + a[k + 1]) / 65535) * 10000 - 1000 < (this.floors(x, z)[0] ?? NaN) + up - 1);
   }
   private get circles(): { x: number; z: number; error: number }[] { return [this.guess, ...(this.guess.also ?? [])]; }
   /** How far outside every circle it was told of a spot lies: 1 is the rim of the nearest. */
@@ -137,7 +141,12 @@ export class Finder {
   }
   /** Every spot looked round from; the best few hundred views in order. */
   *around(spots: [number, number, number][]): Generator<number, Found[]> {
-    const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [], { bearing, bearingError = 25 } = this.guess;
+    const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [];
+    if (!pats.length) { // too long a lens for so coarse a picture: every direction is taken as it is, and looked at through the lens itself
+      const l = this.fs[this.fs.length >> 1], [pitch, roll] = tilt(this.up, l, this.photo.h), step = Math.max(2, (0.8 * this.photo.w) / l / RAD);
+      for (const s of spots) for (let k = 0; k < 360 / step; k++) { const yaw = k * step; out.push({ score: -this.strays(s) - this.turned(yaw), view: [...s, yaw, pitch, roll, l] }); }
+      return out.sort((a, b) => b.score - a.score);
+    }
     const per = Math.max(1, Math.floor(this.draw.widest / 2 / TALL)), wide = FACE * 4, across = Math.max(1, Math.floor(this.draw.widest / 2 / wide)), batch = per * across;
     const re = new Float64Array(n), im = new Float64Array(n), re2 = new Float64Array(n), im2 = new Float64Array(n), re3 = new Float64Array(n), im3 = new Float64Array(n), afar = ((Math.log2(FAR) - LOW) / SPAN) * 65535;
     const pace = new Pace(2, batch); let from = 0;
@@ -147,7 +156,7 @@ export class Finder {
       const t0 = performance.now(), px = this.draw.tiles(tiles, W, H, 14); this.drawn += tiles.length; pace.took(some.length, performance.now() - t0);
       for (let s = 0; s < some.length; s++) {
         const x0 = (s % across) * wide, y0 = Math.floor(s / across) * TALL;
-        const far = STRAY * Math.min(1, this.outside(some[s][0], some[s][2])) ** 2;
+        const far = this.strays(some[s]);
         // two real pictures in one transform: near and far as the real part, its square as the other; the sky by itself
         re2.fill(0); im2.fill(0); re3.fill(0); im3.fill(0);
         for (let k = 0; k < n; k++) {
@@ -157,8 +166,8 @@ export class Finder {
         }
         for (let j = 0; j < NY; j++) { this.fft.run(re, im, j * NX); this.fft.run(re2, im2, j * NX); if (this.read.shows) this.fft.run(re3, im3, j * NX); }
         for (const p of pats) for (const f of this.slide(p, re, im, re2, im2, re3, im3)) {
-          const yaw = ((f.at + p.from) * DEG) % 360, off = bearing == null ? 0 : Math.abs(((yaw - bearing + 540) % 360) - 180) / bearingError;
-          out.push({ score: f.score - far - 0.1 * Math.max(0, off - 1) ** 2, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
+          const yaw = ((f.at + p.from) * DEG) % 360, away = this.turned(yaw) + (this.about ? this.lens([0, 0, 0, 0, 0, 0, p.f]) : 0);
+          out.push({ score: f.score - far - away, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
         }
       }
       from += some.length; yield from / spots.length;
@@ -292,15 +301,22 @@ export class Finder {
   }
   /** How far a camera strays from what is known beforehand. */
   private odd(v: View, from: View): number {
-    const [p, r, s] = tilt(this.up, v[6], this.photo.h), { bearing, bearingError = 25 } = this.guess;
+    const [p, r, s] = tilt(this.up, v[6], this.photo.h);
     let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2 + 0.1 * (Math.max(0, Math.abs(v[4]) - 28) / 10) ** 2; // few look up higher than that
     if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.02) ** 2; } else t += this.lens(v);
-    if (bearing != null) t += 0.03 * Math.max(0, Math.abs(((v[3] - bearing + 540) % 360) - 180) / bearingError - 1) ** 2;
-    t += STRAY * Math.min(1, this.outside(v[0], v[2])) ** 2 + 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
+    t += this.turned(v[3]);
+    t += this.strays(v) + 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
     return t;
   }
+  /** What a view loses by looking elsewhere than it was told: little within the error, much beyond, but never so much that a wrong compass cannot be overruled. */
+  private turned(yaw: number): number { const { bearing, bearingError = 25 } = this.guess; return bearing == null ? 0 : Math.min(1.2, 0.08 * ((Math.abs((((yaw - bearing) % 360) + 540) % 360 - 180)) / bearingError) ** 2); }
+  /** What a view loses by all that it was told: the lens, the direction, the spot. */
+  known(v: View): number { return this.lens(v) + this.turned(v[3]) + this.strays(v); }
+  private strays(v: ArrayLike<number>): number { const o = this.outside(v[0], v[2]); return (this.guess.bearing == null ? STRAY : HELD) * Math.min(1.5, o) ** 2; }
+  /** whether the lens sees less than the coarse all-round pictures can tell apart */
+  get narrow(): boolean { return this.fs.every((l) => Math.max(this.photo.w, this.photo.h) / l < 0.3); }
   /** Long lenses are rare, and through one a single wall is like many photos. */
-  lens(v: View): number { return this.guess.vfov != null ? 0 : 0.025 * (Math.log(v[6] / (0.85 * Math.max(this.photo.w, this.photo.h))) / 0.45) ** 2; }
+  lens(v: View): number { return this.guess.vfov != null ? 0 : this.about ? Math.min(0.4, 0.03 * (Math.log(v[6] / this.about) / 0.25) ** 2) : 0.025 * (Math.log(v[6] / (0.85 * Math.max(this.photo.w, this.photo.h))) / 0.45) ** 2; }
   /** How far off that is, in the middle, what each of these cameras looks at, ground and sky aside. */
   private reaches(views: View[]): number[] {
     const w = 32, h = Math.max(8, Math.round((w * this.photo.h) / this.photo.w)), { px, W, at } = this.sheet(views, 4, w / this.photo.w, w, h);

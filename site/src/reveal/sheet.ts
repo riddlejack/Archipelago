@@ -1,6 +1,7 @@
 // THE PAPER MODEL, DRAWN: white blocks and hills with toner edges, behind the photo and over it. It is a small WebGL picture of its own, so that it is there
 // long before the viewer's megabyte of program is, and it is drawn only when something has moved.
 import type { Blocks, Marks, Paper } from '../../../viewer/src/draft/paper';
+import { bend } from './tops';
 import { axes, focal, type Camera, type Rect } from './view';
 
 /** a square of ground is cut in pieces of so many cells a side; the farther off one lies, the fewer of its points are taken */
@@ -153,7 +154,7 @@ void main() { float d = texture(Z, where / size).r; float a = d >= 1. ? 0. : d; 
 const TURNED = Float32Array.from([0, 3, 6, 1, 4, 7, 2, 5, 8], (i) => LIGHT[i]);
 type GL = WebGL2RenderingContext;
 interface Land { tex: WebGLTexture; half: number; cell: number; n: number; low: number; high: number; marks: Marks | null; marked: WebGLTexture | null }
-interface Mass { vao: WebGLVertexArrayObject; count: number; blocks: Blocks }
+interface Mass { vao: WebGLVertexArrayObject; count: number; blocks: Blocks; /** where its points lie on the card, and how high each one's wall goes */ points: WebGLBuffer; tops: WebGLBuffer }
 
 /** What is to be seen: all of it can change from one frame to the next. */
 export interface Look { camera: Camera; rect: Rect; /** 0 to 1: so much of the photo is still the photo, from the left */ split: number; photo: number; /** the drawing over the photo */ over: number; paper: number; lamp: number; /** a corner to be pulled, in the page's pixels */ ring: [number, number] | null }
@@ -266,12 +267,14 @@ export class Sheet {
       const vao = gl.createVertexArray()!, put = (at: number, data: Float32Array | Uint8Array, size: number, type: number) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, type, false, 0, 0); };
       gl.bindVertexArray(vao);
       put(0, b.position, 3, gl.FLOAT);
+      const points = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer;
       put(1, b.sure, 1, gl.UNSIGNED_BYTE);
       put(2, Float32Array.from(b.sure, (_, i) => b.position[(i & ~1) * 3 + 1]), 1, gl.FLOAT); // (a point below, the one above it, and so on)
+      const tops = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer;
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.index, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      this.masses.push({ vao, count: b.index.length, blocks: b });
+      this.masses.push({ vao, count: b.index.length, blocks: b, points, tops });
     }
     if (p.marks) this.waiting.push(...p.marks);
     if (this.lands.length) for (const m of this.waiting.splice(0)) {
@@ -301,6 +304,30 @@ export class Sheet {
     }
     this.stale = true;
   }
+  /** Houses are moved and raised to where a photo shows them: each told by the first corner of its outline as the map has it, with its foot, how far it goes east and south, and its new roof. */
+  bend(all: { x: number; z: number; foot: number; corners: number; east: number; south: number; roof: number }[]): void {
+    const { gl } = this;
+    for (const m of this.masses) {
+      const { ring, start, foot, position } = m.blocks;
+      let any = false;
+      for (const h of all) for (let i = 0; i < foot.length; i++) {
+        // (one that was bent before lies up to some meters off its place on the map)
+        if (start[i + 1] - start[i] !== h.corners || Math.abs(foot[i] - h.foot) > 0.01 || Math.hypot(ring[2 * start[i]] - h.x, ring[2 * start[i] + 1] - h.z) > 4) continue;
+        bend(m.blocks, i, h.x + h.east - ring[2 * start[i]], h.z + h.south - ring[2 * start[i] + 1], h.roof);
+        any = true;
+        break;
+      }
+      if (!any) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.points);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, position);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.tops);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, Float32Array.from({ length: position.length / 3 }, (_, i) => position[(i & ~1) * 3 + 1]));
+      this.bent++;
+    }
+    this.stale = true;
+  }
+  /** how often houses were bent */
+  private bent = 0;
   /** whether there is any ground yet */
   get there(): boolean { return this.lands.length > 0; }
   get blocks(): Blocks[] { return this.masses.map((m) => m.blocks); }
@@ -342,7 +369,7 @@ export class Sheet {
 
   /** Where the houses keep the sun away; once for all, but while they rise. */
   private cast(): void {
-    const { gl } = this, key = `${this.masses.reduce((n, m) => n + m.count, 0)} ${this.grow}`;
+    const { gl } = this, key = `${this.masses.reduce((n, m) => n + m.count, 0)} ${this.grow} ${this.bent}`;
     if (!this.shadows) {
       const n = this.small ? 2048 : 4096, t = this.texture(gl.DEPTH_COMPONENT24, n, n, true), fb = gl.createFramebuffer()!;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);

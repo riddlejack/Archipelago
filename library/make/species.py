@@ -294,8 +294,8 @@ tree("Scots pine", "Pinus sylvestris", "pine", 22, 5.3, .32, "#70815f", "#86694f
      needle=dict(many=90, long=.38, wide=.008, open=1.15, lie="tuft", bare=.08, twig=.014, droop=.03),
      twigs=T(7, .38, .9, sub=1, bare=.6, clear=.35, end=3, up=.5, angle=.75, **{"from": .45}), through=.2, limbs=9, scan="pine", upper=dict(colour="#c08350", above=.36), heads=.5,
      flare=.35, elbow=.45)
-tree("pitch pine", "Pinus rigida", "pine", 16, 4.5, .24, "#66753f", "#6b5440", ("#776b62", "#2e2724"), ("Pinus serotina", "Pinus pungens", "Pinus echinata", "Pinus virginiana"),
-     base=.24, leader=.82, uneven=.85, climb=.04, wild=.38, crook=.04, sprays=1350, spray=.72, loose=.8, lift=.6, tufts=75, gather=.8,
+tree("pitch pine", "Pinus rigida", "pine", 16, 4.5, .24, "#50633b", "#6b5440", ("#776b62", "#2e2724"), ("Pinus serotina", "Pinus pungens", "Pinus echinata", "Pinus virginiana"),
+     base=.24, leader=.82, uneven=.85, climb=.04, wild=.38, crook=.04, sprays=2800, spray=.45, loose=.8, lift=.6, tufts=95, gather=.8,
      crown=[(0, .6), (.12, .92), (.32, 1), (.6, .82), (.82, .55), (.94, .32), (1, .08)], long=.22, open=.7, hang=-.1, thick=.006,
      needle=dict(many=115, long=.44, wide=.008, open=1.5, lie="tuft", bare=.4, twig=.02), twigs=T(7, .42, .9, sub=1, bare=.65, clear=.5, end=2, up=.4), through=.2, droop=.09,
      tips_up=.18, scan="pine", leafy=2)
@@ -401,8 +401,8 @@ tree("royal palm", "Roystonea regia", "palm", 20, 4.1, .27, "#5c793f", "#7f9a45"
      frond=dict(leaflets=190, leaflet=.19, breadth=.27, angle=1.0, bare=.08, many=19, long=4.8, open=1.5, young=1.45, arch=.85, dead=.03, hang=.85, ruffle=.14, vee=.04, plumy=.24, deep=.7, stem="#8f9c5a"),
      slim=.075, skin=3, stubs=0, booted=.02, scan="palm_ringed", upper=dict(colour="#7d9a4c", above=.765, level=True), flute=.005)
 tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.7, .21, "#6b8046", "#8f9055", ("#9a9082", "#56493d"), ("Washingtonia *", "Livistona *", "Copernicia *", "Trachycarpus *", "Chamaerops *", "Brahea *", "Pritchardia *"),
-     form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=225, spray=1.0,
-     frond=dict(fan=True, many=205, long=2.75, leaflets=64, span=4.4, stalk=.50, tips=1.5, open=6.2, young=1.55, dead=.62, old=-1.42, short=.88, skirt=3.4, stem="#7f9148", withered="#a08c6a", bends=.42, deep=3.2),
+     form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=130, spray=1.0,
+     frond=dict(fan=True, many=88, long=2.75, held=.43, nods=.45, rolls=.8, keel=.8, leaflets=50, span=3.5, stalk=.06, tips=1.35, open=5.6, young=1.5, dead=.55, old=-1.45, short=.62, skirt=3.2, tucked=.2, stem="#7f9148", withered="#a08c6a", bends=.46, deep=3.4),
      skin=3, stubs=50, booted=.17, scan="palm_ringed", flute=.005)
 tree("sugar palm", "Borassus flabellifer", "palm", 21, 2.75, .23, "#66803f", "#8c8a55", ("#625c57", "#292421"), ("Borassus *", "Corypha *", "Hyphaene *", "Bismarckia *"),
      form="palm", base=.757, leader=.874, lean=.03, flare=.9, keep=.72, bulge=.13, sprays=170, spray=1.0,

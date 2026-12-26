@@ -80,13 +80,15 @@ HOUSES = (
     F("pavillon", "#e6dfcd #ddd3bd #e9e4d8 #d6cab2 #e3d6b8 #cfc6b4 #d9c9a8", skin=STUCCO, trim="#e9e4d8 #ece6d8 #d9d1bf #a5806a", sash="#eeeade #e9e6dc #8a8f8c", accent="#8f958f #5f6f66 #7a4a38 #e3dfd4 #6f6a60", fh=2.8, gh=2.9, bay=3.0, ww=1.1, wh=1.4, sill=.85, panes=(2, 3), surround=LINTEL, reveal=.18, shutters=.75, cornice=(0, 0), pitched=1, pitch=.95, eaves=.35, gable=.45, knee=.3, chimney=.95, roof="#8a4f3a #7d4634 #94614b #6f4a40 #55585c", roof_skin=TILE),
     F("millstone pavillon", "#a8794f #9a6e4a #b08a5f #94683f #a3835c", skin=RUBBLE, trim="#a5553f #e3dccb #b8674e", sash="#eeeade #e9e6dc", accent="#8f958f #5f6f66 #7a4a38 #e3dfd4", fh=2.9, gh=3.0, bay=2.9, ww=1.1, wh=1.6, sill=.8, panes=(2, 3), arch=1, surround=LINTEL, reveal=.2, shutters=.7, band=.6, cornice=(0, 0), pitched=1, pitch=1.0, eaves=.4, gable=.6, knee=.35, chimney=.95, roof="#8a4f3a #7d4634 #94614b #55585c", roof_skin=TILE),
     # (what most of France's towns are of, beyond Paris: two or three plain floors of render or pale stone, tall windows with shutters, slates or flat tiles, hardly a balcony)
-    F("french town house", "#e2d9c6 #d8cdb6 #eae2d0 #d3c6ac #dfd2ba #ccc3b0 #e6d9bd #d6cfc2", skin=STUCCO, trim="#ded3bc #d0c3a8", sash="#efece4 #e3dfd4 #cfd2cf #b3b9b2", accent="#e6e2d8 #c9ccc6 #a7b0ab #8f9aa0 #b7a78c #7d8a80 #8a5a48", fh=2.8, gh=3.2, bay=2.6, ww=.95, wh=1.8, sill=.5, panes=(2, 4), surround=FRAME, reveal=.2, shutters=.75, band=.2, cornice=(.16, .2), pitched=1, pitch=.95, eaves=.3, knee=.15, gable=.08, chimney=.95, balcony=JULIET, balconies=.07, sides=.12, shops=.4, thick=.09, roof="#4f535a #5c6067 #7a4e3e #8a5a48 #6b4a3e", roof_skin=SLATE),
+    # (Dijon, Beaune, Auxerre: cut stone from the quarries behind the vineyards)
+    F("burgundian town house", "#d8cbae #cfc0a0 #dccfb4 #c8b896 #d3c4a4 #bfb294", skin=ASHLAR, trim="#ded3bc #d0c3a8", sash="#efece4 #e3dfd4 #cfd2cf #b3b9b2", accent="#8f9aa0 #6f8796 #a7b0ab #c9ccc6 #7d8a80 #e6e2d8", fh=2.8, gh=3.2, bay=2.6, ww=.95, wh=1.8, sill=.5, panes=(2, 3), surround=FRAME, reveal=.2, shutters=.75, band=.2, cornice=(.16, .2), pitched=1, pitch=.95, eaves=.3, knee=.15, gable=.08, chimney=.95, balcony=JULIET, balconies=.07, sides=.12, shops=.4, thick=.09, roof="#4f535a #5c6067 #7a4e3e #8a5a48 #6b4a3e", roof_skin=SLATE),
+    F("french town house", "#e2d9c6 #d8cdb6 #eae2d0 #d3c6ac #dfd2ba #ccc3b0 #e6d9bd #d6cfc2", skin=STUCCO, trim="#ded3bc #d0c3a8", sash="#efece4 #e3dfd4 #cfd2cf #b3b9b2", accent="#e6e2d8 #c9ccc6 #a7b0ab #8f9aa0 #b7a78c #7d8a80 #8a5a48", fh=2.8, gh=3.2, bay=2.6, ww=.95, wh=1.8, sill=.5, panes=(2, 3), surround=FRAME, reveal=.2, shutters=.75, band=.2, cornice=(.16, .2), pitched=1, pitch=.95, eaves=.3, knee=.15, gable=.08, chimney=.95, balcony=JULIET, balconies=.07, sides=.12, shops=.4, thick=.09, roof="#4f535a #5c6067 #7a4e3e #8a5a48 #6b4a3e", roof_skin=SLATE),
     F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.2, knee=.3, chimney=.95, gable=0, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
     F("provence", "#d0b188 #dabf9b #c59b70 #d5a77f #cbb08e #c7b490 #e1cfac", skin=STUCCO, trim="#d8c9a8 #c9b48c", sash="#e8e2d2 #8fa3a0", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a5a48", fh=2.9, gh=3.1, bay=2.9, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=FRAME, reveal=.25, shutters=.95, cornice=(.18, .2), pitched=.97, pitch=.32, eaves=.3, gable=.05, chimney=.6, thick=.09, roof="#b57f5a #a87350 #c08f6a #a0694a", roof_skin=TILE),
     F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, thick=.09, roof="#a8623f #9a5a3c", roof_skin=TILE),
     # (Delft, Leiden, Haarlem, Utrecht: lower than Amsterdam's canals and browner. Many fronts were painted or given a straight cornice, hardly one is black, few keep their hoist, and a window stands under a flat arch of brick, not under a stone)
-    F("dutch town house", "#7d4e3c #8a5a46 #96654f #74503f #86604c #a0705a #3f3430 #e4dccb #d6d3c6 #cfc3a8", skin=BRICK, trim="#efeadd #e4dcc8", sash="#f4f1e8 #f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a #2b3a34", fh=3.15, gh=3.6, bay=1.85, ww=1.1, wh=1.9, sill=.6, panes=(2, 3), arch=1, surround=NONE, reveal=.08, cornice=(.4, .6), pitched=.95, pitch=1.15, eaves=.08, gable=.7, chimney=.7, roof="#b0623f #a95a3a #b86d49 #a2583c #5f4a42 #4e4a49", roof_skin=TILE),
-    F("flemish house", "#8a4a38 #96604b #b98a6a #e6dcc4 #d9c9a8 #7a4437", skin=BRICK, trim="#efeadd", sash="#f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a", fh=3.0, gh=3.3, bay=1.9, ww=1.0, wh=1.75, sill=.7, panes=(2, 2), surround=LINTEL, reveal=.1, cornice=(.15, .25), pitched=.95, pitch=1.1, eaves=.08, gable=.7, chimney=.7, roof="#8a5240 #6b3f33 #4b4d52", roof_skin=TILE),
+    F("dutch town house", "#ac9276 #9e6b4d #96786e #8a5a46 #b07a5a #7d4e3c #a5826a #9c6248 #4a3c36 #ece5d9 #dfdad1 #dccfbb #ece9e1", skin=BRICK, trim="#efeadd #e4dcc8", sash="#f4f1e8 #f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a #2b3a34", fh=3.15, gh=3.6, bay=1.85, ww=1.1, wh=1.9, sill=.6, panes=(2, 3), surround=NONE, reveal=.08, cornice=(.4, .6), pitched=.95, pitch=1.15, eaves=.08, gable=.7, chimney=.7, roof="#bd5f35 #b35730 #c46e44 #a2583c #5f4a42 #4e4a49", roof_skin=TILE),
+    F("flemish house", "#a56955 #ad7560 #9a604e #a87362 #b88568 #94604f #ece4d6 #e6d9c5 #ece7dc #dfc8a6", skin=BRICK, trim="#efeadd", sash="#e6dcc8 #ddd2ba #f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a", fh=3.0, gh=3.3, bay=1.9, ww=1.0, wh=1.75, sill=.7, panes=(2, 2), surround=NONE, reveal=.1, cornice=(.15, .25), pitched=.95, pitch=1.1, eaves=.08, gable=.7, chimney=.7, roof="#8a5240 #6b3f33 #4b4d52", roof_skin=TILE),
     # --- the Alps and the middle of Europe
     F("salzkammergut", "#efeade #f1ede2 #ece7da #f1ede2 #e3cf9f #dcbf86 #c9a79c #d8d2c0", skin=STUCCO, trim="#e6e0d0 #5a493b", sash="#efece2 #6b4a30", accent="#2f4034 #3f2c20 #4a5f4a #54392a #2f4034", thick=.1, fh=2.6, gh=2.7, bay=2.3, ww=.85, wh=1.15, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.6, cornice=(0, 0),
       pitched=1, pitch=.95, eaves=.95, knee=.4, gable=.9, balcony=TIMBER, balconies=.6, chimney=.8, band=3, boards=(0, .1, .25, .5), roof="#6a645c #5c5650 #746d64 #57504a #7d766c", roof_skin=SLATE),
@@ -238,7 +240,7 @@ HOUSES = (
     # --- Latin America and the Caribbean
     F("colonial town", "#c98a4f #b5523f #d9b45a #e6dcc4 #8fa9b8 #c97f6a #a5b08a #e3cf9f #9a4a42 #d98f5f #efece2", skin=STUCCO, trim="#ece6d6 #efece2", sash="#4a3322 #efece2", accent="#4a3322 #5b4030 #22405f #2f4a3a", fh=3.5, gh=3.9, bay=3.0, ww=1.05, wh=2.2, sill=.35, panes=(2, 3), surround=FRAME, reveal=.28, base=.5, cornice=(.18, .35), pitched=.35, pitch=.35, eaves=.3, gable=0, sides=.1, balcony=JULIET, balconies=.6, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
     # Buenos Aires, Montevideo, Rosario: what Italian builders put up for everybody from 1870 to 1930, tall French windows under a heavy cornice and a flat roof behind it; and the flats that took its place
-    F("river plate house", "#d8cfbd #c9bfae #e2d8c4 #cbb891 #d9c7a4 #bdb5a6 #e6dfd0 #c7a98a", skin=STUCCO, trim="#e2dac8 #d6ccb8 #cfc6b4", sash="#4a3a2c #2f3a33 #e6e0d2", accent="#2b2f2c #3a2c22 #24382e", fh=4.0, gh=4.3, bay=2.4, ww=1.05, wh=2.7, sill=.1, panes=(2, 3), arch=1, surround=HOOD, reveal=.22, band=.6, base=.5, cornice=(.5, .9), brackets=True, sides=.1, balcony=JULIET, balconies=.9),
+    F("river plate house", "#d8cfbd #c9bfae #e2d8c4 #cbb891 #d9c7a4 #bdb5a6 #e6dfd0 #c7a98a", skin=STUCCO, trim="#e2dac8 #d6ccb8 #cfc6b4", sash="#4a3a2c #2f3a33 #e6e0d2", accent="#2b2f2c #3a2c22 #24382e", fh=4.0, gh=4.3, bay=2.4, ww=1.05, wh=2.7, sill=.1, panes=(2, 3), surround=HOOD, reveal=.22, band=.6, base=.5, cornice=(.38, .7), sides=.1, balcony=JULIET, balconies=.95),
     F("river plate flats", "#d9d4c6 #cfc8b8 #c7beab #b98a66 #e4dfd3 #a9a396 #d2c4a8", skin=STUCCO, trim="#d9d4c6 #c9c3b5", sash="#e8e4da #55585a #6b4a30", accent="#2b2f2c #4a3a2c #5c6064", fh=2.85, gh=3.7, bay=3.3, ww=1.9, wh=2.15, sill=.08, panes=(2, 1), surround=NONE, reveal=.14, band=.25, cornice=(.1, .25), sides=.1, balcony=RUNNING, balconies=.9),
     F("brazilian colonial", "#f1efe8 #efece4 #f1efe8 #efece4 #e6d3a0", skin=STUCCO, trim="#2f5f8a #c9a040 #7a2f28 #35604f #22405f", sash="#f1efe8", accent="#2f5f8a #35604f #7a2f28 #c9a040", fh=3.3, gh=3.5, bay=2.3, ww=1.05, wh=1.9, sill=.6, panes=(3, 4), arch=1, surround=FRAME, reveal=.18, cornice=(.2, .25), pitched=1, pitch=.42, eaves=.55, gable=0, dado=(0, .5, .8), sides=.1, thick=.09, roof="#a56a4c #94604a #8a5240", roof_skin=TILE),
     F("andean adobe", "#e6dfcc #d9c9a8 #b98f68 #a87f5a #ece6d6 #c9a078", skin=STUCCO, trim="#d8cfba #5b4030", sash="#4a3322 #35608a", accent="#35608a #4a3322 #35604f", fh=2.8, gh=3.0, bay=3.1, ww=.95, wh=1.35, sill=.85, panes=(2, 2), surround=NONE, reveal=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.55, gable=0, sides=.15, balcony=TIMBER, balconies=.25, thick=.09, roof="#94604a #8a5240 #a56a4c", roof_skin=TILE),
@@ -594,6 +596,11 @@ def waterside(home: Local) -> Local:
 OF_SKIN = {BRICK: "brick", STUCCO: "render", CONCRETE: "render", ASHLAR: "stone", RUBBLE: "stone", DRYSTONE: "stone", CLAPBOARD: "wood", DECK: "wood", SLATE: "wood", SEAM: "metal"}
 
 
+def _swatch(name: str) -> str:
+    """The colour that a word stands for; who told one outright means that one."""
+    return name if name.startswith("#") else almanac.SWATCH[name]
+
+
 class Counted:
     """What the almanac counted round a place, as this module uses it."""
 
@@ -607,14 +614,25 @@ class Counted:
 
         self.roofs = any(getattr(t[k], "how", "") == "told" for t in (self.roof, self.shape) for k in t)
 
-    def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
-        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one."""
+    def painted(self, f: fa.Family, kind: str, seed: int, seen: list | None = None) -> fa.Family:
+        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one. `seen`: its roof from above, linear
+        r, g, b against that of the roofs round here (1 is like most): which of them is the redder one, or the paler, is known, and only the rest is drawn by lot."""
         if (roof := self.covers.get(kind) or self.covers.get("house")) and not f.thatch:
-            f = replace(f, roof=(almanac.SWATCH[fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))],))
+            if seen and len(roof) > 1:
+                C, s = np.array([fa.linear(_swatch(k)) for k in roof]), np.array(list(roof.values()), float) / sum(roof.values())
+                off = np.log(C / np.exp(s @ np.log(C))) - np.log(np.clip(seen, .2, 5))
+                p = s * np.exp(-(off ** 2).sum(1) / .08)
+                roof = dict(zip(roof, p / p.sum())) if p.sum() > 1e-9 else {list(roof)[int(np.argmin((off ** 2).sum(1)))]: 1.0}
+            word = fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))
+            one = _swatch(word)
+            red = lambda c: (v := fa.linear(c))[0] > 2.1 * v[2] and v[0] > 1.5 * v[1]
+            if not word.startswith("#") and f.roof_skin == TILE and red(one) and (own := [c for c in f.roof if red(c)]):  # "red" on a chart is any tile; the region knows which red: Delft's are orange, and came out as brown as a barn
+                one = own[seed % len(own)]
+            f = replace(f, roof=(one,))
         mix = self.colours.get(kind) or self.colours.get("house")
         if not mix or f.skin not in (STUCCO, CONCRETE, CLAPBOARD):
             return f
-        return replace(f, walls=(almanac.SWATCH[fa.pick(tuple(mix.items()), float(np.random.default_rng(seed + 31).random()))],))
+        return replace(f, walls=(_swatch(fa.pick(tuple(mix.items()), float(np.random.default_rng(seed + 31).random()))),))
 
     def lean(self, mix: tuple, kind: str, most: float = .7) -> tuple:
         """A mix of families with the shares of its walls, and of thatch, moved toward the counted ones, as far as those are sure and no
@@ -831,6 +849,24 @@ def settle(f: fa.Family, r) -> fa.Family:
     return f
 
 
+def _ranked(jobs: list, least: int = 24) -> dict[int, str]:
+    """Which roof has which of its family's colours, by job. A satellite's pixel holds shade, street and roof, so that the orange tiles of Delft came down as brown, and the browns
+    nearest to that were what was laid. But which of two roofs is the redder one it does know: the family says how many are red, and the picture from above says which."""
+    kin: dict[tuple, list[tuple[float, int]]] = {}
+    for i, j in enumerate(jobs):
+        seen, f = j.tags.get("roof_seen"), j.family
+        if seen and seen[3] > .5 and len(f.roof) > 1 and not f.roofed and f.roof_skin == TILE:
+            kin.setdefault(f.roof, []).append((float(seen[0]) / max(float(seen[2]), 1e-3), i))
+    red = lambda c: (v := fa.linear(c))[0] / max(v[2], 1e-3)
+    out = {}
+    for roof, some in kin.items():
+        if len(some) >= least:
+            order = sorted(roof, key=red)
+            for n, (_, i) in enumerate(sorted(some)):
+                out[i] = order[n * len(order) // len(some)]
+    return out
+
+
 def repaint(jobs: list, pairs, hood) -> None:
     """Give every house one of its family's colours, and never that of the house beside it. Where a family names no trim,
     its mouldings are painted with the wall."""
@@ -839,6 +875,7 @@ def repaint(jobs: list, pairs, hood) -> None:
         if a != b:
             near[a].append(int(b))
     done: dict[int, np.ndarray] = {}
+    redder = _ranked(jobs)
     for i, j in enumerate(jobs):
         f = j.family
         if j.tags.get("look") or j.tags.get("thing") or f.name not in OWN and f.trim:
@@ -852,7 +889,9 @@ def repaint(jobs: list, pairs, hood) -> None:
         best = next((c for c in order if all(np.abs(_rgb(c) - t).sum() > 34 for t in taken)), order[0])
         done[i] = _rgb(best)
         roof, seen = f.roof, j.tags.get("roof_seen")
-        if seen and seen[3] > .5 and len(roof) > 1 and not f.roofed:  # of the colours this kind of roof has, the one nearest to what a satellite saw
+        if i in redder:
+            roof = (redder[i],)
+        elif seen and seen[3] > .5 and len(roof) > 1 and not f.roofed:  # of the colours this kind of roof has, the one nearest to what a satellite saw
             roof = (min(roof, key=lambda c: float(np.abs(np.array(fa.linear(c)) - seen[:3]).sum())),)
         pale = f.skin == BRICK and done[i] @ (.3, .59, .11) > 172  # brick that has been painted: no brick keeps its own shade
         j.family = replace(f, walls=(best,), trim=f.trim or (best,), roof=roof, skin=STUCCO if pale else f.skin)

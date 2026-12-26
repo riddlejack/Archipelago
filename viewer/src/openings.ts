@@ -145,9 +145,11 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
 /** What the fronts of shops are, as shares of a street: open to the street over a counter, with no glass; an opening in a wall of plaster or stone, no wider than it has
  *  to be; a wooden window of many small panes; glazed doors that slide past each other. The rest is plate glass from pier to pier, as in America. */
 export function fronts(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
-  // (in a famous old center nobody may break its walls open for plate glass)
+  // (in a famous old center a joiner has built most shops a front from pier to pier, long ago or in that manner; the others have a framed opening in the wall. Troyes, Lucca)
   const told = usually(doc);
-  return doc.old && told[1] > 0.3 ? [told[0], Math.min(0.9, told[1] + 0.15), told[2], 0] : told;
+  // (in the old towns that Spain built in America the shop is a room behind a door in a wall a yard thick; hardly one has a window, and none a joiner's front: Cusco, Arequipa, Cuenca)
+  if (doc.old && /^(MX|PE|CO|EC|BO|PY|VE|GT|HN|NI|SV|CU|DO|PA)$/i.test(doc.place.cc ?? '')) return [0.08, 0.86, 0, 0];
+  return doc.old ? [told[0], told[1] * 0.7, told[2], 0] : told;
 }
 function usually(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
   const cc = (doc.place.cc ?? '').toUpperCase(), of = (list: string): boolean => cc.length === 2 && list.includes(cc);

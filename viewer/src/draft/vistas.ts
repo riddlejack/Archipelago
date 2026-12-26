@@ -67,10 +67,40 @@ export function mountains(plot: Plot, on: Grounds, trees: number[][], up: number
     return { yaw, worth: g.worth ** 1.5 * shown };
   }) };
 }
+/** Where to stand for a view that somebody chose: there, unless a tree, a wall or a rise that the map puts elsewhere than the world does is before it, and a few steps to the side or
+ *  forward it is not. (Over San Nicolás' square to the Alhambra: one stood behind the trunk of its plane tree) */
+function clearest(plot: Plot, on: Grounds, wet: Uint8Array | null | undefined, trees: number[][], v: { x: number; z: number; yaw: number; pitch: number }): { x: number; z: number } {
+  const n = Math.round(Math.sqrt(on.classes[0].length)), wide = wet ? Math.round(Math.sqrt(wet.length)) : 0, at = (x: number, z: number, m: number): number => Math.floor(((z + 512) / 1024) * m) * m + Math.floor(((x + 512) / 1024) * m);
+  const by = trees.filter(([x, z]) => Math.hypot(x - v.x, z - v.z) < 230), roof = (x: number, z: number): boolean => on.low[at(x, z, 1024)] === 255;
+  /** how many degrees too high things stand in the middle of the picture, on the whole */
+  const over = (x: number, z: number): number => {
+    const y = plot.ground(x, z) + EYE;
+    let sum = 0;
+    for (const a of [-14, -7, 0, 7, 14]) {
+      const u = Math.sin((v.yaw + a) / D), w = -Math.cos((v.yaw + a) / D);
+      let e = -90;
+      for (let d = 2; d < 170; d *= 1.09) { const X = x + u * d, Z = z + w * d; if (Math.max(Math.abs(X), Math.abs(Z)) < 511) e = Math.max(e, Math.atan2(plot.ground(X, Z) + (roof(X, Z) ? 7.5 : 0) - y, d) * D); }
+      for (const [X, Z, , r, h] of by) { const f = (X - x) * u + (Z - z) * w; if (f > -r && f < 170 && Math.abs((X - x) * w - (Z - z) * u) < r) e = Math.max(e, Math.atan2(plot.ground(X, Z) + h - y, Math.max(1, f)) * D); }
+      sum += Math.min(45, Math.max(0, e - Math.max(0, v.pitch - 2)));
+    }
+    return sum / 5;
+  };
+  const own = over(v.x, v.z);
+  let best = { x: v.x, z: v.z }, least = own - 3;
+  if (own > 3) for (let r = 4; r <= 48; r += 4) for (let k = 0, m = Math.round(r * 1.6); k < m; k++) {
+    const x = v.x + r * Math.sin((k / m) * 2 * Math.PI), z = v.z + r * Math.cos((k / m) * 2 * Math.PI);
+    if (Math.max(Math.abs(x), Math.abs(z)) > 508) continue;
+    const c = on.classes[0][at(x, z, n)];
+    if (c === BED || c === ASPHALT || c === ROOFTOP || (wide && wet![at(x, z, wide)]) || [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].some(([p, q]) => roof(x + p, z + q)) || by.some(([X, Z]) => Math.hypot(X - x, Z - z) < 1.6)) continue;
+    const e = over(x, z) + 0.06 * r;
+    if (e < least) { least = e; best = { x, z }; }
+  }
+  return best;
+}
 /** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands; `walls`: how badly what stands near by spoils a view. */
 export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>, lookout?: boolean) => number, rocks: ReturnType<typeof mountains> = null): { view: ViewDoc; sea: number } | null {
   const known = lookout(plot.frame);
-  if (known) return { sea: 0, view: { name: `Looking ${NAMES[Math.round(known.yaw / 45) % 8]}`, x: +known.x.toFixed(2), z: +known.z.toFixed(2), y: +(plot.ground(known.x, known.z) + EYE).toFixed(2), yaw: known.yaw, pitch: known.pitch, score: 30 } };
+  if (known) { Object.assign(known, clearest(plot, on, wet[0], trees, known)); return { sea: 0, view: { name: `Looking ${NAMES[Math.round(known.yaw / 45) % 8]}`, x: +known.x.toFixed(2), z: +known.z.toFixed(2), y: +(plot.ground(known.x, known.z) + EYE).toFixed(2), yaw: known.yaw, pitch: known.pitch, score: 30, ...(known.lens ? { lens: known.lens } : {}) } }; }
   // (the kit's own kind is that of its region: what stands here says how much of a town this is)
   const kind = on.built > 0.2 ? 'city' : on.built > 0.07 ? 'town' : on.built > 0.008 ? 'country' : 'wild', H = RINGS[0].half, M = RINGS[1].half, reach = Math.max(rocks ? 480 : 0 /* (a few minutes up the slope the great mountain stands over the roofs) */, { wild: 500, country: 450, town: 260, city: 160 }[kind]);
   const n0 = Math.round(Math.sqrt(on.classes[0].length)), n1 = Math.round(Math.sqrt(on.classes[1].length)), tall = kind === 'city' ? 15 : 8;
