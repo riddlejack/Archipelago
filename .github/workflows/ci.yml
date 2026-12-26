@@ -253,6 +253,7 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/street.mjs
       - run: node --experimental-strip-types --no-warnings tests/years.mjs
       - run: node --experimental-strip-types --no-warnings tests/spans.mjs
+      - run: node --experimental-strip-types --no-warnings tests/guesses.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: node tests/rig.mjs
