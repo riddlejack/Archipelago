@@ -174,8 +174,9 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       whose.push(who);
       if (!q?.kerbed || Math.max(Math.abs(x[i]), Math.abs(z[i])) > half - 6 || (houses.close(x[i], z[i]) < 0.12 && houses.count(x[i], z[i], 55) < (BIG.has(q.cls) ? 2 : 4)) || goes(x[i], z[i], ox[i], oz[i])) { good.push(false); wide.push(0); wall.push(0); room.push(0); continue; }
       const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = gardens ? most + 0.9 : Math.max(most * 1.5 + 2.5, houses.close(x[i], z[i]) > 0.36 ? 9 : 0); // (but not over front gardens) paved to the wall, where one stands not much farther back; in the thick of a town in any case
-      let hit = Infinity;
-      for (let s = 0.9; s < reach; s += 0.45) if (field.read(x[i] + ox[i] * s, z[i] + oz[i] * s) < 0) { hit = s; break; }
+      // (the next street, not the rest of its own: where the kerb was drawn straight a step inside the tar's edge, half a pavement was laid there and a trench of tar left behind it)
+      let hit = Infinity, off = false;
+      for (let s = 0.45; s < reach; s += 0.45) { if (field.read(x[i] + ox[i] * s, z[i] + oz[i] * s) > 0) off = true; else if (off || s > 2) { hit = off ? s : 0.9; break; } }
       const d = 0.35 + houses.room(x[i] + ox[i] * 0.35, z[i] + oz[i] * 0.35, ox[i], oz[i], reach - 0.35);
       const stands = d < (hit < Infinity ? Math.min(most, hit / 2) : reach);
       wall.push(stands ? 1 : 0); room.push(hit / 2);

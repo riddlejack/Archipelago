@@ -6,7 +6,8 @@
 import { latOf, lonOf, mercX, mercY, type Fit, type Outline, type Rough } from './fit';
 import type { Settled } from './sums';
 
-export interface Place { lat: number; lon: number; /** kilometres */ radius: number; /** 0 to 1, or any measure of it */ chance?: number }
+export interface Place { lat: number; lon: number; /** kilometres */ radius: number; /** 0 to 1, or any measure of it */ chance?: number;
+  /** kilometres from the middle within which it most likely is (four times in five), where whoever named the place said so; it is looked for as far as `radius` all the same */ near?: number }
 export interface Hands {
   /** metres between the spots of the first grid: 500, or half of it where sums cost little */
   first: number;
@@ -22,6 +23,19 @@ const ROUND = 40075016.686;
 const apart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number => { const p = Math.PI / 180; return Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * p)) * 111195; };
 /** Lenses to try when nothing is known: from the widest of a phone to a long one, as focal lengths in halves of the long side. */
 export const LENSES = Array.from({ length: 13 }, (_, k) => 1.16 ** k);
+
+/** The lenses worth trying for a photo: all, or those round the one somebody guessed. */
+export const lenses = (o: Outline): number[] => (o.guess ? Array.from({ length: 9 }, (_, k) => o.guess! * 1.16 ** (k - 4)).filter((f) => f >= 0.9) : LENSES);
+
+/** What speaks against a spot before anybody looks at the hills: how unlikely its place is beside the likeliest, and how far it lies from that place's middle. Never
+ *  enough to rule it out. (By chances alone it would be a third to a half of this, but the scores speak that much louder than they should: see `judge`.) */
+export function against(places: Place[]): (g: number, at: { lat: number; lon: number }) => number {
+  const most = Math.max(...places.map((p) => p.chance ?? 1)), rare = places.map((p) => Math.max(-8, 2 * Math.log(Math.max(1e-9, p.chance ?? 1) / most)));
+  return (g, at) => { const p = places[g]; return rare[g] - (p.near ? 3 * Math.log(1 + (apart(at, p) / 1000 / Math.max(0.3, p.near)) ** 2) : 0); };
+}
+
+/** How wide the first grid may be where the places are small, metres: 125 or 250 if that costs no more than the usual one does. */
+export const firstOf = (places: Place[], usual: number): number => [125, 250].find((d) => d < usual && places.reduce((n, p) => n + Math.PI * ((p.radius * 1000) / d) ** 2, 0) < 8000) ?? usual;
 
 /** The best of each neighbourhood, best first. */
 function nests<T extends { lat: number; lon: number; score: number }>(l: T[], room: number): T[] {
@@ -41,9 +55,9 @@ function few(l: Rough[], room: number, each: number, most: number): Rough[] {
 }
 
 export async function search(places: Place[], o: Outline, hands: Hands, lens?: number, step: (part: number) => void = () => {}): Promise<Found> {
-  const focals = lens ? [lens * 0.97, lens * 1.03] : LENSES;
-  const per = places.map((p) => ROUND * Math.cos((p.lat * Math.PI) / 180));
-  const all = async (lists: number[][], grid: number, keep: number): Promise<Rough[]> => (await Promise.all(lists.map((s, g) => (s.length ? hands.sweep(g, Float64Array.from(s), focals, keep, grid) : [])))).flat().sort((a, b) => b.score - a.score);
+  const focals = lens ? [lens * 0.97, lens * 1.03] : lenses(o);
+  const prior = against(places), per = places.map((p) => ROUND * Math.cos((p.lat * Math.PI) / 180));
+  const all = async (lists: number[][], grid: number, keep: number): Promise<Rough[]> => (await Promise.all(lists.map((s, g) => (s.length ? hands.sweep(g, Float64Array.from(s), focals, keep, grid) : [])))).flat().map((r) => ({ ...r, score: r.score + prior(r.g, { lat: latOf(r.y), lon: lonOf(r.x) }) })).sort((a, b) => b.score - a.score);
   const wide = 1 + 0.35 * (places.length - 1);
   const start = places.map((p, g) => {
     const s: number[] = [], k = hands.first / per[g], n = Math.ceil((p.radius * 1000) / hands.first), x = mercX(p.lon), y = mercY(p.lat);
@@ -62,7 +76,7 @@ export async function search(places: Place[], o: Outline, hands: Hands, lens?: n
   // (and some from afar: how good a fit is tells only beside others elsewhere)
   const best = few(rough, 500, 2, 50 + 12 * places.length), at = (r: Rough): { lat: number; lon: number } => ({ lat: latOf(r.y), lon: lonOf(r.x) }), top = rough.length ? at(rough[0]) : { lat: 0, lon: 0 };
   for (const r of few(rough.filter((r) => apart(at(r), top) > 3000), 1000, 1, 16)) if (!best.includes(r)) best.push(r);
-  const quick = nests(await hands.settle(best, 160, 'quick', lens), 600);
+  const quick = nests((await hands.settle(best, 160, 'quick', lens)).map((f) => ({ ...f, score: f.score + prior(f.g, f) })), 600);
   step(0.85);
   // the finest look costs most: at the first three and three from afar (there must be somebody to be ahead of), and at others only while they are not far behind
   const near = (f: Settled): boolean => f.score > quick[0].score - 12, away = quick.filter((f) => apart(f, quick[0]) > 2500);
@@ -76,12 +90,12 @@ export async function search(places: Place[], o: Outline, hands: Hands, lens?: n
  *  meaning it. In the tries (48 mountain photos of known spots with the lens unknown, half of them again in wrong
  *  valleys only) no wrong spot was ahead by more than 8, or by more than 0.15 of its own misfit, except where the fit was poor; with the lens given one of thirty was. */
 export function judge(fits: Settled[], o: Outline, places: Place[]): Found {
-  const most = Math.max(...places.map((p) => p.chance ?? 1)), before = places.map((p) => Math.max(-3, Math.log(Math.max(1e-9, p.chance ?? 1) / most)));
-  const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.round(Math.max(120, Math.min(8000, 0.1 * f.far))), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score + before[f.g], place: f.g, fit: f })).sort((a, b) => b.score - a.score);
+  const prior = against(places);
+  const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.round(Math.max(120, Math.min(8000, 0.1 * f.far))), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score + prior(f.g, f), place: f.g, fit: f })).sort((a, b) => b.score - a.score);
   if (!spots.length) return { spots, sure: 'no', ahead: 0 };
   const rival = spots.find((s) => apart(s, spots[0]) > Math.max(1500, 2.5 * spots[0].error)), all = o.w.reduce((n, w) => n + (w > 0 ? 1 : 0), 0) / o.w.length,
-    // (a line across half the photo says half as much)
-    ahead = (rival ? spots[0].score - rival.score : Math.max(...places.map((p) => p.radius)) > 4 ? 40 : 0) * Math.min(1, 1.3 * all), { score } = spots[0].fit;
+    // (a line across half the photo says half as much; and where only one small place was named, hills that fit there say no more than "maybe")
+    ahead = (rival ? spots[0].score - rival.score : Math.max(...places.map((p) => p.radius)) > 5 ? 40 : places.some((p) => p.near) ? -0.06 * spots[0].fit.score : 0) * Math.min(1, 1.3 * all), { score } = spots[0].fit;
   return { spots: spots.slice(0, 6), sure: ahead > Math.max(8, -0.16 * score) && score > -56 ? 'yes' : ahead > -0.05 * score && score > -75 ? 'maybe' : 'no', ahead };
 }
 /** Of several readings of the same photo, the one that stands out most. Where two are sure of different spots, neither is. */

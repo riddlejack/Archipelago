@@ -1186,9 +1186,10 @@ def _pits(w, plan: Plan, across: float = 7.0, deep: float = 1.2, most: float = 1
     if not (hole & on).any():
         return
     walked = {id(q) for q in plan.kerbed}
+    room = (g.cx - g.half - 9, g.cz - g.half - 9, g.cx + g.half + 9, g.cz + g.half + 9)  # (not every shore of a sea that is broader than this)
     keep = [(q.geom.buffer(max(surface.width_of(q) / 2, 1.3) + 1.5), 1) for q in near.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q) and
             (q.props.get("class") == "steps" or q.props.get("class") in surface.CARRIAGE and id(q) not in walked)]
-    keep += [(q.geom.buffer(2), 1) for q in near.get("building", []) if not q.props.get("is_underground")] + [(q.geom.buffer(3), 1) for q in near.get("water", [])]
+    keep += [(q.geom.buffer(2), 1) for q in near.get("building", []) if not q.props.get("is_underground")] + [(shapely.make_valid(surface.cut(q.geom, *room)).buffer(3), 1) for q in near.get("water", [])]
     held = surface.rasterize(keep, g) > 0 if keep else np.zeros(y.shape, bool)
     wet = (w.data.get("wet") or {}).get(0)
     if wet is not None:

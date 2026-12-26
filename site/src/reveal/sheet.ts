@@ -158,6 +158,14 @@ interface Mass { vao: WebGLVertexArrayObject; count: number; blocks: Blocks }
 /** What is to be seen: all of it can change from one frame to the next. */
 export interface Look { camera: Camera; rect: Rect; /** 0 to 1: so much of the photo is still the photo, from the left */ split: number; photo: number; /** the drawing over the photo */ over: number; paper: number; lamp: number; /** a corner to be pulled, in the page's pixels */ ring: [number, number] | null }
 
+/** Whether there is no graphics card behind it: all is drawn by the processor. */
+const drawn = (gl: WebGL2RenderingContext, card = gl.getExtension('WEBGL_debug_renderer_info')): boolean => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(card ? card.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+export function cardless(): boolean {
+  const gl = document.createElement('canvas').getContext('webgl2'), so = !gl || drawn(gl);
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return so;
+}
+
 export class Sheet {
   readonly canvas: HTMLCanvasElement;
   /** Drawn by the processor, for want of a graphics card. */
@@ -193,7 +201,7 @@ export class Sheet {
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl;
     const card = gl.getExtension('WEBGL_debug_renderer_info');
-    this.slow = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(card ? card.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    this.slow = drawn(gl, card);
     this.empty = gl.createVertexArray()!;
     this.pick = { fb: gl.createFramebuffer()!, t: this.texture(gl.RGBA8, 1, 1) };
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pick.fb);
