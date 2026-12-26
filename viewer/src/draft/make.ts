@@ -4,6 +4,7 @@ import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { carless } from './carless';
 import { famous, lookedAt } from './greats';
+import { known, recall } from './moots-known';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -30,7 +31,7 @@ import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
-import { bare, doorsteps } from './bare';
+import { bare, doorsteps, unspanned } from './bare';
 import type { Close } from './heights';
 import { paper, type Paper } from './paper';
 import { pack, packed } from './parcel';
@@ -195,7 +196,7 @@ function seenIn(tops: Top[], all: Shape[], frame: Frame): void {
       const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1);
       if (d < off) { off = d; best = s; }
     }
-    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); }
+    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
   }
 }
 
@@ -530,10 +531,12 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   if (kit.cc === 'CZ' && how !== 'country') uncounted(map.building);
-  if (o.tops) seenIn(o.tops, map.building, frame);
+  // (a tower told in parts has its height in them, and a photo from its window is not to be looked at through them)
+  if (o.tops) seenIn(o.tops, [...map.building, ...(map.building_part ?? [])], frame);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
+  for (const land of H.lands.slice(0, 2)) unspanned(land, segments);
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   // (somebody typed 120 floors for a house of twelve: a tower that nobody has a name for, thinner than any that stands, is a slip of the hand)
@@ -546,6 +549,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
+  if (kit.cc === 'IT') map.building = recall(map.building, frame);
   const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
@@ -703,7 +707,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])));
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
-  if (over && over.score! > 1.6) others.splice(over.score! > (over.name.startsWith('Along') ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
+  if (over && over.score! > 1.6) others.splice(over.score! > (/^(Along|Before) /.test(over.name) ? 2 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
   const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
   if (views[0] && !views[0].great && !great) Object.assign(views[0], lookedAt(plot, views[0]));
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
@@ -717,10 +721,13 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (views[0] && BUSTLE.test(kit.cc)) views[0].clear = 12; // (a street that lives on its stalls and sellers has them nearer by)
   if (beds) low(beds, way.hedges!.kinds, views);
   way.greet(views);
+  // (nobody meets a famous square past a waste bin, nor may anybody leave a scooter on it)
+  const halls = known(frame).flatMap((k) => k.spots.map(([x, z]) => [Math.round(x), Math.round(z), 75] as [number, number, number]));
+  if (halls.length && way.doc.things) way.doc.things = way.doc.things.filter((t) => t[0] !== 'bin' || !views.some((v) => Math.hypot(t[1] - v.x, t[3] - v.z) < 16));
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)
-  const first_ = { ...hour(), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy } : undefined } as Partial<WorldDoc>;
+  const first_ = { ...hour(), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy, ...(halls.length ? { clear: halls } : {}) } : undefined } as Partial<WorldDoc>;
   piece({}, first_);
   if (beds) files[way.hedges!.file] = beds;
 

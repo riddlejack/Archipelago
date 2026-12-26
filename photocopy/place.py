@@ -328,6 +328,7 @@ def register(sub, spot):
     q.add_argument("file", type=Path)
     q.add_argument("--of", metavar="NAME", help="only this one")
     q.add_argument("--most", type=int, default=10)
+    q.add_argument("--patient", action="store_true", help=argparse.SUPPRESS)
     q.add_argument("--out", type=Path)
     q = s.add_parser("look", help="what the file changes, sketched in half a minute without a browser: one picture, without it above and with it below")
     q.add_argument("file", type=Path)
@@ -338,7 +339,8 @@ def register(sub, spot):
     q.add_argument("--out", type=Path)
     q = s.add_parser("see", help="finished pictures of the place with the file, at its own hour, from the spots you name; the first take minutes without a graphics card, later ones much less")
     q.add_argument("file", type=Path)
-    q.add_argument("--from", dest="stand", action="append", default=[], metavar="LAT,LON,BEARING[,UP[,TILT[,ANGLE]]]", help="from this spot, UP metres above the ground (1.65), looking TILT degrees up; repeat for up to six. Without one: the place's own view and what is new")
+    q.add_argument("--from", dest="stand", action="append", default=[], metavar="LAT,LON,BEARING[,UP[,TILT[,ANGLE]]]", help="from this spot, UP metres above the ground (1.65), looking TILT degrees up; repeat for up to six. Without one: the round a visitor makes, always the same six spots, each beside photos of it")
+    q.add_argument("--only", type=lambda v: sorted({int(k) for k in v.split(",")}), default=[], metavar="1,3", help="only these spots of the round")
     q.add_argument("--at", action="append", default=[], metavar="x,y,z,yaw,pitch,vfov", help="from here, in the numbers that `look` prints; repeat for more")
     q.add_argument("--soft", action="store_true", help="draw without a graphics card")
     q.add_argument("--wait", type=float, default=WAIT, metavar="SECONDS", help=f"how long to stay with it, {WAIT} at most")
@@ -383,11 +385,17 @@ def run(a):
         out = folder(f)
         look.begin(f, out)
         print(f"{f}" + ("  (somebody has been here before: go on from what they wrote, and leave standing what is right)" if had else "") + f"\n{out}: its world is being built there meanwhile, some minutes; `place look` uses it\n")
-        return print(scout.look(a.at, _local(*a.at, None), out / "scout", photos=not a.no_photos))
+        print(scout.look(a.at, _local(*a.at, None), out / "scout", photos=not a.no_photos))
+        if not a.no_photos:
+            with open(out / "photos.txt", "w") as log:
+                subprocess.Popen([sys.executable, "-m", "photocopy", "place", "scout", str(f.resolve()), "--out", str(out.resolve()), "--patient"], stdout=log, stderr=subprocess.STDOUT, start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
+        return
     if a.do == "scout":
         from . import scout
         from .__main__ import _local
         at = tuple(json.loads(a.file.read_text(encoding="utf-8"))["at"])
+        if a.patient:
+            return scout.more(at, _local(*at, None), folder(a.file) / "scout")
         return print(scout.look(at, _local(*at, None), folder(a.file) / "scout", a.most, only=a.of))
     if a.do == "ready":
         from . import look

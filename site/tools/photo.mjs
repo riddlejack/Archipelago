@@ -1,6 +1,6 @@
 // A PHOTO THE WHOLE WAY, without a hand on the page: its pixels and what an AI said of them go in, the camera it found and pictures come out.
 //
-//   node tools/photo.mjs question                       prints the question for the AI (reveal/guesses.ts); give it the photo's pixels and nothing else
+//   node tools/photo.mjs question                       prints the question for the AI (reveal/guesses.ts; --tools https://…/spot/ says where it finds the map); give it the photo's pixels and nothing else
 //   node tools/photo.mjs PHOTO --answer ANSWER.txt --out DIR [--base http://127.0.0.1:8080/] [--real] [--patient] [--no-copy]
 //   (without --answer only the world's famous sights are found: reveal/sights.ts)
 //   node tools/photo.mjs LIST.json --out DIR …          many: [{ "key", "file", "answer" }], one Chrome after the other
@@ -17,7 +17,7 @@ import { basename, dirname, resolve } from 'node:path';
 
 const args = process.argv.slice(2), flag = (k) => args.includes(`--${k}`), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 if (args[0] === 'question') {
-  console.log((await import('../src/reveal/guesses.ts')).QUESTION); // (Node 22.18 or newer reads it as it is)
+  console.log((await import('../src/reveal/guesses.ts')).question(opt('tools'))); // (Node 22.18 or newer reads it as it is)
   process.exit(0);
 }
 const out = opt('out', 'photo-out'), base = opt('base', 'http://127.0.0.1:8080/'), long = flag('patient') ? 1200000 : 90000;

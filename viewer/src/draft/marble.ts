@@ -13,6 +13,7 @@ const GREEN = [0.055, 0.088, 0.068], BLACK = [0.06, 0.066, 0.064], GRAY = [0.33,
 const FACED: readonly (readonly [number, number, number, Marble, number, readonly number[]])[] = [
   [43.7731, 11.2564, 112, 'framed', 0, GREEN], [43.3177, 11.329, 62, 'striped', 0.72, BLACK], [42.717, 12.1133, 60, 'striped', 0.6, BLACK], [43.7232, 10.3955, 165, 'arcaded', 0, GRAY],
   [43.882, 11.0977, 45, 'striped', 1.1, GREEN], [43.9334, 10.9177, 45, 'striped', 0.9, GREEN], [44.4077, 8.9313, 50, 'striped', 0.8, BLACK], [43.8406, 10.5059, 45, 'arcaded', 0, GREEN],
+  [43.40187, 10.85934, 8, 'striped', 0.42, BLACK],
 ];
 
 /** Towers that lean, and are known for it: where, which way (east, south), how far to a metre of height; and how broad it is over its steps. */

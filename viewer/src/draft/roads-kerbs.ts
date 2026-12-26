@@ -8,7 +8,7 @@ import { within, type Plot, type Shape } from './plot';
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6, /** stones as they were found */ COBBLES = 8, /** hewn ones on a street, where a pavement's are a mosaic */ ROWS = 9;
 const small = (stone: number): boolean => stone === SETTS || stone === COBBLES || stone === ROWS;
 /** The color of small stones, where they have their own. */
-const hue = (stone: number, h: Habit): number[] | null => (stone === COBBLES ? h.cobble ?? [0.2, 0.185, 0.163] : small(stone) ? h.sett : null);
+const hue = (stone: number, h: Habit): number[] | null => (stone === BLOCKS && h.brick ? h.brick : stone === COBBLES ? h.cobble ?? [0.2, 0.185, 0.163] : small(stone) ? h.sett : null);
 /** What color a stone is laid in: small ones are dyed red as easily as grey, but nobody dyes a poured slab. */
 export const dyed = (stone: number, t: number[]): number[] => (stone !== CONCRETE || t[0] < 1.45 * t[2] ? t : t.map((c) => 0.88 * ((t[0] + t[1] + t[2]) / 3 + 0.09) + 0.12 * c - 0.012));
 export const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: COBBLES, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
@@ -315,7 +315,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
-          if (stone !== TAR && stone !== COBBLES && flag >= 0) gutter(bands, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
+          if (stone !== TAR && stone !== COBBLES && flag >= 0) gutter(bands, h, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
@@ -326,12 +326,13 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
 
 /** Where the rain runs off such a street: a line of flat stones down its middle, or in a broad one two of them, a few steps from the houses on either hand. They keep
  * straight, and stop where another street comes in. `flag`: the stone they are of. */
-function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
+function gutter(out: Kerbs, h: Habit, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
   const mid = [0, 1].map((k) => median(sides[k].slice(a, b))), all = mid[0] + mid[1];
   if (all < 2.6 || all > 17) return;
   const shade = (tint[0] + tint[1] + tint[2]) / 3, pale = shade > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325].map((v) => v * (shade > 0.16 ? 0.62 : 0.5)) /* (among Rome's black setts so pale a line looks like a driver's dash) */, lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
-  // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter)
-  const walks = all > 7.4 ? lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: stone === flag ? SETTS : flag, hue: tint.map((v) => Math.min(0.46, v * (stone === flag ? 0.8 : 1.22) + 0.015)) }; }).filter((q) => q.W > 0.9) : [];
+  // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter.
+  //  Where slabs are the town's stone it is the lane that is of setts, north of the Alps; Italy and France lay theirs alike from wall to wall. Holland has bricks on either hand too, grayer ones)
+  const walks = all <= 7.4 ? [] : stone === flag ? (h.carts ? [{ t: (lines[0] + lines[1]) / 2, W: lines[1] - lines[0] - w, laid: SETTS, hue: h.sett ?? tint.map((v) => v * 0.78) }] : []) : lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: h.brick ? BLOCKS : flag, hue: h.brick ? [0.172, 0.139, 0.12] : tint.map((v) => Math.min(0.46, v * 1.22 + 0.015)) }; }).filter((q) => q.W > 0.9);
   for (const { t, W, laid, hue } of [...walks, ...lines.map((t) => ({ t, W: w, laid: flag, hue: walks.length ? [0.2, 0.197, 0.19] : pale }))]) for (let i = a; i < b;) {
     const fits = (k: number): boolean => t - W / 2 > -sides[0][k] + 0.5 && t + W / 2 < sides[1][k] - 0.5 && !meets(at[k][0], at[k][1]);
     if (!fits(i)) { i++; continue; }
@@ -377,7 +378,7 @@ export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (
       out.p.push(x, z, wide > 0.1 ? (u - x) / wide : dz, wide > 0.1 ? (v - z) / wide : -dx, wide, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
     }
     if (c < 4) { out.p.length = first * POINT; return; }
-    const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : cast && said.has('paving_stones') ? BLOCKS /* (cast ones: Ubud's street had come out in the setts of Prague) */ : h.setts;
+    const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : cast && said.has('paving_stones') ? BLOCKS /* (cast ones: Ubud's street had come out in the setts of Prague) */ : h.brick ? BLOCKS : h.setts;
     out.runs.push([first, c, stone, ...(hue(stone, h) ?? (small(stone) ? [0.27, 0.265, 0.255] : stone === BLOCKS ? [0.215, 0.208, 0.196] : h.tint[0])), ...h.kerb, ...h.kerb, 0, +q.seed.toFixed(3)]);
   });
 }
@@ -457,19 +458,21 @@ const GREEN = new Set(['grass', 'garden', 'park', 'flowerbed', 'fountain', 'wate
 /** What a map means by it. (Paving stones are blocks of concrete in most countries, round the Adriatic slabs of trachyte or limestone, and in an old town the stone it is all laid in.) */
 /** Where an old street of Europe is told to be of concrete, those are the slabs of artificial stone it was laid anew with, cut like the town's own (Dijon): seen from the pavement they are that. */
 const RELAID = /^(FR|IT|ES|PT|DE|AT|CH|BE|NL|LU|CZ|PL|HU|SI|SK|HR|GR|MT|GB|IE|DK|SE|NO|FI|EE|LV|LT)$/;
-const laidIn = (said: string, h: Habit, cc: string): number => (h.one && LAID[said] === CONCRETE && RELAID.test(cc) ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? STONE : h.setts === COBBLES && /^(cobble|pebble)stone$/.test(said) ? COBBLES : said !== 'paving_stones' ? (LAID[said] === SETTS ? h.hewn ?? SETTS : LAID[said]) : h.setts === COBBLES ? h.hewn ?? SETTS : h.told && h.foot.some((q) => q[0] === STONE) ? STONE : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
+const laidIn = (said: string, h: Habit, cc: string): number => (h.brick && said === 'paving_stones' ? BLOCKS : h.one && LAID[said] === CONCRETE && RELAID.test(cc) ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? STONE : h.setts === COBBLES && /^(cobble|pebble)stone$/.test(said) ? COBBLES : said !== 'paving_stones' ? (LAID[said] === SETTS ? h.hewn ?? SETTS : LAID[said]) : h.setts === COBBLES ? h.hewn ?? SETTS : h.told && h.foot.some((q) => q[0] === STONE) ? STONE : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
 const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'compacted', 'fine_gravel', 'unpaved', 'ground']);
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
 
-export interface Square { p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number; /** its colour is known by name */ told?: boolean; /** which of the points are its own */ span?: [number, number] }
+/** Strips of another stone that run out from one spot (its latitude and longitude) like the ribs of a shell: the bearing of the first, how far apart, how many. */
+interface Ribs { at: [number, number]; from: number; step: number; many: number; wide: number; tint: number[] }
+export interface Square { /** strips of stone across it, from a spot in metres */ ribs?: Ribs; p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number; /** its colour is known by name */ told?: boolean; /** which of the points are its own */ span?: [number, number] }
 /** Squares that are known by what they are laid with, and of which the map says only that it is stone: a spot on each, the kind, its colour. */
-const RENOWNED: [lat: number, lon: number, kind: number, tint: number[]][] = [
-  [43.31844, 11.33170, BLOCKS, [0.27, 0.155, 0.105]], // the shell of Siena's Campo: bricks on edge
+const RENOWNED: [lat: number, lon: number, kind: number, tint: number[], ribs?: Ribs][] = [
+  [43.31844, 11.33170, BLOCKS, [0.27, 0.155, 0.105], { at: [43.318195, 11.331811], from: 245, step: 20, many: 8, wide: 0.75, tint: [0.43, 0.39, 0.32] }], // the shell of Siena's Campo: bricks on edge in nine fields, one for each of the Nine who ruled
 ];
 /** The open places the map has an outline for, the nearest first. */
 export function squares(plot: Plot, h: Habit, half: number): Square[] {
-  const famed = RENOWNED.filter(([la, lo]) => Math.abs(la - plot.frame.lat) < 0.01 && Math.abs(lo - plot.frame.lon) < 0.02).map(([la, lo, kind, tint]) => [...plot.frame.plan(la, lo), kind, tint] as const);
+  const famed = RENOWNED.filter(([la, lo]) => Math.abs(la - plot.frame.lat) < 0.01 && Math.abs(lo - plot.frame.lon) < 0.02).map(([la, lo, kind, tint, ribs]) => [...plot.frame.plan(la, lo), kind, tint, ribs && { ...ribs, at: plot.frame.plan(...ribs.at) }] as const);
   const out: Square[] = [], cc = plot.kit.cc ?? '', slabbed = h.foot.filter((q) => q[0] !== TAR && q[0] !== COBBLES); // (the squares of a cobbled town were what it had slabs for)
   for (const layer of ['land_use', 'land', 'infrastructure']) for (const s of plot.map[layer] ?? []) {
     const said = String(s.props.surface ?? '');
@@ -480,7 +483,7 @@ export function squares(plot: Plot, h: Habit, half: number): Square[] {
     if (far > half || area < 12) continue;
     const luck = (Math.abs(x) * 0.0137 + Math.abs(z) * 0.0291) % 1;
     const is = famed.find(([x, z]) => area < 9000 && within(s.p, x, z));
-    out.push(is ? { p: s.p, area, stone: is[2], tint: is[3] } : { p: s.p, area, stone: said in LAID ? laidIn(said, h, cc) : SMALL_STONES.has(cc) ? SETTS : pick(slabbed.length ? slabbed : h.foot, luck) });
+    out.push(is ? { p: s.p, area, stone: is[2], tint: is[3], ribs: is[4] } : { p: s.p, area, stone: said in LAID ? laidIn(said, h, cc) : SMALL_STONES.has(cc) ? SETTS : pick(slabbed.length ? slabbed : h.foot, luck) });
   }
   return out.sort((a, b) => a.area - b.area);
 }
@@ -551,6 +554,18 @@ export function pave(all: Square[], green: { p: Float64Array[]; area: number }[]
       }
     }
     q.span = [first, at.length / 9];
+    if (q.ribs) for (let i = 0; i < q.ribs.many; i++) {
+      const { at: [cx, cz], from, step, wide, tint: c } = q.ribs, a = ((from + step * i) * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a), w = wide / 2;
+      let last = -1;
+      for (let d = 2.4 / Math.sin((step * Math.PI) / 360) / 2; d < 120; d++) {
+        const x = cx + dx * d, z = cz + dz * d;
+        if (!is(x, z) || rim(edges, x, z) < 0.6 || field.read(x, z) < 1) { last = -1; if (d > 40) break; continue; }
+        const v = at.length / 9;
+        for (const e of [-w, w]) at.push(x - dz * e, z + dx * e, 0.034, d, e, SLABS, c[0], c[1], c[2]);
+        if (last >= 0) index.push(last, last + 1, v, last + 1, v + 1, v);
+        last = v;
+      }
+    }
   });
   return { at, index };
 }

@@ -7,6 +7,10 @@ interface Piece { q: number; ax: number; az: number; ux: number; uz: number; l: 
 const REACH = 13;
 /** the radius of a street corner */
 const TURN = 4.5;
+/** how far back such a corner may lie from where the two edges meet: between two streets at a sharp angle it is as pointed as that asks for */
+const NOSE = 3;
+/** and how far from the farther edge its circle still counts */
+const NEAR = 5.8;
 /** a whole part of the 16 metres that the pieces are filed by */
 const FINE = 4;
 
@@ -69,7 +73,7 @@ export class Field {
       const p = list[h];
       if (p.q >= but) continue;
       // (whatever its edge is measured by, it is no nearer than this: neither the nearest nor one of two that make a corner)
-      const mx = x - p.mx, mz = z - p.mz, far = p.far + 1.4143 * (best > TURN ? best : TURN);
+      const mx = x - p.mx, mz = z - p.mz, far = p.far + 1.4143 * (best > NEAR ? best : NEAR);
       if (mx * mx + mz * mz > far * far) continue;
       const ox = x - p.ax, oz = z - p.az, s = ox * p.ux + oz * p.uz, half = ways[p.q].half;
       let v: number, ex = 0, ez = 0, flank = 1;
@@ -87,11 +91,12 @@ export class Field {
     if (round && best > -0.01 && best < TURN && many > 1 && this.knots.at(x, z).length && this.close(x, z)) {
       for (let i = 0; i < many; i++) for (let j = i + 1; j < many; j++) {
         const a = met[i], b = met[j];
-        if (d[a] >= TURN || d[b] >= TURN || !side[a] || !side[b]) continue;
+        if (d[a] >= NEAR || d[b] >= NEAR || !side[a] || !side[b]) continue;
         const c = nx[a] * nx[b] + nz[a] * nz[b], k = 1 - c * c;
         if (k < 0.12) continue;
-        const r = Math.min(TURN, 0.8 * Math.min(ways[a].half, ways[b].half) + 1.5), u = d[a] - r, w = d[b] - r;
-        if (u >= 0 || w >= 0 || c * w - u <= 0 || c * u - w <= 0) continue; // between the two edges, and this side of where the circle touches them
+        const half = Math.sqrt((1 + c) / 2), r = Math.min(TURN, 0.8 * Math.min(ways[a].half, ways[b].half) + 1.5, c < 0 ? (NOSE * half) / (1 - half) : TURN), u = d[a] - r, w = d[b] - r;
+        // between the two radii that meet the edges, on the corner's side of the circle's middle (where the angle is sharp that is farther from one edge than the circle is wide)
+        if (c * w - u <= 0 || c * u - w <= 0) continue;
         const v = r - Math.sqrt((u * u + w * w - 2 * u * w * c) / k);
         if (v < best) best = v;
       }
@@ -112,7 +117,7 @@ export class Field {
     }
     let few = all;
     if (most < Infinity) {
-      const v = Math.max(TURN, most) + 0.05;
+      const v = Math.max(NEAR, most) + 0.05;
       few = all.filter((p) => {
         const ox = x - p.ax, oz = z - p.az, s = Math.min(p.l, Math.max(0, ox * p.ux + oz * p.uz)), dx = ox - p.ux * s, dz = oz - p.uz * s;
         return Math.sqrt(dx * dx + dz * dz) - FINE * 0.7072 - Math.max(0, p.a, p.b) < Math.sqrt((v + this.ways[p.q].half) ** 2 + v * v);

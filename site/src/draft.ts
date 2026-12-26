@@ -20,18 +20,19 @@ export const from: Promise<Sources> = settle(DATA);
 /** No copy now, for a reason that passes. */
 export class Rest extends Error { constructor(/** when it may be asked for again; 0: nobody knows */ readonly until: number) { super('resting'); } }
 /** THE MAPS ARE FREE because nobody takes too much of them: so many copies an hour for one visitor. */
-const HOURLY = 60;
-function tally(most: number): void {
+const HOURLY = 60, TRIED = 150;
+function tally(most: number, what = 'copies'): void {
   let l: number[] = [];
-  try { l = (JSON.parse(localStorage.getItem('copies') ?? '[]') as number[]).filter((t) => t > Date.now() - 3.6e6 && t <= Date.now()); } catch { /* kept by nobody: then it isn't counted */ }
+  try { l = (JSON.parse(localStorage.getItem(what) ?? '[]') as number[]).filter((t) => t > Date.now() - 3.6e6 && t <= Date.now()); } catch { /* kept by nobody: then it isn't counted */ }
   if (l.length >= most) throw new Rest(l[l.length - most] + 3.6e6);
-  try { localStorage.setItem('copies', JSON.stringify([...l, Date.now()])); } catch { /* as above */ }
+  try { localStorage.setItem(what, JSON.stringify([...l, Date.now()])); } catch { /* as above */ }
 }
 
-export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
+export async function draft(lat: number, lon: number, { trial, ...o }: Omit<Ask, 'data'> & { /** only its paper is wanted, to hold a photo against */ trial?: boolean }): Promise<Record<string, string>> {
   const { drafts, hourly } = await from;
   if (drafts === 'resting') throw new Rest(0);
-  tally(hourly ?? HOURLY);
+  // (one photo may look at five places before it is made into a copy, and is counted once, with the copy; those places have a count of their own)
+  if (trial) tally(TRIED, 'tries'); else tally(hourly ?? HOURLY);
   const load = Object.values(real)[0], ask = { ...o, data: DATA, half: lean() };
   if (load && !new URLSearchParams(location.search).has('stub')) return (await load()).draft(lat, lon, ask);
   return stub(ask);

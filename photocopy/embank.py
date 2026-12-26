@@ -1859,7 +1859,7 @@ def things(w):
         kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "rear": rear, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and not port and (not way or bool(far)), "under": under, "port": port, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if small or own and crag is not None and _by(w.grids[0], crag, q) else {}),
-                                                                      "joins": (comes.get(spot(q[0])), goes.get(spot(q[-1]))), **dressed_as(w, ln)}
+                                                                      "joins": (comes.get(spot(q[0])), goes.get(spot(q[-1]))), **(way and up_to_a_bridge(w, ln) or dressed_as(w, ln))}
 
 
 def dressed_as(w, ln) -> dict:
@@ -1869,6 +1869,11 @@ def dressed_as(w, ln) -> dict:
     if far < 25:
         return {"stone": colour, "dressed": True}
     return before_a_church(w, ln)
+
+
+def up_to_a_bridge(w, g, far: float = 90.0) -> dict:
+    """The walls beside the road up to a bridge are of the bridge's stone, where that is known to be another than the country's."""
+    return next(({"stone": b.more["stone"], "dressed": True} for b in w.data.get("bridges") or [] if b.more.get("stone") and b.outline is not None and b.outline.distance(g) < far), {})
 
 
 def before_a_church(w, g) -> dict:
