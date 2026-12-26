@@ -7,6 +7,8 @@ import type { Brief } from './brief';
 import type { Site } from './site';
 import { area, from, inside, near, tidy, to, type Frame, type Shape, type Tooth } from './shape';
 
+/** How its towers end, if its photograph told (eye.ts). */
+export const capOf = (s: Site): 'spire' | 'flat' | 'dome' | null => { const q = s.known?.says ?? []; return q.includes('pointed spires') ? 'spire' : q.includes('flat-topped towers') ? 'flat' : q.includes('domed towers') ? 'dome' : null; };
 export interface PlanTower { s: number; t: number; /** half its side */ r: number; /** how high its walls go, before any spire */ shaft: number; /** the highest tip */ top: number; kind: 'west' | 'twin' | 'cross' | 'side' | 'alone'; round: boolean; roof?: string; /** the map has it, not only habit */ told: boolean }
 /** A stretch of the high vessel. */
 export interface Span { s0: number; s1: number; /** half its width */ n: number }
@@ -86,6 +88,7 @@ export function plan(site: Site, S: Shape, b: Brief): Plan {
     if (v.length > 3) { const h = mid(v); if (h > est * 0.45 && h < est * 2.6) high = Math.max(3, h - rise * 0.35); } if (a.length > 3) (S as { low?: number }).low = mid(a); if (S.high.top > high * 1.35) tip = Math.max(tip, S.high.top); }
   else if (site.height > 3) { const h = site.height; if (told(h)) { if (h < (est + rise) * 1.55 && h > est * 0.5) { high = Math.max(3.4, flat ? h : h - rise); if (high < h * 0.55) { high = h * 0.6; rise = h - high; } } else if (h >= (est + rise) * 1.55) tip = Math.max(tip, h); } else high = clamp(est, h * 0.85, h * 1.9); }
   if (tip && tip < high + rise * 0.7) { if (!S.high && !site.height && tip > 5) { high = Math.max(high * 0.75, Math.min(high, tip - rise)); } tip = 0; }
+  if (tip && !S.high && !site.height && !k?.nave) high = Math.max(high, Math.min(high * 1.6, tip * 0.33 - rise)); // (nobody sets ninety metres of tower before a village nave: Strasbourg, Ulm and Cologne keep a ridge of 0.26 to 0.39 of it)
   high = Math.min(high, 50);
   const lowTold = (S as { low?: number }).low; let low = aisles ? lowTold ?? high * (levante ? 0.66 : m === 'romanesque' ? 0.52 : land === 'germany' && m === 'gothic' && !b.again && luck(8) < 0.45 && b.rank < 0.8 ? 0.9 : aisles === 2 ? 0.5 : 0.47) : Math.min(high * 0.62, 6.5); low = clamp(low, 2.8, high - (aisles ? 0 : 0.8));
   // ---- the towers
@@ -113,15 +116,16 @@ export function plan(site: Site, S: Shape, b: Brief): Plan {
       else if (land === 'italy') { const r = tw(Math.max(half * 0.34, 4.6)) / 2, side = luck(34) < 0.5 ? -1 : 1, s = Math.max(L * 0.55, Math.min(back - r * 2, straight - r)); add({ s, t: side * Math.max(n + r, Math.min(half, narrow(s)) - r), r, kind: 'side' }); }
       else if (/germany|lowlands|baltic|alps/.test(land)) { if (big && m === 'romanesque') twins(); else if (b.rank > 0.72 && g < 0.34) twins(); else west(); }
       else if (/america|oceania|africa|seasia|india|china|japan/.test(land)) { if ((arch || b.rank > 0.5) && wide > 14) (g < 0.4 ? twins : g < 0.75 ? west : one)(); else (g < 0.6 ? west : g < 0.9 ? one : () => {})(); }
-      else (g < 0.7 ? west : one)(); }
+      else (g < 0.7 ? west : one)();
+      if (!towers.length && count === undefined && capOf(site)) (/italy|iberia|latin|balkans/.test(land) ? twins : one)(); } // (its photograph shows how its towers end: so it has some)
   }
   // an arm that is a tower's own foot is no arm
   if (arm && towers.some((t) => t.told && t.kind === 'side' && t.s > arm!.s0 - 1 && t.s < arm!.s1 + 1 && Math.abs(t.t) > half * 0.9) && !S.high) { if (choir) choir = { ...choir, s0: Math.min(choir.s0, arm.s0) === arm.s0 ? choir.s0 : choir.s0 }; arm = null; }
   // how high: each kind so many times its width, but always well over the roof it stands by; a told tip counts for the highest
-  const ridge = high + rise, spired = !flat && (/france|germany|baltic|alps|lowlands|america|oceania|england|seasia|india|china|africa/.test(land));
-  towers.forEach((t) => { const wd = 2 * t.r, need = ridge + wd * (t.kind === 'cross' ? 0.75 : 0.62), usual = wd * (t.kind === 'cross' ? 0 : m === 'romanesque' ? 3.6 : land === 'italy' ? 5 : m === 'gothic' ? 4.3 : 4); t.shaft = Math.max(need, Math.min(usual, ridge * (t.kind === 'twin' ? 1.32 : t.kind === 'west' ? 1.5 : 1.4))); if (t.kind !== 'cross' && t.kind !== 'west' && t.r < 2.6 && !t.told) t.shaft = Math.max(high + wd, Math.min(t.shaft, ridge * 1.25)); const spire = spired && (land === 'england' ? !(!b.again && luck(41) < 0.72) : luck(41) < (land === 'france' && t.kind === 'twin' && !b.again ? 0.35 : 0.86)); const own = t.top; t.top = t.shaft + (spire ? wd * (m === 'gothic' ? (land === 'baltic' || land === 'germany' || b.again ? 2.4 : 2) : m === 'romanesque' ? 1 : 1.2) : 0);
-    if (t.told && own > ridge * 0.8) { const pointed = t.roof ? !/flat/.test(t.roof) : own > ridge + wd * 2.2 && spire; t.top = own; t.shaft = pointed ? Math.max(high + 1, own - Math.min(wd * 2.2, (own - high) * 0.45)) : own; } });
-  if (tip && towers.length) { const best = Math.max(...towers.map((t) => t.top)); if (Math.abs(best - tip) > 0.5) for (const t of towers) if (t.top > best * 0.93 || towers.length === 1) { const pointed = t.top > t.shaft + 1 || tip > ridge * 1.9, wd = 2 * t.r; t.top = tip; t.shaft = pointed ? clamp(tip - clamp((tip - high) * 0.42, wd * 0.8, wd * 3), high + 0.5, tip) : tip; } }
+  const cap = capOf(site), ridge = high + rise, spired = !flat && (/france|germany|baltic|alps|lowlands|america|oceania|england|seasia|india|china|africa/.test(land));
+  towers.forEach((t) => { const wd = 2 * t.r, need = ridge + wd * (t.kind === 'cross' ? 0.75 : 0.62), usual = wd * (t.kind === 'cross' ? 0 : m === 'romanesque' ? 3.6 : land === 'italy' ? 5 : m === 'gothic' ? 4.3 : 4); t.shaft = Math.max(need, Math.min(usual, ridge * (t.kind === 'twin' ? 1.32 : t.kind === 'west' ? 1.5 : 1.4))); if (t.kind !== 'cross' && t.kind !== 'west' && t.r < 2.6 && !t.told) t.shaft = Math.max(high + wd, Math.min(t.shaft, ridge * 1.25)); const spire = cap ? cap !== 'flat' : spired && (land === 'england' ? !(!b.again && luck(41) < 0.72) : luck(41) < (land === 'france' && t.kind === 'twin' && !b.again ? 0.35 : 0.86)); const own = t.top; t.top = t.shaft + (spire ? wd * (cap === 'dome' ? 1.25 : cap === 'spire' ? 2.2 : m === 'gothic' ? (land === 'baltic' || land === 'germany' || b.again ? 2.4 : 2) : m === 'romanesque' ? 1 : 1.2) : 0);
+    if (t.told && own > ridge * 0.8) { const pointed = cap ? cap !== 'flat' : t.roof ? !/flat/.test(t.roof) : own > ridge + wd * 2.2 && spire; t.top = own; t.shaft = pointed ? Math.max(high + 1, own - Math.min(wd * 2.2, (own - high) * 0.45)) : own; } });
+  if (tip && towers.length) { const best = Math.max(...towers.map((t) => t.top)); if (Math.abs(best - tip) > 0.5) for (const t of towers) if (t.top > best * 0.93 || towers.length === 1) { const pointed = cap ? cap !== 'flat' : t.top > t.shaft + 1 || tip > ridge * 1.9, wd = 2 * t.r; t.top = tip; t.shaft = pointed ? clamp(tip - clamp((tip - high) * 0.42, wd * 0.8, wd * 3), high + 0.5, tip) : tip; } }
   // the nave starts behind a tower that stands before it
   if (porch > 1.5) front = Math.max(front, porch); const nave: Span = { s0: front, s1: naveEnd, n };
   // a tower in the front stands a little before the wall it belongs to

@@ -9,7 +9,7 @@ import { carve, volute } from './carving';
 import { broaches, dome, type Cover, type Drum, type Curve } from './domes';
 import { balustrade, beam, breaks, column, disc, gable, GLASS, pediment, pilaster, portal, Side, storey, top, tower, type Gable, type Stage, type Style, type Top, type What, type Win } from './fronts';
 import { hip as hipped } from './prayer';
-import { plan, underTower, type Plan, type PlanTower } from './plan';
+import { capOf, plan, underTower, type Plan, type PlanTower } from './plan';
 import { area, from, inside, near, read, to, type Shape } from './shape';
 import { BRICK, clamp, Face, look, METAL, mix, PLASTER, shade, SLATE, STONE, TILE, WOOD, type Look, type P2, type P3, type Work } from './work';
 
@@ -18,6 +18,12 @@ const plaster = (c: string): Look => look(PLASTER, c, 5.1), stone = (c: string):
 type Front = 'gesu' | 'temple' | 'giant' | 'gable' | 'plain' | 'bells' | 'tower';
 interface Manners { st: Style; front: Front; gable: Gable; top: Top; crossTop: Top; /** a dome over the crossing, if the church has one */ dome: null | { curve: Curve; sides: number; cover: Cover; drum: Drum['style']; tall: number }; /** windows of nave, aisles; the front's */ nave: Win; aisle: Win; face: Win; strips: boolean; bays: number; portico: boolean; full: number; stages: number }
 
+/** Its photograph knows better how its towers end. */
+function capped(m: Manners, s: Site, b: Brief): Manners {
+  const c = capOf(s), east = /germany|alps|baltic|russia|lowlands/.test(b.land), t = m.top;
+  if (c === 'spire' && !/spire|needle|steeple|cone/.test(t)) return { ...m, top: 'spire' }; if (c === 'flat' && !/flat|pyramid/.test(t)) return { ...m, top: /italy|iberia|latin|balkans/.test(b.land) ? 'pyramid' : 'flat' };
+  return c === 'dome' && !/dome|onion|double|hood|pear|steeple|chapitel/.test(t) ? { ...m, top: east ? 'onion' : 'dome' } : m;
+}
 /** How a land and an age build. Picks of like weight are drawn by the building's own lot. */
 function manners(s: Site, b: Brief, p: Plan): Manners {
   const L = b.luck, y = b.year, land = b.land, cc = b.cc, lot = <T,>(k: number, ...of: [number, T][]): T => { let v = L(k) * of.reduce((q, o) => q + o[0], 0); for (const [n, o] of of) { v -= n; if (v < 0) return o; } return of[of.length - 1][1]; };
@@ -88,14 +94,14 @@ function habits(site: Site, b: Brief, p: Plan): Plan {
   }
   // what the map has only a little higher than the roof is no tower: a dome's lid, a gable, a lantern
   if (p.S.high) p.towers = p.towers.filter((t) => !t.told || t.kind === 'cross' || t.top > tall + t.r * (t.kind === 'west' && land === 'italy' ? 2.4 : 0.7));
-  const pair = p.towers.filter((t) => t.kind === 'twin' && !t.told); if (pair.length === 2 && !two && ((land === 'italy' && site.cc !== 'MT') || (land === 'france' && b.rank < 0.55) || (p.complex && b.rank < 0.7 && land !== 'latin'))) {
+  const pair = p.towers.filter((t) => t.kind === 'twin' && !t.told); if (pair.length === 2 && !two && !capOf(site) && ((land === 'italy' && site.cc !== 'MT') || (land === 'france' && b.rank < 0.55) || (p.complex && b.rank < 0.7 && land !== 'latin'))) {
     p.towers = p.towers.filter((t) => !pair.includes(t)); if (land === 'italy' ? L(72) < 0.7 : L(72) < 0.4) { const r_ = clamp(p.half * 0.2, 1.6, 3.2), at = clamp(p.back - p.n - r_ * 2, p.front + 4, p.back); p.towers.push({ ...pair[0], kind: 'side', s: at, t: (L(73) < 0.5 ? -1 : 1) * (p.half - r_ * 0.9), r: r_, shaft: tall + r_ * 2.6, top: tall + r_ * 3.6 }); }
   }
   return p;
 }
 
 export function baroque(w: Work, site: Site, b: Brief): Done | null {
-  const S = facedRight(site), p = habits(site, b, plan(site, S, b)), f = p.f, m = manners(site, b, p), st = m.st, L = b.luck, face = Math.atan2(-f.az, -f.ax), P = (s: number, t: number): P2 => to(f, s, t), X = (s: number, t: number, y: number): P3 => { const q = P(s, t); return [q[0], y, q[1]]; };
+  const S = facedRight(site), p = habits(site, b, plan(site, S, b)), f = p.f, m = capped(manners(site, b, p), site, b), st = m.st, L = b.luck, face = Math.atan2(-f.az, -f.ax), P = (s: number, t: number): P2 => to(f, s, t), X = (s: number, t: number, y: number): P3 => { const q = P(s, t); return [q[0], y, q[1]]; };
   // a church that is round or many-sided all about: one drum of walls, a skirt of roof, and the dome over the whole
   const ringSize = ((r: readonly P2[]): number => { let e = 0; for (let i = 0; i < r.length; i++) { const a = r[i], c = r[(i + 1) % r.length]; e += Math.hypot(a[0] - c[0], a[1] - c[1]); } return (4 * Math.PI * Math.abs(area(r))) / (e * e || 1); })(p.body), core = p.body.map((q) => from(f, q[0], q[1])), mids = [0, 1].map((k) => (Math.min(...core.map((q) => q[k])) + Math.max(...core.map((q) => q[k]))) / 2), across = [0, 1].map((k) => Math.max(...core.map((q) => q[k])) - Math.min(...core.map((q) => q[k]))), round = ringSize > 0.82 && Math.max(...across) < Math.min(...across) * 1.4 && Math.min(...across) > 7 && p.body.length > 6;
   if (round) { const h = Math.min(...across) / 2; p.aisles = 0; p.arm = null; p.apse = null; p.choir = null; p.n = p.half = h; p.nave.n = h; p.back = Math.max(...core.map((q) => q[0])); if (!p.S.high && !site.height) p.high = clamp(h * 1.05, 5, 22); p.rise = h * 0.16; p.towers = p.towers.filter((t) => t.told && t.kind !== 'cross'); m.dome ??= { curve: 'half', sides: 0, cover: { look: st.helm, kind: st.helmKind === 'seams' ? 'seams' : 'ribs', n: 12, rib: st.rib }, drum: 'pilasters', tall: b.manner === 'classical' ? 0.35 : 0.7 }; if (m.front === 'gesu' || m.front === 'gable') m.front = 'temple'; }
