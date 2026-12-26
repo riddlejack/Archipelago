@@ -15,7 +15,7 @@ for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}
 
 const page = `
 import { find } from '${viewer}src/lineup/run.ts'; import { Draw, metres, SKY, GROUND } from '${viewer}src/lineup/draw.ts';
-import { Finder } from '${viewer}src/lineup/find.ts'; import { reading } from '${viewer}src/lineup/reading.ts'; import { at, lensed, likely } from '${viewer}src/lineup/lens.ts'; import { matrix, rotation, lens, vfov } from '${viewer}src/lineup/camera.ts'; import { lineUp, warmUp, readPhoto } from '${viewer}src/lineup/index.ts';
+import { Finder } from '${viewer}src/lineup/find.ts'; import { beside, under, warm } from '${viewer}src/lineup/net.ts'; import { reading } from '${viewer}src/lineup/reading.ts'; import { at, lensed, likely } from '${viewer}src/lineup/lens.ts'; import { matrix, rotation, lens, vfov } from '${viewer}src/lineup/camera.ts'; import { lineUp, warmUp, readPhoto } from '${viewer}src/lineup/index.ts';
 let seed = 5; const some = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 window.town = (n) => { const houses = [], side = Math.ceil(Math.sqrt(n)), hill = (x, z) => 6 * Math.sin(x / 260) + 5 * Math.cos(z / 310);
   for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) { const x = (i - side / 2) * 34 + 4 * (i % 3), z = (j - side / 2) * 38 + 5 * (j % 4), w = 18 + some() * 9, d = 16 + some() * 11, a = 0.12; if (some() < 0.12) continue; const y = hill(x, z), c = Math.cos(a), s = Math.sin(a), at = (u, v) => [x + u * c - v * s, z + u * s + v * c];
@@ -38,7 +38,11 @@ window.go = async (v, fov, told, net) => { const { photo, depth, kinds, fields }
   const d = new Draw(window.scene, [0, 0]), views = Array.from({ length: 12 }, (_, i) => [v[0] + i * 0.4, v[1], v[2] - i * 0.3, v[3] + i * 0.2, v[4], v[5], lens(photo.h, fov)]), blank = Array.from({ length: 48 }, (_, i) => [v[0] + i * 0.3, v[1] + (i % 3), v[2], v[3] + i * 7, i % 2 ? 89 : -89, 0, lens(photo.h, i % 4 > 1 ? 1 : 20)]), shows = { w: 16, h: 12, map: Float32Array.from({ length: 960 }, () => some() / 3) }, [mine, card] = [false, true].map((on) => { const f = new Finder(d, window.scene, photo, reading(photo, depth, shows), guess, on); return [!!f['judge'] || !on, ...f.looks(views).flat(), ...f.along(views, 2), Math.max(...f.alike(blank))]; });
   // nothing but sky, or one wall close by, is like no photo, however the card rounds
   out.blank = Math.max(mine.pop(), card.pop()); out.sums = card[0] ? Math.max(...mine.map((a, i) => Math.abs(a - card[i]))) : null; d.close();
-  if (net) { t = performance.now(); await warmUp(net); out.warm = (performance.now() - t) / 1000; for (const k of ['first', 'again']) { const c = new ImageData(photo.data.slice(), photo.w, photo.h); c.data[0] = k === 'first' ? 3 : 9; t = performance.now(); const q = await readPhoto(c, net); out[k] = (performance.now() - t) / 1000; out.net = q.near && q.shows && q.lens ? 'yes' : 'no'; } }
+  // each network by itself first, so that a slow or stuck one is told by name
+  const here = net && new URL(net, location.href).href;
+  let stuck = false;
+  if (net) for (const [name, from, w, h] of [['near', here, 28, 28], ['kinds', beside(here), 512, 512], ['lens', under(here), 416, 320]]) { t = performance.now(); const said = await Promise.race([warm(from, w, h).then(() => 'ready', (e) => String(e)), new Promise((f) => setTimeout(() => f('stuck'), 60000))]); if (said !== 'ready') { stuck = true; out.net = 'no'; } console.log(name, said, ((performance.now() - t) / 1000).toFixed(1) + ' s'); }
+  if (net && !stuck) { t = performance.now(); await warmUp(net); out.warm = (performance.now() - t) / 1000; for (const k of ['first', 'again']) { const c = new ImageData(photo.data.slice(), photo.w, photo.h); c.data[0] = k === 'first' ? 3 : 9; t = performance.now(); const q = await readPhoto(c, net); out[k] = (performance.now() - t) / 1000; out.net = q.near && q.shows && q.lens ? 'yes' : 'no'; } }
   return out; };
 window.card = () => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'none'; };
 `;
@@ -48,6 +52,7 @@ if (process.env.NET) { files.set('/near.onnx', readFileSync(process.env.NET)); f
 const server = createServer((q, r) => { const at = q.url.split('?')[0], b = at === '/' ? `<!doctype html><script type="module" src="${first}"></script>` : files.get(at); r.statusCode = b ? 200 : 404; r.setHeader('content-type', at === '/' ? 'text/html' : at.endsWith('js') ? 'text/javascript' : at.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'); r.end(b ?? ''); });
 await new Promise((r) => server.listen(0, r));
 const browser = await (pw[process.env.BROWSER ?? 'chromium']).launch({ executablePath: process.env.CHROME || undefined, args: process.env.BROWSER ? [] : ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(process.platform === 'linux' ? ['--enable-unsafe-swiftshader'] : [])] }), p = await browser.newPage();
+p.on('console', (m) => { if (/^(near|kinds|lens) /.test(m.text())) console.log('  network', m.text()); });
 p.on('pageerror', (e) => console.log('  page:', String(e).slice(0, 300)));
 await p.goto(`http://localhost:${server.address().port}/`); await p.waitForFunction('window.town');
 console.log(await p.evaluate(() => window.card()), '| houses', await p.evaluate((n) => window.town(n), +(process.env.HOUSES ?? 900)));
