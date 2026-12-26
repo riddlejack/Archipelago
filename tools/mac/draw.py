@@ -21,6 +21,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
                                                                 ("way": "film": a picture every half second until one stands there; "pace": when frames came late meanwhile;
                                                                  "globe": the front page instead, its Earth turned, dragged and wheeled down to that spot and out again)
      "kits": ["gb-london"],     the site's own kits for those drafts (kits.find tells which); else one is baked from each spot, which no visitor gets
+     "made": ["eiffel-tower", "bridge"],   the landmarks built by hand that those drafts see (viewer/tools/made.py): places of earth/, all the great bridges
      "tests": ["whereabouts-card.mjs --many 40000"],            tests of ours that need a real card, with no world at all
      "browsers": ["chrome", "webkit"],                          times in these; webkit is Safari's engine
      "size": "1920x1080", "samples": 24}
