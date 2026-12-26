@@ -1140,7 +1140,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         meant = f.props.get("subtype") == "religious" and f.geom.distance(Point(0, 0)) < (200 if f.geom.area > 4000 else 90 if f.geom.area > 1500 else 0)  # whoever gives a spot in the square of a great cathedral came for it, and its square is small (Strasbourg)
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else []), *(_about(w, f.geom, h) if meant else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
-            if d < half + (3 if light else .3 if meant else .42 if asked else .7) * h or d > (max(28 * h, 300) if light else 6 * h + 2 * half) or not f.geom.disjoint(Point(x, z)):
+            # (the square before a hall with a belfry is seldom as deep as its tower is high: Brussels' was never looked at)
+            if d < half + (3 if light else .3 if meant else .42 if asked else .5 if i in belfries else .7) * h or d > (max(28 * h, 300) if light else 6 * h + 2 * half) or not f.geom.disjoint(Point(x, z)):
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
             deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)

@@ -220,7 +220,8 @@ def asked(a, out: Path, frame) -> None:
         pid.write_text(str(p.pid))
     place.patience(out, a.wait, lambda: not done() and look.at_work(pid))
     if done():
-        return print((out / "see.said").read_text())
+        n = place.round_(out, "see", mark)
+        return print((out / "see.said").read_text() + ("" if n < 2 else f"\nRound {n} of finished pictures. " + ("One more is what most places need." if n == 2 else "Most places gain nothing that a visitor notices after the third: put right what is left in one go, and then `place try`.")))
     said = [s for s in log.read_text(encoding="utf-8").splitlines() if s and not s.startswith(("##", "["))]
     if not look.at_work(pid):
         sys.exit("\n".join(["it came to nothing:", *said[-12:]]))

@@ -261,14 +261,14 @@ export class Layout {
         if (unit && us && !under && there !== 1 && o.ww > 0.74 && r < (front ? 0.13 : 0.2)) {
           const c = mix(CASING, [0.42, 0.40, 0.34], this.r(i + 40, k));
           this.put('windowUnit', u, y + 0.03, -0.04 - (under ? 0 : back0), Math.min(o.ww - 0.06, 1.15), 1, 1, c, SKIN.plain, 80);
-        } else if (warm && !facet && !under && back0 < 0.12 && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
+        } else if (warm && !facet && !under && w.storey < 4.4 /* (nobody hangs one on a palace or a town hall) */ && back0 < 0.12 && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
           // hung beside the window where there is wall enough, or under it
           const side = (w.bw - o.ww) / 2, spot = Math.min(u + o.ww / 2 + side - 0.02, w.L - 0.52), beside = side > 0.62 && !f.shutters && !there && spot > u + o.ww / 2 + 0.44; // (none past the corner)
           if (beside) this.put('fanUnit', spot, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
           else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
         }
         // or a line under the sill, out on two arms, with the day's washing
-        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && w.floors < 11 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) && this.free(u - o.ww, u + o.ww, 0.5)) {
+        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && w.floors < 11 && w.storey < 4.4 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) * (this.south ? 2 : 1) && this.free(u - o.ww, u + o.ww, 0.5)) {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
@@ -852,10 +852,12 @@ export class Layout {
     const i = Math.round(a * 10);
     if (this.r(110 + i, k) < 0.22) this.pot(a + 0.3, y + 0.01, deep - 0.42);
     if (this.r(120 + i, k) < 0.14) this.put('box', b - 0.45, y, 0.05, 0.55, 0.8, 0.35, pick([[0.45, 0.43, 0.38], [0.06, 0.09, 0.14], [0.16, 0.09, 0.05]], this.r(121 + i, k)), SKIN.plain, 70);
-    if (WASHING.has(this.cc) && this.r(130 + i, k) < 0.2) this.washing(a + 0.1, b - 0.1, y + 1.0, deep + 0.16, i + k);
+    if (WASHING.has(this.cc) && this.r(130 + i, k) < (this.south ? 0.38 : 0.2)) this.washing(a + 0.1, b - 0.1, y + 1.0, deep + 0.16, i + k);
     else if (FLOWERS.has(this.cc) && this.r(140 + i, k) < 0.4) this.planter((a + b) / 2, y + 0.72, deep + 0.02, Math.min(1.6, b - a));
   }
 
+  /** Naples, Bari and Palermo dry their linen over the street */
+  private get south(): boolean { return this.cc === 'IT' && this.doc.anchor.lat < 41.6 && !!this.doc.old; }
   private washing(a: number, b: number, y: number, out: number, seed: number): void {
     const n = Math.min(7, Math.floor((b - a) / 0.55));
     if (n < 2) return;
