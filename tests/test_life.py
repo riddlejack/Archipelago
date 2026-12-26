@@ -197,7 +197,7 @@ VIEWER = Path(__file__).resolve().parent.parent / "viewer"
 CLOSE = """
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import zlib from 'node:zlib';
 const [viewer, dir] = process.argv.slice(2);
-const none = { name: 'none', setup(b) { b.onResolve({ filter: /^\\.\\/(load|ask)$/ }, (a) => ({ path: a.path, namespace: 'none' })); b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({ contents: 'export const packed = {}; export const ask = async (n, f) => f(new Response(globalThis.READ(n)));' })); } };
+const none = { name: 'none', setup(b) { b.onResolve({ filter: /^\\.\\/(load|ask)$/ }, (a) => ({ path: a.path, namespace: 'none' })); b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({ contents: 'export const packed = {}; export const blob = (r) => r.blob(); export const ask = async (n, f) => f(new Response(globalThis.READ(n)));' })); } };
 await createRequire(viewer + '/package.json')('esbuild').build({ stdin: { contents: "export { NEARBY, POINT, dressClose, loadSkin } from './life-near'; export { PLAIN, growBeast } from './life-shape';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/n.mjs', plugins: [none] });
 globalThis.self = globalThis; globalThis.READ = (n) => fs.readFileSync(viewer + '/public/' + n);
 const { NEARBY, POINT, PLAIN, dressClose, loadSkin, growBeast } = await import(dir + '/n.mjs'), out = {};
