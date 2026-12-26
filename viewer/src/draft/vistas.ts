@@ -85,6 +85,12 @@ function clearest(plot: Plot, on: Grounds, wet: Uint8Array | null | undefined, t
     }
     return sum / 5;
   };
+  // (and nobody stands in the water: where a quay of the map lies a few steps from the world's, it is the nearest dry spot. The Rialto opened from the floor of the Grand Canal)
+  const dry = (x: number, z: number): boolean => { for (const [a, b] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) if (Math.max(Math.abs(x + a), Math.abs(z + b)) > 510 || (wide && wet![at(x + a, z + b, wide)] === 1)) return false; return !roof(x, z); };
+  if (wide && Math.max(Math.abs(v.x), Math.abs(v.z)) < 500 && wet![at(v.x, v.z, wide)] === 1) {
+    let best: [number, number] | null = null; for (let r = 1; r < 40 && !best; r += 1) for (let i = 0; i < 24 && !best; i++) { const a = ((v.yaw + 180 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 15) / D), x = v.x + Math.sin(a) * r, z = v.z - Math.cos(a) * r; if (dry(x, z)) best = [x, z]; }
+    if (best) v = { ...v, x: best[0], z: best[1] };
+  }
   const own = over(v.x, v.z);
   let best = { x: v.x, z: v.z }, least = own - 3;
   if (own > 3) for (let r = 4; r <= 48; r += 4) for (let k = 0, m = Math.round(r * 1.6); k < m; k++) {

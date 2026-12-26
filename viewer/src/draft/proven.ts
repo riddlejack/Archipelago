@@ -108,6 +108,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [48.63150, -1.50850, 337, 4], // The causeway to Mont-Saint-Michel (chosen by eye)
   [55.99035, -3.39500, 20, 3], // South Queensferry to Forth Bridge (chosen by eye)
   [45.43750, 12.33500, 51, 3], // Riva del Vin to Rialto Bridge (chosen by eye)
+  [45.43431, 12.33881, 71, 9, 62], // Piazza San Marco to the basilica (chosen by eye): the Rialto's view won here from 480 m away, and stood under water
   [43.76895, 11.25150, 130, 2], // Lungarno Acciaiuoli to Ponte Vecchio (chosen by eye)
   [44.08550, 3.04000, 246, 5], // The Tarn valley to Millau Viaduct (chosen by eye)
   [34.00700, -118.49300, 287, 2], // The beach to Santa Monica Pier (chosen by eye)
