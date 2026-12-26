@@ -13,6 +13,7 @@ import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, type Hint } from './hills';
 import { vouched } from './proof';
+import { UP } from './tops';
 import { Plan } from './plan';
 import { prune } from './leaves';
 import { cardless, Sheet, type Look } from './sheet';
@@ -347,7 +348,7 @@ export class Reveal {
       this.seeking = 'done';
       this.loose = f.sure === 'yes' && f.loose > 25 ? Math.round(f.loose / 10) * 10 : 0;
       this.unsure = f.sure === 'no';
-      const [ox, oz] = this.unsure ? this.outside(x, z) : [x, z];
+      const [ox, oz] = this.unsure && f.eye < UP ? this.outside(x, z) : [x, z]; // (somebody at a window stands in a house, and that one ends under their feet)
       await this.found({ x: ox, z: oz, y: this.ground(ox, oz) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, this.unsure ? 'maybe' : f.sure);
       if (f.sure === 'yes') cool();
       return;
