@@ -88,11 +88,11 @@ export function tops(picture: HTMLImageElement, line: Float32Array, c: Camera, b
   return told(found, b, place);
 }
 /** New roofs as the makers of paper and copy take them. */
-export function told(found: Map<number, number>, b: Houses, place: (x: number, z: number) => { lat: number; lon: number }): Top[] {
+export function told(found: Map<number, number>, b: Houses, place: (x: number, z: number) => { lat: number; lon: number }, moved?: Map<number, [number, number]>): Top[] {
   return [...found].map(([i, y]) => {
     const ring = b.ring.subarray(2 * b.start[i], 2 * b.start[i + 1]);
     let area = 0;
     for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) area += (ring[j] * ring[k + 1] - ring[k] * ring[j + 1]) / 2;
-    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i] };
+    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
   });
 }

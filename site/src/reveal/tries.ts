@@ -57,8 +57,18 @@ async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, be
   const [first, ...also] = g.spots, start = { x: first.x, y: height(first.x, first.z) + (high ?? 0), z: first.z };
   if (high) known.high = start;
   const r = await look(picture, known, { ...first, also, bearing: bearing ?? g.bearing, bearingError: bearing === null && g.bearing !== null ? Math.max(15, g.within) : undefined, vfov: lens, eye: high ?? undefined }, signal, () => undefined), { position: [x, y, z], yaw, pitch, roll, vfov } = r.pose, deck = (span as ((x: number, z: number) => number) | null)?.(x, z) ?? NaN;
-  const frame = new Frame(g.lat, g.lon), place = (x: number, z: number): { lat: number; lon: number } => { const [lat, lon] = frame.spot(x, z); return { lat, lon }; }, { lat, lon } = place(x, z), own = high && houses ? told(under(houses, [start, { x, y, z }]), houses, place) : [], line = r.sure === 'yes' && houses ? await reads(picture, signal) : null;
-  return { lat, lon, own, tops: [...own, ...(line ? tops(picture, line, camera(r.pose), houses!, place) : [])], error: Math.max(15, r.loose), bearing: ((yaw % 360) + 360) % 360, pitch, roll, vfov, eye: y - (deck === deck ? deck : height(x, z)), loose: r.loose, sure: r.sure, score: r.match + r.shape, match: r.match, agree: r.agree };
+  const frame = new Frame(g.lat, g.lon), place = (x: number, z: number): { lat: number; lon: number } => { const [lat, lon] = frame.spot(x, z); return { lat, lon }; }, { lat, lon } = place(x, z), own = high && houses ? told(under(houses, [start, { x, y, z }]), houses, place) : [], bent = r.sure === 'no' ? [] : shown(known, r.houses, place), line = r.sure === 'yes' && houses ? await reads(picture, signal) : null;
+  return { lat, lon, own, tops: [...own, ...(bent.length ? bent.filter((t) => !own.some((o) => Math.hypot(o.lat - t.lat, o.lon - t.lon) < 1e-6)) : line ? tops(picture, line, camera(r.pose), houses!, place) : [])], error: Math.max(15, r.loose), bearing: ((yaw % 360) + 360) % 360, pitch, roll, vfov, eye: y - (deck === deck ? deck : height(x, z)), loose: r.loose, sure: r.sure, score: r.match + r.shape, match: r.match, agree: r.agree };
+}
+
+/** The houses as the finder bent them to the photo: maps are a meter off here and there, and roofs more. */
+function shown(known: Known, all: { part: number; x: number; z: number; roof: number }[], place: (x: number, z: number) => { lat: number; lon: number }): Top[] {
+  const houses = known.scene.houses ?? [];
+  return all.flatMap(({ part, x, z, roof }) => {
+    const h = houses[part];
+    if (!h) return [];
+    return told(new Map([[0, h.roof + roof]]), { ring: Float32Array.from(h.ring), start: Uint32Array.of(0, h.ring.length / 2), foot: Float32Array.of(h.foot), roof: Float32Array.of(h.roof) }, place, Math.hypot(x, z) > 0.1 ? new Map([[0, [x, z]]]) : undefined);
+  });
 }
 
 /** By so much a later place has to fit better than the likeliest: whoever named them is right with the first far more often than with the rest. */

@@ -10,7 +10,7 @@ import type { Paper } from './paper';
 import { release } from './plot';
 
 /** How high a house stands over its foot, meters, as a photo of it shows: told by the first corner of its outline and the ground it covers. */
-export interface Top { lat: number; lon: number; area: number; high: number }
+export interface Top { lat: number; lon: number; area: number; high: number; /** and so many meters farther east and south than the map has it */ move?: [number, number] }
 export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over piece by piece, each as soon as it is there */ lies?: boolean; /** whether to hand over a paper model of it as well, long before it is there */ paper?: boolean; /** heights that were read off a photo */ tops?: Top[] };
 export type Word = { step: Step } | { kit: Common } | { lies: Omit<Made, 'took'> } | { piece: Omit<Made, 'took'> } | { paper: Paper } | { made: Made } | { error: string };
 /** Before a place is chosen: have at hand what every draft asks first, and with a spot, what one of that spot does. */
