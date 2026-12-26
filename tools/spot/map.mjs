@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// WHERE EXACTLY DID THE PHOTOGRAPHER STAND? A plain map of one place to hold a photo against: houses with their heights, streets, water, woods, shops and
-// churches by name, and a grid to read latitude and longitude off. For agents: whoever knows the town from a look at the photo finds the corner on this.
+// WHERE EXACTLY DID THE PHOTOGRAPHER STAND? A plain map of one place to hold a photo against: houses with their heights, streets, water, woods, height lines,
+// shops and churches by name, and a grid to read latitude and longitude off. For agents: whoever knows the town from a look at the photo finds the corner on this.
 //
 //   node tools/spot/map.mjs --at 47.5626,13.6493 --km 0.5 [--mark 47.5631,13.6488,210,65]... [--out map.png]
 //
@@ -8,13 +8,14 @@
 //   --mark    a spot you have in mind; with the bearing it looks (degrees clockwise from north) and how wide it sees (degrees) it is drawn as a cone.
 //             What stands inside the cone must be what the photo shows, in the same order from left to right
 //
-// Prints what is named there with its place, nearest first. The map is OpenStreetMap's (openstreetmap.org/copyright), its tiles OpenFreeMap's; nothing of the photo
+// Prints what is named there with its place, nearest first. The map is OpenStreetMap's (openstreetmap.org/copyright), its tiles OpenFreeMap's, the heights Mapzen's open ones; nothing of the photo
 // is sent anywhere. Needs Chrome.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { chrome } from './chrome.mjs';
 
 const me = fileURLToPath(import.meta.url), argv = process.argv.slice(2), marks = [], flags = {};
@@ -61,6 +62,27 @@ const { tiles: [url] } = await (await get('https://tiles.openfreemap.org/planet'
 for (let ty = Math.floor(y0 * n); ty <= Math.floor((y0 + 2 * half) * n); ty++) for (let tx = Math.floor(x0 * n); tx <= Math.floor((x0 + 2 * half) * n); tx++) jobs.push((async () => {
   const r = await get(url.replace('{z}', z).replace('{x}', ((tx % n) + n) % n).replace('{y}', ty)); return r && { tx, ty, layers: tile(new Uint8Array(await r.arrayBuffer())) };
 })());
+/** One tile of heights (a PNG of plain colours), as metres above the sea, 256 by 256. */
+function heights(b) {
+  const parts = []; let p = 8, c = 3;
+  while (p < b.length) { const n = b.readUInt32BE(p), type = b.toString('latin1', p + 4, p + 8); if (type === 'IHDR') c = b[p + 17] === 6 ? 4 : 3; if (type === 'IDAT') parts.push(b.subarray(p + 8, p + 8 + n)); p += 12 + n; }
+  const raw = inflateSync(Buffer.concat(parts)), w = 256 * c, px = Buffer.alloc(w * 256), up = new Float32Array(65536);
+  for (let y = 0; y < 256; y++) { const f = raw[y * (w + 1)]; for (let x = 0; x < w; x++) {
+    const i = y * w + x, a = x >= c ? px[i - c] : 0, u = y ? px[i - w] : 0, d = x >= c && y ? px[i - w - c] : 0, q = a + u - d, [qa, qu, qd] = [Math.abs(q - a), Math.abs(q - u), Math.abs(q - d)];
+    px[i] = raw[y * (w + 1) + 1 + x] + (f === 1 ? a : f === 2 ? u : f === 3 ? (a + u) >> 1 : f === 4 ? (qa <= qu && qa <= qd ? a : qu <= qd ? u : d) : 0);
+  } }
+  for (let i = 0; i < 65536; i++) up[i] = px[i * c] * 256 + px[i * c + 1] + px[i * c + 2] / 256 - 32768;
+  return up;
+}
+const hz = Math.min(15, Math.max(9, Math.round(Math.log2(600 / (2 * half * 256))))), hn = 2 ** hz, land = new Map();
+for (let ty = Math.floor(y0 * hn); ty <= Math.floor((y0 + 2 * half) * hn); ty++) for (let tx = Math.floor(x0 * hn); tx <= Math.floor((x0 + 2 * half) * hn); tx++) jobs.push((async () => {
+  const r = await get(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${hz}/${((tx % hn) + hn) % hn}/${ty}.png`); if (r) land.set(`${tx},${ty}`, heights(Buffer.from(await r.arrayBuffer()))); return null;
+})());
+/** metres above the sea at a place of the map, in its pixels; NaN where nothing is known */
+const upAt = (x, y) => {
+  const u = (x0 + x / scale) * hn * 256 - 0.5, v = (y0 + y / scale) * hn * 256 - 0.5, i = Math.floor(u), j = Math.floor(v), one = (a, b) => land.get(`${a >> 8},${b >> 8}`)?.[(b & 255) * 256 + (a & 255)] ?? NaN, s = u - i, t = v - j;
+  return (one(i, j) * (1 - s) + one(i + 1, j) * s) * (1 - t) + (one(i, j + 1) * (1 - s) + one(i + 1, j + 1) * s) * t;
+};
 const all = {}, seen = new Set();
 for (const t of (await Promise.all(jobs)).filter(Boolean)) for (const [name, fs] of Object.entries(t.layers)) for (const f of fs) {
   const parts = f.parts.map((p) => p.map(([u, v]) => [((t.tx + u) / n - x0) * scale, ((t.ty + v) / n - y0) * scale]));
@@ -75,6 +97,20 @@ const LAND = { wood: '#b9d3a4', grass: '#dbe9c6', farmland: '#f3ecd2', sand: '#f
 area('landcover', (t) => LAND[t.class] ?? '#e3ead6');
 area('landuse', (t) => ({ cemetery: '#c8d6bd', pitch: '#b5dcae', stadium: '#b5dcae', railway: '#e2dde3' })[t.class] ?? 'none');
 area('water', '#a6cbe8'); line('waterway', '#7fb2dc', (t) => Math.max(1.5, ({ river: 9, canal: 7 })[t.class] * px || 2.5 * px));
+// height lines, eight to twenty of them, every fifth thicker and named
+{
+  const N = 150, d = SIZE / N, up = Float32Array.from({ length: (N + 1) ** 2 }, (_, i) => upAt((i % (N + 1)) * d, Math.floor(i / (N + 1)) * d)), known = up.filter((v) => v === v), low = known.reduce((a, v) => Math.min(a, v), Infinity), high = known.reduce((a, v) => Math.max(a, v), -Infinity);
+  const every = [2, 5, 10, 20, 50, 100, 200].find((e) => (high - low) / e <= 20) ?? 250;
+  if (high - low > 4) for (let h = Math.max(every, Math.ceil(low / every) * every), k = Math.round(h / every); h < high; h += every, k++) {
+    let path = '', count = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => ({ x: a * d, y: b * d, v: up[b * (N + 1) + a] - h })), cut = [];
+      for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; if (a.v < 0 !== b.v < 0) { const t = a.v / (a.v - b.v); cut.push(`${f1(a.x + (b.x - a.x) * t)} ${f1(a.y + (b.y - a.y) * t)}`); } }
+      for (let e = 0; e + 1 < cut.length; e += 2) { path += `M${cut[e]}L${cut[e + 1]}`; if (k % 5 === 0 && count++ % 90 === 30) words.push({ at: cut[e].split(' ').map(Number), text: `${h}`, size: 13, colour: '#96602a', rank: 65 }); }
+    }
+    svg.push(`<path d="${path}" fill="none" stroke="#a8743c" stroke-width="${k % 5 ? 1.1 : 2.2}" opacity=".75"/>`);
+  }
+}
 const WIDE = { motorway: 13, trunk: 12, primary: 10, secondary: 9, tertiary: 8, minor: 6.5, service: 4, track: 3, path: 2, pier: 3 }, wide = (t) => Math.max(({ motorway: 5, trunk: 4.5, primary: 4, secondary: 3.5, tertiary: 3, minor: 2 })[t.class] ?? 1.2, (WIDE[t.class] ?? 3) * px), road = (t) => t.class in WIDE && t.brunnel !== 'tunnel';
 area('transportation', '#ece4da');
 line('transportation', '#8d8578', (t) => wide(t) + 2, (t) => road(t) && !['path', 'track'].includes(t.class)); line('transportation', '#fffdf7', wide, (t) => road(t) && !['path', 'track'].includes(t.class));
@@ -126,4 +162,5 @@ const got = spawnSync(chrome() ?? stop('no Chrome was found; set CHROME to where
 rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 if (got.error || !existsSync(out)) stop('the map could not be drawn');
 console.log(`${out}: ${km * 2} km across, north up, middle ${lat}, ${lon}`);
+for (const [i, [a, o]] of marks.entries()) { const h = upAt((mx(o) - x0) * scale, (my(a) - y0) * scale); if (h === h) console.log(`mark ${i + 1}: the ground there is ${Math.round(h)} m above the sea`); }
 for (const p of named.sort((a, b) => a.dist - b.dist).slice(0, +(flags.names ?? 60))) console.log(`${p.line}  (${p.dist < 1000 ? `${Math.round(p.dist)} m` : `${(p.dist / 1000).toFixed(1)} km`})`);
