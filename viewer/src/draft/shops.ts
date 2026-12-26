@@ -82,7 +82,7 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       // they are; the others are no shops, but the house's own door and a barred window. Krakow had one museum over twenty meters and an empty board beside it)
       let word = !s?.name && !s?.t && roll(f.seed, 60 + q) < (!known ? (plot.old ? 0.72 : 0.96) : row ? 0.42 : 0) ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
       for (let j = 1; word && j < 6 && (word.name === last || held(word.t)); j++) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + j * 1009 + q * 7 + k));
-      const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t ?? (!name && plot.old && e.L > 5 ? NO_SHOP : undefined), pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
+      const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t ?? (!name && plot.old && e.L > 5 && !/^guild/.test(f.h.kit.family) /* (behind a guild's front on the square there is a café or a shop, never a blank wall) */ ? NO_SHOP : undefined), pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
       last = name ?? '';
       if (!s?.name && name && t) keep(t, x, z);
       out.push({ ...(s?.name ? { known: true } : {}), n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });

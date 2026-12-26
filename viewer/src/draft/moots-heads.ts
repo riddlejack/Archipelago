@@ -145,10 +145,11 @@ function giant(M: Mesh, x: number, z: number, y: number, dx: number, dz: number,
 }
 
 /** Marble, copper and white plaster on a hall or its tower, which stand in a record of their own: gives the colors of it (wall, trim, sheet), or nothing if there is none. */
-export function pale(M: Mesh, h: House, top: number, hall: Hall | undefined, bells: Bells | undefined, is: Head | undefined, tip: number): { wall: readonly number[]; trim: readonly number[]; sheet?: readonly number[]; brick?: boolean } | null {
+export function pale(M: Mesh, h: House, top: number, hall: Hall | undefined, bells: Bells | undefined, is: Head | undefined, tip: number, /** once more, for the clock of a tower whose head is of brick */ clock = false): { wall: readonly number[]; trim: readonly number[]; sheet?: readonly number[]; brick?: boolean } | null {
   const p = h.rings[0], WHITE = [0.68, 0.65, 0.57], STONE = [0.6, 0.555, 0.46];
+  if (clock && is !== 'lantern') return null;
   if (is === 'siena') { headed(M, h, is, top, tip); if (bells?.dial) { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); } return { wall: STONE, trim: WHITE }; }
-  if (is === 'lantern') { headed(M, h, is, top, tip); return { wall: [0.36, 0.225, 0.155], trim: [0.5, 0.44, 0.35], sheet: [0.2, 0.36, 0.29], brick: true }; }
+  if (is === 'lantern' && !clock) { headed(M, h, is, top, tip); return { wall: [0.36, 0.225, 0.155], trim: [0.5, 0.44, 0.35], sheet: [0.2, 0.36, 0.29], brick: true }; }
   if (bells?.dial && h.fort?.is === 'tower') { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); return { wall: WHITE, trim: STONE }; }
   const sun = h.fort?.block ? hall?.block?.sun : undefined;
   if (sun) { const S = toward(M, p, sun[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + sun[0], sun[1], true); return { wall: WHITE, trim: STONE }; }

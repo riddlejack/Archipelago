@@ -130,9 +130,10 @@ export class Horizon {
     const m = Math.floor((mid + this.half) * per);
     if (m >= 0 && m < RAYS && this.high[s + m] <= slope) return false;
     let a0 = Infinity, a1 = -Infinity;
-    for (const x of [x0, x1]) for (const z of [z0, z1]) {
-      const a = mid + turn(Math.atan2(x - this.x, z - this.z) - this.yaw - mid);
-      a0 = Math.min(a0, a); a1 = Math.max(a1, a);
+    for (let k = 0; k < 4; k++) {
+      const a = mid + turn(Math.atan2((k & 1 ? x1 : x0) - this.x, (k & 2 ? z1 : z0) - this.z) - this.yaw - mid);
+      if (a < a0) a0 = a;
+      if (a > a1) a1 = a;
     }
     const r0 = Math.max(0, Math.floor((a0 + this.half) * per)), r1 = Math.min(RAYS - 1, Math.ceil((a1 + this.half) * per));
     if (r0 > r1) return false;
