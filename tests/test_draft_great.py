@@ -67,6 +67,44 @@ def test_what_a_photograph_tells():
     assert "roofless" in got["ruin"] and got["whole"][1] > 0 and got["open"][1] == 0 and got["open"][0] > 5 and not got["nan"]
 
 
+SKY = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
+buildSync({ stdin: { contents: "export * from './draft/great/reading'; export { skyline, another } from './draft/great/facts'; export { belts } from './draft/great/skyline';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+const { readings, LENGTH, skyline, another, belts } = await import(dir + '/m.mjs');
+// a painted photograph: blue sky, ground, and what stands on it, each a color by place or nothing
+const W = 240, H = 320, paint = (thing) => { const p = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = thing(x, y) ?? (y > 280 ? [90, 110, 60] : [110, 160, 215]); p.set([...c, 255], (y * W + x) * 4); } return p; };
+const stone = [190, 175, 150], slate = [70, 74, 82], tower = (mid, half, tip, foot) => (x, y) => { const d = Math.abs(x - mid); return y > foot && y < 285 && d <= half ? stone : y > tip && y <= foot && d <= (half * (y - tip)) / (foot - tip) ? slate : null; };
+const nave = (x, y) => (x > 60 && x < 210 && y > 200 && y < 285 ? stone : null), all = (...f) => (x, y) => { for (const g of f) { const c = g(x, y); if (c) return c; } return null; };
+const one = skyline(paint(all(tower(90, 15, 20, 90), nave)), W, H), two = skyline(paint(all(tower(80, 14, 40, 90), tower(190, 14, 40, 90), nave)), W, H), none = skyline(paint(nave), W, H);
+const band = (y) => (Math.floor((y - 60) / 45) % 2 ? [185, 40, 35] : [235, 235, 232]), light = skyline(paint((x, y) => (Math.abs(x - 120) <= 14 && y > 40 && y < 285 ? (y < 60 ? [150, 30, 30] : band(y)) : null)), W, H);
+const site = (known) => ({ id: 'x', name: 'X', lat: 50, lon: 5, cc: 'BE', kind: 'church', rings: [Float64Array.from([0, -9, 44, -9, 44, 9, 0, 9])], pieces: [], height: 0, floors: 0, roof: '', rise: 0, known: { kind: 'church', styles: ['Gothic'], ...known }, round: [], ways: [] });
+// tables that know one thing only: the seventh number means white walls, the eighth red ones, the ninth one tower
+const table = new Float32Array(LENGTH), T = LENGTH - 5 * 513, eye = (...on) => { const e = new Float32Array(512); for (const i of on) e[i] = 1; return { e, table }; };
+table[2] = 1; table[T + 7] = 9; table[T + 3 * 512 + 8] = 9; const towers = 5 * 513 + 2 * 513; table[towers + 512 + 9] = 9;
+// an article's other pictures: only open ones, named after the building, from outside
+const file = (t, mime = 'image/jpeg', imagerepository = 'shared') => ({ title: `File:${t}`, imagerepository, imageinfo: [{ thumburl: `https://x/330px-${t.replace(/ /g, '_')}`, mime }] });
+const other = another([file('Sandys Row interior.jpg'), file('Sandys Row Synagogue.jpg'), file('Sandys Row door.jpg'), file('Sandys Row.svg', 'image/svg+xml'), file('Bevis Marks.jpg'), file('Sandys Row street.jpg', 'image/jpeg', 'local'), file('Sandys from the west.jpg')], ['sandys', 'synagogue'], 'https://x/330px-Sandys_Row_door.jpg').map((p) => p.title);
+console.log(JSON.stringify({ other, one, two, none, belts: light && belts(light), white: readings(site({ wall: '#a8a7a2' }), eye(2, 7)), red: readings(site({ wall: '#8d8478' }), eye(2, 8)), kept: readings(site({ wall: '#a86a40' }), eye(2, 8)), told: readings(site({ wall: '#8d8478', stuff: 'sandstone' }), eye(2, 8)), seen: readings(site(), eye(2, 9)).towers }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_a_tower_measured_against_the_sky():
+    got = json.loads(subprocess.run(["node", "--input-type=module", "-e", SKY, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout.splitlines()[-1])
+    one, two = got["one"], got["two"]
+    # painted 180 rows free over a shaft 31 wide, 70 of them spire
+    assert one["many"] == 1 and one["sure"] > 0.7 and abs(one["free"] - 180 / 31) < 0.6 and 1.4 < one["cap"] < 2.6
+    assert two["many"] == 2 and two["free"] < one["free"]
+    assert got["none"] is None or got["none"]["sure"] < 0.7
+    assert got["belts"] and [b["tone"] for b in got["belts"]][:3] in (["white", "red", "white"], ["red", "white", "red"])
+    assert got["white"]["wall"] != "#a8a7a2" and got["red"]["stuff"] == "red brick" and "stuff" not in got["told"] and "stuff" not in got["kept"]  # (what is told, or plainly measured, stays)
+    assert abs(two["apart"] - 110 / 29) < 0.4 and "apart" not in one
+    assert got["other"] == ["File:Sandys Row Synagogue.jpg", "File:Sandys from the west.jpg"]
+    assert got["seen"] == 1  # (a tower the eye is sure of is told to the builder)
+
+
 def test_the_catalogue_s_squares(tmp_path):
     rows = {"Q1": dict(id="Q1", kind="church", name="A", lat=47.995, lon=2.5, cc="FR", styles=["Gothic architecture"], year="1240", height=None), "Q2": dict(id="Q2", kind="lighthouse", name="B", lat=-0.5, lon=-0.5, cc="", styles=[], year=None, height="31.04")}
     (tmp_path / "wd.json").write_text(json.dumps(rows), encoding="utf-8")
@@ -75,3 +113,21 @@ def test_the_catalogue_s_squares(tmp_path):
     assert read("index.json") == ["N47E002", "N48E002", "S01W001"]  # (one near the edge of its square is in both)
     assert read("N47E002.json") == read("N48E002.json") == [["Q1", 47.995, 2.5, "church", "A", ["Gothic"], 1240]]
     assert read("S01W001.json") == [["Q2", -0.5, -0.5, "lighthouse", "B", [], 0, 31.0]]
+
+
+RIDGE = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
+buildSync({ entryPoints: [viewer + '/src/draft/houses-skeleton.ts'], bundle: true, platform: 'node', format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+const { skeleton } = await import(dir + '/m.mjs');
+// two walls on one side of a wing, a degree and a half out of line, over against a third
+const ring = [-7.6, -15.5, -8.3, 20.8, 2.2, 21.2, 2.6, 4.9, 6.6, 4.9, 6.6, -0.2, 2.6, -0.2, 2.6, -4.3, 13.1, -3.9, 13.4, -15.1], sk = skeleton([ring]), four = skeleton([[-8.04, -15.9, -8.73, 21.22, 2.64, 21.59, 2.99, 4.88, 2.99, -0.21, 2.99, -3.85, 13.51, -3.51, 13.88, -15.55]]); // and three in line over against one
+console.log(JSON.stringify({ faces: sk.faces.length, top: Math.max(...[sk, four].flatMap((s) => s.nodes.filter((_, i) => i % 3 === 2))) }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_a_ridge_between_walls_nearly_in_line_stays_on_the_roof():
+    got = json.loads(subprocess.run(["node", "--input-type=module", "-e", RIDGE, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout.splitlines()[-1])
+    assert got["faces"] == 10 and 5 < got["top"] < 6.5
