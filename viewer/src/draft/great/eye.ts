@@ -19,11 +19,21 @@ function wake(from: string): Promise<{ eye: Eye; table: Float32Array }> {
 }
 /** Whether it is worth the forty megabytes: not for those who save them. */
 export const willing = (): boolean => !(navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection?.saveData && !/2g|3g/.test((navigator as { connection?: { effectiveType?: string } }).connection?.effectiveType ?? '');
+/** A square picture made small the way the pictures were from which the table learned: every canvas has a way of its own, and its answers tip over where two are about as likely. */
+export function shrunk(q: ArrayLike<number>, from: number, to = SIDE): Uint8ClampedArray {
+  const k = from / to, wide = 2 * Math.max(1, k), cubic = (x: number): number => { x = Math.abs(x); return x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((-0.5 * x + 2.5) * x - 4) * x + 2 : 0; };
+  const at = Array.from({ length: to }, (_, i) => { const mid = (i + 0.5) * k, a = Math.max(0, Math.floor(mid - wide + 0.5)), b = Math.min(from, Math.floor(mid + wide + 0.5)), w = Array.from({ length: b - a }, (_, j) => cubic((a + j + 0.5 - mid) / Math.max(1, k))), all = w.reduce((x, y) => x + y, 0); return { a, w: w.map((v) => v / all) }; });
+  const mid = new Uint8ClampedArray(to * from * 3), out = new Uint8ClampedArray(to * to * 3);
+  for (let y = 0; y < from; y++) for (let x = 0; x < to; x++) { const { a, w } = at[x]; for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < w.length; j++) v += w[j] * q[(y * from + a + j) * 4 + c]; mid[(y * to + x) * 3 + c] = v; } }
+  for (let y = 0; y < to; y++) { const { a, w } = at[y]; for (let x = 0; x < to; x++) for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < w.length; j++) v += w[j] * mid[((a + j) * to + x) * 3 + c]; out[(y * to + x) * 3 + c] = v; } }
+  return out;
+}
 /** What it sees in a photograph; null if it can't look. `from` the folder of the net, with its slash. */
 export async function see(i: ImageBitmap, from: string): Promise<Seen | null> {
-  const { eye, table } = await wake(from), c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(SIDE, SIDE) : Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return null;
   // (whole, on gray: a tower must not be cut off)
-  const k = SIDE / Math.max(i.width, i.height); g.fillStyle = '#808080'; g.fillRect(0, 0, SIDE, SIDE); g.imageSmoothingQuality = 'high'; g.drawImage(i, (SIDE - i.width * k) / 2, (SIDE - i.height * k) / 2, i.width * k, i.height * k);
-  const q = g.getImageData(0, 0, SIDE, SIDE).data, n = SIDE * SIDE, px = new Float32Array(3 * n); for (let c = 0; c < 3; c++) for (let j = 0; j < n; j++) px[c * n + j] = (q[j * 4 + c] / 255 - MEAN[c]) / SPREAD[c];
+  const m = Math.min(1000, Math.max(i.width, i.height)), k = m / Math.max(i.width, i.height), wide = Math.round(i.width * k), high = Math.round(i.height * k), { eye, table } = await wake(from);
+  const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(m, m) : Object.assign(document.createElement('canvas'), { width: m, height: m }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return null;
+  g.fillStyle = '#808080'; g.fillRect(0, 0, m, m); g.imageSmoothingQuality = 'high'; g.drawImage(i, (m - wide) >> 1, (m - high) >> 1, wide, high);
+  const q = shrunk(g.getImageData(0, 0, m, m).data, m), n = SIDE * SIDE, px = new Float32Array(3 * n); for (let c = 0; c < 3; c++) for (let j = 0; j < n; j++) px[c * n + j] = (q[j * 3 + c] / 255 - MEAN[c]) / SPREAD[c];
   const e = await eye(px); let l = 0; for (const v of e) l += v * v; l = Math.sqrt(l) || 1; return table.length === LENGTH ? { e: e.map((v) => v / l), table } : null;
 }

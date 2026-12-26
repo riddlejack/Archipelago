@@ -71,8 +71,8 @@ SKY = """
 import { buildSync } from 'esbuild';
 import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
-buildSync({ stdin: { contents: "export * from './draft/great/reading'; export { skyline, another } from './draft/great/facts'; export { belts } from './draft/great/skyline';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
-const { readings, LENGTH, skyline, another, belts } = await import(dir + '/m.mjs');
+buildSync({ stdin: { contents: "export * from './draft/great/reading'; export { shrunk } from './draft/great/eye'; export { skyline, another } from './draft/great/facts'; export { belts } from './draft/great/skyline';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs', logLevel: 'error' });
+const { readings, LENGTH, skyline, another, belts, shrunk } = await import(dir + '/m.mjs');
 // a painted photograph: blue sky, ground, and what stands on it, each a color by place or nothing
 const W = 240, H = 320, paint = (thing) => { const p = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = thing(x, y) ?? (y > 280 ? [90, 110, 60] : [110, 160, 215]); p.set([...c, 255], (y * W + x) * 4); } return p; };
 const stone = [190, 175, 150], slate = [70, 74, 82], tower = (mid, half, tip, foot) => (x, y) => { const d = Math.abs(x - mid); return y > foot && y < 285 && d <= half ? stone : y > tip && y <= foot && d <= (half * (y - tip)) / (foot - tip) ? slate : null; };
@@ -86,7 +86,10 @@ table[2] = 1; table[T + 7] = 9; table[T + 3 * 512 + 8] = 9; const towers = 5 * 5
 // an article's other pictures: only open ones, named after the building, from outside
 const file = (t, mime = 'image/jpeg', imagerepository = 'shared') => ({ title: `File:${t}`, imagerepository, imageinfo: [{ thumburl: `https://x/330px-${t.replace(/ /g, '_')}`, mime }] });
 const other = another([file('Sandys Row interior.jpg'), file('Sandys Row Synagogue.jpg'), file('Sandys Row door.jpg'), file('Sandys Row.svg', 'image/svg+xml'), file('Bevis Marks.jpg'), file('Sandys Row street.jpg', 'image/jpeg', 'local'), file('Sandys from the west.jpg')], ['sandys', 'synagogue'], 'https://x/330px-Sandys_Row_door.jpg').map((p) => p.title);
-console.log(JSON.stringify({ other, one, two, none, belts: light && belts(light), white: readings(site({ wall: '#a8a7a2' }), eye(2, 7)), red: readings(site({ wall: '#8d8478' }), eye(2, 8)), kept: readings(site({ wall: '#a86a40' }), eye(2, 8)), told: readings(site({ wall: '#8d8478', stuff: 'sandstone' }), eye(2, 8)), seen: readings(site(), eye(2, 9)).towers, dome: readings(site(), eye(2, 10)).domes, known: readings(site({ domes: 0 }), eye(2, 10)).domes ?? null }));
+// nine by nine, red on the right, green across: four by four as Pillow's bicubic makes it
+const nine = new Uint8Array(9 * 9 * 4); for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) nine.set([x > 3 ? 200 : 0, y > 1 && y < 5 ? 90 : 0, 0, 255], (y * 9 + x) * 4);
+const four = [...shrunk(nine, 9, 4)];
+console.log(JSON.stringify({ four, other, one, two, none, belts: light && belts(light), white: readings(site({ wall: '#a8a7a2' }), eye(2, 7)), red: readings(site({ wall: '#8d8478' }), eye(2, 8)), kept: readings(site({ wall: '#a86a40' }), eye(2, 8)), told: readings(site({ wall: '#8d8478', stuff: 'sandstone' }), eye(2, 8)), seen: readings(site(), eye(2, 9)).towers, dome: readings(site(), eye(2, 10)).domes, known: readings(site({ domes: 0 }), eye(2, 10)).domes ?? null }));
 """
 
 
@@ -99,6 +102,8 @@ def test_a_tower_measured_against_the_sky():
     assert two["many"] == 2 and two["free"] < one["free"]
     assert got["none"] is None or got["none"]["sure"] < 0.7
     assert got["belts"] and [b["tone"] for b in got["belts"]][:3] in (["white", "red", "white"], ["red", "white", "red"])
+    want = [v for r, g in zip([[0, 45, 204, 200], [0, 45, 204, 200], [0, 45, 204, 200], [0, 45, 204, 200]], [[14, 14, 14, 14], [90, 90, 90, 90], [21, 21, 21, 21], [0, 0, 0, 0]]) for a, b in zip(r, g) for v in (a, b, 0)]
+    assert all(abs(a - b) <= 1 for a, b in zip(got["four"], want))  # (the table was learned from pictures made small by Pillow)
     assert got["dome"] == 1 and got["known"] is None  # (a dome that shows is built, unless its article says there is none)
     assert got["white"]["wall"] != "#a8a7a2" and got["red"]["stuff"] == "red brick" and "stuff" not in got["told"] and "stuff" not in got["kept"]  # (what is told, or plainly measured, stays)
     assert abs(two["apart"] - 110 / 29) < 0.4 and "apart" not in one
