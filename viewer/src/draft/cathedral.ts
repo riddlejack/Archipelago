@@ -7,7 +7,7 @@ import { near } from './helms';
 import type { Edge, House } from './houses-raise';
 
 /** What a piece of it needs to know: from where on each of its walls can be seen, over the roofs of the pieces that stand before it, and which walls are buried altogether. */
-export interface Gothic { /** for each wall, at places evenly along it */ bare: number[][]; pier: boolean; /** its roof is laid with colored tiles in zigzags */ tiled?: boolean }
+export interface Gothic { /** for each wall, at places evenly along it */ bare: number[][]; pier: boolean; /** which wall holds the great rose, and which have the portals */ rose?: number; door?: number; /** its roof is laid with colored tiles in zigzags */ tiled?: boolean }
 
 /** Great churches in one piece, or with flat towers, in countries where the rule does not look for them: latitude, longitude, metres round it. */
 const BODIES: readonly (readonly [number, number, number])[] = [[40.95, -4.1253, 75], [42.5994, -5.5669, 70], [42.3407, -3.7044, 75], [40.9606, -5.6665, 80], [37.386, -5.9926, 90], [39.8572, -4.0237, 85], [39.5675, 2.6483, 75], [41.3839, 2.1764, 65],
@@ -27,6 +27,19 @@ function within(p: number[], x: number, z: number): boolean {
   return on;
 }
 
+/** Finds its west front: which wall in the middle of it has room for a rose, as in France and Spain, and where the portals are. */
+function fronted(mine: House[], roses: boolean): void {
+  const long = (h: House): number => h.area * (h.roof === 'gabled' ? 3 : 1) * (top(h) + h.rise - h.base) ** 1.5, nave = mine.filter((h) => h.gothic && h.area > 250 && h.edges.length >= 4).sort((p, q) => long(q) - long(p))[0]; // (the highest long roof; a transept's is lower or shorter)
+  if (!nave) return;
+  let e = nave.edges[0];
+  for (const o of nave.edges) if (o.L > e.L) e = o;
+  const s = e.dx > 0.25 || (Math.abs(e.dx) <= 0.25 && e.dz < 0) ? -1 : 1, ax = e.dx * s, az = e.dz * s; // (along the nave to the west)
+  const walls = mine.flatMap((h) => (h.gothic ? h.edges.map((o, i) => { const x = o.x + (o.dx * o.L) / 2 - nave.x, z = o.z + (o.dz * o.L) / 2 - nave.z; return { h, i, L: o.L, face: -o.dz * ax + o.dx * az, far: x * ax + z * az, side: -x * az + z * ax, low: Math.min(...h.gothic!.bare[i]), foot: h.hung || Math.min(...h.gothic!.bare[i]) > Math.max(o.ga, o.gb) + 2 ? 0 : 1, top: top(h) }; }) : [])).filter((w) => w.face > 0.9 && w.L > 3.6 && w.far > 10);
+  const best = (list: typeof walls): (typeof walls)[number] | undefined => list.sort((p, q) => q.far + q.L * 0.4 - (p.far + p.L * 0.4))[0];
+  const doors = walls.filter((w) => w.foot), mid = best(doors.filter((w) => Math.abs(w.side) < 5)), eye = best(walls.filter((w) => Math.abs(w.side) < 5 && w.L > 6 && w.top - w.low > 14));
+  if (mid) { mid.h.gothic!.door = mid.i; for (const t of [-1, 1]) { const o = best(doors.filter((w) => w.side * t > 6 && w.side * t < 27 && Math.abs(w.far - mid.far) < 9)); if (o && o.h !== mid.h) o.h.gothic!.door = o.i; } }
+  if (eye && roses) eye.h.gothic!.rose = eye.i;
+}
 /** Does one of its walls run through here? */
 const flush = (h: House, x: number, z: number): boolean => h.edges.some((e) => { const u = (x - e.x) * e.dx + (z - e.z) * e.dz; return u > -0.3 && u < e.L + 0.3 && Math.abs((x - e.x) * e.dz - (z - e.z) * e.dx) < 0.35; });
 
@@ -56,7 +69,7 @@ export function mended(all: House[], some: House[]): void {
 }
 
 /** Which pieces are of a Gothic body. `great` are the great towers. */
-export function gothic(all: House[], great: House[], lat: number, lon: number): void {
+export function gothic(all: House[], great: House[], lat: number, lon: number, roses: boolean, tiles: boolean): void {
   const k = 111195 * Math.cos((lat * Math.PI) / 180), at = (h: House, list: typeof BODIES): boolean => list.some(([a, b, r]) => Math.hypot((b - lon) * k - h.x, (lat - a) * 111195 - h.z) < r);
   const own = all.filter((h) => h.use === 'church' && !h.fort && !h.marble && h.far < 2 && h.rings.length > 0), domed = all.filter((h) => h.use === 'church' && h.far < 2).filter((h) => /^(dome|onion)$/.test(h.roof) && h.area > 60);
   const mine = own.filter((h) => (at(h, BODIES) || (!domed.some((d) => Math.hypot(d.x - h.x, d.z - h.z) < 70) && great.some((t) => t.area > 12 && Math.hypot(t.x - h.x, t.z - h.z) < 105))));
@@ -68,6 +81,9 @@ export function gothic(all: House[], great: House[], lat: number, lon: number): 
       const t = [...great].sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0];
       if (t && t !== h && !h.belfry && (t.facts[3] === 19 || t.facts[3] === 16)) for (const i of [0, 1, 2, 3, 8, 9, 10]) h.facts[i] = t.facts[i];
     }
+    const f = h.facts;
+    if (h.roof === 'flat') { f[4] = 0.2; f[5] = 0.198; f[6] = 0.195; f[7] = 14; } // (lead or stone flags, never red tiles)
+    else if (!tiles && f[4] > 1.45 * f[6]) { f[4] = 0.105; f[5] = 0.112; f[6] = 0.122; f[7] = 21; } // (north of the Alps a cathedral's roof is of lead, copper or slate, whatever the houses round it have)
     if (h.belfry || h.open) continue;
     h.dome = ''; // (its towers are on the map)
     const y1 = top(h);
@@ -86,9 +102,10 @@ export function gothic(all: House[], great: House[], lat: number, lon: number): 
     }) };
     if (h.roof === 'gabled' && h.area > 500 && h.edges.length === 4 && at(h, TILED)) { h.gothic.tiled = true; [h.facts[16], h.facts[17], h.facts[18]] = [0.44, 0.36, 0.1]; }
     h.towered = true; h.facts[23] = 3;
-    if (h.roof === 'flat') { h.facts[4] = 0.2; h.facts[5] = 0.198; h.facts[6] = 0.195; h.facts[7] = 14; } // (lead or stone flags, never red tiles)
+
     if (h.roof !== 'flat' && h.facts[7] !== 20 && h.facts[7] !== 22) { h.facts[7] = 21; if (h.facts[4] > 0.2) { h.facts[4] = 0.12; h.facts[5] = 0.122; h.facts[6] = 0.128; } } // (its roof is of slate, not of plaster)
   }
+  fronted(mine, roses);
 }
 
 /** A traceried window: lights side by side under one arch, a circle over them. `p` as in `lancet`. */
@@ -102,6 +119,25 @@ function traceried(M: Mesh, p: (u: number, o: number) => Pt, mid: number, half: 
     for (let i = 0; i < m; i++) { const s = (i * 2 * Math.PI) / m, t = ((i + 1) * 2 * Math.PI) / m; M.flat4([at(r * 0.78, s, 0.13), at(r, s, 0.13), at(r, t, 0.13), at(r * 0.78, t, 0.13)], -uz, 0, ux, TRIM); }
     if (fine) for (let i = 0; i < 4; i++) { const t = (i * Math.PI) / 2 + Math.PI / 4, a = at(0, t, 0.12), b = at(r * 0.85, t, 0.12), w = 0.05; M.flat4([[a[0] - ux * w, a[1], a[2] - uz * w], [a[0] + ux * w, a[1], a[2] + uz * w], [b[0] + ux * w, b[1], b[2] + uz * w], [b[0] - ux * w, b[1], b[2] - uz * w]], -uz, 0, ux, TRIM); }
   }
+}
+
+/** The great rose of a west front: a wheel of twelve or sixteen lights in a square of blind arches, and over it a gallery. */
+function rose(M: Mesh, p: (u: number, o: number) => Pt, L: number, y0: number, y1: number, peak: number, fine: boolean): void {
+  const H = y1 - y0, R = Math.min(6.7, L * 0.43, H * 0.3), y = y0 + Math.max(R * 1.25, Math.min(H * 0.52, H - R * 1.6)), mid = L / 2, m = fine ? 32 : 20, [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1];
+  const at = (q: number, t: number, o: number, c = 0, s = 0): [number, number, number] => { const k = p(mid + c + q * Math.cos(t), o); return [k[0], y + s + q * Math.sin(t), k[1]]; };
+  const ring = (r0: number, r1: number, o: number, kind: number, c = 0, s = 0, n = m): void => { for (let i = 0; i < n; i++) { const t = (i * 2 * Math.PI) / n, w = ((i + 1) * 2 * Math.PI) / n; M.flat4([at(r0, t, o, c, s), at(r1, t, o, c, s), at(r1, w, o, c, s), at(r0, w, o, c, s)], -uz, 0, ux, kind); } };
+  const bar = (r0: number, r1: number, t: number, w: number, o: number): void => { const c = -Math.sin(t) * w, s = Math.cos(t) * w; M.flat4([at(r0, t, o, c, s), at(r0, t, o, -c, -s), at(r1, t, o, -c, -s), at(r1, t, o, c, s)], -uz, 0, ux, TRIM); };
+  ring(0, R * 0.9, 0.03, IRON); ring(R * 0.88, R, 0.3, TRIM); ring(R, R * 1.07, 0.18, BLANK); ring(R * 0.17, R * 0.22, 0.14, TRIM, 0, 0, 14); ring(R * 0.6, R * 0.635, 0.12, TRIM);
+  const n = R > 3.6 ? 16 : 12;
+  for (let i = 0; i < n; i++) { const t = (i * 2 * Math.PI) / n; bar(R * 0.21, R * 0.62, t, R * 0.018, 0.13); if (fine) { const q = R * Math.sin(Math.PI / n) * 0.7, w = t + Math.PI / n; ring(q * 0.78, q, 0.15, TRIM, Math.cos(w) * R * 0.75, Math.sin(w) * R * 0.75, 10); } else bar(R * 0.62, R * 0.9, t + Math.PI / n, R * 0.018, 0.13); }
+  for (const s of [-1, 1]) for (const v of [y - R * 1.12, y + R * 1.12]) { const c = p(mid, 0.12); if (s > 0) M.box(c[0], c[1], ux, uz, R * 1.12, 0.14, v - 0.15, v + 0.15, TRIM); else { const k = p(mid + (v > y ? 1 : -1) * R * 1.12, 0.12); M.box(k[0], k[1], ux, uz, 0.15, 0.14, y - R * 1.12, y + R * 1.12, TRIM); } }
+  // a gallery of narrow arches over it, and under it where there is room
+  const row = (v0: number, v1: number): void => { const k = Math.max(3, Math.round(L / 1.7)), W = L / k; if (v1 - v0 > 2.4) for (let i = 0; i < k; i++) lancet(M, p, W * (i + 0.5), Math.min(W * 0.3, (v1 - v0) * 0.2), v0, v1, false, false); };
+  const wide = L > 3.4 * R;
+  const S = 7.6, up = y1 - 0.8 - (y + R * 1.12 + 0.7), down = y - R * 1.12 - 0.7 - (y0 + 1), a_ = Math.max(1, Math.round(up / S)), b_ = Math.max(1, Math.round(down / S));
+  for (let k = 0; k < a_; k++) row(y + R * 1.12 + 0.7 + (up * k) / a_ + (k ? 0.8 : 0), y + R * 1.12 + 0.7 + (up * (k + 1)) / a_);
+  if (!wide) for (let k = 0; k < b_; k++) row(y0 + 1 + (down * k) / b_ + 0.4, y0 + 1 + (down * (k + 1)) / b_);
+  if (wide) for (const s of [-1, 1]) for (const k of L > 6 * R ? [0.32, 0.68] : [0.5]) { const from = mid + s * R * 1.3, to = s < 0 ? 1 : L - 1, h = Math.min(2, Math.abs(to - from) * (L > 6 * R ? 0.14 : 0.26)); traceried(M, p, from + (to - from) * k, h, y - R * 1.1, y + R * 1.25, fine); } // (before each of the towers a pair of tall windows)
 }
 
 /** Dresses one of its walls, laid blank before, from where it can be seen up to `y1`, or up to its gable (`rim`). */
@@ -122,9 +158,10 @@ export function dressed(M: Mesh, h: House, i: number, y1: number, rim: (u: numbe
     if (gabled || i === 0) { const c = at(gabled ? L / 2 : 0.5, -0.6); pinnacle(M, c[0], c[1], e.dx, e.dz, Math.min(0.62, 0.2 + H * 0.014), Math.max(y1, gabled ? peak - 0.4 : y1), Math.min(7, 2.4 + H * 0.12)); }
     return;
   }
+  if (g.rose === i) { rose(M, at, L, v0, y1, gabled ? peak : y1, fine); M.ledge(at(0, 0), at(L, 0), y1 - 0.45, y1 - 0.1, 0.28); if (!gabled) return; }
   const one = gabled && L > 6 && L < 22, n = one ? 1 : L < 3.6 ? 1 : Math.max(1, Math.round(L / (H > 16 ? 6.4 : 5.2))), W = L / n, half = one ? Math.min(3.8, L * 0.27) : Math.min(2, W * (n > 1 || L > 4 ? 0.27 : 0.2));
   const foot0 = v0 + (front ? H * 0.42 : low ? Math.max(2.2, H * 0.2) : Math.min(2.4, H * 0.14)), y2 = y1 - Math.max(0.7, Math.min(2, H * 0.07)) + (one ? Math.min(peak - y1, half) * 0.6 : 0);
-  if (H > 3.6) for (let b = 0; b < n; b++) {
+  if (H > 3.6 && g.rose !== i) for (let b = 0; b < n; b++) {
     const mid = W * (b + 0.5), w0 = base(mid - half, mid + half), y0 = w0 > v0 + 1 ? w0 + Math.min(2.4, (y1 - w0) * 0.14) : foot0, tall = y2 - y0; // (a chapel or a tower may stand before some of its bays and not before others)
     if (tall < 3 * half) continue;
     // (a window hardly ever is more than nine times as high as half its breadth: over that there are two, one above the other)
