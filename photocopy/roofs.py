@@ -461,6 +461,19 @@ def wings(poly, most: int = 7, full: float = .86, price: float = 4) -> tuple[flo
     return ang, done
 
 
+def one_hip(poly, eave: float, pitch: float, most: float) -> list[Block]:
+    """One roof that falls to all four sides over an outline that is nearly a rectangle, whatever steps and corners it has; nothing for any other."""
+    q = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:, :2]
+    e = q[1:3] - q[:2]
+    d = e[int(np.hypot(*e.T).argmax())]
+    ang = math.atan2(d[1], d[0])
+    u0, v0, u1, v1 = shapely.transform(poly, lambda p: np.column_stack(_uv(p, ang))).bounds
+    if poly.area < .8 * (u1 - u0) * (v1 - v0):
+        return []
+    s = min(pitch, 2 * most / max(min(u1 - u0, v1 - v0), 1))
+    return [Block(poly, [_plane(*p, ang) for p in ((0, -s, eave + s * v1), (0, s, eave - s * v0), (-s, 0, eave + s * u1), (s, 0, eave - s * u0))], HIP)]
+
+
 def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, most: float | None = None, way: tuple | None = None, few: bool = False) -> list[Block]:
     """Blocks for a roof nobody measured. `kind` is OpenStreetMap's name for it, `pitch` is rise over run, `way` where the
     ridge is to run, if a region has a habit there. `few`: great plain ranges, two or three to an outline, whatever stands out from them."""

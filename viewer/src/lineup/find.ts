@@ -82,10 +82,11 @@ export class Finder {
     }
     return this.high;
   }
-  /** Whether a house stands over that spot. */
+  /** Whether a house stands over that spot; one that ends below the eye is none to somebody high up. */
   private indoors(x: number, z: number): boolean {
-    const { a, x0, z0, step, n } = this.plan(), i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step);
-    return i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] === HOUSE && Number.isNaN(this.deck(x, z));
+    const { a, x0, z0, step, n } = this.plan(), i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step), k = (j * n + i) * 4, up = this.guess.eye ?? 1.6;
+    if (i < 0 || j < 0 || i >= n || j >= n || a[k + 3] !== HOUSE || !Number.isNaN(this.deck(x, z))) return false;
+    return up < 6 || !(((a[k] * 256 + a[k + 1]) / 65535) * 10000 - 1000 < (this.floors(x, z)[0] ?? NaN) + up - 1);
   }
   private get circles(): { x: number; z: number; error: number }[] { return [this.guess, ...(this.guess.also ?? [])]; }
   /** How far outside every circle it was told of a spot lies: 1 is the rim of the nearest. */
