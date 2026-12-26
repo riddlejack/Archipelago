@@ -11,9 +11,14 @@
 // Fifty pixels are far for a sixtieth of a second and not for an eighth: on a computer that draws eight worlds a second, a car going by at six metres goes a
 // hundred. So the longer the time between two frames, the longer and the coarser the steps that can be told (`reach`).
 //
+// BEHIND GLASS. A room behind a pane is worked out by the pane's own shader (facade.ts), and lies on it as a painting would for whoever asks the depth. Walking by a
+// shop a metre off, one saw its shelves go another way than the glass they were followed with: their past was laid on in the wrong place, and all of the window was streaks
+// (Jack's MacBook, 2026-12-25). The codes that no step needs, some two hundred at the end, say how many times farther off than the pane it is what one sees there (`beyond`).
+// `?panes=flat`: as before.
+//
 // `?motion=off`: nothing is followed.
 import { Matrix4, Vector2 } from 'three/webgpu';
-import { abs, float, floatBitsToUint, floor, max, min, select, sqrt, uint, uintBitsToFloat, uniform, vec2, vec4 } from 'three/tsl';
+import { abs, float, floatBitsToUint, floor, log2, max, min, select, sqrt, uint, uintBitsToFloat, uniform, vec2, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -45,20 +50,29 @@ const A = 0.25, B = 0.0095, MOST = 61, SIDE = MOST * 2 + 1, FAR = 50;
 /** Under this it is as good as still. */
 const STILL = 0.06;
 
+/** the bits of a number from 2 up that a half float keeps whole: ten of its fraction, and which power of two */
+const spelt = (code: N): N => uintBitsToFloat(code.shiftRight(uint(10)).add(uint(128)).shiftLeft(uint(23)).bitOr(code.bitAnd(uint(1023)).shiftLeft(uint(13))) as never) as N;
+const spell = (alpha: N): N => { const bits = (floatBitsToUint(max(alpha, 1) as never) as N).toVar(); return float(bits.shiftRight(uint(23)).bitAnd(uint(255)).sub(uint(127)).max(uint(1)).sub(uint(1)).mul(uint(1024)).add(bits.shiftRight(uint(13)).bitAnd(uint(1023)))).toVar(); };
+/** twice as far off is so many codes; the first of them, which says as far as the pane; and how many there are */
+const TWICE = 72, PANE = SIDE * SIDE + 1, LAST = 15 * 1024 - 1 - PANE;
+const FLAT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('panes') === 'flat';
+/** The alpha for what stands still and is seen through a pane, `times` as far off as that. */
+export const beyond = (times: N): N => (FLAT ? float(1) : select((times as N).greaterThan(1.02), spelt(uint(floor(log2(max(times, 1)).mul(TWICE).add(0.5)).min(LAST).add(PANE))), float(1)));
+/** How many times farther off than its pane an alpha says something is, as a power of two; and whether it says so. */
+export function further(alpha: N): { by: N; said: N } { const code = spell(alpha).sub(PANE).toVar(); return { by: code.div(TWICE), said: (alpha as N).greaterThan(2).and(code.greaterThan(-0.5)) }; }
+
 /** The alpha for a step in pixels: 1 for what stands still, 2 for what went further than can be said. */
 export function packed(step: N): N {
   const s = (step as N).div(reach.now).toVar(), q = abs(s).toVar() as N, most = max(q.x, q.y).toVar() as N;
   const n = min(floor(sqrt(q.mul(4 * B).add(A * A)).sub(A).div(2 * B).add(0.5)), float(MOST)).mul(s.sign()).add(MOST).toVar() as N;
   const code = uint(n.x.add(n.y.mul(SIDE)).add(1.5)).toVar() as N;
-  // (the bits of a number from 2 up that a half float keeps whole: ten of its fraction, and which power of two)
-  const said = uintBitsToFloat(code.shiftRight(uint(10)).add(uint(128)).shiftLeft(uint(23)).bitOr(code.bitAnd(uint(1023)).shiftLeft(uint(13))) as never) as N;
+  const said = spelt(code);
   return select(most.mul(reach.now).lessThan(STILL), float(1), select(most.lessThan(FAR), said, float(2)));
 }
 
 /** The step an alpha tells of, pixels, and in z whether it tells of one. */
 export function unpacked(alpha: N): { step: N; known: N } {
-  const bits = (floatBitsToUint(max(alpha, 1) as never) as N).toVar();
-  const code = float(bits.shiftRight(uint(23)).bitAnd(uint(255)).sub(uint(127)).max(uint(1)).sub(uint(1)).mul(uint(1024)).add(bits.shiftRight(uint(13)).bitAnd(uint(1023)))).toVar() as N;
+  const code = spell(alpha);
   const c = code.sub(1), y = floor(c.div(SIDE).add(0.5 / SIDE)).toVar() as N, n = vec2(c.sub(y.mul(SIDE)), y).sub(MOST).toVar() as N, m = abs(n).toVar() as N;
   return { step: m.mul(A).add(m.mul(m).mul(B)).mul(n.sign()).mul(reach.now), known: (alpha as N).greaterThanEqual(2).and(code.greaterThan(0.5)).and(c.lessThan(SIDE * SIDE)) };
 }

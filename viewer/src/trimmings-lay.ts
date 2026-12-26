@@ -185,7 +185,7 @@ export class Layout {
     this.courses();
     if (w.low === SHOPS && w.face === FRONT && Math.round(w.door) !== -3) this.shops(); // (-3: at the back of a covered walk, and its boards hang at the street)
     if (w.low === LOBBY && w.face === FRONT) this.lobby();
-    if (w.face === FRONT && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
+    if ((w.face === FRONT || (w.face === BACK && !!this.doc.old)) && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
     this.pipes(taken);
     this.odds();
     this.roof();
@@ -923,7 +923,7 @@ export class Layout {
       this.put('box', u, y - 0.07, 0, W, 0.07, deep, dim(paint, 0.8), SKIN.timber, R);
       this.put('box', u, y - 0.17, deep - 0.05, W, 0.13, 0.055, paint, SKIN.timber, R);
       const n = Math.max(2, Math.round(W / 0.8));
-      for (let i = 0; i <= n; i++) { this.put('ledge', a + 0.08 + ((W - 0.16) * i) / n, y - 0.2, 0, 0.11, 0.14, deep - 0.08, dim(paint, 0.7), SKIN.timber, 90); this.put('ledge', a + 0.08 + ((W - 0.16) * i) / n, y - 0.36, 0, 0.11, 0.17, deep * 0.55, dim(paint, 0.65), SKIN.timber, 90); }
+      for (let i = 0; i <= n; i++) this.put('bracket', a + 0.08 + ((W - 0.16) * i) / n, y - 0.43, 0, 0.085, 0.36, deep * 0.78, dim(paint, 0.75), SKIN.timber, 90); // (carved and slim: square blocks under it looked as if it hung on boxes. Quito)
       this.cut(CUT.spindles, u, y + 0.03, deep - 0.09, W - 0.1, 0.93, paint, R);
       for (const v of [a + 0.05, b - 0.05]) { this.cut(CUT.spindles, v, y + 0.03, deep / 2 - 0.04, deep - 0.08, 0.93, paint, R, { side: true }); this.put('ledge', v, y + 0.95, 0, 0.08, 0.055, deep - 0.06, paint, SKIN.timber, 90); this.put('post', v, y, deep - 0.09, 0.08, roofed ? H : 1.02, 0.08, paint, SKIN.timber, R); }
       this.put('box', u, y + 0.95, deep - 0.135, W, 0.055, 0.09, paint, SKIN.timber, 110);

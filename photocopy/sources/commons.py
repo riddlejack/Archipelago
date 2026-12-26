@@ -82,6 +82,21 @@ def parse(doc: dict, anywhere: bool = False) -> list[Found]:
     return out
 
 
+patient = False  # whether there is time to wait for the archive: it counts by the minute, and tells an address that has had its share how many seconds are left of it
+
+
+def _ask(q: dict) -> dict:
+    for left in ((3, 2, 1, 0) if patient else (0,)):
+        if patient:
+            net.rested("commons.wikimedia.org")
+        doc = json.loads(net.get(API, params=q, tries=5 if patient else 2, keep=lambda b: b'"error"' not in b[:200]))
+        if "error" not in doc:
+            return doc
+        if left:
+            time.sleep(10)
+    raise net.Unavailable("Wikimedia Commons is busy: " + str(doc["error"].get("info", ""))[:80])
+
+
 def near(lat: float, lon: float, reach: float = 400, most: int = 100, patient: bool = True) -> list[Found]:
     """Every usable photo taken within `reach` metres. patient: wait a minute or two where Commons is busy."""
     q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=6, ggslimit=most,
@@ -101,25 +116,34 @@ def known(lat: float, lon: float, reach: float = 500) -> list[dict]:
     """The things round here that people sort their pictures by, each with its spot and how many pictures it has: name, files, lat, lon."""
     q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=14, ggslimit=500, prop="categoryinfo|coordinates", colimit="max", format="json", formatversion=2)
     out = []
-    for p in json.loads(net.get(API, params=q, tries=3, keep=lambda b: b'"error"' not in b[:200])).get("query", {}).get("pages", []):
+    for p in _ask(q).get("query", {}).get("pages", []):
         c, n = (p.get("coordinates") or [{}])[0], p.get("categoryinfo") or {}
         if "lat" in c:
-            out.append(dict(name=p["title"].split(":", 1)[-1], files=int(n.get("files", 0)), lat=float(c["lat"]), lon=float(c["lon"])))
+            out.append(dict(name=p["title"].split(":", 1)[-1], files=int(n.get("files", 0)), sub=int(n.get("subcats", 0)), lat=float(c["lat"]), lon=float(c["lon"])))
     return sorted(out, key=lambda q: -q["files"])
+
+
+def cameras(lat: float, lon: float, reach: float = 450) -> list[list[float]]:
+    """Where people stood who took the pictures round here, LAT, LON each: a hundred words for five hundred pictures, since only their spots are asked for."""
+    q = dict(action="query", list="geosearch", gscoord=f"{lat:.5f}|{lon:.5f}", gsradius=int(min(max(reach, 10), 10000)), gsnamespace=6, gslimit=500, gsprop="type", format="json", formatversion=2)
+    doc = _ask(q)
+    return [[float(p["lat"]), float(p["lon"])] for p in doc.get("query", {}).get("geosearch", []) if p.get("type") != "object"]
 
 
 def of(name: str, most: int = 50) -> list[Found]:
     """What can be used of the pictures sorted under a name that `known` gave."""
     q = dict(action="query", generator="categorymembers", gcmtitle=f"Category:{name}", gcmtype="file", gcmlimit=most, prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|timestamp|extmetadata|commonmetadata", iiurlwidth=WIDE,
              iiextmetadatafilter="LicenseShortName|Artist", format="json", formatversion=2)
-    return parse(json.loads(net.get(API, params=q, tries=3, keep=lambda b: b'"error"' not in b[:200])), anywhere=True)
+    return parse(_ask(q), anywhere=True)
 
 
 def glance(p: Found, wide: int = 500) -> bytes:
     """The picture small, only to be looked at. They keep 500, 960 and 1280 ready."""
     small = re.sub(r"/\d+px-", f"/{wide}px-", p.file)
     time.sleep(0.0 if net.kept(small) else 1.0)  # one at a time and in no hurry
-    return net.get(small, tries=2)  # a world is waiting for it
+    if patient:
+        net.rested("upload.wikimedia.org")
+    return net.get(small, tries=4 if patient else 2)  # (it says how long to wait, and that is kept to; without patience a world is waiting for it)
 
 
 def choose(found: list[Found], frame, most: int, have: list[tuple[float, float, float | None]] = ()) -> list[Found]:

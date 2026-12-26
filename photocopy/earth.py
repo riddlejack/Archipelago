@@ -134,6 +134,18 @@ def shares(*words):
     return f
 
 
+def paints(*words):
+    """The same, and a colour may stand for a word: {"#b98264": 0.7, "#ad7258": 0.3}."""
+    def f(v):
+        if isinstance(v, dict) and 1 <= len(v) <= len(words):
+            shares(*words)({(words[i] if HEX.fullmatch(str(k)) else k): s for i, (k, s) in enumerate(v.items())})
+            return v
+        if isinstance(v, str):
+            return v if HEX.fullmatch(v) else shares(*words)(v)
+        raise No("is one of these or a colour such as #c9d2cf, or a mix of them with their shares: " + ", ".join(words))
+    return f
+
+
 def spot(v) -> str:
     """'LAT,LON', as touches.py has it."""
     if not isinstance(v, str) or not re.fullmatch(r"-?[0-9]{1,2}(\.[0-9]{1,8})?, ?-?[0-9]{1,3}(\.[0-9]{1,8})?", v):
@@ -180,7 +192,7 @@ yes = among(True, False)
 def facts() -> dict:
     """The facts a shared place may put right, and what each may be. What the program measures (heights, climate, sightings) is not among them."""
     from . import facades, touches
-    out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
+    out = {f"{home}.{t}": (paints if t.endswith("_colour") else shares)(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
     out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
     out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:3]}
     return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "house.stoops": number(0, 1), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS), "rock.colour": colour, "rock.beds": number(0, 1)}
@@ -324,7 +336,7 @@ def words(of: str) -> str:
         rows: dict = {}
         for name, rule in facts().items():
             rows.setdefault(_says(rule), []).append(name)
-        return "\n".join(["one word, or a mix with shares such as {\"white\": 0.6, \"blue\": 0.4}", *(f"{_short(v)}: {k.replace('one of these, or a mix of them with their shares: ', '')}" for k, v in rows.items())])
+        return "\n".join(["one word, or a mix with shares such as {\"white\": 0.6, \"blue\": 0.4}", *(f"{_short(v)}: {re.sub('^one of these.*?, or a mix of them with their shares: ', 'colours such as #c9d2cf, or ' if 'or a colour' in k else '', k)}" for k, v in rows.items())])
     if of == "thing":
         return things.__doc__
     if of == "house":  # each with what it means beside what it may be
