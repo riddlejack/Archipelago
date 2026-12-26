@@ -219,6 +219,11 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
     for (let t = 0; t < d; t += 0.9) for (let e = -4; e <= 4; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 2; }
   }
+  // (nor on a footpath that people have to pass: by the river in York a trunk filled it from the grass to the wall)
+  if (plot.living !== 'country') for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(footway|path|cycleway|steps)$/.test(String(s.props.class))) for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
+    for (let t = 0; t < d; t += 0.8) for (const e of [-0.8, 0, 0.8]) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 2; }
+  }
   // (nor on its squares, but where from above there is nothing else than leaves: Piazza della Signoria had a row of planes before the palace)
   if (plot.old) for (const layer of ['land_use', 'land', 'infrastructure']) for (const s of plot.map[layer] ?? []) if (s.kind === 3 && /^(plaza|pedestrian|marketplace|square)$/.test(String(s.props.class ?? s.props.subtype ?? ''))) {
     const o = s.p[0], xs = o.filter((_, i) => !(i & 1)), zs = o.filter((_, i) => i & 1), x1 = Math.min(511, Math.max(...xs)), z1 = Math.min(511, Math.max(...zs));

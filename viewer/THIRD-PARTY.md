@@ -35,3 +35,8 @@ https://github.com/microsoft/onnxruntime, an npm package (`onnxruntime-web`), us
 
 https://github.com/DepthAnything/Depth-Anything-V2 (Yang et al. 2024), Apache License 2.0, in the form https://huggingface.co/onnx-community/depth-anything-v2-small
 made of it. Not in this repository: `site/tools/network.mjs` fetches it.
+
+## EfficientViT-B1, segmentation (ADE20K)
+
+https://github.com/mit-han-lab/efficientvit (Cai et al. 2023), Apache License 2.0, weights from https://huggingface.co/han-cai/efficientvit-seg (`efficientvit_seg_b1_ade20k.pt`).
+Changed: turned into ONNX, its 150 answers added up to five (sky, houses, trees and hills, road and grass, water), its numbers kept in 16 bits. In this repository as `site/nets/kinds.onnx`.

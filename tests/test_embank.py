@@ -1272,3 +1272,23 @@ def test_bluestone_lies_on_a_wall_of_brick():
     for c in f.trim:
         r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
         assert max(r, g, b) - min(r, g, b) < 14 and r > 110
+
+
+def test_the_low_quay_under_a_street_is_not_dug_out_with_the_wall_behind_it(monkeypatch):
+    """The Seine has a promenade a step and a half over the water, and the wall of the street rises behind it. All of that slope was one wall to us, down to the river's bed."""
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.where(x > 0, np.interp(x, [28.5, 29.5, 33, 36], [-5, -3.4, -3.4, 2.7]), np.maximum(w.data["survey"], -5)).astype(np.float32)
+    w.ground[0], w.data["held"] = np.where(w.data["wet"][0], -6, w.data["survey"]).astype(np.float32), True
+    w.data["near"]["water"].append(Feature(shapely.box(-29, -256, 29, 256), {"id": "river", "class": "river", "subtype": "river"}))
+    w.data["near"]["segment"].append(Feature(shapely.LineString([(31.5, -240), (31.5, 240)]), {"id": "walk", "class": "footway", "subtype": "road"}))
+    embank.lay(w)
+    along = np.arange(-200, 200, 5.)
+    assert abs(np.median(w.height(np.full(80, 32.), along)) + 3.4) < .3 and w.height(np.full(80, 32.), along).min() > -4.2
+    assert abs(np.median(w.height(np.full(80, 38.), along)) - 2.7) < .3
+    def metres(on):
+        return sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, top, foot, under, way in w.data["embanked"] if line[0, 0] > 0 and on(float(np.median(line[:, 0])), float(np.median(top)), under))
+    assert metres(lambda x, top, under: under and x < 31.5 and top < -3) > 300  # one wall in the water,
+    assert metres(lambda x, top, under: not under and x > 32 and top > 2) > 300  # and one that stands on the quay

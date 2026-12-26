@@ -390,32 +390,18 @@ def raise_church(j, M, look, rng):
     if not measured:
         _as_seen(j, A, look)
     j.tags["towers"] = [(m.poly.centroid.x, m.poly.centroid.y, math.sqrt(m.poly.area), roofs.principal(m.poly)[0], m.eave, m.peak) for m in A if m.role == "tower"]
-    _of_stone(j, A, look)
+    _timed(A)
     dress(j, M, A, look, rng)
     return max(m.peak for m in A), measured, False
 
 
-def _of_stone(j, A, look) -> None:
-    """The storeys of a tower that are of another stone than its shaft, for the builder's records (flanks.storeys), and which storey tells the time: the highest that has room for it."""
+def _timed(A) -> None:
+    """Which storey of a tower tells the time: the highest that has room for it (`lower` is on those below)."""
     towers = sorted((m for m in A if m.role == "tower"), key=lambda m: m.foot)
     for m in towers:
         side = math.sqrt(m.poly.area)
         over = [q for q in towers if q is not m and q.foot > m.foot + 3 and q.poly.centroid.distance(m.poly.centroid) < .3 * side]
         m.tags = {**m.tags, "lower": any(math.sqrt(q.poly.area) > max(5, .5 * side) and q.eave - q.foot > 1.1 * math.sqrt(q.poly.area) for q in over)}
-    if not look.storey or j.tags.get("storeys"):  # (storied.py has given each its own already)
-        return
-    said = []
-    for m in towers:
-        below = [q for q in towers if q.foot < m.foot - 3 and q.poly.buffer(1).contains(m.poly.centroid)]
-        if not below or m.foot < j.ground + 20 or m.tags.get("facade_material") == "brick" or m.tags.get("facade_color"):
-            continue
-        up = sum(any(q is t for t, _ in said) for q in below)
-        said.append((m, look.storey[min(up, len(look.storey) - 1)]))
-    j.tags["stones"] = []
-    for m, c in said:
-        side, last = math.sqrt(m.poly.area), not any(q is not m and q.foot > m.eave - 3 and q.poly.buffer(1).contains(m.poly.centroid) for q in towers)
-        round_ = [q.poly.buffer(.6) for q in A if q.role != "tower" and q.foot > j.ground + 20 and q.poly.area < .1 * m.poly.area and q.foot > m.foot - 3 and q.poly.distance(m.poly) < side]  # its corner turrets
-        j.tags["stones"].append((shapely.union_all([m.poly.buffer(.12 * side + .3), *round_]).simplify(.2), float(m.foot), float(m.peak if last else m.eave + 1.2), c))
 
 
 def _storeys(j, A) -> None:
@@ -1288,7 +1274,7 @@ def _lace(j, M, m, P, c, side, at=None):
 def tower(j, M, A, m, look, front, rng):
     """A shaft with strings, corner work, openings for the bells and a clock, and its cap."""
     near = j.near
-    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < .5:  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
+    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < (.62 if len(m.poly.exterior.coords) > 20 else .5):  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
         hull, square = m.poly.convex_hull, shapely.oriented_envelope(m.poly)
         m.poly = square if hull.area > .93 * square.area else hull.simplify(.5)  # (four walls whose corners the piers cut off are four walls: Delft)
     P = ms.corners(m.poly)
