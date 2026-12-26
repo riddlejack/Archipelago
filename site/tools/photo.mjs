@@ -7,7 +7,7 @@
 // The page has to be served already: npm run build && node tools/serve.mjs --data DATA. What the file says of its camera, its day and its place is taken out first (the
 // picture is drawn anew), so that only the pixels can tell; --keep leaves it in. --real opens a window on the computer's own graphics card (a Mac); without it all is
 // drawn in software, which takes minutes and says nothing of speed (--patient belongs to it).
-// DIR/KEY.json: what told the spot and how sure, the camera (lat, lon, eye in meters over the ground, yaw, pitch, roll, vfov), and the seconds from the photo to each step.
+// DIR/KEY.json: what the page says (found, may be, nothing fits well), what told the spot and how sure, the camera (lat, lon, eye in meters over the ground, yaw, pitch, roll, vfov), and the seconds from the photo to each step.
 // DIR/KEY-*.jpg: the map with the guess, the photo beside the paper, the copy alone from the photo's camera at the photo's own size, and the photo at that size.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -56,8 +56,8 @@ for (const t of list) {
     }
     r.told = await page.evaluate(() => { const r = window.photocopyReveal.now, h = r.hint; return h && { by: h.by, sure: h.sure, spots: h.spots.map(({ lat, lon, error, name }) => ({ lat, lon, error, name })) }; });
     if (await until(() => document.querySelector('.reveal')?.dataset.do === 'line', 120000)) mark('paper'); else throw new Error('no paper');
-    await until(() => window.photocopyReveal.now.seeking === 'done' && !/^Finding/.test(document.querySelector('.reveal .foot h2')?.textContent ?? ''), long * 2);
-    mark('lined'); r.says = await page.textContent('.reveal .foot h2').catch(() => '');
+    await until(() => { const r = window.photocopyReveal.now; return r.seeking === 'done' && (r.doing === 'slide' || r.maybe > 0 || r.missed || r.touched || (r.unsure && r.doing === 'line')); }, long * 2);
+    mark('lined'); r.says = await page.evaluate(() => { const r = window.photocopyReveal.now; return r.lined ? 'found' : r.unsure ? 'nothing fits well' : 'may be'; });
     r.camera = await page.evaluate(() => window.photocopyReveal.told());
     await page.waitForTimeout(600); await shot('2-paper');
     if (!flag('no-copy')) {
