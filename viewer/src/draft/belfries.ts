@@ -75,7 +75,7 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
     }
   }
   for (const h of all) if (h.use === 'church' && !h.belfry && h.far < 2) {
-    if (towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 70 && t.ground + t.eave + t.rise > h.ground + h.eave)) h.towered = true;
+    if (towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 70 && t.ground + t.eave + t.rise > h.ground + h.eave)) { h.towered = true; if (h.facts[23] > 1.5 && great.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 110)) h.facts[23] = 3; } // (and its windows are pointed like those of its towers)
     else h.hooded = HOODS(lat - h.z / 111195, lon + h.x / k);
   }
 }
@@ -130,7 +130,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
       if (fine) M.ledge(a, b, y1 - 0.58, y1 - 0.42, 0.1);
       const q = square ? Math.min(1.1, across * 0.075) + 0.2 : 0.1, clear = L - 2 * q, last = s + 1 === stages, low = !h.hung && s === 0, lights = clear > 4.6 ? 2 : clear > 1.1 ? 1 : 0;
       if (!lights || tall < 3.2 || (low && y1 - h.ground < 7)) continue;
-      const half = Math.min(1.25, (clear / lights) * (turret ? 0.3 : 0.29)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = Math.max(y + Math.max(1, tall * (last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9);
+      const solid = !h.hung && stages > 2 && s < stages * 0.4, half = Math.min(1.25, (clear / lights) * (turret ? 0.3 : solid ? 0.1 : 0.22)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = Math.max(y + Math.max(1, tall * (solid ? 0.5 : last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9); // (its foot is nearly solid, with slits for the stair)
       if (y2 - y0 < 3.4 * half) continue;
       for (let c = 0; c < lights; c++) lancet(M, at, q + (clear * (c + 0.5)) / lights, half, y0, y2, true, fine);
       if (last && lights > 1 && fine) for (const u of [0, 0.5, 1]) { const c = at(q + clear * u, 0.1); M.box(c[0], c[1], dx, dz, 0.13, 0.16, y0 - 0.3, y1 - 0.4, TRIM); } // thin shafts between them
@@ -160,7 +160,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
       const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, posts = Math.max(1, Math.round(L / (fine ? 0.62 : 1.5)));
       M.box(cx, cz, dx, dz, L / 2, 0.13, top, top + 0.22, TRIM); M.box(cx, cz, dx, dz, L / 2, 0.13, top + tall - 0.2, top + tall, TRIM);
       for (let k = 0; k < posts; k++) { const u = (L * (k + 0.5)) / posts; M.box(a[0] + dx * u, a[1] + dz * u, dx, dz, 0.11, 0.1, top + 0.2, top + tall - 0.18, TRIM); }
-      if (square && L > 6 && told.borne === 0) pinnacle(M, cx, cz, dx, dz, 0.26, top + tall * 0.4, across * 0.24);
+      if (square && L > 6 && told.borne === 0) pinnacle(M, cx, cz, dx, dz, 0.3, top + tall * 0.4, across * 0.32);
     }
     peak = top + tall;
   }
@@ -170,7 +170,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
     pinnacle(M, h.x + (ring[i * 2] - h.x) * k, h.z + (ring[i * 2 + 1] - h.z) * k, (ring[j * 2] - ring[i * 2]) / L, (ring[j * 2 + 1] - ring[i * 2 + 1]) / L, q, top, tall);
     peak = Math.max(peak, top + tall);
   }
-  if (h.rise > 0.5 && h.roof === 'pyramidal') peak = Math.max(peak, spire(M, h, told, offset(h.rings[0], () => core - (turret || told.bell ? -0.15 : Math.min(0.9, across * 0.09))), top));
+  if (h.rise > 0.5 && h.roof === 'pyramidal') peak = Math.max(peak, spire(M, h, told, offset(h.rings[0], () => core - (turret || told.bell ? -0.15 : told.open ? Math.min(0.9, across * 0.09) : 0.35)), top));
   return peak;
 }
 

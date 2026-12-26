@@ -562,10 +562,10 @@ def lay(w) -> None:
         at = p + t * d[:, None, None] + side * v[None, :, None]
         h = np.median(ground(at[..., 0].ravel(), at[..., 1].ravel()).reshape(len(d), len(v)), 1)
         near = h[1:7]
-        if h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
+        if wall := h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
             near = h
         y = float(np.median(near[near > near.max() - .8]))
-        if b.road is None and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it
+        if (b.road is None or wall) and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it; nor does a street's climb over the street it comes to, up the rock behind that (Setenil)
             low = float(np.median(ground(*on.T)))
             if low < y - 1.5:
                 return low, 0.0
@@ -1128,7 +1128,7 @@ def _over_each_other(B) -> None:
 def _onward(w, b, e) -> np.ndarray | None:
     """Points along the first metres of the path on the ground that goes on from this end, if the map has one."""
     p = shapely.Point(*b.c[-e])
-    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 4 and not surface.raised(q) and q.props.get("class") != "steps"]
+    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 2.5 and not surface.raised(q) and q.props.get("class") != "steps"]
     far, _, g = min(near, default=(1e9, 0, None), key=lambda q: q[:2])
     if far > 2.5:
         return None
