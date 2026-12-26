@@ -11,7 +11,7 @@ import { ordered } from './order';
 
 /** What a surface can be; the list in library/make/vehicles_mats.py, in its order. */
 export const MATS = ('paint paint2 gloss plastic rubber chrome alloy gap trim liner seat glass tinted lens reflector beam drl tail tail_lit amber reverse '
-  + 'under disc skin cloth sign mirror steel plate_f plate_r white dash hair box screen seam cloth2 cloth3').split(' ');
+  + 'under disc skin cloth sign mirror steel plate_f plate_r white dash hair box screen seam cloth2 cloth3 canvas').split(' ');
 export const MAT = Object.fromEntries(MATS.map((m, i) => [m, i])) as Record<string, number>;
 const CLEAR = new Set([MAT.glass, MAT.tinted, MAT.lens]);
 
