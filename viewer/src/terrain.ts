@@ -469,8 +469,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
           const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s), t = vec3(1).toVar(), r = vec2(0).toVar(), matt = float(0.9).toVar();
           If(mid.greaterThan(0.002), () => {
             const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
-            t.assign(mix(vec3(1), B.tint, mid.mul(0.6)));
-            r.assign(B.relief.xy.mul(mid).mul(0.28));
+            // (what was laid has one size: slabs, setts or boards seven times as large over the real ones are a dark net, and a flat yard looks like cloth)
+            const wild = mid.mul(min(abs(q.sub(4)), min(abs(q.sub(12)), abs(q.sub(15)))).min(1)).toVar();
+            t.assign(mix(vec3(1), B.tint, wild.mul(0.6)));
+            r.assign(B.relief.xy.mul(wild).mul(0.28));
             If(near.greaterThan(0.002), () => {
               const A = sampleLayer(L, cuv, int(q), [gx, gy]);
               t.mulAssign(mix(vec3(1), A.tint, near));
