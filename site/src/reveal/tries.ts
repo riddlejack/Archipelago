@@ -58,17 +58,21 @@ async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, be
   return { lat, lon, tops: line ? tops(picture, line, camera(r.pose), houses!, (x, z) => { const [lat, lon] = frame.spot(x, z); return { lat, lon }; }) : [], error: Math.max(15, r.loose), bearing: ((yaw % 360) + 360) % 360, pitch, roll, vfov, eye: y - (deck === deck ? deck : height(x, z)), loose: r.loose, sure: r.sure, score: r.match + r.shape };
 }
 
-/** Every place in turn, the likeliest first, until one fits for certain; else the best of them. `on` is told which one is being looked at. */
-export async function tries(picture: HTMLImageElement, all: Guessed[], lens: number[] | null, bearing: number | null, signal: AbortSignal, on: (g: Group, i: number, of: number) => void): Promise<Fit | null> {
+/** By so much a later place has to fit better than the likeliest: whoever named them is right with the first far more often than with the rest. */
+const CLEARLY = 0.3;
+/** Every place in turn, the likeliest first, until one fits for certain; else the likeliest, unless another fits clearly better. `on` is told which one is being looked at. */
+export async function tries(picture: HTMLImageElement, all: Guessed[], lens: number[] | null, bearing: number | null, signal: AbortSignal, /** whether more than the lines says so */ vouched: (f: Fit) => boolean, on: (g: Group, i: number, of: number) => void): Promise<Fit | null> {
   const places = groups(all);
-  let best: Fit | null = null;
+  let best: Fit | null = null, bar = 0;
   for (const [i, g] of places.entries()) {
     if (signal.aborted) return null;
     on(g, i, places.length);
     const t0 = performance.now(), f = await at(picture, g, lens, bearing, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
     console.debug('tried:', i + 1, 'of', places.length, f?.sure ?? 'nothing', f?.score.toFixed(2), Math.round(performance.now() - t0), JSON.stringify(f && [f.lat, f.lon, f.bearing, f.vfov]));
-    if (f?.sure === 'yes') return f;
-    if (f && f.sure !== 'no' && (!best || f.score > best.score)) best = f;
+    if (f?.sure === 'yes' && (!i || vouched(f))) return f;
+    if (f && !i) bar = f.score + CLEARLY;
+    if (f && f.sure !== 'no' && f.score > (best ? Math.max(bar, best.score) : bar)) best = f;
+    if (f && !i && f.sure !== 'no') best = f;
   }
   return best;
 }

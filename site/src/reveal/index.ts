@@ -12,6 +12,7 @@ import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, type Hint } from './hills';
+import { vouched } from './proof';
 import { Plan } from './plan';
 import { prune } from './leaves';
 import { cardless, Sheet, type Look } from './sheet';
@@ -165,6 +166,8 @@ export class Reveal {
   private lenses: number[] | null = null;
   /** so far off the spot may be, meters, where the hills or other photos told it */
   private room = 0;
+  /** a person said where it was, or the photo did: then the lines only have to say how the camera stood */
+  private placed = true;
   /** the camera, where the buildings of several places were tried and those here fit */
   private fit: Fit | null = null;
   /** how high the photo shows the houses to be: the place is to be made with that */
@@ -204,7 +207,7 @@ export class Reveal {
       if (h.sure !== 'yes') {
         const f = await this.tried(image, h, stop);
         if (f === undefined || stop.aborted || this.doing !== 'spot') return this.doing === 'spot' ? this.does('spot') : undefined;
-        if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' ? 'yes' : 'maybe', spots: [f, ...h.spots] };
+        if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' && vouched(h, f) ? 'yes' : 'maybe', spots: [f, ...h.spots] };
         else if (h.by === 'hills') return this.does('spot');
       }
       this.show(0);
@@ -224,7 +227,7 @@ export class Reveal {
     if (!patient && cardless()) return null;
     const { globe, shot } = this.ask, hand = this.watched(signal), stop = AbortSignal.any([signal, hand.signal]);
     try {
-      const f = await tries(image, h.spots, this.lenses, shot.bearing, stop, (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
+      const f = await tries(image, h.spots, this.lenses, shot.bearing, stop, (f) => vouched(h, f), (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
       return hand.signal.aborted ? undefined : f;
     } finally { this.trial = null; hand.abort(); }
   }
@@ -248,6 +251,7 @@ export class Reveal {
     this.hand = new AbortController();
     // (as it was found, or nearly: then its lens holds as well, and how far off it may be)
     if (s && Math.hypot(lat - s.lat, (lon - s.lon) * Math.cos(lat * D)) * 111195 < Math.max(200, s.error)) { this.room = Math.max(30, Math.min(150, s.error)); if (!this.ask.shot.fov && s.vfov) { this.camera.vfov = s.vfov; this.trust.lens = 0.12; } }
+    this.placed = !at && !this.room && (c.turned || Math.abs(lat - this.ask.spot.lat) + Math.abs(lon - this.ask.spot.lon) > 1e-4);
     // (its buildings were found to fit there: the camera is known, and nothing is looked for a second time)
     this.fit = this.room && (this.hint?.by === 'lines' || this.hint?.by === 'sight') && !this.guess && Math.abs(c.yaw - s!.bearing!) < 0.01 ? s as Fit : null;
     globe.pin(false);
@@ -356,7 +360,7 @@ export class Reveal {
     try {
       const image = this.image, at = (error: number, onGuess: (c: Camera) => void) => look(image, this.parts, { x: 0, z: 0, error, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, onGuess);
       let r = await at(this.room || round(shot), (g) => { best = g; void this.glide(g); });
-      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'street' || this.hint?.by === 'ai') && wide(shot)) {
+      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'ai') && wide(shot)) { // (other photos of the street tell the spot better than lines farther off)
         best = camera(r.pose);
         this.wider = true;
         this.does('line');
@@ -683,6 +687,7 @@ export class Reveal {
   private maybe = 0;
   /** A camera was found: the view goes there, unless a hand has been at it since. */
   private async found(c: Camera, sure: 'yes' | 'maybe' | 'no'): Promise<void> {
+    if (sure === 'yes' && !this.placed) { const [lat, lon] = new Frame(this.ask.spot.lat, this.ask.spot.lon).spot(c.x, c.z); if (!vouched(this.hint, { lat, lon })) sure = 'maybe'; }
     if (this.touched || this.stop.signal.aborted || (this.doing !== 'line' && this.doing !== 'wait')) return;
     this.maybe = sure === 'maybe' ? 1 + this.others.length : 0;
     if (sure !== 'no') this.faced = true;

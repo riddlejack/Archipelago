@@ -7,7 +7,7 @@ import type { Eyed, Guess } from './guesses';
 /** So far round what was typed a photo of it may have been taken, kilometers: people name the mountain and not the meadow. */
 const AROUND = 25;
 /** A spot it may have been: `error` in meters, and which way and how wide it looked, where that is told as well; `credit`: the open photos it was told by. */
-export interface Guessed { lat: number; lon: number; error: number; bearing?: number; vfov?: number; credit?: Credit[]; name?: string }
+export interface Guessed { lat: number; lon: number; error: number; bearing?: number; vfov?: number; credit?: Credit[]; name?: string; /** what it was told by, where that is more than a guess: other people's photos of the same street, or hills that fit for certain */ from?: 'street' | 'hills' }
 /** Where a photo may have been taken, and what told it: the line of its hills, other photos of the same street, the lines of its houses (tries.ts), a famous sight in it (sights.ts), or only what the visitor's AI made of it. */
 export interface Hint { by: 'hills' | 'street' | 'ai' | 'lines' | 'sight'; spots: Guessed[]; sure: 'yes' | 'maybe' }
 /** Null where the hills tell nothing: a street, a forest, flat country. */
@@ -17,7 +17,7 @@ export async function hills(picture: HTMLImageElement, at: { lat: number; lon: n
   if (signal.aborted) return null;
   const t0 = performance.now(), r = await findSpot({ picture, places: all ? all.map(({ lat, lon, radius, chance }) => ({ lat, lon, near: radius, radius: Math.min(60, Math.max(4, 2 * radius)), chance })) : [{ ...at, radius: AROUND }], across, about: across ? null : eyed?.across, line: eyed?.line.length ? eyed.line : undefined, skyline, data: DATA, signal });
   console.debug('hills:', r.sure, Math.round(performance.now() - t0), r.card ? 'card' : 'no card', JSON.stringify(r.spots.slice(0, 3)));
-  return r.sure === 'no' || !r.spots.length ? null : { by: 'hills', spots: r.spots.slice(0, 3), sure: r.sure };
+  return r.sure === 'no' || !r.spots.length ? null : { by: 'hills', spots: r.spots.slice(0, 3).map((s): Guessed => (r.sure === 'yes' ? { ...s, from: 'hills' } : s)), sure: r.sure };
 }
 
 /** So far round what was typed a street is looked for, kilometers: "Chicago" is a point in the middle of it, and "Singapore" one in the woods north of it. Only the
@@ -30,7 +30,7 @@ export async function street(picture: HTMLImageElement, at: { lat: number; lon: 
   try {
     const r = await findStreet({ picture, places: all ? all.slice(0, 2).map(({ lat, lon, radius }) => ({ lat, lon, radius: Math.min(TOWN, Math.max(1, 1.3 * radius)) })) : [{ ...at, radius: TOWN }], data: DATA, signal });
     console.debug('street:', r.sure, JSON.stringify(r.took), Math.round(r.bytes / 1e6), 'MB', JSON.stringify(r.spots.map(({ lat, lon, error, points }) => ({ lat, lon, error, points }))));
-    return r.sure === 'no' || !r.spots.length ? null : { by: 'street', spots: r.spots, sure: r.sure };
+    return r.sure === 'no' || !r.spots.length ? null : { by: 'street', spots: r.spots.map((s): Guessed => ({ ...s, from: 'street' })), sure: r.sure };
   } finally { release(); }
 }
 
