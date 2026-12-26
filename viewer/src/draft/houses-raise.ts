@@ -1,6 +1,6 @@
 // ONE HOUSE, FROM THE GROUND UP: walls with their floors and bays, and a roof over any outline (houses-skeleton.ts). What a wall
 // is told in its row and a house in its record follows photocopy/buildings.py; what is flat on a wall is the shader's affair.
-import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
+import { Mesh, ACCENT, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { beside, churchfront, westward } from './houses-church';
@@ -8,6 +8,7 @@ import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { campanile, inlaid, leaned, type Marble } from './marble';
 import { dressed, zigzag, type Gothic } from './cathedral';
+import { raiseWest, type West } from './westfront';
 import { HOOD, belfry as steeple, type Belfry } from './belfries';
 import { floorsOf, hallwall, overhang, openchapel } from './moots';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
@@ -35,7 +36,7 @@ export interface House {
   /** a tower of a Gothic church (belfries.ts) */
   belfry?: Belfry;
   /** a piece of a great Gothic church (cathedral.ts) */
-  gothic?: Gothic;
+  gothic?: Gothic; /** the front it carries, if it is the nave of a cathedral with two towers (westfront.ts) */ west?: West;
   /** its tower, where the map draws none, wears a curved hood of slate */
   hooded?: boolean;
   /** faced with marble, white and dark (marble.ts) */
@@ -126,6 +127,8 @@ export function raise(M: Mesh, h: House): boolean {
   const flat = h.roof === 'flat', top = h.ground + h.eave;
   let shape = h.roof, sk: Skeleton | null = null;
   M.begin();
+  M.glass = (h.gothic || h.belfry) && f[0] < 0.13 ? ACCENT : IRON;
+  if (M.glass === ACCENT) [f[16], f[17], f[18]] = [0.004, 0.003, 0.002];
   const from = M.P.n;
   M.lie = [h.x, h.z, h.way[0], h.way[1]];
   if (h.span?.body) { pier(M, h.span.of, rings[0], edges, h.span.first); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.span.of.water - 1.5, top + 1); }
@@ -194,6 +197,7 @@ export function raise(M: Mesh, h: House): boolean {
     if (valley >= 0 && roll(h.seed, 72) < 0.8) terraces.add(valley);
     edges.forEach((e, i) => { if (open[i] && roll(h.seed, 73 + i) < (-e.dx > 0.5 ? 0.75 : 0.25)) terraces.add(i); });
   }
+  if (near && h.west) raiseWest(M, h.west);
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
     if (e.L < 0.03) continue;
