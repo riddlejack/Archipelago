@@ -34,11 +34,13 @@ export async function street(picture: HTMLImageElement, at: { lat: number; lon: 
   } finally { release(); }
 }
 
+/** An AI's places as they are, before anything here has looked at them. */
+export const said = (all: Guess[]): Hint => ({ by: 'ai', sure: 'maybe', spots: all.map((g): Guessed => ({ lat: g.lat, lon: g.lon, error: g.radius * 1000, name: g.name, bearing: g.bearing, within: g.within, ...(g.radius <= 0.05 ? { from: 'map' as const } : {}) })) });
 /** What all three say together: a street or a line of hills that fits for certain, else the most exact of what may be. */
 export async function hint(picture: HTMLImageElement, at: { lat: number; lon: number }, across: number | null, signal: AbortSignal, all?: Guess[], eyed?: Eyed): Promise<Hint | null> {
   // (side by side: the streets answer sooner, and where they know anything it is a town, whose houses tell more than its hills)
   const enough = new AbortController(), none = (e: unknown): null => { if (signal.aborted) throw e; return null; };
-  const told = (all ?? []).map((g): Guessed => ({ lat: g.lat, lon: g.lon, error: g.radius * 1000, name: g.name, bearing: g.bearing, within: g.within, ...(g.radius <= 0.05 ? { from: 'map' as const } : {}) }));
+  const told = said(all ?? []).spots;
   // (read off a map to some meters: neither knows it better, and the buildings there are looked at at once)
   if (all && all[0].radius <= 0.1) return { by: 'ai', spots: told, sure: 'maybe' };
   const land_ = hills(picture, at, across, AbortSignal.any([signal, enough.signal]), all, eyed).catch(none);

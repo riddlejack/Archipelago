@@ -11,7 +11,7 @@ import { Known, camera, cool, look } from './auto';
 import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
-import { hint, type Hint } from './hills';
+import { hint, said, type Hint } from './hills';
 import { vouched } from './proof';
 import { UP } from './tops';
 import { Plan } from './plan';
@@ -199,7 +199,7 @@ export class Reveal {
       // (a sight on the other side of the Earth from what somebody typed is another photo's)
       const seen = await shot.sight?.catch(() => null), far = seen && !shot.guesses && Math.hypot(seen.lat - spot.lat, (seen.lon - spot.lon) * Math.cos(spot.lat * D)) > 0.4;
       if (stop.aborted) return;
-      const h: Hint | null = seen && !far ? { by: 'sight', sure: 'yes', spots: [seen] } : await hint(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop, shot.guesses, shot.eyed);
+      const h: Hint | null = seen && !far ? { by: 'sight', sure: 'yes', spots: [seen] } : shot.second && shot.guesses ? said(shot.guesses) : await hint(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, stop, shot.guesses, shot.eyed);
       this.looking = false;
       if (this.doing !== 'spot') return;
       if (!h) return this.does('spot');
@@ -208,10 +208,11 @@ export class Reveal {
       const now = globe.view;
       if (this.cone?.turned || Math.abs(now.lat - from.lat) + Math.abs(now.lon - from.lon) >= 1e-5) return this.does('spot');
       if (h.sure !== 'yes') {
-        const f = await this.tried(image, h, stop);
+        const f = await this.twice(image, h, stop);
         if (f === undefined || stop.aborted || this.doing !== 'spot') return this.doing === 'spot' ? this.does('spot') : undefined;
-        if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' && vouched(h, f) ? 'yes' : 'maybe', spots: [f, ...h.spots] };
-        else if (h.by === 'hills') return this.does('spot');
+        const { hint: by } = this;
+        if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' && vouched(by, f) ? 'yes' : 'maybe', spots: [f, ...by.spots] };
+        else if (by.by === 'hills') return this.does('spot');
       }
       this.show(0);
       // (where it is as good as told, one is taken there; a hand on the map holds it back)
@@ -222,6 +223,30 @@ export class Reveal {
       if (!stop.aborted && !hand.signal.aborted && this.doing === 'spot' && !this.guess) this.chosen(s);
       hand.abort();
     } catch (e) { if (!stop.aborted) console.warn('no hint', e); this.looking = false; }
+  }
+  /** the visitor's AI is looking a second time, with a map */
+  private relook = false;
+  /** Held against the buildings at once, and once more where the AI, which meanwhile looks at a map, has a better spot by then; whichever is sure first. */
+  private async twice(image: HTMLImageElement, h: Hint, signal: AbortSignal) {
+    const { shot, spot } = this.ask, { second } = shot;
+    shot.second = undefined;
+    if (!second) return this.tried(image, h, signal);
+    const over = new AbortController(), early = this.tried(image, h, AbortSignal.any([signal, over.signal]));
+    this.relook = true;
+    this.does('spot');
+    // (a hand on the map, or lines that leave no doubt: then there is nothing more to wait for)
+    const settled = early.then((f) => (f === undefined || (f?.sure === 'yes' && vouched(h, f)) ? { f } : new Promise<never>(() => undefined)));
+    const got = await Promise.race([settled, second]).finally(() => { this.relook = false; });
+    if (got && 'f' in got) return got.f;
+    if (got) { over.abort(); shot.guesses = got.all; shot.eyed = got.eyed; }
+    const f = await early.catch(() => null);
+    if (signal.aborted || (!got && f === undefined)) return f;
+    // (nothing new from the AI: then streets and hills are asked too, which would have taken longer than its second look)
+    const better = await hint(image, spot, shot.fov ? shot.fov[this.aspect === 1 ? 0 : 1] : null, signal, shot.guesses, shot.eyed);
+    if (!better || signal.aborted || (!got && better.by === 'ai')) return f;
+    this.hint = better;
+    if (better.spots[0].name) this.ask.called?.(better.spots[0].name);
+    return better.sure === 'yes' ? null : this.tried(image, better, signal);
   }
   /** which of how many places the photo is being held against, while it is */
   private trial: [number, number] | null = null;
@@ -452,8 +477,8 @@ export class Reveal {
     this.go.disabled = false;
     if (d === 'spot') {
       const { hint: far, guess } = this, more = far ? far.spots.length : 0, on = far?.spots[guess], famous = far?.by === 'sight' && !guess, told = on?.name !== undefined && !famous, hill = !told && far?.by === 'hills', by = on?.credit?.[0], lines = far?.by === 'lines' && !guess, { trial } = this;
-      this.head.textContent = trial ? 'Could it be here?' : lines && far!.sure === 'yes' ? 'The buildings fit here' : famous ? `This is ${on!.name}` : guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? (hill ? 'The hills fit here' : 'It looks like this street') : hill ? 'The hills may fit here' : 'It may be here';
-      this.says(trial ? `Your photo is being held against the buildings at ${trial[1] > 1 ? `${trial[1]} places. This is number ${trial[0] + 1}` : 'this place'}. If you know better, move the map.` : famous ? 'Many people have photographed it, and from their open photos the page knows where you stood.' : lines ? 'Your photo\u2019s lines were compared with the buildings here. If you know better, move the map and turn the cone.' : told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
+      this.head.textContent = trial || this.relook ? 'Could it be here?' : lines && far!.sure === 'yes' ? 'The buildings fit here' : famous ? `This is ${on!.name}` : guess < 0 ? 'Where did you stand?' : far!.sure === 'yes' && !guess ? (hill ? 'The hills fit here' : 'It looks like this street') : hill ? 'The hills may fit here' : 'It may be here';
+      this.says(trial ? `Your photo is being held against the buildings at ${trial[1] > 1 ? `${trial[1]} places. This is number ${trial[0] + 1}` : 'this place'}. ${this.relook ? 'Your AI is looking again, now with a map. ' : ''}If you know better, move the map.` : this.relook ? 'Your AI is looking again, now with a map in its hand.' : famous ? 'Many people have photographed it, and from their open photos the page knows where you stood.' : lines ? 'Your photo\u2019s lines were compared with the buildings here. If you know better, move the map and turn the cone.' : told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
       if (trial) this.more.append(); else if (far && guess < 0) this.more.append(word(hill ? 'Show me where the hills fit' : 'Show me a street like it', () => this.show(0)));
       else if (more > 1) this.more.append(word('Next guess', () => this.show((this.guess + 1) % more)));
       if (!trial && this.ask.closer) this.more.append(word('Show my AI a map', this.ask.closer));
