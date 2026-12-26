@@ -1317,6 +1317,8 @@ def _trees(w: World):
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
         off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
         P, i = np.delete(P, off, 0), np.delete(i, off)
+    in_it = _in_the_stream(w, P)  # those that were moved off a road, down its bank
+    P, i = P[~in_it], i[~in_it]
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]) + embank.sunk(w, P[:, 0].astype(float), P[:, 1].astype(float))
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 

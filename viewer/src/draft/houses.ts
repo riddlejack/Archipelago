@@ -463,8 +463,13 @@ const humble = (plot: Plot, l: Lot): number => (plot.living !== 'city' || plot.o
 
 /** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
 const FAMED = /^(brownstone|west storefront|hanse brick house|brussels house|brussels brick|tenement|painted tenement|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
+/** The great squares of the Low Countries' south, where the guilds had their houses. */
+const GUILDS = /\b(grote markt|grand[- ’']?place|place des h[ée]ros|korenmarkt|graslei|korenlei)\b/i;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), time = K.map((k) => era(k.family)), any = new Set(K.map((k) => k.use));
+  const guilds = K.some((k) => k.family === 'guild house') ? (plot.map.land_use ?? []).concat(plot.map.segment ?? []).filter((s) => GUILDS.test(String(s.props['@name'] ?? ''))).flatMap((s) => s.p.map((p) => ({ p, far: s.kind === 3 ? 6 : 11 }))) : [];
+  /** Does this house stand on such a square? */
+  const guilded = (l: Lot): boolean => l.area < 2500 && (!l.use || /^(house|flats|shop|office|hotel)$/.test(l.use)) && guilds.some(({ p, far }) => { for (let i = 0; i + 3 < p.length; i += 2) { const [ax, az, bx, bz] = [p[i], p[i + 1], p[i + 2], p[i + 3]], q = (bx - ax) ** 2 + (bz - az) ** 2 || 1; for (let j = 0; j < l.rings[0].length; j += 2) { const x = l.rings[0][j], z = l.rings[0][j + 1], t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / q)); if (Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < far) return true; } } return false; });
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
   // how common a house is there, and how common its family: a few new blocks do not make an old town a new one
   // (and what is common among the houses of two floors says nothing of the tall ones: each has a count of its own)
@@ -498,6 +503,7 @@ function chooser(plot: Plot) {
     const inn = l.area > 170 && /hotel|resort|guest_?house|hostel|grandhotel|kurhaus/i.test(`${l.s.props.class ?? ''} ${l.s.props['@name'] ?? ''}`);
     let shops = 0;
     for (const q of raw) if ((q[0] - l.x) ** 2 + (q[1] - l.z) ** 2 < 4900) shops++;
+    const guild = guilds.length > 0 && guilded(l);
     let best = Infinity, who = 0;
     for (let i = 0; i < K.length; i++) {
       const k = K[i], u = k.use;
@@ -513,6 +519,7 @@ function chooser(plot: Plot) {
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
       if (!h && !low && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
       if (known?.has(k.family) && TIMBERS.test(k.family) && guess < 15.5 && l.area < 420) s -= plot.kit.id === 'fr-dijon' ? 0.7 : plot.kit.cc === 'FR' && !MOTLEY.test(k.family) ? 2.2 : 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster; but Burgundy's dukes and lawyers built in stone, and timber is one house in five there)
+      if (k.family === 'guild house') s += guild && !l.part ? -12 : 14;
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
@@ -879,6 +886,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       if (little && !holy && (MOTLEY.test(k.family) || TIMBERS.test(k.family))) eave = Math.min(eave, gh + (l.area > 420 || roll(l.seed, 19) < 0.24 ? 2 : l.area < 55 ? (roll(l.seed, 19) < 0.6 ? 0 : 1) : 1) * k.storey + 0.35);
       if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
+    // (a guild built three floors under its gable, and some four)
+    if (k.family === 'guild house' && l.told < 9 && !(l.floors > 2) && l.area > 28 && !l.part) eave = Math.max(eave, gh + (l.area > 600 || roll(l.seed, 96) < 0.6 ? 2 : 3) * k.storey + 0.35);
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (SHEER.test(k.family) ? (roll(l.seed, 21) < 0.4 ? 2 : roll(l.seed, 21) < 0.85 ? 1 : 0) : roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
     // a house has whole floors: with half of one told or left over, one row of windows stood under two or three metres of blank wall
@@ -917,6 +926,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
+    // (whoever told a cathedral's color took it from a photograph of its shaded side: no sandstone in the sun is as dark as that. Strasbourg)
+    if (painted && l.use === 'church') { const lum = 0.3 * painted[0] + 0.59 * painted[1] + 0.11 * painted[2]; if (lum < 0.19) for (const q of [0, 1, 2]) painted[q] = Math.min(0.6, painted[q] * (0.19 / Math.max(lum, 0.03))); }
     if (painted && f[3] === RENDER && TIMBERED.test(kit.cc) && painted[0] > 1.7 * painted[2] && painted[0] >= painted[1] && painted[0] < 0.3) f[3] = BOARDS;
     // (whoever writes "pink" or "yellow" into the map in Marrakech means the ochre of its own walls: a warm word leans to what is warm hereabouts, and far where the law or the mud gives the whole town one color)
     if (painted && f[3] !== BRICK && f[3] !== BOARDS && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) { const own = ONE_HUE.test(k.family) ? 0.82 : 0.5; for (const q of [0, 1, 2]) painted[q] = (1 - own) * painted[q] + own * f[q]; }
