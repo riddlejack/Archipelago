@@ -19,6 +19,9 @@ def town(cc="US"):
 
 def laid(cc="US"):
     w = town(cc)
+    if cc == "NL":  # its quiet streets are bricks unless somebody says tar
+        for s in w.data["near"]["segment"]:
+            s.props["road_surface"] = [dict(value="asphalt", between=None)]
     paving.lay(w)
     return w, *w.data["carriage"]
 

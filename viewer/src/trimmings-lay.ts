@@ -272,7 +272,7 @@ export class Layout {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
-        if (front && w.storey < 3.55 && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (this.doc.flowers ? 0.7 : FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.07 : 0) && this.r(i + 60, k) < (this.doc.flowers ? (k ? 0.62 : 0.92) : FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > (this.doc.flowers ? 0.12 : 0.35)) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
+        if (front && w.storey < 3.55 && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (this.doc.flowers ? 0.7 : /^(BE|NL)$/.test(this.cc) ? 0.13 : this.cc === 'FR' ? 0.3 : FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.07 : 0) && this.r(i + 60, k) < (this.doc.flowers ? (k ? 0.62 : 0.92) : FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > (this.doc.flowers ? 0.12 : 0.35)) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
     }
     if (iron) this.ironFront();
@@ -923,7 +923,9 @@ export class Layout {
       this.put('box', u, y - 0.07, 0, W, 0.07, deep, dim(paint, 0.8), SKIN.timber, R);
       this.put('box', u, y - 0.17, deep - 0.05, W, 0.13, 0.055, paint, SKIN.timber, R);
       const n = Math.max(2, Math.round(W / 0.8));
-      for (let i = 0; i <= n; i++) this.put('bracket', a + 0.08 + ((W - 0.16) * i) / n, y - 0.43, 0, 0.085, 0.36, deep * 0.78, dim(paint, 0.75), SKIN.timber, 90); // (carved and slim: square blocks under it looked as if it hung on boxes. Quito)
+      for (let i = 0; i <= n; i++) this.put('bracket', a + 0.08 + ((W - 0.16) * i) / n, y - 0.41, 0, 0.12, 0.34, deep * 0.78, dim(paint, 0.75), SKIN.timber, 90); // (carved and slim: square blocks under it looked as if it hung on boxes. Quito)
+      // (somebody steps out on it: under each window behind it the wall is a door's lower half)
+      if (f.sill > 0.12) for (let i = 0; i < pair; i++) { const v = (c + i + 0.5) * w.bw, ww = Math.min(f.ww, w.bw - 0.3); this.put('box', v, y, 0, ww, f.sill, 0.03, f.sash as Rgb, SKIN.timber, R); this.put('box', v, y + 0.08, 0.028, ww * 0.74, Math.max(0.1, f.sill - 0.18), 0.012, dim(f.sash as Rgb, 0.7), SKIN.timber, 60); }
       this.cut(CUT.spindles, u, y + 0.03, deep - 0.09, W - 0.1, 0.93, paint, R);
       for (const v of [a + 0.05, b - 0.05]) { this.cut(CUT.spindles, v, y + 0.03, deep / 2 - 0.04, deep - 0.08, 0.93, paint, R, { side: true }); this.put('ledge', v, y + 0.95, 0, 0.08, 0.055, deep - 0.06, paint, SKIN.timber, 90); this.put('post', v, y, deep - 0.09, 0.08, roofed ? H : 1.02, 0.08, paint, SKIN.timber, R); }
       this.put('box', u, y + 0.95, deep - 0.135, W, 0.055, 0.09, paint, SKIN.timber, 110);
@@ -996,14 +998,14 @@ export class Layout {
       let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
       if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
       if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }
-      const depth = how === SIGN.lit ? 0.17 : 0.07;
+      const depth = how === SIGN.lit && !this.doc.old ? 0.17 : 0.07;
       // a shop as wide as two or three has one board from end to end, not its name over every window
       const again = i > 0 && !!it.n && list[shop - 1]?.n === it.n;
       let along = 1;
       while (it.n && i + along < many && list[shop + along]?.n === it.n) along++;
       if (it.n && !again) {
         // (in an old center a board is no higher than 60 cm and ends soon after its name: right over the eye a longer one is a black plank with no word on it)
-        const old = !!this.doc.old, high = old ? Math.min(tall, 0.48) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
+        const old = !!this.doc.old, high = old ? Math.min(tall, 0.45) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
         // (and none is over the head of whoever arrives: its word would stand outside the picture)
         if (old && this.lens(mid, 1.6 + long / 2)) continue;
         this.put('board', mid, y0 + (tall - high) / 2, 0, Math.max(1, long), high, depth, [pack(back), pack(ink), how], 0, 150, { code: size, extra: shop });

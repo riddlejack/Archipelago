@@ -175,14 +175,16 @@ const HABITS: Record<string, [number, [Ends, number][]]> = {
 };
 /** The orders on a guild's front: a pilaster between every two windows, floor by floor, each floor with its own beam and cornice, capitals gilded on some, and a gilded
  *  vase on the gable's tip. `top`: where the wall ends under the gable; `tip`: the middle and the height of the gable, where it has one. */
-export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, where its windows are */ from: number, wideAll: number, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number): void {
-  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = wideAll / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
+export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, where its windows are */ from: number, wideAll: number, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number, /** a window's foot over its floor, and its height */ [sill, tall]: readonly [number, number] = [0, 0]): void {
+  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = wideAll / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, cross = tall > 1.6 && roll(seed, 173) < 0.6, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
   if (half < 0.07) return;
   const block = (u: number, w: number, out: number, y0: number, y1: number, kind = TRIM): void => { const c = Math.min(e.L - w, Math.max(w, u)); M.box(e.x + e.dx * c + (nx * out) / 2, e.z + e.dz * c + (nz * out) / 2, e.dx, e.dz, w, out / 2, y0, y1, kind); };
   for (let k = 0; k < g.floors; k++) {
     const y0 = g.first + k * g.storey, y1 = Math.min(y0 + g.storey, top);
     if (y1 - y0 < 2) break;
     M.ledge(a, b, y0 - 0.34, y0 - 0.1, 0.1); M.ledge(a, b, y0 - 0.1, y0 + 0.03, 0.24);
+    // (the cross of stone in every window, two low lights over two tall ones)
+    if (cross) for (let i = 0; i < m; i++) { const u = from + (i + 0.5) * bw, y = y0 + sill; block(u, 0.055, 0.03, y, y + tall); block(u, wide / 2, 0.028, y + tall * 0.6, y + tall * 0.6 + 0.11); }
     for (let i = 0; i <= m; i++) {
       const u = from + i * bw;
       block(u, half + 0.05, 0.17, y0 + 0.03, y0 + 0.34);
