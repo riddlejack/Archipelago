@@ -182,6 +182,16 @@ def beneath(p: dict, bell: dict | None) -> dict:
 TOWN_HALL = re.compile(r"^(oud |het )?stadhuis\b|^(altes? |neues )?rathaus\b|^(ancien )?h[oô]tel de ville\b|\b(old )?town hall$|^(stará |staré )?radnice\b|^ratusz\b|^(stari )?(rotovž|magistrat)\b", re.I)
 
 
+EAVES = ((50.8790, 4.7011, 21.0),)  # how high the walls of a Gothic town hall stand whose height no map has: Leuven's
+
+
+def eaves(w, told) -> float:
+    """The height of the walls of such a hall: two tall floors, or three where somebody measured them."""
+    at = getattr(w, "frame", None)
+    known = next((h for a, o, h in EAVES if at is not None and abs(at.lat - a) < .01 and abs(at.lon - o) < .015), None)
+    return known or float(np.clip(told or 0, 16.0, 21.0))
+
+
 def signed_halls(w) -> int:
     """The map knows Delft's town hall as "civic", with no name, and has its name on a pin inside it: whoever asked for the market place was never shown it. The outline takes the name.
     Brussels' has not even a pin; but a civic house of an old town under a slender belfry is its town hall."""
@@ -191,7 +201,13 @@ def signed_halls(w) -> int:
     for q in near.get("building_part", []) if cc and cc not in NEW else []:
         if (q.props.get("height") or 0) > 45 and q.geom.area < 260 and q.props.get("roof_shape") in ("pyramidal", "cone", "dome", "onion", "hipped") and "glass" not in (q.props.get("facade_material"), q.props.get("roof_material")):
             high[q.props.get("building_id")] = True
+    old = [f.geom for f in near.get("building", []) if f.props.get("class") in ("church", "cathedral") and f.geom.area > 250] if cc in ("BE", "NL") else []
     for f in near.get("building", []):
+        if f.name and not f.props.get("class") and f.props.get("subtype") in (None, "civic") and TOWN_HALL.search(f.name) and 150 < f.geom.area < 6000 and any(f.geom.distance(c) < 90 for c in old):
+            f.props |= {"class": "townhall", "subtype": "civic", "by_name": True}  # (Leuven's, the most carved of them all, was nothing but "civic": one was shown the church across the street)
+            if cc == "BE" and f.geom.area < 2600:
+                f.props["height"] = eaves(w, f.props.get("height"))
+            n += 1
         if f.name or f.props.get("class") not in ("civic", "townhall", "government") or not 250 < f.geom.area < 9000:
             continue
         pin = next((q for q in pins if f.geom.contains(q.geom)), None)
@@ -243,13 +259,13 @@ def town_halls(w, raw) -> int:
             bare = beneath(p, None) if tower and not any(q.get("height") for q, _ in parts) else {}  # nothing else is drawn in height: the outline is the hall
             raw[i] = ({**p, **stone, **bare, "belfried": True, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **{k: v for k, v in q.items() if v is not None}}, h) for q, h in parts]}, g, near, *rest)
             n += 1
-        if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
+        if not near or cc in NEW or p.get("class") and not p.get("by_name") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue
         q = {**p, "class": "townhall", "subtype": "civic"}
         if cc in ("BE", "NL") and g.area < 2600 and p.get("facade_material") in (None, "stone", "sandstone", "limestone") and any(g.distance(c) < 90 for c in holy):
             q |= beneath({k: v for k, v in p.items() if k != "subtype"}, {}) | dict(facade_color=p.get("facade_color") or ("#b1a899" if cc == "BE" else "#c3b698"), facade_material=p.get("facade_material") or "stone")
             if cc == "BE":  # clothhall.py
-                q["cloth"] = True
+                q |= {"cloth": True, "height": eaves(w, p.get("height"))}
         raw[i] = (q, g, near, *rest)
         n += 1
     return n
