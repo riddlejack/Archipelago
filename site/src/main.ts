@@ -18,6 +18,7 @@ import { again as onMap, eyed, type Guess, guesses as places_, question } from '
 import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
+import { landing, type Landing } from './arrive';
 import { WET } from './shore';
 import { Makers } from './makers';
 import { ahead, rest } from '../../viewer/src/ahead';
@@ -72,7 +73,7 @@ const at5 = (v: number) => Number(v.toFixed(5));
 const finder = new Finder({
   pick: async (p, when) => {
     const was = now, to = await shore(p);
-    if (now === was) go({ name: p.kind === 'point' ? '' : p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : p.where, undefined, when);
+    if (now === was) go({ name: p.kind === 'point' ? '' : to.name ?? p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : to.where ?? p.where, undefined, when);
   },
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
@@ -83,13 +84,22 @@ const finder = new Finder({
     return t.length < 2 || waiting ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
   },
 });
-/** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore. Asked for already while it is only looked at. */
-const shores = new Map<string, Promise<{ lat: number; lon: number }>>();
-function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: number; lon: number }> {
-  if (!WET.test(p.kind ?? '') || places.world(p)) return Promise.resolve(p);
+/** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore; a country's in the middle of nowhere, and one is
+ *  set down in the town it is known by. Asked for already while it is only looked at. */
+const shores = new Map<string, Promise<Landing>>();
+async function shore(p: { lat: number; lon: number; name?: string; where?: string; kind?: string }): Promise<Landing> {
+  if (places.world(p)) return { lat: p.lat, lon: p.lon };
+  const to = await landing(p, () => finder.search.famous()).catch(() => null);
+  if (!to) return waterside(p);
+  // (a finished place a short walk from there says more than a rough copy: Singapore's Marina Bay)
+  const off = (w: { at: [number, number] }): number => Math.hypot(w.at[0] - to.lat, (w.at[1] - to.lon) * Math.cos((to.lat * Math.PI) / 180)) * 111.2, near = places.finished.filter((w) => off(w) < 3).sort((a, b) => off(a) - off(b))[0];
+  return near ? { lat: near.at[0], lon: near.at[1], name: plain(near.name), where: to.where } : to;
+}
+function waterside(p: { lat: number; lon: number; kind?: string }): Promise<Landing> {
+  if (!WET.test(p.kind ?? '')) return Promise.resolve({ lat: p.lat, lon: p.lon });
   const key = `${p.lat},${p.lon}`;
   let to = shores.get(key);
-  if (!to) shores.set(key, (to = earth.shore(p).then((s) => s ?? p)));
+  if (!to) shores.set(key, (to = earth.shore(p).then((s) => s ?? { lat: p.lat, lon: p.lon })));
   return to;
 }
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
@@ -99,10 +109,10 @@ function look(p: { lat: number; lon: number; name?: string; kind?: string } | nu
   if (!p) return;
   const w = places.world(p);
   if (w?.picture) { new Image().src = w.picture; return; }
-  const at = shore(p).then((s) => ({ lat: at5(s.lat), lon: at5(s.lon) }));
+  const at = shore(p).then((s) => ({ name: s.name, lat: at5(s.lat), lon: at5(s.lon) }));
   void at.then((s) => ready(s));
   // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
-  if (guesses.left) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses.left) { guesses.take(); void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(p.name ?? '') }) : undefined); } }), 350);
+  if (guesses.left) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses.left) { guesses.take(); void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(s.name ?? p.name ?? '') }) : undefined); } }), 350);
 }
 let resting = 0, had = 4, since = 0;
 /** Four guesses, and another every twelve seconds: whoever looks round the Earth for ten minutes finds the next place as well prepared as the first. */
