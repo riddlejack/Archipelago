@@ -611,7 +611,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (kit.doc.plants) files['low.gzb'] = land.low;
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
-  const grapes = kit.doc.plants ? vines(plot, RINGS[0].half, way.hedges?.kinds.length ?? 0) : null;
+  const grapes = kit.doc.plants ? vines(plot, RINGS[0].half, way.hedges?.kinds.length ?? 0, mid) : null;
   if (grapes) { // (they stand in the garden's list of kinds, whether anybody there has a hedge or not)
     way.hedges ??= { kinds: [], file: 'garden.gzb' };
     way.hedges = { ...way.hedges, kinds: [...way.hedges.kinds, ...grapes.kinds] };

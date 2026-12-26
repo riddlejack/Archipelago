@@ -170,7 +170,7 @@ def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
 def beneath(p: dict, bell: dict | None) -> dict:
     """What the hall of a building p is like whose clock tower is `bell`: built with it, a few tall floors of the same stone under a steep roof. Bruges' had fronts of glass."""
     if p.get("class") == "townhall" and spired(p):  # (Brussels' was a palace with columns, and its spire hung in the air above it)
-        return dict(castle=True, range=True, roof_shape="hipped")
+        return dict(castle=True, cloth=True, range=True, roof_shape="hipped")
     if bell is None or civic(p):
         return {}
     return dict(castle=True, range=True, height=float(np.clip(p.get("height") or 0, 15.5, 19)), num_floors=None, roof_shape=p.get("roof_shape") if p.get("roof_shape") not in (None, "flat") else "hipped",
@@ -208,7 +208,7 @@ def spired(p: dict) -> bool:
 def _of_hall(q: dict, g, parts: list) -> dict:
     """What a part of such a hall is: high ones its towers, the great one the hall itself, and a shaft that carries another part has no roof of its own."""
     if not (q.get("roof_shape") or q.get("min_height")) and g.area > 200 and (q.get("height") or 0) < 45:
-        return dict(castle=True, range=True, roof_shape="hipped")
+        return dict(castle=True, cloth=True, range=True, roof_shape="hipped")
     borne = any(k is not g and abs((o.get("min_height") or 0) - (q.get("height") or 0)) < 1.5 and k.representative_point().within(g.buffer(1)) for o, k in parts)
     return (dict(castle=True) if (q.get("height") or 0) > 20 else {}) | (dict(borne=True, roof_shape="flat") if borne and q.get("height") else {})
 

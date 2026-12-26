@@ -14,6 +14,7 @@ import { spanning, type Span } from './houses-spans';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
 import { POINTED } from './houses-church';
 import { bodied, castled, guess, shaft, towered, type Fort } from './palaces';
+import { hides } from './moots';
 
 /** metres out to which a house has all it can have, and to which it is more than walls and a roof */
 const CLOSE = 380, NEAR = 900;
@@ -999,6 +1000,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     const front = h.edges.reduce((a, b) => (Number(b.face === FRONT) * 1000 + b.L > Number(a.face === FRONT) * 1000 + a.L ? b : a));
     h.way = [front.dx, front.dz];
   });
+  for (const h of made) if (h.fort?.is === 'body' && h.far < 2) hides(h, made);
   const shops = trades(plot, made, owner);
   // ---- and up they go
   const M = new Mesh();
