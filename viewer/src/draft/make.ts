@@ -2,6 +2,7 @@
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
+import { unhoused } from './bridges';
 import { carless } from './carless';
 import { doubtful } from './doubt';
 import { famous, lookedAt } from './greats';
@@ -536,6 +537,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
+  map.building = unhoused(map);
   map.ruin = doubtful(map);
   // (a line that is slow with it is waited for a little: without it the map's slabs hang where the tower stands)
   const hand = await Promise.race([fetched.handmade, new Promise<Awaited<typeof fetched.handmade>>((f) => setTimeout(f, 4000, []))]);

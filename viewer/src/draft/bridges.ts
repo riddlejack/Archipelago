@@ -20,9 +20,34 @@ export function toldOf(plot: Plot): Told[] {
   for (const s of plot.map.infrastructure ?? []) {
     if (s.kind === 1) continue;
     const tags = told<Record<string, string>>(s.props, 'source_tags') ?? {}, c = String(s.props.class ?? '');
-    if (s.props.subtype === 'bridge' || tags.bridge || tags.man_made === 'bridge') out.push({ s, tags: { ...tags, class: c, surface: tags.surface ?? String(s.props.surface ?? '') } });
+    if (s.props.subtype === 'bridge' || tags.bridge || tags.man_made === 'bridge') out.push({ s, tags: { ...tags, name: String(s.props['@name'] ?? ''), class: c, surface: tags.surface ?? String(s.props.surface ?? '') } });
   }
   return out;
+}
+
+/** Whether that is said of a roof over the whole way: by its kind, or by what people call it. */
+const roofed = (t: Record<string, string>): boolean => t.covered === 'yes' || /covered/.test(`${t.bridge ?? ''} ${t.class ?? ''} ${t['bridge:structure'] ?? ''}`) || /\bcovered bridge(?! (road|street|lane|rd|st)\b)|pont couvert|gedeckte.*br.cke|ponte coperto/i.test(`${t['bridge:name'] ?? ''} ${t.name ?? ''}`);
+const TIMBER = /wood|timber/;
+/** A covered bridge is often drawn as a house as well, right over the road. That house is the bridge: it is taken out, and the bridge told that it has a roof. */
+export function unhoused(map: Plot['map']): Shape[] {
+  const all = map.building ?? [], gone = new Set<Shape>();
+  for (const s of map.infrastructure ?? []) {
+    if (s.kind !== 2 || s.props.subtype !== 'bridge' || s.p.length !== 1) continue;
+    const tags = told<Record<string, string>>(s.props, 'source_tags') ?? {}, known = roofed({ ...tags, class: String(s.props.class ?? '') }), l = new Line(s.p[0]);
+    if ((!known && !TIMBER.test(`${tags.surface ?? ''} ${tags.material ?? ''}`)) || l.length < 5 || l.length > 300) continue;
+    // (a house that holds all of its middle and is hardly broader than a road)
+    const over = all.filter((b) => b.kind === 3 && b.p[0] && [0.3, 0.5, 0.7].every((f) => within(b.p, ...l.at(l.length * f))) && Math.abs(area(b.p[0])) < (l.length + 8) * 12);
+    if (!over.length) continue;
+    for (const b of over) gone.add(b);
+    s.props = { ...s.props, source_tags: JSON.stringify({ ...tags, covered: 'yes' }) };
+  }
+  return gone.size ? all.filter((b) => !gone.has(b)) : all;
+}
+const area = (r: ArrayLike<number>): number => { let a = 0; for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1]; return a / 2; };
+/** The middles of those that stand there for certain, however little there is to go over: the survey often has the bridge itself for ground. */
+export function certain(plot: Plot): (x: number, z: number) => boolean {
+  const lines = toldOf(plot).filter((q) => q.s.kind === 2 && roofed(q.tags) && TIMBER.test(`${q.tags.surface} ${q.tags.material ?? ''} ${q.tags.class}`.replace('covered', 'wood'))).flatMap((q) => q.s.p);
+  return (x, z) => lines.some((l) => off(l, x, z) < 1);
 }
 
 const off = (line: ArrayLike<number>, x: number, z: number): number => {
@@ -45,13 +70,13 @@ export function kindOf(t: Record<string, string>, b: { length: number; road: boo
   const width = Number.parseFloat(t.width ?? ''), steel = /steel|iron|metal|concrete/.test(`${made} ${t.surface === 'metal' ? 'metal' : ''}`), kind = (as: Kind['as'], span: number): Kind => ({ as, span, width: width > 1 && width < 30 ? width : null, brick: /brick/.test(made) });
   if (b.rail || L < 4) return null;
   // (the roofed deck from a station over the street before it is of steel and glass)
-  if ((/covered/.test(s) || t.covered === 'yes') && !steel && L < 300 && (b.road || wood) && (wood || b.wet)) return kind('covered', b.road ? 30 : 8.5);
+  if (roofed(t) && !steel && L < 300 && (b.road || wood) && (wood || b.wet)) return kind('covered', b.road ? 30 : 8.5);
   if (/suspension|stayed|truss|cantilever|movable|swing|lift|bascule|trestle|floating|boardwalk|tied|bow/.test(s)) return null;
-  const begun = since(t), listed = Object.keys(t).some((k) => /^(heritage|ref:mhs|listed)/.test(k)) || !!t.historic || (begun !== null && begun < 1900), blank = !s.replace(/yes|bridge|viaduct|\s/g, ''), arch = /arch|aqueduct/.test(s), masonry = /stone|brick|masonry|granite|limestone|sandstone/.test(made);
+  const begun = since(t), listed = Object.keys(t).some((k) => /^(heritage|ref:mhs|listed)/.test(k)) || !!t.historic || (begun !== null && begun < 1900), blank = !s.replace(/yes|bridge|viaduct|\s/g, ''), arch = /arch|aqueduct|humpback/.test(s), masonry = /stone|brick|masonry|granite|limestone|sandstone/.test(made);
   if (!steel && !wood && L < 700) {
     if (masonry && (blank || arch)) return kind('arches', listed ? 17 : 14);
     if (begun !== null && begun < 1780 && (blank || arch)) return kind('arches', 17);
-    if (arch && (listed || (b.old && L < 120) || (L < 45 && b.road && b.small && begun === null))) return kind('arches', 17);
+    if (arch && (listed || /humpback/.test(s) || (b.old && L < 120) || (L < 45 && b.road && b.small && begun === null))) return kind('arches', 17);
     if (blank && b.old && listed) return kind('arches', 17);
   }
   if (wood && !b.road && L < 90) return kind('timber', 8);

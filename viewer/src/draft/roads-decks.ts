@@ -6,7 +6,7 @@ import type { Files } from './plot';
 import { within, type Plot } from './plot';
 import { boats } from './boats';
 import { quays, type Quad } from './quays';
-import { kindsOf, raise } from './bridges';
+import { certain, kindsOf, raise } from './bridges';
 import type { Field } from './roads-field';
 import { BIG, CARRIAGE, Files as Filed, Line, type Road, type Way } from './roads-net';
 
@@ -96,7 +96,7 @@ export function settle(roads: Road[], plot: Plot, wet: (x: number, z: number) =>
   // pieces that follow each other are one bridge
   const ends = new Map<string, Road[]>(), key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`, up = roads.filter((r) => r.up);
   for (const r of up) for (const i of [0, r.p.length - 2]) { const k = key(r.p[i], r.p[i + 1]), l = ends.get(k); if (l) l.push(r); else ends.set(k, [r]); }
-  const seen = new Set<Road>();
+  const seen = new Set<Road>(), sure = certain(plot);
   for (const r of up) {
     if (seen.has(r)) continue;
     const lot = [r];
@@ -104,7 +104,7 @@ export function settle(roads: Road[], plot: Plot, wet: (x: number, z: number) =>
     for (let i = 0; i < lot.length; i++) for (const k of [0, lot[i].p.length - 2]) for (const o of ends.get(key(lot[i].p[k], lot[i].p[k + 1])) ?? []) if (!seen.has(o)) { seen.add(o); lot.push(o); }
     let gap = 0, water = false;
     for (const q of lot) { const l = new Line(q.p), a = plot.ground(...l.at(0)), b = plot.ground(...l.at(l.length)); for (let s = 1; s < l.length; s += 2) { const p = l.at(s); gap = Math.max(gap, a + ((b - a) * s) / l.length - plot.ground(p[0], p[1])); water ||= wet(p[0], p[1]); } }
-    if (gap < 1.2 && !water) for (const q of lot) q.up = false;
+    if (gap < 1.2 && !water && !lot.some((q) => sure(...new Line(q.p).at(new Line(q.p).length / 2)))) for (const q of lot) q.up = false;
   }
 }
 
