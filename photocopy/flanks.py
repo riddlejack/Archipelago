@@ -3,6 +3,7 @@ are of the cheapest brick there was, with plain windows. One shows wherever a lo
 
 A building has one record that says what it is made of (buildings.record). A house in a row gets a second one for those walls, after all the first ones."""
 import numpy as np
+import shapely
 
 from . import facades as fa
 
@@ -54,9 +55,37 @@ def split(m: dict, F: np.ndarray, T: np.ndarray, found: dict[int, tuple], laid: 
     hid[hid] = twin[b[hid]] >= 0
     W[hid, 0] = twin[b[hid]]
     on = (kind == 0) & hid[row]
-    m["building"], m["flanks"] = m["building"].copy(), np.array(list(found))
+    m["building"], m["flanks"] = m["building"].copy(), np.append(m.get("flanks", ())[:n - len(m["spans"])], list(found)).astype(int)
     m["building"][on] = W[row[on], 0].astype(m["building"].dtype)
     return np.vstack([F, G]), np.vstack([T, S])
+
+
+def storeys(m: dict, F: np.ndarray, T: np.ndarray, laid: dict[int, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """The upper storeys of a tower that are of another stone than its shaft (churches._of_stone): each gets a record of its own. `laid`: a building's cut stone."""
+    found, more = [], []
+    where = {s[0]: i for i, s in enumerate(m["spans"])}
+    for key, said in (m.get("stones") or {}).items():
+        i = where.get(key)
+        if i is None:
+            continue
+        start, n = m["spans"][i][1:3]
+        t = np.asarray(m["index"][int(start):int(start + n)]).reshape(-1, 3)
+        mid = m["position"][t].mean(1)
+        for ring, y0, y1, colour in said:
+            on = np.unique(t[shapely.contains_xy(ring, mid[:, 0], mid[:, 2]) & (mid[:, 1] > y0) & (mid[:, 1] < y1)])
+            if not len(on):
+                continue
+            G, stone = F[i].copy(), np.array(fa.linear(colour))
+            G[:3], G[3], G[8:11] = stone, fa.ASHLAR, np.minimum(stone * 1.08, .8)
+            more.append((G, np.where(np.arange(T.shape[1]) < 6, np.resize(laid[i], T.shape[1]), T[i]) if i in laid else T[i]))
+            if not found:
+                m["building"] = m["building"].copy()
+            m["building"][on] = len(F) + len(found)
+            found.append(i)
+    if not found:
+        return F, T
+    m["flanks"] = np.append(m.get("flanks", ())[:len(F) - len(m["spans"])], found).astype(int)
+    return np.vstack([F, [g for g, _ in more]]), np.vstack([T, [t for _, t in more]])
 
 
 def whole(m: dict) -> None:

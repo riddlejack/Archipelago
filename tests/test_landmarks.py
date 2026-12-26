@@ -514,3 +514,46 @@ def test_an_old_town_s_civic_house_under_a_belfry_is_its_town_hall():
     assert said["parts"][0][0]["borne"] and not landmarks.clocked(hall.props, *said["parts"][0], "BE") and said["parts"][1][0]["roof_shape"] == "hipped" and landmarks.beneath(said, None)["roof_shape"] == "hipped"
     raw = [({**hall.props, "parts": [shaft, body]}, hall.geom, True)]
     assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), raw) == 0
+
+
+def _great_tower(cc="NL"):
+    """A brick shaft with two eight-sided storeys and a spire on it, beside a nave: Delft's, in rough."""
+    from photocopy import buildings, facades as fa
+    ring = lambda r: shapely.Polygon([(r * math.cos((k + .5) * math.pi / 4), r * math.sin((k + .5) * math.pi / 4)) for k in range(8)])
+    brick = {"facade_material": "brick"}
+    parts = [({"height": 37.0, **brick}, shapely.box(-7, -7, 7, 7)), ({"height": 57.0, "min_height": 37.0}, ring(6.4)),
+             ({"height": 108.0, "min_height": 57.0, "roof_shape": "pyramidal", "roof_height": 35.0}, ring(5.6)), ({"height": 30.0, "roof_shape": "gabled", "roof_height": 9.0, **brick}, shapely.box(7, -13, 70, 13))]
+    poly = shapely.union_all([g for _, g in parts])
+    p = {"name": "Nieuwe Kerk", "what": "church", "height": 108.0, "parts": parts, **brick}
+    kin, f = landmarks.look("church", p, "low", poly.area, 7, cc, 52.0, 4.4)
+    return buildings.Job(poly, 0., 0., 108., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}, where="low")
+
+
+def test_a_dutch_tower_changes_its_stone_on_the_way_up():
+    from photocopy import buildings, facades as fa, flanks
+    j = _great_tower()
+    m = buildings.assemble([j], ["a"])
+    (g0, a0, a1, pale), (g1, b0, b1, black) = m["stones"]["a"]
+    assert (a0, b0) == (37, 57) and a1 < 60 and b1 > 100 and fa.linear(pale)[0] > 6 * fa.linear(black)[0]
+    F, T = m["facts"], np.zeros((1, 16))
+    G, S = flanks.storeys(m, F, T, {0: [3, 2, 1, 1, 0, 1]})
+    assert len(G) == 3 and G[1, 3] == fa.ASHLAR and G[0, 3] == fa.BRICK and S[1, 0] == 3 and list(m["flanks"]) == [0, 0]
+    y = m["position"][:, 1]
+    assert y[m["building"] == 1].min() >= 36.9 and y[m["building"] == 2].min() >= 56.9 and y[(m["building"] == 0) & (m["kind"] == 3)].max() < 60
+    m["facts"] = G
+    flanks.whole(m)
+    assert len(m["facts"]) == 1 and not m["building"].any()
+
+
+def test_the_highest_storey_with_room_tells_the_time_and_the_spire_stands_in():
+    from photocopy import buildings, ornament as o
+    m = buildings.assemble([_great_tower()], ["a"])
+    P, K = m["position"], m["kind"]
+    gilt = P[(K == o.GILT) & (P[:, 1] < 100)]
+    assert len(gilt) and .60 < gilt[:, 1].min() / 108 and gilt[:, 1].max() / 108 < .70, "one black dial with gilt hours, under the spire"
+    spire = P[(K == o.SHEET) | (K == o.PITCHED) & (np.hypot(P[:, 0], P[:, 2]) < 6)]
+    foot = spire[(spire[:, 1] > 72.5) & (spire[:, 1] < 73.5)]
+    assert np.hypot(foot[:, 0], foot[:, 2]).max() < .8 * 5.6
+    f = _great_tower().family
+    assert all(c[0] == "#" and int(c[1:3], 16) < int(c[3:5], 16) + 12 for c in f.accent), "slate and lead, no copper"
+    assert not _great_tower("BE").tags["look"].storey
