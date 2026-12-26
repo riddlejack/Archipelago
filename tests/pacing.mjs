@@ -161,9 +161,9 @@ is('nor is one shown that was drawn for where somebody who brakes would have bee
 is('and nobody waits for somebody who stands', [0, 0.05, 0.2, 0.36, 0.5, 2].every((m) => due(m, 0, 0.1, 3) !== 'wait'), 'waits');
 // What a picture shown from elsewhere can bear: speed, turning, ms from world to world, metres to what is near
 is('a quick computer turns and rides at the camera\'s own pace', strain(0, 1.5, 25, 3) < 0.6 && strain(5.5, 0.5, 33, 3) < 0.6, 'quick');
-is('a slow one looks about, and walks, at it too', strain(0, 0.15, 350, 3) < 0.7 && strain(1.4, 0.1, 250, 3) < 0.6, 'slow');
+is('a slow one looks about at it too, and one not quite as slow walks', strain(0, 0.15, 350, 3) < 0.7 && strain(1.4, 0.1, 150, 3) < 0.6, 'slow');
 is('but does not whirl round on it, ride on it, or fly on it between towers', strain(0, 1, 250, 3) > 1 && strain(5.5, 0, 250, 3) > 1 && strain(76, 0, 100, 10) > 1, 'whole');
-is('and flies on it high above the town', strain(130, 0, 200, 250) < 0.6, 'high');
+is('and flies on it high above the town', strain(130, 0, 140, 250) < 0.6, 'high');
 // A card that says it takes half as long again as it does: what one is taken to go meanwhile is by the worlds there are, not by that; and it is known also while every frame has the whole world
 {
   const g = new Pacer(1, 0.5, 2), go = (s) => { for (let i = 0; i < s * 120; i++) { g.hush(); g.card(8.4); g.frame(1 / 120, 2); } };

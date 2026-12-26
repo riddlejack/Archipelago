@@ -817,7 +817,7 @@ export class App {
     // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on
     // like that. And no edge comes in empty by more than a hundredth of the window (over)
     const held = dt > 0.2 ? 0.4 : 1;
-    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.26 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
+    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.16 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());

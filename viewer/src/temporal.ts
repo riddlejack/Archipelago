@@ -707,7 +707,11 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         const p: N = vec3(q.x.mul(2).sub(1).add(uThen.z).div(uThen.x), float(1).sub(q.y.mul(2)).add(uThen.w).div(uThen.y), -1).mul(metres(said(q)));
         return uHere.mul(vec4(p, 1)).z.negate().max(0.02);
       };
-      for (let i = 0; i < 3; i++) z.assign(now(was(z)));
+      // (Where something has gone from before what now comes out behind it, that never settles: there stood a post before a sky, as far off as the post is one sees a house, as far off as the house
+      // the sky, and where the sky was stood the post. The house was then shown before the sky, in a strip beside the post's old place. It is the farthest of them that comes out)
+      const top: N = float(0).toVar();
+      for (let i = 0; i < 3; i++) { z.assign(now(was(z))); top.assign(max(top, z)); }
+      If(length(lies(now(was(z))).sub(lies(z)).mul(uDeep)).greaterThan(1.5), () => { z.assign(top); });
       // A lamp post is nowhere near where one looks for it by the distance of the sky behind it. So the way that things nearer than that have gone is searched too, out to
       // what stands two and a half metres off, for something that by now is seen just here; the nearest is what is seen.
       const far: N = was(float(1e6)).toVar();
@@ -737,6 +741,29 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           const d: N = now(q).toVar();
           If(d.greaterThan(z.mul(0.88)).and(d.lessThan(deep)), () => { deep.assign(d); next.assign(q); out.assign(vec2(x, y)); });
         }
+        // What stood before it has gone on from here by as much as the two ways differ, and on the side that it left the picture shows what lies behind: as far beyond that edge as
+        // this is within it, so that a wall or a sky goes on over the edge as it comes to it. (Looked for all round, the wall on the other side of a tower came out in scraps before the
+        // sky. A flight past a dome in Chicago on GitHub's Mac, 2026-12-26.
+        // Straight across or straight up and down, whichever is more of it, and else the other: rows of windows stay level that way.)
+        const gone: N = lies(before).sub(u).toVar(), across: N = abs(gone.x.mul(uDeep.x)).greaterThan(abs(gone.y.mul(uDeep.y))).toVar();
+        If(deep.greaterThan(1e8).and(length(gone.mul(uDeep)).greaterThan(1)), () => {
+          for (const first of [true, false]) If(deep.greaterThan(1e8), () => {
+            const go: N = (first ? across : across.not()).select(vec2(gone.x, 0), vec2(0, gone.y)).toVar(), long: N = length(go.mul(uDeep)).toVar();
+            const inside: N = float(0).toVar(), beyond: N = float(0).toVar();
+            const clears = (k: N): N => now(u.add(go.mul(k)).clamp(0, 1)).greaterThan(before.mul(1.12));
+            If(long.greaterThan(0.5), () => {
+              for (const k of [0.5, 1, 1.35, 2, 3]) If(beyond.equal(0), () => { If(clears(float(k)), () => { beyond.assign(k); }).Else(() => { inside.assign(k); }); });
+            });
+            If(beyond.greaterThan(0), () => {
+              for (let i = 0; i < 5; i++) { const k: N = inside.add(beyond).mul(0.5).toVar(); If(clears(k), () => { beyond.assign(k); }).Else(() => { inside.assign(k); }); }
+              const edge: N = u.add(go.mul(beyond.add(float(2).div(long)))).clamp(0, 1).toVar(), over: N = edge.add(go.mul(beyond)).clamp(0, 1).toVar();
+              // (as far off as what is at the edge, or it is another thing, which would stand there twice)
+              const at1: N = now(edge).toVar(), at2: N = now(over).toVar();
+              next.assign(at2.greaterThan(at1.mul(0.7)).and(at2.lessThan(at1.mul(1.4))).and(at2.greaterThan(before.mul(1.12))).select(over, edge));
+              deep.assign(before);
+            });
+          });
+        });
         If(deep.greaterThan(1e8), () => {
           const side: N = length(way.mul(uOut)).clamp(2, max(40, uOut.y.mul(0.06))).toVar();
           deep.assign(before.mul(1.12));
