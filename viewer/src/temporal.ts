@@ -689,12 +689,14 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   }) as N)());
   const quads = [litQ, resolveQ, ...(goesQ ? [goesQ, comesQ!] : [])];
   /** where in the picture that there is, 0..1 from the top left, to look for what is to be seen at `at` */
-  const found = (at: N): { u: N; past: N; trail: N; mine: N } => {
+  const found = (at: N): { u: N; past: N; trail: N; mine: N; whose: N } => {
     const u: N = vec2(at).toVar();
     /** how far past the edge of that picture it lies, 0 within it */
     const past: N = vec2(0).toVar();
     /** where a mover has left: the way it came by, in the picture, and its step */
     const trail: N = vec2(0).toVar(), mine: N = vec2(0).toVar();
+    /** what is wanted along it: nothing nearer than this many metres, and (below 0) only what goes along */
+    const whose: N = float(0).toVar();
     If(uLate.greaterThan(0.5), () => {
       const said = (p: N): N => shownDeep.load((ivec2(p.mul(uDeep) as N) as N).clamp(ivec2(0), (ivec2(uDeep) as N).sub(1))).a;
       const metres = (a: N): N => exp2(farOf(a).min(20));
@@ -816,23 +818,31 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         }
         // (a post that stands nearer stays before a car that has come behind it)
         const before: N = max(abs(mine.x), abs(mine.y)).lessThan(0.1).and(metres(said(u)).lessThan(best.mul(0.97)));
-        If(best.lessThan(1e8), () => { u.assign(before.select(u, there)); }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => {
+        If(best.lessThan(1e8), () => {
+          // (at the edge of who stands before it a pixel is half theirs, and went along with the car: a bright line round nobody. Two pixels farther from them)
+          const off: N = vec2(0).toVar();
+          for (const [x, y] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) If(metres(said(there.add(vec2(x, y).mul(1.5).div(uDeep)).clamp(0, 1))).lessThan(best.mul(0.88)), () => { off.subAssign(vec2(x, y)); });
+          If(dot(off, off).greaterThan(0.5), () => { const on: N = there.add(off.mul(2.5).div(uDeep)).clamp(0, 1).toVar(), d: N = metres(said(on)).toVar(); If(d.greaterThan(best.mul(0.88)).and(d.lessThan(best.mul(1.12))), () => { there.assign(on); }); });
+          u.assign(before.select(u, there));
+        }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => {
           // (not if that is somebody who stands before it: of a car that goes by behind them nobody knows what came out, and it was they themselves, so that everybody at the kerb stood there twice, and
           // the lamp post with them. The car as it was here will do. GitHub's Mac, Times Square, 2026-12-26)
           const c: N = u.sub(mine.mul(uSteps).div(uOut)).clamp(0, 1).toVar();
-          If(metres(said(c)).greaterThan(metres(said(u)).mul(0.93)), () => { trail.assign(c.sub(u)); u.assign(c); });
+          If(metres(said(c)).greaterThan(metres(said(u)).mul(0.93)), () => { trail.assign(c.sub(u)); whose.assign(metres(said(u)).mul(0.93)); u.assign(c); })
+            // (and what comes out from behind them is more of the car, not its lamps over again: a mean of what is seen of it farther on)
+            .Else(() => { trail.assign(u.sub(c)); whose.assign(metres(said(u)).mul(-0.93)); });
         });
       }
       // (nor is a piece of one's own hands to be seen where they are not)
       If(uOwn.greaterThan(0).and(min(metres(said(at)), metres(said(u))).lessThan(uOwn)), () => { u.assign(at); });
       u.assign(u.clamp(0, 1));
     });
-    return { u, past, trail, mine };
+    return { u, past, trail, mine, whose };
   };
   const picture = (where: N): N =>
     (Fn(() => {
       const go: N = ran.toVar();
-      const { u: at, past, trail, mine } = found(where);
+      const { u: at, past, trail, mine, whose } = found(where);
       const px: N = vec2(1).div(uOut).toVar();
       const mid: N = squeeze(shown.sample(at).rgb).toVar();
       const round: N[] = ([[0, -1], [-1, 0], [1, 0], [0, 1]] as const).map(([x, y]) => squeeze(shown.sample(at.add(px.mul(vec2(x, y)))).rgb).toVar());
@@ -860,7 +870,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         const sum: N = vec4(0).toVar(), turn: N = fract(fract(where.mul(uOut).floor().dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
         for (let i = 0; i < SOFT; i++) {
           const q: N = at.add(trail.mul(turn.add(i).div(SOFT).mul(1.4))).toVar(), t: N = ofBytes(shownNote.sample(q).zw).sub(mine).toVar();
-          If(dot(t, t).greaterThan(dot(mine, mine).mul(0.12).add(0.05)).and(q.x.greaterThan(0)).and(q.x.lessThan(1)), () => { sum.addAssign(vec4(squeeze(shown.sample(q).level(0).rgb), 1)); });
+          const same: N = dot(t, t).lessThanEqual(dot(mine, mine).mul(0.12).add(0.05)), far: N = exp2(farOf(shownDeep.load((ivec2(q.mul(uDeep) as N) as N).clamp(ivec2(0), (ivec2(uDeep) as N).sub(1))).a).min(20));
+          If(whose.lessThan(0).select(same, same.not()).and(far.greaterThan(abs(whose))).and(q.x.greaterThan(0)).and(q.x.lessThan(1)), () => { sum.addAssign(vec4(squeeze(shown.sample(q).level(0).rgb), 1)); });
         }
         If(sum.w.greaterThan(0.5), () => { seen.assign(mix(seen, sum.rgb.div(sum.w), smoothstep(3, 8, length(trail.mul(uOut))))); });
       });

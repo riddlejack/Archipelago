@@ -3,7 +3,7 @@
 // worked out per pixel. photocopy/buildings.py writes the tables and says what each number is.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sign, sin,
+  Break, Fn, If, Loop, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sign, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid, stands } from './casters';
@@ -43,8 +43,8 @@ const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).s
  * `?walls=whole` works out everything everywhere, as it was before.
  */
 const SPARE = typeof location === 'undefined' || new URLSearchParams(location.search).get('walls') !== 'whole';
-/** How the goods on the shelves of a room are met, and in how many steps down the look: `?shelves=two` guesses twice, as it did until 2026-12-26. */
-const SHELVES = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('shelves'), STEPS = 8;
+/** How the goods on the shelves of a room are met, and in how many steps down the look at the most: `?shelves=two` guesses twice, as it did until 2026-12-26. */
+const SHELVES = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('shelves'), STEPS = 24;
 const where = (there: N, what: () => void): void => { if (SPARE) If(there, what); else what(); };
 /** The grain of things, `across` and `down` being how much of the texture one pixel is. */
 const grain = (at: N, across: N, down: N): N => { const t = texture(noiseTexture(), at) as N; return SPARE ? t.grad(vec2(across, 0), vec2(0, down)) : t; };
@@ -1056,21 +1056,23 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
               // the shelves have depth: the eye goes on past their edge to what stands behind it
               const slope = mix(vec2(1, go.y).div(max(abs(go.x), 0.4)), go, onBack).clamp(-1.6, 1.6).toVar(), on = vec2(wallS.add(shift), R.y).toVar();
               const look = (q: N): N => real(vec2(q.x.div(WALL.x), oneMinus(q.y.div(WALL.y))), dU.div(WALL.x), dV.div(WALL.y), shelves);
-              // Down along the look in eight steps to where it first meets them, and between the last two by how far each was over or under. (Two guesses, the second at where the first came out,
-              // do for a shelf seen from before it. Aslant, by a window at arm's length, a guess landed on another thing at every other pixel: a rack of clothes was strings, and an upright stood
-              // there four times, however still one stood. The MacBook and GitHub's Mac, Times Square, 2026-12-26. `?shelves=two`: as before)
-              const down = (t: N): N => look(on.add(slope.mul(t))).a.oneMinus().mul(0.5).min(0.42), deep1 = float(0).toVar();
+              // Down along the look to where it first meets them, in steps no longer than an upright is wide (or than a pixel), and halved between the last two. (Two guesses, the second at where the
+              // first came out, do for a shelf seen from before it. Aslant, by a window at arm's length, a guess landed on another thing at every other pixel: a rack of clothes was strings, and an
+              // upright stood there four times, however still one stood; and with eight steps five times. The MacBook and GitHub's Mac, Times Square, 2026-12-26. `?shelves=two`: as before)
+              const down = (t: N): N => look(on.add(slope.mul(t))).a.oneMinus().mul(0.5).min(0.42), deep1 = float(0.42).toVar();
               if (SHELVES === 'two') { const first1 = down(float(0)).toVar(), then1 = down(first1).toVar(); deep1.assign(min(first1.add(then1).mul(0.5), 0.42)); }
               else {
-                const over = down(float(0)).toVar(), met = float(0).toVar();
-                deep1.assign(0.42);
-                for (let i = 1; i <= STEPS; i++) If(met.lessThan(0.5), () => {
-                  const t = (0.42 * i) / STEPS, under = float(t).sub(down(float(t))).toVar();
-                  If(under.greaterThanEqual(0), () => { met.assign(1); deep1.assign(float(t).sub(under.div(max(under.add(over), 1e-4)).mul(0.42 / STEPS))); }).Else(() => { over.assign(under.negate()); });
-                });
+                const many = length(slope).mul(0.42).div(max(dU, 0.028)).ceil().clamp(2, STEPS).toVar(), before = float(0).toVar();
+                Loop({ start: int(0), end: int(many), type: 'int', condition: '<' } as N, (({ i }: N) => {
+                  const t = float(i).mul(0.42).div(many).toVar();
+                  If(t.greaterThanEqual(down(t).sub(0.002)), () => { deep1.assign(t); Break(); });
+                  before.assign(t);
+                }) as N);
+                If(deep1.greaterThan(0), () => { for (let i = 0; i < 4; i++) { const t = before.add(deep1).mul(0.5).toVar(); If(t.greaterThanEqual(down(t)), () => { deep1.assign(t); }).Else(() => { before.assign(t); }); } });
               }
               boardsN.assign(look(on.add(slope.mul(deep1))));
-              deeperB.assign(deep1.mul(mix(slope.x, float(1), onBack)));
+              // (so much aslant that the look is not followed any farther, a thing lies on the shelves' front and goes with that)
+              deeperB.assign(deep1.mul(mix(slope.x.mul(step(0.625, abs(go.x))), step(abs(go.x), 1.6), onBack)));
               boardsN.a.assign(step(R.y, WALL.y.sub(0.02)).mul(step(0.02, R.y)).mul(oneMinus(onLevel)).mul(max(onBack, oneMinus(eat))));
               // one bay of the same shelves stands in the middle of the floor, with a board on top
               const rackH = abs(sold.y), bay = floor(idB.mul(select(sold.y.lessThan(0), float(2), float(2.999)))), zU = du.mul(farther(zB)), zV = dv.mul(farther(zB));
