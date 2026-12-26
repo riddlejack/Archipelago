@@ -38,6 +38,8 @@ out.flight = climb('footway'); out.main = climb('residential'); out.kept = climb
 // a drive over that bank gets a ramp, and the ground beside it goes back to what it was; not where a greater street's pavement lies
 const ramp = (cls, shut = () => false) => { const plot = bank(); ramped([{ ...way(0), line: new Line([0, -40, 0, 40]), half: 2, cls, kerbed: false, roads: [{ r: road(cls), at: 0 }] }], plot, shut); let most = 0; for (let z = -39; z < 39; z += 0.5) most = Math.max(most, Math.abs(plot.ground(0, z + 1) - plot.ground(0, z))); return [most, plot.ground(8, -3)]; };
 out.drives = [ramp('service'), ramp('residential'), ramp('service', () => true)];
+// ... and so does one whose drop begins at the edge of such a pavement
+out.edge = ramp('service', (x, z) => z < -0.3);
 console.log(JSON.stringify(out));
 """
 
@@ -53,3 +55,4 @@ def test_two_levels():
     assert flight["cls"] == ["footway", "steps", "footway"] and flight["most"] < 0.8 and flight["aside"] == 4 and flight["joins"] == ["a", "b"]
     assert out["main"]["cls"] == ["residential"] and out["main"]["most"] > 3.9 and out["kept"]["cls"] == ["footway"]
     assert out["drives"][0][0] < 0.4 and out["drives"][0][1] == 4 and out["drives"][1][0] > 3.9 and out["drives"][2][0] > 3.9
+    assert out["edge"][0] < 1.5 # (it was four)

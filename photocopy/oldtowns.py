@@ -22,16 +22,16 @@ _TERRACE = "#b9a78e #a9997f #c4b59c"
 
 HOUSES = (
     # --- India
-    F("pink haveli", "#c86a4a #c4623f #cd7757 #bf5f44 #d08468 #c86a4a", skin=STUCCO, trim="#f0e4d4 #ecdcc8", sash="#5b4030 #7a5a40 #efe4d4", accent="#5b4030 #3f8078 #4a7a6a #7a4a36", fh=3.3, gh=3.7, bay=2.3, ww=.85, wh=1.55, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.9, base=.2,
-      cornice=(.45, .3), brackets=True, balcony=JULIET, balconies=.45, shops=.92, sides=.3, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
+    F("pink haveli", "#c86a4a #c4623f #cd7757 #bf5f44 #d08468 #c86a4a", skin=STUCCO, trim="#f0e4d4 #ecdcc8", sash="#5b4030 #7a5a40 #efe4d4", accent="#5b4030 #3f8078 #4a7a6a #7a4a36", fh=3.3, gh=3.7, bay=2.3, ww=.85, wh=1.55, sill=.7, panes=(2, 2), arch=2, surround=NONE, reveal=.2, band=0, base=.2,
+      cornice=(.08, .3), balcony=JULIET, balconies=.08, shops=.92, sides=.3, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
     F("blue haveli", "#7ea3cf #8db0d8 #6f96c6 #9dbcdd #a9c3de #7ea3cf #d8d3c6 #c29a72", skin=STUCCO, trim="#cfdbe6 #d8c4a4", sash="#5b4030 #35608a", accent="#5b4030 #2f5f8f #35604f", fh=3.1, gh=3.3, bay=2.7, ww=.8, wh=1.35, sill=.8, panes=(2, 2), arch=1, surround=FRAME, reveal=.2, band=.3,
       cornice=(.35, .22), balcony=JULIET, balconies=.3, shops=.35, sides=.3, stain=.4, roof=_TERRACE, roof_skin=STUCCO),
     F("khedive block", "#cfbf9f #c4b392 #d9ccb2 #b8a98e #c9b69a #d2c3aa #bdb19c", skin=STUCCO, trim="#dccfb6 #c9bb9f", sash="#6a4e36 #5b4030 #7d7568", accent="#5b4634 #4a4a40 #35403a", fh=3.7, gh=4.6, bay=2.9, ww=1.15, wh=2.3, sill=.35, panes=(2, 2), arch=1, surround=HOOD, reveal=.22, shutters=.6, band=.45, base=.6,
       cornice=(.6, .7), brackets=True, balcony=JULIET, balconies=.6, ac=.35, stain=.45, shops=.85, sides=.2, roof=_TERRACE, roof_skin=STUCCO),
-    F("golden haveli", "#cfa565 #c79b5a #d8b176 #c29657 #d3aa6e", skin=ASHLAR, trim="#d8b176 #cfa565", sash="#5b4030 #4a3322", accent="#5b4030 #35604f #35608a", fh=3.2, gh=3.4, bay=2.3, ww=.8, wh=1.5, sill=.6, panes=(2, 2), arch=2, surround=FRAME, reveal=.26, band=.7, cornice=(.45, .3), brackets=True,
-      balcony=JULIET, balconies=.7, shops=.4, sides=.3, roof="#c4a878 #b89b6c", roof_skin=STUCCO),
-    F("white haveli", "#efeae0 #ebe5d9 #f2eee5 #e6dfd0 #efeae0 #dcc9a8", skin=STUCCO, trim="#f2eee5 #e6dfd0", sash="#5b4030 #35608a", accent="#5b4030 #35608a #35604f", fh=3.2, gh=3.5, bay=2.4, ww=.85, wh=1.5, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.22, band=.5, cornice=(.4, .28), brackets=True,
-      balcony=JULIET, balconies=.5, shops=.55, sides=.35, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
+    F("golden haveli", "#cfa565 #c79b5a #d8b176 #c29657 #d3aa6e", skin=ASHLAR, trim="#d8b176 #cfa565", sash="#5b4030 #4a3322", accent="#5b4030 #35604f #35608a", fh=3.2, gh=3.4, bay=2.3, ww=.8, wh=1.5, sill=.6, panes=(2, 2), arch=2, surround=NONE, reveal=.26, band=0, cornice=(.08, .3),
+      balcony=JULIET, balconies=.08, shops=.4, sides=.3, roof="#c4a878 #b89b6c", roof_skin=STUCCO),
+    F("white haveli", "#efeae0 #ebe5d9 #f2eee5 #e6dfd0 #efeae0 #dcc9a8", skin=STUCCO, trim="#f2eee5 #e6dfd0", sash="#5b4030 #35608a", accent="#5b4030 #35608a #35604f", fh=3.2, gh=3.5, bay=2.4, ww=.85, wh=1.5, sill=.7, panes=(2, 2), arch=2, surround=NONE, reveal=.22, band=0, cornice=(.08, .3),
+      balcony=JULIET, balconies=.08, shops=.55, sides=.35, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
     F("bazaar house", "#d3a26c #c98a5f #dcbf8c #c4745a #b9a38c #d8cebb #8fadb2 #a9b594 #e0cfa8 #b5654a", skin=STUCCO, trim="#e6dcc8 #d3c4a8", sash="#5b4030 #7a6a58 #3f5f56", accent="#5b4030 #35604f #35608a #7a3a2c", fh=3.2, gh=3.6, bay=2.4, ww=.95, wh=1.6, sill=.6, panes=(2, 2), arch=0, surround=FRAME, reveal=.16, band=.3,
       cornice=(.35, .28), balcony=RUNNING, balconies=.55, ac=.12, shops=.92, sides=.25, stain=.6, roof=_TERRACE, roof_skin=STUCCO),
     F("ochre colonial house", "#dfb052 #d9a848 #e6bd66 #e3b85c #efe9da #ead2a0", skin=STUCCO, trim="#f2efe6 #f2efe6", sash="#efece2 #5b4030", accent="#5b4030 #6b5a44 #35604f #8a8f8c", fh=3.8, gh=4.1, bay=2.8, ww=1.05, wh=2.1, sill=.5, panes=(2, 3), arch=1, surround=FRAME, reveal=.22, shutters=.85, band=.5, base=.25,
@@ -146,10 +146,13 @@ HOUSES = (
     F("hanse brick house", "#8a4334 #7c3b2e #97503c #6f362b #a05a44 #8d4a3a #ddd5c2 #7a4032 #cfc3a8", skin=BRICK, trim="#8a4a3a #d8cfba #6f3a2e", sash="#efeadd #e6e0d0 #2f4a3a", accent="#2f4a3a #4a3a2c #1d2a3a #5b231d", fh=3.1, gh=3.8, bay=1.9, ww=.98, wh=1.7, sill=.7, panes=(2, 3), arch=1, surround=NONE, reveal=.16, band=.2, base=.25, cornice=(.12, .2),
       pitched=1, pitch=1.3, eaves=.1, gable=.9, shops=.6, stoop=.06, sides=.2, stain=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
     # (what Brussels built from 1840 to 1914, plot after plot of six metres: three windows across, tall below and lower above, a cornice of painted wood on brackets; plastered in cream, or brick with bands of bluestone and lime)
+    # (Long Street, Kloof Street, Woodstock: plastered shops of the 1890s with a moulded parapet, a verandah of iron on posts over the pavement, and a roof of corrugated iron behind)
+    F("cape victorian", "#efece2 #e6dfcf #d9c9a8 #c9d3d3 #e8d3c0 #d3b98a #b7c4b0 #f1efe8 #c98f7a #dcdcd6", skin=STUCCO, trim="#f4f2ea #efece2", sash="#f4f2ea #2f4a3a #5a3b2a", accent="#2f4a3a #2a3f55 #6b2a24 #22303f", fh=3.4, gh=3.7, bay=2.5, ww=1.0, wh=2.0, sill=.5, panes=(2, 2), surround=HOOD, reveal=.15, band=.5, base=.4,
+      cornice=(.28, .75), balcony=RUNNING, balconies=.6, chimney=.4, shops=.8, sides=.1, stain=.1, roof="#8f9496 #7d3f34 #5f6f66 #a3a5a3", roof_skin=SEAM),
     F("brussels house", "#e9e4d8 #e2dccb #ddd6c6 #efece4 #d3c8b2 #c9bfae #e6ddc8", skin=STUCCO, trim="#efeae0 #e2dccb", sash="#f1eee6 #5a3b2a #2e3a35", accent="#2b2320 #1f3a30 #3a1c18", fh=3.5, gh=3.7, bay=2.0, ww=1.05, wh=2.15, sill=.45, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, base=.8,
-      cornice=(.5, .55), brackets=True, balcony=JULIET, balconies=.35, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
+      cornice=(.32, .3), balcony=JULIET, balconies=.35, pitched=.95, pitch=.95, gable=0, dormers=3.0, projecting=.3, eaves=.2, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#4b4e54 #55575b #43464c #5a5a5c #6a4a40", roof_skin=SLATE),
     F("brussels brick", "#9b5a44 #8a4a38 #b9845f #c2a27c #7d4336 #a86a50 #d8d0be", skin=BRICK, trim="#d9d2c2 #cfc6b4 #8d9294", sash="#f1eee6 #5a3b2a #2e3a35", accent="#2b2320 #1f3a30 #3a1c18", fh=3.4, gh=3.7, bay=2.0, ww=1.08, wh=2.05, sill=.5, panes=(2, 2), arch=1, surround=LINTEL, reveal=.18, band=.8, base=.9,
-      cornice=(.45, .5), brackets=True, balcony=JULIET, balconies=.4, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
+      cornice=(.3, .3), balcony=JULIET, balconies=.4, pitched=.95, pitch=.95, gable=0, dormers=3.0, projecting=.3, eaves=.2, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#4b4e54 #55575b #43464c #5a5a5c #6a4a40", roof_skin=SLATE),
     # (the houses of the guilds round the great squares of Brabant and Flanders, most of them put up again after 1695: narrow, of pale sandstone, an order of pilasters to each floor, hardly any wall between them but glass, a scrolled gable, gilding)
     F("guild house", "#d9cfb8 #cfc4aa #e0d8c4 #c8bb9f #d4c7ab #ddd2bd", skin=ASHLAR, trim="#d9d2c3 #cdc5b5 #e0dace #d6c7a4", sash="#3b2f28 #efe9dc #2b3a34", accent="#2b2320 #1f3a30 #5a1f1c", fh=3.6, gh=4.2, bay=1.75, ww=1.22, wh=2.45, sill=.55, panes=(2, 4), surround=NONE, reveal=.14, band=.2, base=.6,
       cornice=(.2, .3), pitched=1, pitch=1.25, eaves=.05, gable=1, chimney=.6, shops=.8, sides=.15, stain=.15, roof="#8a4f3c #6f4238 #55575b", roof_skin=TILE),
@@ -224,7 +227,7 @@ TOWNS = (
     # --- the north
     O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7), (59.4370, 24.7450, .6)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
     O("de-luebeck", ((53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.8910, 11.4650, .8), (53.2490, 10.4090, 1.0), (51.9620, 7.6270, .6), (53.0750, 8.8070, .5), (55.3290, 8.7640, .5)), "city", "the brick towns of the Hanse", "hanse brick house 6; hanse house 2", "hanse brick house 6; hanse house 1.6; modern infill .4", 7.0, 5),
-    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 7; brussels brick 3; guild house 1.4", "brussels house 7; brussels brick 3; guild house 1.4; modern infill .8; curtain wall .2", 6.0, 8, True),
+    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 5; brussels brick 5; guild house 1.4", "brussels house 5; brussels brick 5; guild house 1.4; modern infill .8; curtain wall .2", 6.0, 8, True),
     O("se-gamla-stan", ((59.3250, 18.0710, .6),), "city", "Gamla Stan", "gamla stan house 1", "gamla stan house 1", 8.0, 6),
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2), (63.4280, 10.4040, .3), (58.9720, 5.7280, .4)), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),
@@ -342,6 +345,7 @@ TOWNS = (
     O("vn-hoi-an", ((15.8780, 108.3290, 2.0),), "town", "Hoi An", "yellow shophouse 1", "yellow shophouse 1", 6.0, 3),
     # --- Africa's south, the Americas
     O("za-bo-kaap", ((-33.9205, 18.4150, .5),), "town", "the Bo-Kaap", "cape malay house 1", "cape malay house 1", 8.0, 3),
+    O("za-capetown-old", ((-33.9270, 18.4140, 2.4), (-33.9290, 18.4470, 1.2), (-33.9370, 18.8600, 1.0), (-34.1920, 18.4310, .8)), "city", "Cape Town's Victorian streets", "cape victorian 6; cape dutch .4", "cape victorian 6; modern infill 1.6; postwar brick .6; glass flats .5", 0, 5, True),
     O("co-cartagena-old", ((10.4240, -75.5500, 1.3), (18.4730, -69.8840, .6), (4.5970, -74.0730, .5), (8.9520, -79.5350, .4)), "town", "the walled city of Cartagena", "spanish main house 1", "spanish main house 1", 9.0, 4),
     O("pr-san-juan", ((18.4660, -66.1170, 1.5),), "town", "old San Juan", "spanish main house 1", "spanish main house 1", 8.0, 4),
     O("mx-guanajuato", ((21.0170, -101.2550, 2.5), (20.9140, -100.7440, 3.0), (22.7730, -102.5730, 2.0), (19.0430, -98.1980, 2.5)), "town", "the silver towns of Mexico", "silver town house 1", "silver town house 1", 9.0, 4),

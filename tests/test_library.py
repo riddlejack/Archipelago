@@ -401,3 +401,14 @@ def test_a_tree_shut_in_by_others_is_a_tall_narrow_one():
     for open_, dense in library.CROWDED.items():
         a, b = (library.assets()[library.stand_in(k)[0]] for k in (open_, dense))
         assert b["latin"] == dense and b["r"] / b["h"] < 0.8 * a["r"] / a["h"] and b["base"] > a["base"] + 0.1
+
+
+def test_no_tree_among_houses_has_grown_shut_in():
+    """In Naperville a ball of leaves stood on a bare pole between the lawns."""
+    r = np.random.default_rng(2)
+    at = np.stack(np.meshgrid(np.arange(30) * 6.0, np.arange(30) * 6.0), -1).reshape(-1, 2)
+    T = np.column_stack([at + r.normal(0, 1, at.shape), r.uniform(14, 20, 900), np.full(900, 3.5)])
+    for town in (0.0, 1.0):
+        out, held, _ = library.cast(T, np.full(900, trees.OAK), flora.at(41.77, -88.15), np.full(900, 210.), np.zeros(900), np.full(900, town), np.random.default_rng(1))
+        shut = [i for i, k in enumerate(held) if k.endswith("-crowded")]
+        assert np.isin(out, shut).any() == (not town)

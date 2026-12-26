@@ -155,8 +155,11 @@ FIN, FAR, HIGH, BANK = 17, 26, 8.0, 5.0  # metres: how far out from its line a d
 def off_ground(w) -> int:
     """Of some bridges the survey kept the deck as ground: over the quays of Porto the upper one of the Ponte Luiz I stood as a wall fifty metres high and ten thick. What falls away
     steeply on both sides under a bridge is no hill: the ground goes on there as it does beside it, and how high it was is how high the deck lies, w.data["decks_told"], a sheet for each
-    ring. Says of how many points. (viewer/src/draft/bare.ts, `unspanned`, does the same.)"""
+    ring. Says of how many points. (viewer/src/draft/bare.ts, `unspanned`, does the same.) Not in the United States, whose survey must take every bridge out: what stands there under a
+    road the map calls a bridge is a bank with walls (the Brooklyn-Queens Expressway between its streets)."""
     from shapely.ops import substring
+    if getattr(w, "place", {}).get("cc") == "US":
+        return 0
     ways, ends = {}, {}
     key = lambda q: tuple(np.rint(np.asarray(q)[:2]).astype(int))
     for f in [*w.data["mid"].get("segment", []), *w.data["near"].get("segment", [])]:
@@ -686,6 +689,9 @@ def lay(w) -> None:
         b.more.pop("leads", None)
         if where == "low" and b.kind == "arch" and not b.more.get("stone") and (b.tags.get("material") in ("stone", "granite", "limestone", "sandstone") or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
             b.more["stone"] = "#aaa292"  # Belgium's towns built theirs of the Meuse's and Euville's limestone from the railways on (St Michael's in Ghent); an older one, and any of Holland's, is of brick
+        if b.kind == "arch" and "rail" not in b.more and b.road is not None and not b.rail and (w.place.get("cc") == "NL" or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
+            b.more["rail"] = "iron"
+            b.more.setdefault("paint", "#2c3231")
         _stand(w, b)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
         if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):

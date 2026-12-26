@@ -47,3 +47,20 @@ def test_a_front_has_its_orders_and_gilding(wide):
     got = B.assemble([j], ["a"])
     assert got["position"].shape[0] > 1500
     assert (got["kind"] == B.GILT).any()
+
+
+def test_a_front_drawn_in_ten_pieces_gets_one_pediment():
+    x = np.array([0, 5, 6, 14, 14.8, 20, 28, 33, 40.0])
+    R = np.vstack([np.column_stack([x, .1 * x]), [[40, -15], [0, -15]]])
+    front = np.ones(len(R), bool)
+    line = guilds.broadside(R, front, (20.0, 40.0))
+    assert line is not None and np.allclose(line[0], (0, 0)) and np.allclose(line[-1], (40, 4))
+    assert guilds.broadside(R, np.arange(len(R)) < 8, (20.0, -400.0)) is None  # its back is to that square
+    assert guilds.broadside(R * .4, front, (20.0, 40.0)) is None  # too short for one
+
+
+def test_a_hall_on_the_square_lies_under_one_roof():
+    hall = shapely.unary_union([shapely.box(0, 0, 30, 24), shapely.box(12, 24, 18, 26)])
+    (roof,), top = B.roofs.one_hip(hall, 14.0, 1.1, 7.0), lambda x, z: float(roof.top(np.array([x]), np.array([z]))[0])
+    assert top(15, 0) == pytest.approx(14) and top(0, 12) == pytest.approx(14) and top(15, 13) == pytest.approx(21, abs=.3)
+    assert not B.roofs.one_hip(shapely.unary_union([shapely.box(0, 0, 30, 8), shapely.box(0, 0, 8, 30)]), 14.0, 1.1, 7.0)

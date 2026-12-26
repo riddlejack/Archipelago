@@ -4,6 +4,7 @@
 import './reveal.css';
 import type { App } from '../../../viewer/src/app';
 import type { Blocks, Marks, Paper } from '../../../viewer/src/draft/paper';
+import type { Begun } from '../begun';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
@@ -13,7 +14,7 @@ import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, said, type Hint } from './hills';
 import { vouched } from './proof';
-import { UP } from './tops';
+import { lifted, UP } from './tops';
 import { Plan } from './plan';
 import { prune } from './leaves';
 import { cardless, Sheet, type Look } from './sheet';
@@ -55,6 +56,8 @@ export interface Ask {
   finished: () => boolean;
   /** what the place is called, told by a guess that is looked at just now */
   called?: (name: string) => void;
+  /** begins the whole copy round a spot that may be the one, before that is known (begun.ts); null where the computer is too small for that */
+  begin?: (at: Spot) => Begun | null;
   /** the visitor wants to be somewhere else: back to the globe */
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
@@ -195,6 +198,8 @@ export class Reveal {
     if (!image) return;
     this.looking = true;
     this.does('spot');
+    // (whoever named the spot within a kilometer mostly has it: the copy is on its way there while streets and hills are asked)
+    if (shot.guesses && shot.guesses[0].radius <= 1) this.begins(shot.guesses[0]);
     try {
       // (a sight on the other side of the Earth from what somebody typed is another photo's)
       const seen = await shot.sight?.catch(() => null), far = seen && !shot.guesses && Math.hypot(seen.lat - spot.lat, (seen.lon - spot.lon) * Math.cos(spot.lat * D)) > 0.4;
@@ -248,6 +253,9 @@ export class Reveal {
     if (better.spots[0].name) this.ask.called?.(better.spots[0].name);
     return better.sure === 'yes' ? null : this.tried(image, better, signal);
   }
+  /** the copy that is begun already, at the likeliest spot */
+  private begun: Begun | null = null;
+  private begins({ lat, lon }: Spot): void { this.begun = this.ask.begin?.({ lat, lon }) ?? null; }
   /** which of how many places the photo is being held against, while it is */
   private trial: [number, number] | null = null;
   /** The spots that may be right, held against the buildings there; undefined where a hand has taken the map meanwhile, null where nothing fits. */
@@ -255,7 +263,7 @@ export class Reveal {
     if (!patient && cardless()) return null;
     const { globe, shot } = this.ask, hand = this.watched(signal), stop = AbortSignal.any([signal, hand.signal]);
     try {
-      const f = await tries(image, h.spots, this.lenses, shot.bearing, shot.eyed, stop, (f) => vouched(h, f), (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
+      const f = await tries(image, h.spots, this.lenses, shot.bearing, shot.eyed, stop, (f) => vouched(h, f), (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); }, (g, i) => { if (!this.begun && !i) this.begins(g); return this.begun?.holds(g, 1) ? this.begun : null; });
       return hand.signal.aborted ? undefined : f;
     } finally { this.trial = null; hand.abort(); }
   }
@@ -288,14 +296,20 @@ export class Reveal {
     this.first = this.camera = { ...this.camera, yaw: c.yaw };
     if (c.turned) { this.trust.yaw = 25; this.faced = true; }
     this.does('wait');
+    // (the copy that is begun lies round about: its middle is the paper's then, and the camera stands where it stands. Without a camera that is known, one looks for it from the middle)
+    const { begun } = this;
+    this.begun = null;
+    if (begun?.holds({ lat, lon }, this.fit ? undefined : 2)) return this.tell({ lat: begun.lat, lon: begun.lon });
+    begun?.drop();
     this.tell({ lat, lon });
   }
 
   // -------------------------------------------------------------- the paper comes
 
   /** One more piece of the paper model (viewer/src/draft/paper.ts). */
-  paper(p: Paper): void {
+  paper(p: Paper, /** made before the photo was read */ early = false): void {
     if (this.stop.signal.aborted) return;
+    if (early && this.tops) p = lifted(p, this.tops, new Frame(this.ask.spot.lat, this.ask.spot.lon));
     try { this.sheet ??= this.unfold(); } catch (e) { console.warn('no paper', e); return; }
     if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.parts.floor(60, 3, (x, z) => { const g = this.ground(x, z); return this.deck(x, z, g) ? this.ground(0, 0) : NaN; }); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
