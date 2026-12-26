@@ -192,14 +192,14 @@ export function light(w: Work, site: Site, b: Brief): Done | null {
   let door: P2 = [cx + Math.cos(face) * r0, cz + Math.sin(face) * r0], look1: P2 = [Math.cos(face), Math.sin(face)], roofTop = 0;
   if (wet && site.point && h.foot === 'oak') shoal(w, cx, cz, r0, b);
   if (S) {
-    const o = h.home, floors = o.floors, small = Math.abs(area(S.ring)) < 34, low = Math.min(o.boards ? 2.75 * floors : 3.7 * floors, Math.max(2.7, H * 0.5)), fl = low < 4.4 ? 1 : floors;
+    const o = h.home, floors = o.floors, small = Math.abs(area(S.ring)) < 34, low = Math.min(o.boards ? 2.75 * floors : 3.7 * floors, Math.max(2.7, H * 0.4)), fl = low < 5.2 ? 1 : floors;
     const e = home(w, { ring: S.ring, high: low, floors: fl, roof: o.roof === 'mansard' && S.ring.length > 6 ? 'hip' : small && o.roof !== 'gable' ? 'flat' : o.roof, pitch: Math.min(o.pitch, (floors > 1 || o.pitch > 0.7 ? 3.6 : 2.3) / (Math.sqrt(Math.abs(area(S.ring))) * 0.38)), eave: o.boards ? 0.4 : 0.28, wall: o.wall, trim: o.trim, top: o.top, plinth: ashlar('#8f8a80'), win: { hw: 0.46, h: 1.5, arch: false, rim: o.boards ? 0.1 : 0.14, out: 0.04, deep: o.boards ? 0.08 : 0.2, trim: o.trim, bars: [2, 3], sash: look(WOOD, '#e6e3da'), sill: true, hood: o.boards, shut: h.shut ? look(WOOD, h.shut) : undefined }, quoins: o.quoins, out: S.sure || !site.sea ? out : [-site.sea.x || out[0], -site.sea.z || out[1]], chimneys: o.roof === 'flat' ? 1 : 2, chimney: o.wall.of === WOOD ? brick('#8a4d3c') : undefined, luck: L, keep: { x: cx, z: cz, r: r0 + 0.2 }, door: look(WOOD, DOORS[Math.floor(L(31) * 4)]), boards: o.boards });
     door = e.door; look1 = e.face; roofTop = e.top; if (h.yard && !wet && w.fine) yard(w, site, S.ring, h, door, look1);
-    if (H < roofTop + 4) H = roofTop + 4.5;
+    if (H < roofTop + 5.4) H = roofTop + 5.4; // (its light stands clear of the roof)
   }
   const st = stages(site, cx, cz, H);
   if (st.length > 1) { let y = 0; const top = st[st.length - 1]; for (const q of st.slice(0, -1)) { stage(w, axis(cx, cz, q.sides, q.sides ? q.face : face, w.fine), h, q.r, q.r, y, q.y, y < roofTop ? roofTop : 0, y || S ? 0 : 1, L); y = q.y; } if (!S) door = [cx + Math.cos(face) * st[0].r, cz + Math.sin(face) * st[0].r]; tower(w, axis(cx, cz, top.sides, top.sides ? top.face : face, w.fine), { ...h, foot: 'plain' }, { H: Math.max(H, y + 6), r0: top.r, from: y, clear: 0, door: false, L, wet, year: b.year }); }
-  else if (!S && !site.point && half > want * 1.45 && H > 13 && h.foot !== 'pier' && h.foot !== 'caisson') { // the outline is a broad foot, and the tower stands on it
+  else if (!S && !site.point && half > want * 1.45 && H > 13 && h.foot !== 'pier' && h.foot !== 'caisson' && h.foot !== 'legs') { // the outline is a broad foot, and the tower stands on it
     const y = clamp(H * 0.12, 2.8, 6.5); stage(w, a, h, r0, r0 * 0.97, 0, y, 0, 1, L); tower(w, a, { ...h, foot: 'plinth' }, { H, r0: want * 1.12, from: y, clear: 0, door: false, L, wet, year: b.year });
   } else tower(w, a, h, { H, r0, from: 0, clear: S ? roofTop : 0, door: !S, L, wet, year: b.year });
   return { front: (Math.atan2(-look1[0], look1[1]) * 180) / Math.PI, door: [door[0], door[1]] };

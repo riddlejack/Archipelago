@@ -80,13 +80,13 @@ const nave = (x, y) => (x > 60 && x < 210 && y > 200 && y < 285 ? stone : null),
 const one = skyline(paint(all(tower(90, 15, 20, 90), nave)), W, H), two = skyline(paint(all(tower(80, 14, 40, 90), tower(190, 14, 40, 90), nave)), W, H), none = skyline(paint(nave), W, H);
 const band = (y) => (Math.floor((y - 60) / 45) % 2 ? [185, 40, 35] : [235, 235, 232]), light = skyline(paint((x, y) => (Math.abs(x - 120) <= 14 && y > 40 && y < 285 ? (y < 60 ? [150, 30, 30] : band(y)) : null)), W, H);
 const site = (known) => ({ id: 'x', name: 'X', lat: 50, lon: 5, cc: 'BE', kind: 'church', rings: [Float64Array.from([0, -9, 44, -9, 44, 9, 0, 9])], pieces: [], height: 0, floors: 0, roof: '', rise: 0, known: { kind: 'church', styles: ['Gothic'], ...known }, round: [], ways: [] });
-// tables that know one thing only: the seventh number means white walls, the eighth red ones, the ninth one tower
-const table = new Float32Array(LENGTH), T = LENGTH - 5 * 513, eye = (...on) => { const e = new Float32Array(512); for (const i of on) e[i] = 1; return { e, table }; };
-table[2] = 1; table[T + 7] = 9; table[T + 3 * 512 + 8] = 9; const towers = 5 * 513 + 2 * 513; table[towers + 512 + 9] = 9;
+// tables that know one thing only: the seventh number means white walls, the eighth red ones, the ninth one tower, the tenth a dome
+const table = new Float32Array(LENGTH), T = LENGTH - 7 * 513, over = LENGTH - 2 * 513, eye = (...on) => { const e = new Float32Array(512); for (const i of on) e[i] = 1; return { e, table }; };
+table[2] = 1; table[T + 7] = 9; table[T + 3 * 512 + 8] = 9; const towers = 5 * 513 + 2 * 513; table[towers + 512 + 9] = 9; table[over + 10] = 9;
 // an article's other pictures: only open ones, named after the building, from outside
 const file = (t, mime = 'image/jpeg', imagerepository = 'shared') => ({ title: `File:${t}`, imagerepository, imageinfo: [{ thumburl: `https://x/330px-${t.replace(/ /g, '_')}`, mime }] });
 const other = another([file('Sandys Row interior.jpg'), file('Sandys Row Synagogue.jpg'), file('Sandys Row door.jpg'), file('Sandys Row.svg', 'image/svg+xml'), file('Bevis Marks.jpg'), file('Sandys Row street.jpg', 'image/jpeg', 'local'), file('Sandys from the west.jpg')], ['sandys', 'synagogue'], 'https://x/330px-Sandys_Row_door.jpg').map((p) => p.title);
-console.log(JSON.stringify({ other, one, two, none, belts: light && belts(light), white: readings(site({ wall: '#a8a7a2' }), eye(2, 7)), red: readings(site({ wall: '#8d8478' }), eye(2, 8)), kept: readings(site({ wall: '#a86a40' }), eye(2, 8)), told: readings(site({ wall: '#8d8478', stuff: 'sandstone' }), eye(2, 8)), seen: readings(site(), eye(2, 9)).towers }));
+console.log(JSON.stringify({ other, one, two, none, belts: light && belts(light), white: readings(site({ wall: '#a8a7a2' }), eye(2, 7)), red: readings(site({ wall: '#8d8478' }), eye(2, 8)), kept: readings(site({ wall: '#a86a40' }), eye(2, 8)), told: readings(site({ wall: '#8d8478', stuff: 'sandstone' }), eye(2, 8)), seen: readings(site(), eye(2, 9)).towers, dome: readings(site(), eye(2, 10)).domes, known: readings(site({ domes: 0 }), eye(2, 10)).domes ?? null }));
 """
 
 
@@ -99,6 +99,7 @@ def test_a_tower_measured_against_the_sky():
     assert two["many"] == 2 and two["free"] < one["free"]
     assert got["none"] is None or got["none"]["sure"] < 0.7
     assert got["belts"] and [b["tone"] for b in got["belts"]][:3] in (["white", "red", "white"], ["red", "white", "red"])
+    assert got["dome"] == 1 and got["known"] is None  # (a dome that shows is built, unless its article says there is none)
     assert got["white"]["wall"] != "#a8a7a2" and got["red"]["stuff"] == "red brick" and "stuff" not in got["told"] and "stuff" not in got["kept"]  # (what is told, or plainly measured, stays)
     assert abs(two["apart"] - 110 / 29) < 0.4 and "apart" not in one
     assert got["other"] == ["File:Sandys Row Synagogue.jpg", "File:Sandys from the west.jpg"]
