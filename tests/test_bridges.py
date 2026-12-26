@@ -486,7 +486,7 @@ def test_a_belgian_bridge_of_the_railways_time_is_of_stone_and_an_old_one_of_bri
 def test_a_towns_bridge_leaps_its_river_and_people_walk_through_small_arches_on_the_quays():
     from photocopy import kit, spans
     s = np.linspace(0, 50, 26)
-    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0.0, 1.0], (26, 1)), half=np.full(26, 7.0), y=5.2 - ((s - 25) / 25) ** 2, low=np.zeros(26), road=(-5, 5), kind="arch",
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0.0, 1.0], (26, 1)), half=np.full(26, 7.0), y=5.2 - ((s - 25) / 25) ** 2, low=np.zeros(26), road=(-5, 5), name="b", tags={}, kind="arch",
                        more={"on": (s > 16) & (s < 35), "water": -.6, "rail": "iron", "stone": "#aaa292"})
     s0, s1 = spans._abutments(b)
     small, great, other = spans._over_water(b, s0, s1)

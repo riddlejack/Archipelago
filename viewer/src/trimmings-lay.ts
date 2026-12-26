@@ -835,6 +835,8 @@ export class Layout {
       for (let k = lace || w.balcony === 6 ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < (lace && w.floors > 2 ? 1 : w.floors); k++) { // (iron lace went up two floors, hardly ever more: a taller house has it over its shops)
         if (got[(k + 1) * n + i0] || got[(k + 1) * n + i1]) continue;
         if (w.balcony === 6 && this.house(70 + k) < 0.2) continue;
+        // (nobody steps out through a wall: where this floor has no window behind it there is no balcony. Istanbul)
+        if (!Array.from({ length: i1 - i0 + 1 }, (_, j) => i0 + j).some((i) => kept(w, i, k) && !bricked(w, i, k))) continue;
         const y = w.first + k * w.storey;
         mark(k, i0, i1, 1);
         if (w.balcony === 5) { this.loggia(a, b, y, depth, k, i0); continue; }
