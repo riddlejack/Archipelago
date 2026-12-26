@@ -435,6 +435,8 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         if len(y) >= 10:
             got = roofs.measured(j.poly, x, z, y, cell, j.ground)
             return (_tented(j, y, rng) if _blurred(j, got, y) else got), True
+    if j.tags.get("guild") and j.poly.area > guilds.GREAT and (one := roofs.one_hip(j.poly, j.ground + j.height, f.pitch, 7.0)):
+        return one, False
     if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
         R = rings(j.poly)[0]
         k = int((j.edges[:, 0] == FRONT).argmax())
@@ -730,6 +732,10 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
             if near and f.corners:
                 carpentry.corners(M, ring, open_walls, f.corners, TRIM)
         _roof(j, M, b, loops, eaves, upstand, near)
+    if near and j.tags.get("guild") and j.poly.area > guilds.GREAT and len(info) == len(E[0]):
+        n = len(rings(j.poly)[0])
+        if (line := guilds.broadside(E[0][:n], info[:n, 0] == FRONT, j.tags.get("square"))) is not None:
+            guilds.fronton(M, line, j.ground + j.height, j.seed, (BLANK, TRIM, GILT))
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
@@ -904,8 +910,6 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         ends, eave = style.get("gevel"), min(ys[0], ys[-1])
         tip = (ts[int(np.argmax(ys))] * L, max(y for _, y in gevels.outline(ends, L, ts, ys)) + (.6 if ends in ("neck", "tier") else .42)) if ends else None
         guilds.orders(M, p, d, L, g, n, f.ww, eave, tip, j.seed, lambda s, wide, y, tall_, m: wall_row(M, s, d, wide, Grid(y, y, tall_, 1, y + tall_), m, SIDE), (WALL, TRIM, GILT), f.sill, f.wh)
-        if not ends and peak < .1 and L > 24:
-            guilds.fronton(M, p, d, L, eave, j.seed, (BLANK, TRIM, GILT))
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
@@ -2281,7 +2285,7 @@ def raise_all(w, log) -> None:
             if near and guilds.looks_on(guild, p, poly) and not (said.get(key) or {}).get("told"):  # round the great squares of Brabant and Flanders
                 fam = guilds.family(lat, seed)
                 guess, seen, laser = guilds.height(fam, poly, seed, (guess or seen or 0) - (.25 * fam.pitch * min(roofs.principal(poly)[1:]) if guess or seen else 0), lat), None, None
-                p = {**p, "guild": 1, "roof_shape": None, "roof_height": None, "num_floors": None, "height": None}
+                p = {**p, "guild": 1, "roof_shape": "hipped" if poly.area > guilds.GREAT else None, "roof_height": None, "num_floors": None, "height": None}
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
