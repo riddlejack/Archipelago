@@ -54,6 +54,8 @@ export interface House {
   capitol?: Capitol;
   /** its dome is of tiles */
   clay?: boolean;
+  /** no window, door or shop: a column, or a temple of the ancients */
+  blind?: boolean;
   /** no walls: a roof on posts */
   open: boolean;
   /** a roof out on the water stands on a pontoon: the water's level there */
@@ -249,7 +251,7 @@ export function raise(M: Mesh, h: House): boolean {
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     if (i === west) n = beside(e);
     if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || h.marble.how === 'arcaded')) n = 0;
-    if (h.gothic && near) n = 0;
+    if ((h.gothic && near) || h.blind) n = 0;
     if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
