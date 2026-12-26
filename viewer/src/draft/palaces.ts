@@ -11,7 +11,7 @@ import type { KitHouse, Plot } from './plot';
 /** `body`: a town hall of the Middle Ages, with battlements; `tower`: slender, with a gallery on brackets and a smaller stage on top, up to `tip` metres over its ground;
  *  `chapel`: open on every free side, at the foot of one. `way`: how they built there (moots.ts); `rock`: which picture
  *  the region's rough stone has (facts 56 to 59). */
-export interface Fort { is: 'body' | 'tower' | 'chapel' | 'fan' | 'basin'; tip: number; toothed: boolean; /** a family's tower: nothing on it but a parapet */ plain?: boolean; way?: Way; rock?: number[];
+export interface Fort { is: 'body' | 'tower' | 'chapel' | 'fan' | 'basin' | 'giant'; tip: number; toothed: boolean; /** a family's tower: nothing on it but a parapet */ plain?: boolean; way?: Way; rock?: number[];
   /** one that is known from pictures (moots-known.ts): the whole of it, its tower, or the `block` that stands higher */ hall?: Hall; bells?: Bells; block?: boolean; /** what a tower wears */ head?: Head; /** a loggia: so many arches to a wall */ bays?: boolean; extra?: Extra }
 
 const EUROPE = /^(IT|SM|VA|ES|PT|AD|FR|MC|BE|NL|LU|DE|AT|CH|LI|CZ|SK|PL|HU|SI|HR|MT|GB|IE|DK|SE|EE|LV|LT|RO)$/;
@@ -98,7 +98,7 @@ export function towered(all: Lot[], plot: Plot, most: number): void {
 
 /** Halls that are known from pictures stand as they do there, whatever the map has of them. */
 function remembered(all: Lot[], plot: Plot): void {
-  for (const l of all) { const k = l.s.props['@known']; if (typeof k === 'number') { const extra = EXTRAS[k]; l.told = extra.is === 'fan' ? extra.high - 0.9 : 2.6; l.from = 0; l.floors = 0; l.roof = 'flat'; l.rise = 0; l.part = true; l.use = 'civic'; l.fort = { is: extra.is, tip: extra.high, toothed: true, extra }; } }
+  for (const l of all) { const k = l.s.props['@known']; if (typeof k === 'number') { const extra = EXTRAS[k]; l.told = l.s.props.height as number; l.from = 0; l.floors = 0; l.roof = 'flat'; l.rise = 0; l.part = true; l.use = 'civic'; l.fort = { is: extra.is, tip: extra.high, toothed: true, extra }; } }
   const f = plot.frame, way = wayOf(f.lat, f.lon), on = (x: number, z: number, l: Lot): boolean => within(l.rings[0], x, z);
   for (const { hall, spots } of known(f)) {
     const body = spots.map(([x, z]) => all.filter((l) => l.from < 6 && l.area > 60 && on(x, z, l) && l.fort?.is !== 'tower' && !l.fort?.extra).sort((a, b) => b.told - a.told || a.area - b.area)[0]).filter((l) => !!l);
@@ -177,7 +177,7 @@ function seat(l: Lot, half: number): [number, number, number, number] | null {
 
 /** The kit's house a fort is built as: the region's own, in brick or cut stone, with tall floors, few windows under round arches, no shutters and no shops. */
 export function castled(k: KitHouse, kit: Plot['kit'], fort: Fort): KitHouse {
-  if (fort.is === 'chapel' || fort.is === 'fan' || fort.is === 'basin') { const f = [...k.facts], c = [0.6, 0.56, 0.48]; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = c[q]; f[8 + q] = c[q] * 1.1; f[4 + q] = 0.24; f[16 + q] = [0.26, 0.23, 0.18][q]; } f[3] = 19; f[7] = 14; f[15] = 0; f[28] = 0; f[37] = 1; f[48] = 0.2; f[62] = 0; if (fort.extra) { f[56] = f[57] = f[58] = f[59] = 0; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = [0.58, 0.52, 0.435][q]; f[8 + q] = [0.52, 0.36, 0.29][q]; f[4 + q] = [0.07, 0.115, 0.1][q]; } } return { ...k, facts: f, roof: 'flat', items: [] }; }
+  if (fort.is === 'chapel' || fort.extra) { const f = [...k.facts], c = [0.6, 0.56, 0.48]; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = c[q]; f[8 + q] = c[q] * 1.1; f[4 + q] = 0.24; f[16 + q] = [0.26, 0.23, 0.18][q]; } f[3] = 19; f[7] = 14; f[15] = 0; f[28] = 0; f[37] = 1; f[48] = 0.2; f[62] = 0; if (fort.extra) { f[56] = f[57] = f[58] = f[59] = 0; for (const q of [0, 1, 2]) { f[q] = f[44 + q] = [0.58, 0.52, 0.435][q]; f[8 + q] = [0.52, 0.36, 0.29][q]; f[4 + q] = [0.07, 0.115, 0.1][q]; } } return { ...k, facts: f, roof: 'flat', items: [] }; }
   if (!fort.toothed) return k;
   const near = kit.houses.filter((q) => /^(house|shop|flats)$/.test(q.use) && q.where === 'centre'), rough = near.find((q) => q.facts[3] === 24 && q.facts[56] > 0), bricks = near.find((q) => q.facts[3] === 16 && !/tower/.test(q.family)) ?? near.find((q) => q.facts[3] === 16), own = (fort.way === 'stone' ? rough : null) ?? bricks ?? rough ?? near[0];
   if (!own) return k;

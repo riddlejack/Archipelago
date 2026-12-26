@@ -134,7 +134,7 @@ export function dial(S: Side, x: number, y: number, r: number, sun: boolean): vo
   ray(0.95, -r * 0.12, r * 0.45, r * 0.04, r * 0.02, 0.27); ray(3.75, -r * 0.12, r * 0.66, r * 0.03, r * 0.012, 0.28);
 }
 /** A man of marble twice as high as one, on his block. */
-function giant(M: Mesh, x: number, z: number, y: number, dx: number, dz: number, turn: number): void {
+export function giant(M: Mesh, x: number, z: number, y: number, dx: number, dz: number, turn: number): void {
   M.box(x, z, dx, dz, 1.15, 1.15, y - 0.5, y + 0.35, TRIM); M.box(x, z, dx, dz, 0.85, 0.85, y + 0.35, y + 1.9, BLANK); M.box(x, z, dx, dz, 1, 1, y + 1.9, y + 2.1, TRIM);
   const f = y + 2.1, at = (u: number, o: number): Pt => [x + dx * u - dz * o, z + dz * u + dx * o], limb = (a: readonly number[], b: readonly number[], r0: number, r1: number): void => { const [ax, az] = at(a[0], a[2]), [bx, bz] = at(b[0], b[2]), n = 7; for (let i = 0; i < n; i++) { const t = (i * 2 * Math.PI) / n, T = ((i + 1) * 2 * Math.PI) / n, q = (cx: number, cy: number, cz: number, r: number, w: number): [number, number, number] => [cx + r * Math.cos(w), cy, cz + r * Math.sin(w)], m = (t + T) / 2; piece(M, [q(ax, f + a[1], az, r0, T), q(ax, f + a[1], az, r0, t), q(bx, f + b[1], bz, r1, t), q(bx, f + b[1], bz, r1, T)], [Math.cos(m), 0, Math.sin(m)], BLANK); } };
   // (standing on one leg, a hand at the shoulder: from ten metres off he is known by that)

@@ -392,8 +392,9 @@ export function raise(M: Mesh, h: House): boolean {
   if (!footed) return stands;
   // (its foot is of another stone, and a house here is of one: so it is a house of its own)
   const q = Float32Array.from(f), told = h.fort?.hall?.foot, low = told ? h.ground + told.to : floorsOf(h.ground, top - overhang(h)).first;
-  for (const [i, v] of (told?.wall ?? [0.45, 0.385, 0.3]).entries()) { q[i] = q[44 + i] = v; q[8 + i] = v * 1.12; q[16 + i] = 0.045; }
-  q[3] = h.fort?.rock ? 24 : 19; for (const [i, v] of (h.fort?.rock ?? []).entries()) q[56 + i] = v;
+  for (const [i, v] of (told?.wall ?? [0.56, 0.505, 0.42]).entries()) { q[i] = q[44 + i] = v; q[8 + i] = v * 1.12; q[16 + i] = 0.045; }
+  const rock = told ? h.fort?.rock : undefined; // (Siena's is of sawn travertine)
+  q[3] = rock ? 24 : 19; for (const i of [0, 1, 2, 3]) q[56 + i] = rock?.[i] ?? 0;
   q[33] = low; q[48] = 0.3;
   M.begin();
   for (const e of edges) hallwall(M, h, e, top + upstand, 'foot');

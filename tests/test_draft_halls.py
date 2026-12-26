@@ -61,7 +61,7 @@ def test_halls():
     assert abs(out["rows"]["first"] - 9.3) < 0.4 and out["rows"]["floors"] == 2 and out["hut"] == 1 and out["plain"] == "plain"
     assert 36 < out["vecchio"] < 43  # told from its tower's 94 meters, not from the wing
     assert siena["triangles"] < 110000
-    assert {k for h in out["famous"] for k in h["forts"]} >= {"body", "tower", "fan", "basin"}
+    assert {k for h in out["famous"] for k in h["forts"]} >= {"body", "tower", "fan", "basin", "giant"}
     for hall in out["famous"]:
         assert hall["wrong"] == 0, hall  # clocks, giants, lanterns, steps and fountains too
         assert hall.get("want") is None or hall["want"] in hall["tips"], hall

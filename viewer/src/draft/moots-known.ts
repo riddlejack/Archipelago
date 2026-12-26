@@ -33,8 +33,8 @@ export interface Hall {
   giants?: { front: number; at: readonly number[]; out: number };
 }
 /** What stands before one and is on no map as what it is. `fan`: round steps up to a door, from the wall they lean on, with a terrace to one side and a stair to a balcony
- *  over arches to the other; how far each reaches from the door. `basin`: a fountain of two basins and a bowl of bronze. `r`: how far out it reaches */
-export interface Extra { at: P2; is: 'fan' | 'basin'; r: number; high: number; faces: number; left?: number; right?: number }
+ *  over arches to the other; how far each reaches from the door. `basin`: a fountain of two basins and a bowl of bronze; `giant`: a pool with eight sides round a sea god of marble. `r`: how far out it reaches */
+export interface Extra { at: P2; is: 'fan' | 'basin' | 'giant'; r: number; high: number; faces: number; left?: number; right?: number }
 
 const PALE: RGB = [0.57, 0.485, 0.385], ROSE: RGB = [0.54, 0.38, 0.295];
 export const HALLS: readonly Hall[] = [
@@ -88,15 +88,17 @@ const TOWERS: readonly (readonly [number, number, number])[] = [
 export const EXTRAS: readonly Extra[] = [
   { at: [43.111918, 12.388624], is: 'fan', r: 7.6, high: 4.7, faces: 14, left: 9.4, right: 21.6 }, // to the door of Palazzo dei Priori, Perugia
   { at: [43.112142, 12.388806], is: 'basin', r: 6.9, high: 6.4, faces: 0 }, // the Fontana Maggiore before it, of 1278
+  { at: [43.7696, 11.2559], is: 'giant', r: 5.8, high: 8, faces: 300 }, // Neptune at the corner of Palazzo Vecchio, Florence
 ];
 /** Huts and other boxes that the map has where none stands. */
 const NONE: readonly P2[] = [
   [44.493793, 11.342736], // on Bologna's great square
+  [43.769962, 11.255541], [43.769951, 11.255707], // the awnings of cafés before Palazzo Vecchio, Florence
 ];
 
 /** The outline of such a thing: along the wall to the right as one looks at it, and out from it. */
 export function plan(e: Extra): P2[] {
-  if (e.is === 'basin') return Array.from({ length: 24 }, (_, i) => [-e.r * Math.cos((i * Math.PI) / 12), e.r * Math.sin((i * Math.PI) / 12)] as const);
+  if (e.is !== 'fan') return Array.from({ length: 24 }, (_, i) => [-e.r * Math.cos((i * Math.PI) / 12), e.r * Math.sin((i * Math.PI) / 12)] as const);
   const a = Math.acos(3.3 / e.r), arc = Array.from({ length: 13 }, (_, i) => { const t = a + ((Math.PI - 2 * a) * i) / 12 - Math.PI / 2; return [e.r * Math.sin(t), e.r * Math.cos(t)] as const; });
   return [[-(e.left ?? e.r), 0.05], [-(e.left ?? e.r), 3.3], ...arc, [e.right ?? e.r, 3.3], [e.right ?? e.r, 0.05]];
 }
@@ -108,11 +110,11 @@ export const known = (f: Frame): { hall: Hall; spots: [number, number][] }[] => 
 /** Before anything is built by the map: the boxes that are none go, and the towers get their height. */
 export function recall(list: Shape[], f: Frame): Shape[] {
   const at = (p: readonly number[]): [number, number] | null => (near(f, [p[0], p[1]]) ? f.plan(p[0], p[1]) : null), gone = NONE.map(at).filter((q) => !!q), tall = TOWERS.map((t) => [at(t), t[2]] as const).filter((q) => !!q[0]);
-  const more = EXTRAS.flatMap((e, i): Shape[] => { const q = at(e.at); return q ? [{ layer: 'building', kind: 3, id: `known-${i}`, p: [Float64Array.from(plan(e).flatMap(([u, o]) => { const a = (e.faces * Math.PI) / 180, nx = Math.sin(a), nz = -Math.cos(a); return [q[0] + nz * u + nx * o, q[1] - nx * u + nz * o]; }))], props: { class: 'steps', height: e.is === 'fan' ? e.high - 0.9 : 2.6, '@known': i } }] : []; });
+  const more = EXTRAS.flatMap((e, i): Shape[] => { const q = at(e.at); return q ? [{ layer: 'building', kind: 3, id: `known-${i}`, p: [Float64Array.from(plan(e).flatMap(([u, o]) => { const a = (e.faces * Math.PI) / 180, nx = Math.sin(a), nz = -Math.cos(a); return [q[0] + nz * u + nx * o, q[1] - nx * u + nz * o]; }))], props: { class: 'steps', height: e.is === 'fan' ? e.high - 0.9 : e.is === 'giant' ? 1.4 : 2.6, '@known': i } }] : []; });
   if (!gone.length && !tall.length) return [...list, ...more];
   return [...more, ...list].filter((s) => {
     if (s.kind !== 3 || !s.p[0]) return true;
     for (const [q, high] of tall) if (inside(s.p[0], q![0], q![1])) s.props.height = high;
-    return !gone.some((q) => inside(s.p[0], q[0], q[1]) && (Math.max(...s.p[0].filter((_, i) => !(i & 1))) - Math.min(...s.p[0].filter((_, i) => !(i & 1)))) < 9);
+    return !gone.some((q) => inside(s.p[0], q[0], q[1]) && (Math.max(...s.p[0].filter((_, i) => !(i & 1))) - Math.min(...s.p[0].filter((_, i) => !(i & 1)))) < 13);
   });
 }

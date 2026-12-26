@@ -3,7 +3,7 @@
 // with washing and machines for cool air. As photocopy/communes.py tells them by region; the sizes are those of Siena's (photocopy/marvels/siena.py), and grow and
 // shrink with the wall. And the open chapel that stands at such a hall's foot.
 import { ACCENT, BLANK, IRON, LEVEL, TIMBER, TRIM, cut, type Mesh } from './houses-mesh';
-import { looks, piece, turned } from './moots-heads';
+import { giant, looks, piece, turned } from './moots-heads';
 import { roll, type Edge, type Grid, type House } from './houses-raise';
 
 /** Brick on a foot of travertine, in and round Siena; brown stone all over, in the hills; brick over open halls, on the plain of the Po. */
@@ -359,6 +359,14 @@ export function extra(M: Mesh, h: House, x: Extra): number {
     for (const t of [0, 2.09, 4.19]) M.turned(c[0] + 0.2 * Math.cos(t), c[1] + 0.2 * Math.sin(t), [[0.17, G + 5.6], [0.14, G + 6.05], [0.1, G + 6.3], [0.15, G + 6.55], [0.13, G + 6.68], [0.045, G + 6.74], [0.045, G + 6.8], [0.085, G + 6.88], [0.085, G + 6.96], [0, G + 7.04]], 9, IRON);
     M.turned(c[0], c[1], [[0.05, G + 6.9], [0.2, G + 7.1], [0.24, G + 7.25], [0.1, G + 7.42], [0, G + 7.5]], 10, IRON);
     return G + 7.5;
+  }
+  if (x.is === 'giant') {
+    const c = [h.x, h.z] as const, ring = (r: number): number[] => Array.from({ length: 8 }, (_, i) => [c[0] + r * Math.cos((-i * Math.PI) / 4), c[1] + r * Math.sin((-i * Math.PI) / 4)]).flat();
+    M.turned(c[0], c[1], [[x.r, low], [x.r, G + 0.22], [x.r - 0.5, G + 0.22]], 8, BLANK); M.turned(c[0], c[1], [[x.r - 0.5, G + 0.2], [x.r - 0.6, G + 1.05], [x.r - 0.42, G + 1.2], [x.r - 0.42, G + 1.38], [x.r - 0.95, G + 1.38], [x.r - 0.95, G + 0.8]], 8, BLANK); M.level([ring(x.r - 0.9)], G + 1.05, ACCENT);
+    // (bronze gods and satyrs sit round its rim)
+    for (let i = 0; i < 8; i++) { const t = (i * Math.PI) / 4, px = c[0] + (x.r - 0.7) * Math.cos(t), pz = c[1] + (x.r - 0.7) * Math.sin(t); M.turned(px, pz, i & 1 ? [[0.42, G + 1.38], [0.36, G + 1.7], [0.2, G + 2], [0.26, G + 2.35], [0.1, G + 2.55], [0.14, G + 2.75], [0, G + 2.88]] : [[0.24, G + 1.38], [0.18, G + 1.7], [0.24, G + 2], [0.08, G + 2.12], [0.12, G + 2.3], [0, G + 2.4]], 8, IRON); }
+    M.box(c[0], c[1], nx, nz, 1.9, 1.3, G + 0.9, G + 1.6, BLANK); giant(M, c[0], c[1], G + 1.4, -nz, nx, 1);
+    return G + 8.6;
   }
   // `at` is the door's foot on the wall; u runs to the right along it
   const L = x.left ?? x.r, R = x.right ?? x.r, mid = h.edges.map((e) => [e.x, e.z] as const), far = mid.reduce((p, q) => ((q[0] * nz - q[1] * nx) < (p[0] * nz - p[1] * nx) ? q : p)), wall = Math.min(...mid.map((q) => q[0] * nx + q[1] * nz)) - 0.05, along = far[0] * nz - far[1] * nx + L, ox = nz * along + nx * wall, oz = -nx * along + nz * wall, top = G + x.high;
