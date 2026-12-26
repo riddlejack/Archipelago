@@ -30,7 +30,7 @@ export function bodied(whole: Lot, low: Lot[], old: boolean): number {
   const high = Math.min(...low.map((q) => q.told));
   if (!low.length || high < 24 || low.some((q) => q.area > 0.16 * whole.area || q.told < 1.6 * Math.sqrt(q.area))) return 0;
   if (whole.told && whole.told < 0.8 * high) return whole.told;
-  const by = whole.floors ? whole.floors * (old ? (MOOT.test(nameOf(whole)) ? 6.4 : 4.4) : 3.5) + 1 : guess(whole.area, whole.use === 'church' || whole.use === 'mosque');
+  const by = whole.floors ? whole.floors * (old ? (MOOT.test(nameOf(whole)) ? 6.4 : 4.4) : 3.5) + 1 : old && MOOT.test(nameOf(whole)) && whole.area > 600 ? 0.41 * high /* (Florence's 0.45 of its tower's, Siena's a third) */ : guess(whole.area, whole.use === 'church' || whole.use === 'mosque');
   return Math.min(by, 0.7 * high);
 }
 
@@ -64,7 +64,7 @@ export function towered(all: Lot[], plot: Plot, most: number): void {
   for (const l of all) if (l.part && l.use === 'church' && l.told > 45 && l.area < 110) spires.set(l.group, (spires.get(l.group) ?? 0) + 1);
   const gone = new Set<Lot>();
   for (const l of all) {
-    if (gone.has(l) || l.open || l.fort || l.use === 'church' && !(l.part && l.told > 45 && l.area < 110 && l.from < 1 && toothed && spires.get(l.group)! < 3) || l.use === 'mosque' || l.use === 'temple') continue;
+    if (gone.has(l) || l.open || l.fort || l.use === 'church' && !(l.part && l.told > 45 && l.area < 110 && (l.from < 1 || moot.has(l.group)) && toothed && spires.get(l.group)! < 3) || l.use === 'mosque' || l.use === 'temple') continue;
     // a tower the map has drawn: on the ground or from the roof of its palace up
     if (l.part && l.s.props.height && (moot.has(l.group) || l.use === 'church' || /\b(torre|tower|tour|turm|toren)\b/i.test(nameOf(l))) && l.area > 14 && l.area < 260 && l.told - l.from > 2 * Math.sqrt(l.area) && l.told > Math.max(26, 3.2 * Math.sqrt(l.area)) && (!l.roof || l.roof === 'flat' || l.roof === 'gabled')) {
       l.fort = { is: 'tower', tip: l.told, toothed, plain: !moot.has(l.group) && !halls.some((q) => Math.hypot(q.x - l.x, q.z - l.z) < 0.5 * Math.sqrt(q.area) + 25), way };
@@ -190,13 +190,13 @@ export function embattled(M: Mesh, h: House, fort: Fort, top: number): number {
     const on = overhang(h);
     if (on) {
       const w = wider(p, 1.05), y = top - on, a = wider(w, 0.3);
-      if (h.far < 1) machicoulis(M, p, 1.02, y, 2, 1.75);
+      if (h.far < 1) machicoulis(M, p, w, 1.02, y, 2, 1.75);
       M.level([w], y, TRIM, false); walk(M, w, y, top + 0.6, h.far < 1); M.level([w], top - 0.3, TRIM); flare(M, w, a, top + 0.3, top + 0.6, TRIM);
       teeth(M, w, top + 0.6, 1.5, 1.8, 0.6);
       return top + 2.4;
     }
     const q = wider(p, 0.5), y = top - 0.2;
-    if (h.far < 1) machicoulis(M, p, 0.48, y, 1.2);
+    if (h.far < 1) machicoulis(M, p, q, 0.48, y, 1.2);
     M.level([q], y, TRIM, false); flare(M, q, q, y, y + 1.1, BLANK); M.level([q], y + 0.35, TRIM);
     teeth(M, q, y + 1.1, 1.25, 1.35, 0.5);
     return y + 2.4;
@@ -206,7 +206,7 @@ export function embattled(M: Mesh, h: House, fort: Fort, top: number): number {
   // the gallery: out on brackets, a floor of its own, teeth round it
   const rest = shaftless(fort, h.area), out = 0.17 * s, a = wider(p, out), up = rest * 0.09, floor = top + up, wall = floor + rest * 0.24;
   const head = fort.way === 'stone' ? BLANK : TRIM;
-  if (h.far < 1) { machicoulis(M, p, out, floor, Math.max(1.3, rest * 0.12), 0.19 * s, head); M.level([a], floor, TRIM, false); } else flare(M, p, a, top - rest * 0.02, floor, TRIM);
+  if (h.far < 1) { machicoulis(M, p, a, out, floor, Math.max(1.3, rest * 0.12), 0.19 * s, head); M.level([a], floor, TRIM, false); } else flare(M, p, a, top - rest * 0.02, floor, TRIM);
   flare(M, a, a, floor, wall, head); M.level([a], wall - 0.6, TRIM);
   teeth(M, a, wall, 0.13 * s + 0.35, 0.1 * s + 0.6, 0.45);
   // the bells: a smaller stage, open on every side, with teeth of its own under a low roof

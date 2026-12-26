@@ -16,7 +16,7 @@ const { raise, Mesh, castled, towered, shaft, hides, floorsOf, wayOf } = await i
 const box = (x, z, w, d) => [x, z, x, z + d, x + w, z + d, x + w, z], own = { family: 'town house', use: 'house', where: 'centre', share: 1, facts: Array.from({ length: 72 }, (_, i) => (i === 3 ? 16 : 0.3)), items: [], front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], back: [0, 0, 0, 0, 0], bay: 3, storey: 3.2 };
 const lot = (name, ring, told, more = {}) => ({ rings: [ring], x: (ring[0] + ring[4]) / 2, z: (ring[1] + ring[5]) / 2, area: (ring[4] - ring[0]) * (ring[5] - ring[1]), s: { props: { '@name': name, class: more.cls ?? '', height: told } }, seed: 7, far: 0, use: 'civic', told, floors: 0, from: 0, rise: 0, roof: null, part: false, group: name, ...more });
 const town = (lat, lon) => {
-  const all = [lot('Palazzo Pubblico', box(0, -20, 44, 20), 25), lot('Torre', box(0.5, -7, 7, 7), 80, { part: true, use: 'church', group: 'T' }), lot('', box(2, -5.5, 4, 4), 88, { part: true, use: 'church', group: 'T', from: 70 }), lot('Cappella', box(-1, 0.2, 7, 9), 6, { part: true, use: 'church', cls: 'chapel' }), lot('Cappella', box(-1, 0.2, 7, 9), 10, { part: true, use: 'church', cls: 'chapel', from: 6, roof: 'gabled' })];
+  const all = [lot('Palazzo Pubblico', box(0, -20, 44, 20), 25), lot('Torre', box(0.5, -7, 7, 7), 80, { part: true, use: 'church', group: 'T' }), lot('Palazzo Vecchio', box(200, 0, 40, 40), 38), lot('', box(202, 2, 8, 8), 94, { part: true, use: 'church', group: 'Palazzo Vecchio', from: 38 }), lot('', box(2, -5.5, 4, 4), 88, { part: true, use: 'church', group: 'T', from: 70 }), lot('Cappella', box(-1, 0.2, 7, 9), 6, { part: true, use: 'church', cls: 'chapel' }), lot('Cappella', box(-1, 0.2, 7, 9), 10, { part: true, use: 'church', cls: 'chapel', from: 6, roof: 'gabled' })];
   const kit = { cc: 'IT', rc: 'IT-52', houses: [own] };
   towered(all, { old: true, kit, frame: { lat, lon } }, 14);
   const made = all.map((l) => {
@@ -32,7 +32,7 @@ const town = (lat, lon) => {
     if (K[I[t]] === 11) glass.push([P[a], P[a + 1], P[a + 2]]);
   }
   const front = glass.filter((q) => q[2] > -1 && q[2] < 0.01);
-  return { tip: Math.max(...all.map((l) => l.fort.tip)), forts: all.map((l) => l.fort?.is), houses: M.count, walls: M.rows.n / 16 - 1, wrong, triangles: M.I.n / 3, left: Math.min(...front.map((q) => q[0])), high: Math.max(...front.map((q) => q[1])), low: Math.min(...front.map((q) => q[1])), stone: M.facts.a[3 + M.facts.n / M.count] };
+  return { tips: all.map((l) => l.fort.tip), forts: all.map((l) => l.fort?.is), houses: M.count, walls: M.rows.n / 16 - 1, wrong, triangles: M.I.n / 3, left: Math.min(...front.map((q) => q[0])), high: Math.max(...front.map((q) => q[1])), low: Math.min(...front.map((q) => q[1])), stone: M.facts.a[3 + M.facts.n / M.count] };
 };
 console.log(JSON.stringify({ siena: town(43.3186, 11.3317), florence: town(43.7698, 11.2556), rows: floorsOf(0, 24.6), hut: floorsOf(0, 7).floors, plain: wayOf(44.49, 11.34) }));
 """
@@ -43,11 +43,11 @@ def test_halls():
     out = json.loads(subprocess.run(["node", "--input-type=module", "-e", RUN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout)
     print(out)
     siena, florence = out["siena"], out["florence"]
-    assert siena["forts"] == florence["forts"] == ["body", "tower", "chapel"]  # the chapel's two parts are one hall, and the stage on the tower is of its own crown
-    assert siena["tip"] == 88
-    assert siena["houses"] == 4 and florence["houses"] == 3  # brick on a foot of its own stone, and stone all over
+    assert siena["forts"] == florence["forts"] == ["body", "tower", "body", "tower", "chapel"]  # the chapel's two parts are one hall, and the stage on the tower is of its own crown
+    assert siena["tips"] == [0, 88, 0, 94, 10]  # (and a tower that stands on its hall's roof is one too: Florence)
+    assert siena["houses"] == 7 and florence["houses"] == 5  # brick on a foot of its own stone, and stone all over
     assert siena["wrong"] == florence["wrong"] == 0
-    assert siena["walls"] <= 4  # those of the tower: what hangs on a house's wall, machines and washing, asks for a row
+    assert siena["walls"] <= 8  # those of the towers: what hangs on a house's wall, machines and washing, asks for a row
     assert siena["left"] > 7.5 and siena["high"] < 23.6 and siena["low"] > 9  # none behind the tower or in the corbels, and none of these in the foot
     assert abs(out["rows"]["first"] - 9.3) < 0.4 and out["rows"]["floors"] == 2 and out["hut"] == 1 and out["plain"] == "plain"
-    assert siena["triangles"] < 60000
+    assert siena["triangles"] < 110000
