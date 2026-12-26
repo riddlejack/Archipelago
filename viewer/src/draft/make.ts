@@ -28,6 +28,7 @@ import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
 import { RINGS, byNow, dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
+import { arks } from './arks';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
@@ -412,8 +413,9 @@ function tamed(kit: Kit, how: Living, built: number): Kit['doc']['life'] {
   // (by the spot itself too: the pastures of a region end where its towns begin)
   const kind = how !== 'country' ? how : built > 0.06 && kit.kind !== 'city' ? 'suburb' : kit.kind;
   if (kind !== 'city' && kind !== 'suburb') return kit.doc.life;
-  const least = kind === 'city' ? 0.6 : 1.25;
-  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < least || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
+  // deer do come to the lawns of an American suburb; elsewhere a town by day has its squirrels, cats, dogs and monkeys, and a fallow deer on the grass by Pisa's cathedral is a mistake
+  const lawns = kind === 'suburb' && LAWNED.test(kit.cc) ? 1.25 : 0.3;
+  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < lawns || /\bdog$|macaque/.test(s.name) || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
 }
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
@@ -425,7 +427,13 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   // (and the family car of South Asia is a small hatchback: the long van of an American family, dark as most are, stood for a hearse in Nashik; and what carries goods there is a van the size of a car, no American pickup. Whose rickshaws are yellow and black: Maharashtra, Goa, Kerala)
   const called = (k: Kit): Kit => {
     const t = k.doc.traffic, us = how === 'suburb' && /^(US|CA)$/.test(k.cc), south = /^(IN|PK|BD|NP|LK)$/.test(k.cc);
-    if (!t?.bodies || (!us && !south)) return k;
+    if (!t?.bodies) return k;
+    // (the pickups and the great black SUVs there are to draw are America's: two in front made Melbourne and Buenos Aires look like Texas. Elsewhere people drive the small ones)
+    if (!south && !/^(US|CA|MX|AE|SA|QA|KW|BH|OM)$/.test(k.cc)) {
+      const slim = (b: typeof t.bodies): typeof t.bodies => { const { pickup = 0, suv = 0, ...rest } = b as Record<string, number>; return { ...rest, pickup: 0.12 * pickup, suv: 0.2 * suv, suv_small: (rest.suv_small ?? 0) + 0.8 * suv + 0.3 * pickup, hatch: (rest.hatch ?? 0) + 0.58 * pickup } as typeof t.bodies; };
+      return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: slim(t.bodies), bodies_open: slim(t.bodies_open) } } };
+    }
+    if (!us && !south) return k;
     const less = (b: typeof t.bodies): typeof t.bodies => { const { taxi = 0, minivan = 0, pickup = 0, ...rest } = b as Record<string, number>; return (us ? { ...rest, minivan, pickup } : { ...rest, taxi, hatch: (rest.hatch ?? 0) + minivan, rickshaw: (rest.rickshaw ?? 0) * 1.5 /* (seldom out of sight in a town's middle) */, keivan: (rest.keivan ?? 0) + pickup }) as typeof t.bodies; };
     return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open), ...(us && t.colours ? { colours: { ...t.colours, yellow: 0 } } : {}) /* (a yellow saloon at the curb is taken for a cab) */, ...(/^IN-(MH|GA|KL)$/.test(k.rc) && t.livery ? { livery: { ...t.livery, rickshaw: [[1, 'black', 'yellow']] } } : {}) } } };
   };
@@ -583,6 +591,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   beaches(plot);
+  arks(plot);
   embank(plot);
   // ---- the hour: an afternoon of the kit's own month, the sun some way down
   const noon = noonOf(kit.month, lon);

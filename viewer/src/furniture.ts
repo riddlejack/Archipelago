@@ -597,7 +597,7 @@ export class Furniture {
     if (!o[0] || !o[1]) { this.bracketed(b.road, b.s, 1, id, 0); return; }
     const { x, z, dx, dz } = this.p, y = this.ground.height(x, z) + 6.35, end = (d: number): [number, number, number] => [x - dz * d, y + 0.2, z + dx * d];
     this.lamp('span', { x, z, yaw: at.yaw }, id, 0.1);
-    this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.006 });
+    this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.014 }); // (as thick as a finger: with a thinner one the lamps of Reykjavik floated in the sky)
     this.count.filled++;
   }
 
@@ -764,7 +764,11 @@ export class Furniture {
       // one gap in the line where a photo sees past it says that there is no line
       if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.overlooked(k.x, k.z))) continue;
       for (let i = 0; i <= n; i++) for (const d of east ? [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6] : [0, 1.5, -1.5, 3, -3]) {
-        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
+        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, id = r.id * 17 + i;
+        let k = this.kerb(r, s + d, way, out);
+        // (balconies hang out a good metre over a narrow pavement: a pole keeps clear of them, right at the kerb if need be. In São Paulo and Kampala one ran up through the floor of them)
+        const under = (q: Spot): boolean => [0.9, 1.4].some((o) => this.built.solid(q.x - Math.sin(q.yaw) * o, q.z - Math.cos(q.yaw) * o) || this.built.solid(q.x + Math.sin(q.yaw) * o, q.z + Math.cos(q.yaw) * o));
+        if (!rural && !east && under(k)) { k = this.kerb(r, s + d, way, 0.22); if (under(k)) continue; }
         // (in a lane without pavements, tarred from wall to wall, it stands against a wall)
         if (!this.open(k.x, k.z, r) && !(east && !rural && this.against(r, s + d, way, k)) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
         const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.34 ? 3 : u < 0.46 ? 1 : 0) : u < 0.18 ? 1 : 0;

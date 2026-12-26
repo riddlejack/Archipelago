@@ -55,6 +55,8 @@ export interface House {
   capitol?: Capitol;
   /** its dome is of tiles */
   clay?: boolean;
+  /** no window, door or shop: a column, or a temple of the ancients */
+  blind?: boolean;
   /** no walls: a roof on posts */
   open: boolean;
   /** a roof out on the water stands on a pontoon: the water's level there */
@@ -253,7 +255,7 @@ export function raise(M: Mesh, h: House): boolean {
     const piers = i !== west && near && !h.marble && !h.gothic && !h.towered ? aisles(h, e, wallTop - h.ground) : 0;
     if (piers) n = 0;
     if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || (h.marble.how === 'arcaded' && edges.length > 9))) n = 0;
-    if (h.gothic && near) n = 0;
+    if ((h.gothic && near) || h.blind) n = 0;
     if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
@@ -267,7 +269,7 @@ export function raise(M: Mesh, h: House): boolean {
       else if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
       else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
       else if (was === GARAGE && e.L > 5.2 && h.garage === undefined) low = GARAGE;
-      if (!e.wet && !h.hung && (e.L > 2.4 || !door)) { way = h.garage ? ((h.garage.x - ax) * e.dx + (h.garage.z - az) * e.dz < e.L / 2 ? 0 : n - 1) : n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
+      if (!e.wet && !h.hung && (e.L > 2.4 || !door) && !(door && ONE_DOOR.test(k.family) && h.area < 420)) { way = h.garage ? ((h.garage.x - ax) * e.dx + (h.garage.z - az) * e.dz < e.L / 2 ? 0 : n - 1) : n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if ((k.front[2] >= 32 || (/^(painted )?tenement$/.test(k.family) && roll(h.seed, 71) < 0.85)) && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
@@ -439,6 +441,8 @@ function fronted(h: House): Skeleton | null {
 }
 
 /** whose back walls stand on lanes as often as on yards */
+/** A family's own house has one front door, however many walls look at the street. Naperville had two. */
+const ONE_DOOR = /^(suburb (house|brick)|us house|ranch|cape cod house|new england house|craftsman|prairie brick|split level)/;
 const EUROPE = /^(dutch town|flemish|canal|french town|burgundian town|old french|half timbered|brussels|franconian|alsatian|sienese|luccan|florentine)/;
 /** Whose gables are one narrow house wide: what is broader ends in a straight cornice there. */
 const GABLED = /^(canal|dutch town) house$/;

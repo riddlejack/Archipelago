@@ -99,6 +99,7 @@ const LANDS: Record<string, string> = {
   peninsula: 'Cape Cod|Provincetown|42.0518|-70.1862;',
   lake: 'Lake Como|Varenna|46.0108|9.2837;Loch Ness|Urquhart Castle|57.324|-4.4419;Lake Tahoe|Emerald Bay|38.9544|-120.11;',
   cliff: 'Table Mountain|Signal Hill|-33.9175|18.403;',
+  bridge: 'Golden Gate Bridge|Battery Spencer|37.8276|-122.4817;',
 };
 
 const spots = new Map<string, Landing>();
