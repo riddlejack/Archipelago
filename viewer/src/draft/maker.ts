@@ -9,7 +9,9 @@ import { make, ready, type Common, type Made, type Step } from './make';
 import type { Paper } from './paper';
 import { release } from './plot';
 
-export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over piece by piece, each as soon as it is there */ lies?: boolean; /** whether to hand over a paper model of it as well, long before it is there */ paper?: boolean };
+/** How high a house stands over its foot, meters, as a photo of it shows: told by the first corner of its outline and the ground it covers. */
+export interface Top { lat: number; lon: number; area: number; high: number; /** and so many meters farther east and south than the map has it */ move?: [number, number] }
+export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over piece by piece, each as soon as it is there */ lies?: boolean; /** whether to hand over a paper model of it as well, long before it is there */ paper?: boolean; /** heights that were read off a photo */ tops?: Top[] };
 export type Word = { step: Step } | { kit: Common } | { lies: Omit<Made, 'took'> } | { piece: Omit<Made, 'took'> } | { paper: Paper } | { made: Made } | { error: string };
 /** Before a place is chosen: have at hand what every draft asks first, and with a spot, what one of that spot does. */
 export interface Ready { ready: string; at: { lat: number; lon: number } | null; /** they have rested on it: fetch its map too (make.ts, `ready`) */ firm?: boolean; half?: boolean }
@@ -56,8 +58,8 @@ self.onmessage = (e: MessageEvent<Ask | Ready>) => {
   if (most > 1 && !hands.length) { for (let i = 0; i < most; i++) hire(from); void release().then((r) => { for (const h of hands) h.worker.postMessage({ release: r }); }); }
   // (what it could not have now is asked for again when it is needed)
   if ('ready' in e.data) { const { ready: data, at, firm, half } = e.data; void Promise.all([ready(data, at, firm ? lend : null, half), firm ? null : lend('ready', at)]).catch(() => undefined); return; }
-  const { lat, lon, data, half, name, stories, lies, paper } = e.data, had: Record<string, unknown> = {};
-  make(lat, lon, { data, half, name, stories, lend, free: () => hands.filter((h) => !h.busy).length, kit: (kit) => post({ kit }), ...(paper ? { paper: (p: Paper) => post({ paper: p }, memory(p)) } : {}), ...(lies ? { lies: (m) => { Object.assign(had, m.files); post({ lies: m }); }, piece: (m) => { Object.assign(had, m.files); post({ piece: m }); } } : {}) }, (step) => post({ step })).then((made) => {
+  const { lat, lon, data, half, name, stories, lies, paper, tops } = e.data, had: Record<string, unknown> = {};
+  make(lat, lon, { data, half, name, stories, tops, lend, free: () => hands.filter((h) => !h.busy).length, kit: (kit) => post({ kit }), ...(paper ? { paper: (p: Paper) => post({ paper: p }, memory(p)) } : {}), ...(lies ? { lies: (m) => { Object.assign(had, m.files); post({ lies: m }); }, piece: (m) => { Object.assign(had, m.files); post({ piece: m }); } } : {}) }, (step) => post({ step })).then((made) => {
     for (const h of hands) h.worker.terminate();
     for (const [n, f] of Object.entries(had)) if (made.files[n] === f) delete made.files[n]; // (the page has it)
     post({ made }, memory(made.files));

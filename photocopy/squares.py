@@ -299,7 +299,8 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
         return g, way, off, laid, tint(laid, *g.representative_point().coords[0])  # (the middle of a path that bends lies beside it)
     rows = []
     if edge is not None and found:
-        like = {**{i: own(*found[i]) for i, (g, _) in enumerate(found) if i in poured or any(q["geom"].contains(g.representative_point()) for q in w.data.get("grounds") or [])}, **like}
+        known = [*(q["geom"] for q in w.data.get("grounds") or []), *(q for q, _ in w.data.get("seen_stone") or [])]  # (its own colour is known, told or measured: it is no more of the street that comes to it)
+        like = {**{i: own(*found[i]) for i, (g, _) in enumerate(found) if i in poured or any(q.contains(g.representative_point()) for q in known)}, **like}
         rows = hands(found, like, own, w.data.get("manners") or [])
         if rows:
             cut = shapely.STRtree([p for _, p in rows])

@@ -10,6 +10,7 @@
 import machine from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url';
 import Finder from './finder?worker';
 import type { Ask, Credit, Look, Word } from './finder';
+import type { RawCamera } from '../sight/find';
 import type { Place } from './sums';
 export type { Place } from './sums';
 export type { Credit } from './finder';
@@ -32,29 +33,31 @@ let worker: Worker | null = null, turn: Promise<unknown> = Promise.resolve();
 /** Lets the networks and their memory go. The next photo loads them again. */
 export function release(): void { worker?.terminate(); worker = null; }
 
-export function findStreet(ask: FindStreet): Promise<Answer> {
-  const mine = turn.then(() => search(ask));
-  turn = mine.catch(() => undefined);
-  return mine;
-}
-function search({ picture: p, places, data, signal }: FindStreet): Promise<Answer> {
-  return new Promise((yes, no) => {
-    const stopped = () => new DOMException('stopped', 'AbortError');
-    if (signal?.aborted) { no(stopped()); return; }
-    const w = (worker ??= new Finder()), end = () => { signal?.removeEventListener('abort', stop); w.onmessage = w.onerror = null; }, stop = () => { end(); release(); no(stopped()); };
-    signal?.addEventListener('abort', stop, { once: true });
-    w.onerror = (e) => { end(); release(); no(new Error(e.message || 'the worker failed')); };
-    w.onmessage = ({ data: d }: MessageEvent<Word>) => {
-      end();
-      if ('error' in d) { no(new Error(d.error)); return; }
-      const best = d.spots[0];
-      yes({ sure: !best || best.points < FEW ? 'no' : best.points < MANY ? 'maybe' : 'yes', took: d.took, bytes: d.bytes, spots: d.spots.map(({ weight, spread, ...s }) => ({ ...s, error: s.points >= MANY ? 50 : s.points >= FEW ? 120 : 500 })) });
-    };
-    const wide = p instanceof HTMLImageElement ? p.naturalWidth : p.width, high = p instanceof HTMLImageElement ? p.naturalHeight : p.height, k = 384 / Math.min(wide, high), a = Math.round(wide * k), b = Math.round(high * k), l = 640 / Math.max(wide, high), of32 = (v: number): number => Math.max(32, Math.round((v * l) / 32) * 32);
-    const m: Ask = { print: look(p, a, b, Math.min(a, 640), Math.min(b, 640)), points: look(p, of32(wide), of32(high)), places, from: new URL('street/', new URL(data, location.href)).href, machine: new URL(machine, location.href).href };
-    w.postMessage(m, [m.print.data.buffer, m.points.data.buffer]);
-  });
-}
+const next = <T>(go: () => Promise<T>): Promise<T> => { const mine = turn.then(go); turn = mine.catch(() => undefined); return mine; };
+const ask = (p: Picture, data: string, places: Place[], sights: boolean, signal?: AbortSignal): Promise<Exclude<Word, { error: string }>> => new Promise((yes, no) => {
+  const stopped = () => new DOMException('stopped', 'AbortError');
+  if (signal?.aborted) { no(stopped()); return; }
+  const w = (worker ??= new Finder()), end = () => { signal?.removeEventListener('abort', stop); w.onmessage = w.onerror = null; }, stop = () => { end(); release(); no(stopped()); };
+  signal?.addEventListener('abort', stop, { once: true });
+  w.onerror = (e) => { end(); release(); no(new Error(e.message || 'the worker failed')); };
+  w.onmessage = ({ data: d }: MessageEvent<Word>) => { end(); if ('error' in d) no(new Error(d.error)); else yes(d); };
+  const wide = p instanceof HTMLImageElement ? p.naturalWidth : p.width, high = p instanceof HTMLImageElement ? p.naturalHeight : p.height, k = 384 / Math.min(wide, high), a = Math.round(wide * k), b = Math.round(high * k), l = 640 / Math.max(wide, high), of32 = (v: number): number => Math.max(32, Math.round((v * l) / 32) * 32);
+  const at = (folder: string): string => new URL(folder, new URL(data, location.href)).href, m: Ask = { print: look(p, a, b, Math.min(a, 640), Math.min(b, 640)), points: look(p, of32(wide), of32(high)), places, from: at('street/'), machine: new URL(machine, location.href).href, size: [wide * l, high * l], ...(sights ? { sights: at('sight/') } : {}) };
+  w.postMessage(m, [m.print.data.buffer, m.points.data.buffer]);
+});
+
+export const findStreet = ({ picture, places, data, signal }: FindStreet): Promise<Answer> => next(async () => {
+  const d = await ask(picture, data, places, false, signal) as Extract<Word, { spots: unknown }>, best = d.spots[0];
+  return { sure: !best || best.points < FEW ? 'no' : best.points < MANY ? 'maybe' : 'yes', took: d.took, bytes: d.bytes, spots: d.spots.map(({ weight, spread, ...s }) => ({ ...s, error: s.points >= MANY ? 50 : s.points >= FEW ? 120 : 500 })) };
+});
+
+/** The photo's very camera, if it shows one of the world's much photographed sights: no town needs to be known. */
+export interface Sighted { lat: number; lon: number; /** metres above the ground most who photograph the sight stand on (not the ground at this very spot, and not the sea) */ up: number; bearing: number; pitch: number; roll: number; /** degrees, from the top of the photo to its foot */ vfov: number; /** metres it may be off, two times in three */ error: number; sure: boolean; sight: string; points: number; credit: Credit[] }
+export const findSight = ({ picture, data, signal }: Omit<FindStreet, 'places'>): Promise<{ camera: Sighted | null; took: Record<string, number>; bytes: number; /** what the sums said, for tests */ raw: RawCamera | null }> => next(async () => {
+  const d = await ask(picture, data, [], true, signal) as Extract<Word, { camera: unknown }>, c = d.camera, wide = picture instanceof HTMLImageElement ? picture.naturalWidth : picture.width, high = picture instanceof HTMLImageElement ? picture.naturalHeight : picture.height;
+  if (!c || c.first < 14) return { camera: null, took: d.took, bytes: d.bytes, raw: c };
+  return { camera: { lat: c.lat, lon: c.lon, up: c.up, bearing: c.bearing, pitch: c.pitch, roll: c.roll, vfov: (2 * Math.atan((high / Math.max(wide, high)) / 2 / c.focal) * 180) / Math.PI, error: Math.hypot(3 * c.loose, c.tied, 2), sure: c.first >= 30 && c.near < 80 && c.loose < 10, sight: c.sight, points: c.points, credit: c.credit }, took: d.took, bytes: d.bytes, raw: c };
+});
 /** Points in common below which nothing is said, and from which it is the right street. In Chicago, 70 photos of streets that are not in the index had 14 at most; of 103
  *  that belong there 63 had 16 or more. From 45 on, 30 of 32 were right within 100 m. */
 const FEW = 16, MANY = 45;

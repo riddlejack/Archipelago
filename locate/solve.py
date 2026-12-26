@@ -15,13 +15,14 @@ import shutil
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
-import torch
 
-from .find import MOST
-from .index import EARTH, Index
-from .nets import Nets
+from .index import EARTH, MOST, Index
+
+if TYPE_CHECKING:
+    from .nets import Nets
 
 ALIKE, KIN = 0.25, 16  # how alike two photos must be to be compared, and with how many each is
 GROUP = 12  # photos, below which a group is not kept
@@ -50,6 +51,8 @@ def matches(index: Index, nets: Nets, todo: list[tuple[int, int]]) -> dict[tuple
         a, b = (index.points(i, MOST) for i in p)
         m = nets.match(a, b) if twins(a["d"], b["d"]) >= 1.5 else ()
         return p, np.asarray(m, "u4")
+
+    import torch  # (here, so that whoever lays photos on a map needs no networks)
 
     out = {}
     with ThreadPoolExecutor(torch.get_num_threads() if nets.device == "cpu" else 1, initializer=torch.set_num_threads, initargs=(1,)) as pool:
@@ -183,6 +186,8 @@ def space(index: Index, solved: list, path: Path) -> int:
 
 
 def main() -> None:
+    from .nets import Nets
+
     a = argparse.ArgumentParser(prog="python -m locate.solve", description="Work out where the photos of an index were taken")
     a.add_argument("index", type=Path)
     a.add_argument("folder", type=Path)

@@ -149,3 +149,45 @@ def test_files_for_a_browser(tmp_path):
     assert np.abs(p["xy"] / 64 - xy[whose[6]]).max() < 0.01
     low = ((p["looks"] & 15).astype("i1") ^ 8) - 8
     assert np.abs(low / 7 / b.REACH - looks[whose[6]][:, ::2].clip(-0.4, 0.4)).max() < 0.03
+
+
+def test_points_of_a_sight_get_their_place_from_the_solved_ones_beside_them():
+    from locate.sights import lift, unseen
+    rng = np.random.default_rng(3)
+    look, right, at = np.array([0.6, 0.8, 0.0]), np.array([0.8, -0.6, 0.0]), np.array([5.0, -7.0, 1.6])
+    f, w, h = 1500.0, 2000, 1500
+    uv = np.concatenate([rng.uniform((0, 0), (900, h), (12000, 2)), rng.uniform((1100, 0), (w, h), (12000, 2))])  # a wall at 30 m on the left, one at 80 m on the right
+    deep = np.where(uv[:, 0] < 1000, 30.0, 80.0)
+    ray = lambda q: look + ((q[:, 0] - w / 2) / f)[:, None] * right + ((q[:, 1] - h / 2) / f)[:, None] * np.cross(look, right)  # noqa: E731
+    photo = dict(cam=(w, h, f, w / 2, h / 2, 0.0), at=at, look=look, right=right, uv=uv.astype("f4"), xyz=at + deep[:, None] * ray(uv))
+    asked = np.array([[400.0, 700], [1500, 700], [1000, 700]])
+    got = lift(photo, dict(xy=asked / 2, size=np.array([w / 2, h / 2])))
+    assert np.allclose(got[:2], at + np.array([[30.0], [80.0]]) * ray(asked[:2]), atol=0.02)
+    assert np.isnan(got[2]).all()  # nobody knows what is between the walls
+    assert 0.07 < np.mean([unseen(f"somebody {i}") for i in range(3000)]) < 0.13
+
+
+def test_a_solved_sight_is_read_as_it_was_written(tmp_path):
+    import struct
+
+    from locate.sights import solved
+    (tmp_path / "cameras.bin").write_bytes(struct.pack("<QIiQQ4d", 1, 7, 2, 1800, 1350, 1500, 900, 675, 0.01))
+    half = 0.5**0.5  # a quarter turn about the third axis
+    shot = struct.pack("<I7dI", 3, half, 0, 0, half, 1, 2, 3, 7) + b"commons/A/0/pictures/B.jpg\0" + struct.pack("<Q", 2) + struct.pack("<2dq", 10, 20, 9) + struct.pack("<2dq", 30, 40, -1)
+    (tmp_path / "images.bin").write_bytes(struct.pack("<Q", 1) + shot)
+    point = lambda i, *at: struct.pack("<Q3d3Bd", i, *at, 1, 2, 3, 0.5) + struct.pack("<Q2I", 1, 3, 0)  # noqa: E731
+    (tmp_path / "points3D.bin").write_bytes(struct.pack("<Q", 2) + point(9, 4, 5, 6) + point(2, 7, 8, 9))
+    g = solved(tmp_path)
+    x = g.photos[0]
+    assert x.name.endswith("B.jpg") and x.cam == (1800, 1350, 1500, 900, 675, 0.01)
+    assert np.allclose(x.turn @ [1, 0, 0], [0, 1, 0]) and np.allclose(x.turn @ x.at, [-1, -2, -3])
+    assert x.ids.tolist() == [9] and x.uv.tolist() == [[10, 20]]
+    assert g.ids.tolist() == [2, 9] and g.points.tolist() == [[7, 8, 9], [4, 5, 6]]
+
+
+def test_a_sight_moves_onto_the_house_maps_as_a_whole():
+    from locate.sights import shifted
+    p = dict(at=(10, 0, 2), world=np.array([[10, 5, 2.0]]), look=(0, 1, 0), right=(1, 0, 0))
+    q = shifted(dict(x=100, y=1, z=-50, turn=90, scale=2), p)  # z runs south there, and a turn is clockwise
+    assert np.allclose(q["at"], [100, 30, 5]) and np.allclose(q["look"], [1, 0, 0])
+    assert np.allclose(q["world"][0] - q["at"], 10 * q["look"])

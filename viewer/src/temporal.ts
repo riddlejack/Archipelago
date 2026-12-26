@@ -97,7 +97,7 @@ import {
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { FOLLOWED, last as before, packed, reach, unpacked } from './motion';
+import { FOLLOWED, beyond, further, last as before, packed, reach, unpacked } from './motion';
 import { Fn, If, Loop, abs, bool, context, cos, dot, exp, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, output, outputStruct, property, screenCoordinate, screenUV, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -345,6 +345,12 @@ export function keepsOwnShade(material: Material): void {
   m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, OWN_SHADE) : own))();
 }
 
+/** Have a material say in the scene's pass how many times farther off than itself it is what one sees through it: a room behind its panes (motion.ts). */
+export function seesBeyond(material: Material, times: N): void {
+  const m = material as Marked, own: N = m.outputNode ?? output;
+  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, beyond(times)) : own))();
+}
+
 export function makeTemporal(scenePass: PassNode, camera: Camera, options: { shade?: (colour: N, at: N) => N; spec?: TemporalSpec } = {}): Temporal {
   patchNodes();
   let aside: ((pixel: N) => N) | null = null;
@@ -421,9 +427,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const z: N = uScheme.equal(1).select(reversed, uScheme.equal(2).select(log, plain));
       const none = uScheme.equal(1).select(d.lessThanEqual(1e-7), d.greaterThanEqual(1 - 1e-7));
       // (max with 0 first: a NaN from a material becomes 0 here and does not spread)
-      const far1: N = none.select(float(SKY), log2(max(z, 1e-4)));
+      const far1: N = none.select(float(SKY), log2(max(z, 1e-4))).toVar();
+      // (what is seen through a pane is as far off as it seems, and not as far as the pane: motion.ts)
+      const behind = further(c.a), beside: N = behind.said.toVar();
+      If(beside, () => { far1.addAssign(behind.by); });
       // (what moves: the distance under zero, shifted so that its own sign is not lost)
-      return vec4(min(max(done.rgb, vec3(0)), vec3(512)), c.a.lessThan(0.5).or(c.a.greaterThan(1.5)).and(done.a.lessThan(0.5)).select(far1.add(MOVED_BY).negate(), far1));
+      return vec4(min(max(done.rgb, vec3(0)), vec3(512)), c.a.lessThan(0.5).or(c.a.greaterThan(1.5)).and(beside.not()).and(done.a.lessThan(0.5)).select(far1.add(MOVED_BY).negate(), far1));
     }) as N)(),
   );
 
@@ -729,7 +738,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           If(d.greaterThan(z.mul(0.88)).and(d.lessThan(deep)), () => { deep.assign(d); next.assign(q); out.assign(vec2(x, y)); });
         }
         If(deep.greaterThan(1e8), () => {
-          const side: N = length(way.mul(uOut)).clamp(2, 40).toVar();
+          const side: N = length(way.mul(uOut)).clamp(2, max(40, uOut.y.mul(0.06))).toVar();
           deep.assign(before.mul(1.12));
           const none: N = before.mul(1.12).toVar();
           // (the nearest that lies behind. Taken was the farthest of all, which made white scraps of a roof beyond on the towers of Chicago)

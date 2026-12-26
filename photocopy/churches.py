@@ -23,6 +23,7 @@ from . import facades as fa
 from . import masses as ms
 from . import ornament as o
 from . import roofs
+from . import storied
 from . import westfront
 from .masses import Mass, flat, gable, hip, shed
 from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
@@ -362,6 +363,10 @@ def _laid_on(j, parts: list) -> list:
 
 def raise_church(j, M, look, rng):
     parts = _aisles(j.tags.get("parts") or [], j.poly.area)
+    if look.spot and look.arch == 3 and (found := storied.pile(parts, look.spot[2])):  # a tower of storeys in stones of their own is built by itself (storied.py)
+        room = found[0][1].buffer(1.2)
+        parts = [({**q, "piled": True} if g.area < 1.05 * found[0][1].area and room.contains(g.centroid) and storied._high(q) > .3 * storied._high(found[-1][0]) else q, g) for q, g in parts]
+        j.tags["storeys"] = storied.storeys(found, j.ground, j.base, j.tags.get("name"), look.spot, j.family.walls[0] if j.family.skin == fa.ASHLAR else None)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     great = bool(parts or look.known) and look.arch == 3 and look.buttress and j.poly.area > 1800
     if great and j.laser is not None:
@@ -385,32 +390,18 @@ def raise_church(j, M, look, rng):
     if not measured:
         _as_seen(j, A, look)
     j.tags["towers"] = [(m.poly.centroid.x, m.poly.centroid.y, math.sqrt(m.poly.area), roofs.principal(m.poly)[0], m.eave, m.peak) for m in A if m.role == "tower"]
-    _of_stone(j, A, look)
+    _timed(A)
     dress(j, M, A, look, rng)
     return max(m.peak for m in A), measured, False
 
 
-def _of_stone(j, A, look) -> None:
-    """The storeys of a tower that are of another stone than its shaft, for the builder's records (flanks.storeys), and which storey tells the time: the highest that has room for it."""
+def _timed(A) -> None:
+    """Which storey of a tower tells the time: the highest that has room for it (`lower` is on those below)."""
     towers = sorted((m for m in A if m.role == "tower"), key=lambda m: m.foot)
     for m in towers:
         side = math.sqrt(m.poly.area)
         over = [q for q in towers if q is not m and q.foot > m.foot + 3 and q.poly.centroid.distance(m.poly.centroid) < .3 * side]
         m.tags = {**m.tags, "lower": any(math.sqrt(q.poly.area) > max(5, .5 * side) and q.eave - q.foot > 1.1 * math.sqrt(q.poly.area) for q in over)}
-    if not look.storey:
-        return
-    said = []
-    for m in towers:
-        below = [q for q in towers if q.foot < m.foot - 3 and q.poly.buffer(1).contains(m.poly.centroid)]
-        if not below or m.foot < j.ground + 20 or m.tags.get("facade_material") == "brick" or m.tags.get("facade_color"):
-            continue
-        up = sum(any(q is t for t, _ in said) for q in below)
-        said.append((m, look.storey[min(up, len(look.storey) - 1)]))
-    j.tags["stones"] = []
-    for m, c in said:
-        side, last = math.sqrt(m.poly.area), not any(q is not m and q.foot > m.eave - 3 and q.poly.buffer(1).contains(m.poly.centroid) for q in towers)
-        round_ = [q.poly.buffer(.6) for q in A if q.role != "tower" and q.foot > j.ground + 20 and q.poly.area < .1 * m.poly.area and q.foot > m.foot - 3 and q.poly.distance(m.poly) < side]  # its corner turrets
-        j.tags["stones"].append((shapely.union_all([m.poly.buffer(.12 * side + .3), *round_]).simplify(.2), float(m.foot), float(m.peak if last else m.eave + 1.2), c))
 
 
 def _storeys(j, A) -> None:
@@ -744,6 +735,10 @@ def dress(j, M, A, look, rng):
                 A = [q for q in A if q is not m]
                 M.__dict__["porch"] = float(t.max() - reach(body).max())
                 break
+    if j.tags.get("storeys"):
+        if near:
+            storied.raise_(j, M, j.tags["storeys"], front, [m for m in A if not m.tags.get("piled")])
+        A = [m for m in A if not near or not m.tags.get("piled")]
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False
     towers = [m for m in A if m.role == "tower"]
@@ -1279,7 +1274,7 @@ def _lace(j, M, m, P, c, side, at=None):
 def tower(j, M, A, m, look, front, rng):
     """A shaft with strings, corner work, openings for the bells and a clock, and its cap."""
     near = j.near
-    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < .5:  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
+    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < (.62 if len(m.poly.exterior.coords) > 20 else .5):  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
         hull, square = m.poly.convex_hull, shapely.oriented_envelope(m.poly)
         m.poly = square if hull.area > .93 * square.area else hull.simplify(.5)  # (four walls whose corners the piers cut off are four walls: Delft)
     P = ms.corners(m.poly)

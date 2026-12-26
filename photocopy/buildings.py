@@ -24,7 +24,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
+from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, guilds, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -424,7 +424,7 @@ def build_one(j: Job):
         soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items, j.tags.get("towers"), j.tags.get("stones")
+    return *M.arrays(), *done, M.items, j.tags.get("towers"), M.__dict__.get("coats")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -892,12 +892,18 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     else:
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     if style.get("gevel"):
-        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0))
+        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0), grand=bool(j.tags.get("guild")))
     else:
         for a in range(len(ts) - 1):
             M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
     if j.near and b.kind == FLAT and n:
         oldtowers.front(M, p, d, L, g, n, j, street)
+    if street and n and j.near and j.tags.get("guild") and g.floors:
+        ends, eave = style.get("gevel"), min(ys[0], ys[-1])
+        tip = (ts[int(np.argmax(ys))] * L, max(y for _, y in gevels.outline(ends, L, ts, ys)) + (.6 if ends in ("neck", "tier") else .42)) if ends else None
+        guilds.orders(M, p, d, L, g, n, f.ww, eave, tip, j.seed, lambda s, wide, y, tall_, m: wall_row(M, s, d, wide, Grid(y, y, tall_, 1, y + tall_), m, SIDE), (WALL, TRIM, GILT), f.sill, f.wh)
+        if not ends and peak < .1 and L > 24:
+            guilds.fronton(M, p, d, L, eave, j.seed, (BLANK, TRIM, GILT))
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
@@ -1435,13 +1441,12 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     nv = nt = nr = 0
     things: list[tuple] = []
     told: dict = {}
-    stones: dict = {}  # storeys of another stone (flanks.storeys)
+    coats: list[tuple] = []  # and of any other (coats.py)
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
         P, N, U, K, R, T, rows, top, seen, flat, items, towers, *more = r
-        if more and more[0]:
-            stones[key] = more[0]
+        coats += [(len(out["facts"]), c[:6], c[6]) for c in (more[0] if more else None) or []]
         if towers and j.near and j.laser is None:
             told[key] = towers
         i = len(out["facts"])
@@ -1463,7 +1468,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, stones=stones)
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told, coats=coats)
 
 
 def _twice(parts: dict, whole: list) -> set:
@@ -1802,7 +1807,7 @@ SLOPING = ("hipped", "pyramidal", "gabled", "dome", "cone", "round")
 def _eaves(p: dict, poly, laser) -> tuple[float, float] | None:
     """Height of eaves and ridge of a wing of a great house under a steep roof. No few planes explain one with its bays, turrets and gabled windows,
     and a fit would leave it flat; so what the laser says is how high the roof begins and ends, and the map what shape it has."""
-    if not (p.get("railway") or p.get("castle") and p.get("part") and p.get("roof_shape") in SLOPING) or poly.area < 25:
+    if not (p.get("railway") or p.get("castle") and (p.get("part") or p.get("cloth")) and p.get("roof_shape") in SLOPING) or poly.area < 25:
         return None
     x, z, y, _ = laser
     if len(y) < 20:
@@ -2050,6 +2055,7 @@ def raise_all(w, log) -> None:
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
+    usual = np.median(lit, 0).tolist() if len(lit := [q[:3] for f in w.data["near"].get("building", []) if (q := f.props.get("roof_seen")) and q[3] > .5]) > 20 else None  # the light of most roofs here, seen from above
     steps = getattr(w, "fact", lambda name: None)("house.stoops")
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
@@ -2145,6 +2151,7 @@ def raise_all(w, log) -> None:
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
     shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
+    guild = guilds.square(w)
     high = mid[np.nan_to_num(told_high) > 60]
     high = cKDTree(high) if len(high) > 5 and where in fa.NEW_WORLD else None
     for (p, poly, near, xy), beside, count, by, thick, center, as_high in zip(raw, company, crowd, close, dense, quarter, like):
@@ -2275,8 +2282,13 @@ def raise_all(w, log) -> None:
                 fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"), guess or seen or 0)
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
-            fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
+            over = p.get("roof_seen")
+            fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed, [v / m for v, m in zip(over, usual)] if over and usual and over[3] > .5 else None)
             fam = fam if steps is None else replace(fam, stoop=float(steps.value))
+            if near and guilds.looks_on(guild, p, poly) and not (said.get(key) or {}).get("told"):  # round the great squares of Brabant and Flanders
+                fam = guilds.family(lat, seed)
+                guess, seen, laser = guilds.height(fam, poly, seed, (guess or seen or 0) - (.25 * fam.pitch * min(roofs.principal(poly)[1:]) if guess or seen else 0), lat), None, None
+                p = {**p, "guild": 1, "roof_shape": None, "roof_height": None, "num_floors": None, "height": None}
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
@@ -2351,6 +2363,7 @@ def raise_all(w, log) -> None:
     pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
     if where in fa.OLD_WORLD:
         crowned(jobs)
+    guilds.turns(jobs, guild)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))
@@ -2459,7 +2472,7 @@ def _shops(w, jobs, close) -> list[dict]:
         j = jobs[i]
         if j.tags.get("look") or j.tags.get("home") and not (j.tags.get("told") or {}).get("shop"):
             continue
-        if j.family.wall in (fa.CHURCH, fa.CLASSICAL, fa.SHEDS) and (j.tags.get("subtype") != "commercial") or j.family.name in ("log cabin", "alpine timber") or (j.tags.get("told") or {}).get("shop") is False:
+        if j.family.wall in (fa.CHURCH, fa.CLASSICAL, fa.SHEDS) and (j.tags.get("subtype") != "commercial") or j.family.name in ("log cabin", "alpine timber", "cloth hall") or (j.tags.get("told") or {}).get("shop") is False:
             continue
         r = np.concatenate(rings(j.poly))
         e = np.concatenate([np.roll(q, -1, 0) for q in rings(j.poly)])

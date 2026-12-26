@@ -1,21 +1,5 @@
 [
  {
-  "name": "notre-dame-seen",
-  "lat": 48.853,
-  "lon": 2.3499
- },
- {
-  "name": "front-lombard-street",
-  "lat": 37.8021,
-  "lon": -122.4187,
-  "more": [
-   "--title=Lombard Street",
-   "--when=2026-07-14T10:00",
-   "--bearing=268",
-   "--stand=37.802145,-122.418121"
-  ]
- },
- {
   "name": "front-eiffel-tower",
   "lat": 48.858264,
   "lon": 2.294498,
@@ -123,5 +107,21 @@
   "name": "hallstatt-seen",
   "lat": 47.5622,
   "lon": 13.6493
+ },
+ {
+  "name": "notre-dame-seen",
+  "lat": 48.853,
+  "lon": 2.3499
+ },
+ {
+  "name": "front-lombard-street",
+  "lat": 37.8021,
+  "lon": -122.4187,
+  "more": [
+   "--title=Lombard Street",
+   "--when=2026-07-14T10:00",
+   "--bearing=268",
+   "--stand=37.802145,-122.418121"
+  ]
  }
 ]

@@ -237,6 +237,42 @@ def _berges(w, g, wet, level) -> np.ndarray | None:
     return m if m.any() else None
 
 
+def _low_quays(w, g, wet, level, survey) -> np.ndarray | None:
+    """A quay at the water's side, under the wall of the street: a shelf four or five metres broad that the survey has, a step or two over the river, with a walk of the map along it. The great wall
+    behind took all of the slope down to the river for its own, and the shelf was dug out to the river's bed (by Notre-Dame a kilometre of promenades ran under water)."""
+    off = ndimage.distance_transform_edt(~wet) * g.cell
+    over, r = survey - level, lambda m: 2 * int(m / g.cell) + 1
+    low = ~wet & (off < 10) & (over > .7) & (over < 3.6) & (ndimage.maximum_filter(np.where(wet, -1e4, survey), r(8)) > survey + 2)
+    if not low.any():
+        return None
+    ways = []
+    for f in w.data["near"].get("segment", []):
+        if f.props.get("class") not in WALKS or f.geom.geom_type != "LineString" or surface.raised(f) or f.geom.length < 12:
+            continue
+        at = np.linspace(0, f.geom.length, int(f.geom.length) + 1)
+        r_, c = (np.rint(q).astype(int) for q in g.rc(*shapely.get_coordinates(shapely.line_interpolate_point(f.geom, at)).T))
+        there = (r_ >= 0) & (c >= 0) & (r_ < g.n) & (c < g.n)
+        r_, c = r_.clip(0, g.n - 1), c.clip(0, g.n - 1)
+        runs = ndimage.binary_closing(np.pad(there & low[r_, c], 4), iterations=3)[4:-4]
+        for a, b in zip(*(np.flatnonzero(np.diff(np.r_[0, runs.astype(int), 0]) == q) for q in (1, -1))):
+            up = over[r_[a:b], c[a:b]]
+            # (it is level along its length: not the ramp that carts went down by)
+            if b - a >= 12 and np.ptp(np.percentile(up, [15, 85])) < 2 and abs(np.polyfit(at[a:b], up, 1)[0]) < .05:
+                ways.append((shapely.ops.substring(f.geom, at[a], at[b - 1]).buffer(max(surface.width_of(f) / 2, 1.2) + .6), 1))
+    if not ways:
+        return None
+    on = (surface.rasterize(ways, g) > 0) & ~wet & (off < 10) & (over < 3.6)
+    from . import things as told
+    on &= ~ndimage.binary_dilation(told.walks(w), iterations=max(round(3 / g.cell), 1))  # (one that a thing lays has an edge of its own)
+    m = ndimage.binary_closing(on & low, np.ones((3, 3)), iterations=2) & on
+    m |= low & (ndimage.distance_transform_edt(~m) * g.cell < 3)  # as far as the shelf goes
+    m |= ndimage.binary_closing(m | wet, np.ones((3, 3)), iterations=3) & ~wet & (over < 3.6) & (ndimage.distance_transform_edt(~m) * g.cell < 3)  # and on to the water, over an edge that the survey has washed off
+    lab, n = ndimage.label(m, np.ones((3, 3)))
+    if n:
+        m &= np.r_[False, ndimage.sum_labels(m, lab, np.arange(1, n + 1)) * g.cell**2 >= 60][lab]
+    return m if m.any() else None
+
+
 def _walked(g, walk: np.ndarray, level: np.ndarray, survey: np.ndarray) -> np.ndarray:
     """How high such a walk lies: as the survey has it, which sees the bank's own promenade where a map only draws the river too wide (Tower Bridge's lay two metres
     down in a ditch of rubble before its own pavement). Where that has nothing but water, a step over the water."""
@@ -793,7 +829,10 @@ def lay(w) -> None:
     if told := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:  # and where somebody has told of a floor the survey is older than it: Tyburn Quay fell back into its builders' pit
         survey = np.where(surface.rasterize(told, g) > 0, w.ground[0], survey).astype(np.float32)
     walk = None
-    if fine and level is not None and (walk := _berges(w, g, w.data["wet"][0], level)) is not None:
+    if fine and level is not None:
+        found = [m for m in (_berges(w, g, w.data["wet"][0], level), _low_quays(w, g, w.data["wet"][0], level, survey) if city else None) if m is not None]
+        walk = np.any(found, axis=0) if found else None
+    if walk is not None:
         walk = walk & ndimage.binary_dilation(town, iterations=3)  # (on a wild shore a path goes out over the flats at low tide: walled and paved it was a ramp of concrete)
         walk = walk if walk.any() else None
     if walk is not None:
@@ -1820,7 +1859,7 @@ def things(w):
         kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "rear": rear, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and not port and (not way or bool(far)), "under": under, "port": port, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if small or own and crag is not None and _by(w.grids[0], crag, q) else {}),
-                                                                      "joins": (comes.get(spot(q[0])), goes.get(spot(q[-1]))), **dressed_as(w, ln)}
+                                                                      "joins": (comes.get(spot(q[0])), goes.get(spot(q[-1]))), **(way and up_to_a_bridge(w, ln) or dressed_as(w, ln))}
 
 
 def dressed_as(w, ln) -> dict:
@@ -1830,6 +1869,11 @@ def dressed_as(w, ln) -> dict:
     if far < 25:
         return {"stone": colour, "dressed": True}
     return before_a_church(w, ln)
+
+
+def up_to_a_bridge(w, g, far: float = 90.0) -> dict:
+    """The walls beside the road up to a bridge are of the bridge's stone, where that is known to be another than the country's."""
+    return next(({"stone": b.more["stone"], "dressed": True} for b in w.data.get("bridges") or [] if b.more.get("stone") and b.outline is not None and b.outline.distance(g) < far), {})
 
 
 def before_a_church(w, g) -> dict:
