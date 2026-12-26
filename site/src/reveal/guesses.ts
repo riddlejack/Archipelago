@@ -21,7 +21,9 @@ ACROSS is how many degrees you think the photo sees across its long side (a phon
 /** The question for the visitor's AI. `tools`: where the page keeps the map tool (tools/spot/), for an AI that can run commands. */
 export const question = (tools?: string): string => `Where was the photo taken that I am giving you with this?
 
-Find where the CAMERA stood. Look at signs, buildings, plants, road markings, the shape of the land and the line of the hills. If you can search the web or look at maps, use them to pin the spot down, for a few minutes at most.
+First read every word in the photo, however small: shops, street names, buses, posters, number plates. Look the names up; one sign often leads to the very corner.
+
+Then find where the CAMERA stood. Look at buildings, plants, road markings, the shape of the land and the line of the hills. If you can search the web or look at maps, use them to pin the spot down, for a few minutes at most.
 
 If this is mainly a picture of a person, or was taken indoors, don't guess. Answer only: ASK ME
 
@@ -31,7 +33,7 @@ If you can run commands, look a second time with a map. It brings most photos fr
 
 node map.mjs --at LAT,LON --km KM --out map.png
 
-round your best guess, with KM 1.2 times your radius, 0.25 to 1.5. Look at map.png: which street, corner, quay or path sees the things in the photo in that order from left to right? Then draw it closer round that spot, with your view as a cone: --km 0.2 --mark LAT,LON,FACING,ACROSS. What stands in the cone must be what the photo shows, in the same order. Names you can read on signs, but don't know, are looked up over the whole Earth by ${tools}name.mjs: node name.mjs "Place Georges Bertin". Move the spot until it all fits, read it off the grid to five decimals, and give the radius you then believe, 0.01 km if you are that sure. Where the map left you in doubt, give the spot from it first and your first guess in a line of its own after it; where nothing on it fits, keep your first guess and its radius.` : ''}
+round your best guess, with KM 1.2 times your radius, 0.25 to 1.5. Look at map.png: which street, corner, quay or path sees the things in the photo in that order from left to right? Then draw it closer round that spot, with your view as a cone: --km 0.2 --mark LAT,LON,FACING,ACROSS. What stands in the cone must be what the photo shows, in the same order. Names you can read on signs, but don't know, are looked up over the whole Earth by ${tools}name.mjs: node name.mjs "Place Georges Bertin". Move the spot until it all fits, read it off the grid to five decimals, and give the radius you then believe: 0.01 to 0.03 km only if you can name something in the photo that would look different one street or corner farther on. Where the map left you in doubt, give the spot from it first and your first guess in a line of its own after it; where nothing on it fits, keep your first guess and its radius.` : ''}
 
 End your answer with one line for each place, just like this:
 
@@ -40,7 +42,7 @@ const NAMED = 'Named on the map:';
 /** The second one, that goes with a map the page has drawn (closer.ts). */
 export const again = (words: string): string => `Here is a map round the place you named, north up. Red lines are latitudes, blue ones longitudes; houses carry their heights, and an orange cone, if there is one, is the view you had in mind.
 
-Hold my photo against it. What is seen from left to right, near and far? Which street, corner, quay or path sees these things in this order? Work out from two things on the map which way the camera looked. Read the spot where the CAMERA stood off the grid to five decimals, and say honestly how far off you may still be, 0.01 km if you are sure of the corner. If the photo can't have been taken on this map, name the place you now believe in.
+Hold my photo against it. What is seen from left to right, near and far? Which street, corner, quay or path sees these things in this order? Work out from two things on the map which way the camera looked. Read the spot where the CAMERA stood off the grid to five decimals, and say honestly how far off you may still be: 0.01 to 0.03 km only if you can name something in the photo that would look different one street or corner farther on. If you can't tell better than before, give the same spot and radius again. If the photo can't have been taken on this map, name the place you now believe in.
 
 ${NAMED}
 ${words}

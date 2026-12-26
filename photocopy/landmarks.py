@@ -248,6 +248,8 @@ def town_halls(w, raw) -> int:
         q = {**p, "class": "townhall", "subtype": "civic"}
         if cc in ("BE", "NL") and g.area < 2600 and p.get("facade_material") in (None, "stone", "sandstone", "limestone") and any(g.distance(c) < 90 for c in holy):
             q |= beneath({k: v for k, v in p.items() if k != "subtype"}, {}) | dict(facade_color=p.get("facade_color") or "#c3b698", facade_material=p.get("facade_material") or "stone")
+            if cc == "BE":  # clothhall.py
+                q["cloth"] = True
         raw[i] = (q, g, near, *rest)
         n += 1
     return n
