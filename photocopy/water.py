@@ -1490,18 +1490,19 @@ def lapped(w) -> None:
     h, g = w.ground[0], w.grids[0]
     far, (i, j) = ndimage.distance_transform_edt(~by, return_indices=True)
     lev = np.asarray(level)[i, j]
-    low = ~wet & (far * g.cell < 6) & (h < lev - .15)
+    line, low = False, ~wet & (far * g.cell < 6) & (h < lev - .15)
     if (walls := [shapely.LineString(np.asarray(q[0], float)[:, :2]).buffer(.75 * g.cell) for q in w.data.get("embanked") or [] if len(q[0]) > 1]):
-        low &= surface.rasterize([(q, 1) for q in walls], g) == 0  # (what lies before its face is water, and what lies behind is not joined to it)
+        line = low & (surface.rasterize([(q, 1) for q in walls], g) > 0)  # (what lies before its face is water, and what lies behind is not joined to it)
+        low &= ~line
     lab, n = ndimage.label(low)
-    if not n:
-        return
     ok = np.bincount(lab.ravel(), minlength=n + 1) * g.cell ** 2 < 60
     joined = np.zeros(n + 1, bool)
     joined[np.unique(lab[ndimage.binary_dilation(by)])] = True
     ok &= joined
     ok[0] = False
-    if (low := ok[lab]).any():
+    low = ok[lab]
+    low |= line & ndimage.binary_dilation(by | low)  # the wall itself stands in it: left dry, its cells were a row of holes in the sea along the foot of it (Dumbo)
+    if low.any():
         wet[low], level[low] = True, lev[low]
         flooded(w, low)
 
