@@ -74,7 +74,7 @@ const LANDS: Record<string, string> = {
     'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;',
   archipelago: 'Hawaiian Islands|Waikiki|21.2793|-157.8294;Lofoten|Reine|67.9325|13.0888;Madeira|Funchal|32.6497|-16.9087;Galápagos Islands|Puerto Ayora|-0.7472|-90.3134;' +
     'Canary Islands|Las Palmas|28.1289|-15.4349;',
-  city: 'Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;',
+  city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;',
   // a park, a peak, a lake: where people stand who look at it
   'national park': 'Yosemite National Park|Tunnel View|37.7156|-119.677;Yellowstone National Park|Artist Point|44.7202|-110.48;Grand Canyon National Park|Mather Point|36.0618|-112.108;' +
     'Zion National Park|Canyon Overlook|37.2134|-112.941;Arches National Park|Park Avenue|38.6243|-109.6;Bryce Canyon National Park|Inspiration Point|37.6155|-112.171;' +
