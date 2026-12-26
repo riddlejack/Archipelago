@@ -81,7 +81,7 @@ export class Ride {
   lane(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 40, this.yaw); }
   /** The lane one is on, and then the closest of the others: at most six. */
   lanes(): { lane: Lane; s: number }[] {
-    const own = this.lane(), all = (this.app.street.roads?.lanes ?? []).filter((l) => l !== own?.lane && (l.ridden || l.use !== 'bus') && !l.pocket && l.len >= 6).map((lane) => ({ lane, ...nearestOn(lane, this.x, this.z) })).filter((q) => q.d < 90).sort((a, b) => a.d - b.d);
+    const own = this.lane(), all = (this.app.street.roads?.lanes ?? []).filter((l) => l !== own?.lane && (l.ridden || l.use !== 'bus') && !l.pocket && l.len >= 6 && l.road.rank < 7).map((lane) => ({ lane, ...nearestOn(lane, this.x, this.z) })).filter((q) => q.d < 90).sort((a, b) => a.d - b.d);
     return [...(own ? [own] : []), ...all.slice(0, 5)];
   }
   private trunks: Map<number, number[]> | null = null;
@@ -179,13 +179,14 @@ export class Ride {
     if (is === undefined) {
       const { street, doc } = this.app, r = doc.rings[0], off = this.edge(l);
       let y = NaN;
+      const last: number[] = []; // (the last few metres: a street that climbs more than two in five goes over a heap the survey has where it runs under a bridge)
       is = false;
       for (let s = 0; s <= l.len && !is; s += 1) {
         const a = this.at(l, s, off);
-        if (Math.abs(a.x - r.cx) > r.half - 3 || Math.abs(a.z - r.cz) > r.half - 3) { y = NaN; continue; }
+        if (Math.abs(a.x - r.cx) > r.half - 3 || Math.abs(a.z - r.cz) > r.half - 3) { y = NaN; last.length = 0; continue; }
         const h = street.footing(a.x, a.z, Number.isNaN(y) ? this.high(l, s) + 0.3 : y);
-        is = Math.abs(h - y) > 0.55 || (h < this.app.terrain.height(a.x, a.z) + 1.2 && street.deep(a.x, a.z, h) > 0.35) || !!street.slabs?.low(a.x, a.z, h);
-        y = h;
+        is = Math.abs(h - y) > 0.55 || (h < this.app.terrain.height(a.x, a.z) + 1.2 && street.deep(a.x, a.z, h) > 0.35) || !!street.slabs?.low(a.x, a.z, h) || (last.length > 3 && Math.abs(h - last[last.length - 4]) > 1.65);
+        last.push(y = h);
       }
       this.broken.set(l, is);
     }
@@ -396,7 +397,7 @@ export class Ride {
   /** Go so far ahead; round what stands in the way if it is met at a slant, and else not at all. */
   private move(d: number): void {
     if (!d) return;
-    const sign = Math.sign(d), at = (yaw: number): boolean => { const fx = Math.sin(yaw) * sign, fz = Math.cos(yaw) * sign; return this.open(this.x + fx * (Math.abs(d) + 0.8), this.z + fz * (Math.abs(d) + 0.8), this.y); };
+    const sign = Math.sign(d), at = (yaw: number): boolean => { const fx = Math.sin(yaw) * sign, fz = Math.cos(yaw) * sign; return this.open(this.x + fx * (Math.abs(d) + 0.8), this.z + fz * (Math.abs(d) + 0.8), this.y) && !this.steep(fx, fz); };
     let yaw = this.yaw;
     if (!at(yaw)) {
       const side = this.steer <= 0 ? 1 : -1;
@@ -415,6 +416,12 @@ export class Ride {
     const y = this.app.street.footing(this.x, this.z, this.y);
     // wheels follow the ground, over a kerb in no more than their own radius
     this.y += (y - this.y) * (1 - Math.exp(-(Math.abs(d) * 9 + STEP * 6)));
+  }
+
+  /** Too steep ahead: more than one metre in four beside the streets (the bank of a ramp, the heap a survey has under a bridge), more than two in five on one. */
+  private steep(fx: number, fz: number): boolean {
+    const { street } = this.app, here = street.footing(this.x, this.z, this.y), up = street.footing(this.x + fx * 1.8, this.z + fz * 1.8, here) - here;
+    return up > 0.75 || (up > 0.45 && !street.roads?.lanes.some((l) => l.road.rank < 7 && nearestOn(l, this.x, this.z).d < 4 && !this.torn(l)));
   }
 
   /** Can it stand here: no wall, trunk, car, water, railing or drop? */
@@ -475,7 +482,7 @@ export class Ride {
     this.eye(dt);
     const near = this.app.street.roads?.find;
     let best = 12;
-    if (near) near.near(this.x, this.z, 12, (q) => { const d = Math.hypot(q.x - this.x, q.z - this.z); if (d < best && q.road.name) { best = d; this.street = q.road.name; } });
+    if (near) near.near(this.x, this.z, 12, (q) => { const d = Math.hypot(q.x - this.x, q.z - this.z); if (d < best && q.road.name && q.road.rank < 7 && Math.abs(this.app.street.roads!.level(q.road, q.s) - this.y) < 3) { best = d; this.street = q.road.name; } });
     if (best >= 12) this.street = null;
     if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour(), errand: this.errands?.told ?? null, stories: this.stories }, this.app.clock);
   }
@@ -521,10 +528,10 @@ export class Ride {
   private nearestLane(x: number, z: number, most: number, yaw: number, on = false, more: (l: Lane) => number = () => 0): { lane: Lane; s: number } | null {
     let best: { lane: Lane; s: number } | null = null, bd = most;
     for (const l of this.app.street.roads?.lanes ?? []) {
-      if (!(l.ridden || l.use !== 'bus') || l.pocket || l.len < 6) continue;
+      if (!(l.ridden || l.use !== 'bus') || l.pocket || l.len < 6 || l.road.rank > 6) continue; // (nobody rides on a motorway)
       const q = nearestOn(l, x, z);
       if (q.d > bd) continue;
-      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0) + (l.road.rank > 6 ? 45 : 0) + more(l); // (nor on a motorway) // (`on`: rather one that goes somewhere)
+      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0) + more(l); // (`on`: rather one that goes somewhere)
       if (k < bd) { bd = k; best = { lane: l, s: q.s }; }
     }
     return best;
@@ -798,7 +805,7 @@ export class Ride {
   }
   /** Where one can go on to: streets that others use too, else whatever there is, sooner than up and down the same few houses. */
   private onward(l: Lane): Turn[] {
-    const all = l.turns.filter((t) => t.to.use !== 'bus' && !t.to.pocket && !this.torn(t.to)), used = all.filter((t) => t.to.road.rank < 7 && (t.to.ridden || t.to.driven));
+    const all = l.turns.filter((t) => t.to.use !== 'bus' && !t.to.pocket && t.to.road.rank < 7 && !this.torn(t.to)), used = all.filter((t) => t.to.ridden || t.to.driven);
     return used.length ? used : all;
   }
   /** The other side of the same street, to turn round into. */
