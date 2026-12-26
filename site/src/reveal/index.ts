@@ -8,6 +8,7 @@ import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
 import { Known, camera, cool, look } from './auto';
+import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, type Hint } from './hills';
@@ -166,6 +167,8 @@ export class Reveal {
   private room = 0;
   /** the camera, where the buildings of several places were tried and those here fit */
   private fit: Fit | null = null;
+  /** how high the photo shows the houses to be: the place is to be made with that */
+  get tops(): Fit['tops'] | undefined { return this.fit?.tops.length ? this.fit.tops : undefined; }
 
   /** On the plan of the streets: where in the place one stood, and which way one looked. */
   private choose(): void {
@@ -318,7 +321,7 @@ export class Reveal {
       this.seeking = 'now';
       this.begin();
       await this.parts.streets(2500); // (it may stand on a bridge)
-      const f = this.fit, { lat, lon } = this.ask.spot, x = (f.lon - lon) * 111195 * Math.cos(lat * D), z = (lat - f.lat) * 111195;
+      const f = this.fit, { lat, lon } = this.ask.spot, [x, z] = new Frame(lat, lon).plan(f.lat, f.lon);
       this.seeking = 'done';
       this.loose = f.sure === 'yes' && f.loose > 25 ? Math.round(f.loose / 10) * 10 : 0;
       await this.found({ x, z, y: this.ground(x, z) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, f.sure);
@@ -845,8 +848,8 @@ export class Reveal {
 
   /** The camera as it stands now, on the globe; and the bare layers, without a word over them: for whoever measures how well they lie on each other (tools/photo.mjs). */
   told(): object {
-    const { x, y, z, yaw, pitch, roll, vfov } = this.camera, { lat, lon } = this.ask.spot;
-    return { lat: lat - z / 111195, lon: lon + x / (111195 * Math.cos(lat * D)), eye: y - this.ground(x, z), x, y, z, yaw: ((yaw % 360) + 360) % 360, pitch, roll, vfov };
+    const { x, y, z, yaw, pitch, roll, vfov } = this.camera, [lat, lon] = new Frame(this.ask.spot.lat, this.ask.spot.lon).spot(x, z);
+    return { lat, lon, eye: y - this.ground(x, z), x, y, z, yaw: ((yaw % 360) + 360) % 360, pitch, roll, vfov };
   }
   bare(look: Look): { x: number; y: number; width: number; height: number } {
     this.moving++;

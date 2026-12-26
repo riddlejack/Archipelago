@@ -520,7 +520,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
   let quiet = 0, stops!: (e: Error) => void;
   const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
   return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
-    ...told(me.spot), signal: me.stop.signal,
+    ...told(me.spot), tops: me.reveal?.tops, signal: me.stop.signal,
     onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),
