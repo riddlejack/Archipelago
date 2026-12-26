@@ -149,3 +149,19 @@ def test_files_for_a_browser(tmp_path):
     assert np.abs(p["xy"] / 64 - xy[whose[6]]).max() < 0.01
     low = ((p["looks"] & 15).astype("i1") ^ 8) - 8
     assert np.abs(low / 7 / b.REACH - looks[whose[6]][:, ::2].clip(-0.4, 0.4)).max() < 0.03
+
+
+def test_points_of_a_sight_get_their_place_from_the_solved_ones_beside_them():
+    from locate.sights import lift, unseen
+    rng = np.random.default_rng(3)
+    look, right, at = np.array([0.6, 0.8, 0.0]), np.array([0.8, -0.6, 0.0]), np.array([5.0, -7.0, 1.6])
+    f, w, h = 1500.0, 2000, 1500
+    uv = np.concatenate([rng.uniform((0, 0), (900, h), (12000, 2)), rng.uniform((1100, 0), (w, h), (12000, 2))])  # a wall at 30 m on the left, one at 80 m on the right
+    deep = np.where(uv[:, 0] < 1000, 30.0, 80.0)
+    ray = lambda q: look + ((q[:, 0] - w / 2) / f)[:, None] * right + ((q[:, 1] - h / 2) / f)[:, None] * np.cross(look, right)  # noqa: E731
+    photo = dict(cam=(w, h, f, w / 2, h / 2, 0.0), at=at, look=look, right=right, uv=uv.astype("f4"), xyz=at + deep[:, None] * ray(uv))
+    asked = np.array([[400.0, 700], [1500, 700], [1000, 700]])
+    got = lift(photo, dict(xy=asked / 2, size=np.array([w / 2, h / 2])))
+    assert np.allclose(got[:2], at + np.array([[30.0], [80.0]]) * ray(asked[:2]), atol=0.02)
+    assert np.isnan(got[2]).all()  # nobody knows what is between the walls
+    assert 0.07 < np.mean([unseen(f"somebody {i}") for i in range(3000)]) < 0.13

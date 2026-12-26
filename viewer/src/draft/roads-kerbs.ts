@@ -36,7 +36,7 @@ function opened(v: number[], ring: boolean): number[] {
  *  out again. It runs straight on from corner to corner, if that way is all tar. Moves the points of the edge (`ox`, `oz`: from the tar to the pavement; `read`: how far off the tar,
  *  below 0 on it) and hands back how far out on the tar each may then lie. */
 export function bitten(x: number[], z: number[], ox: number[], oz: number[], closed: boolean, step: number, read: (x: number, z: number) => number): Float32Array {
-  const n = x.length, over = new Float32Array(n).fill(1.1), most = Math.min(n >> 1, Math.round(12 / step)), w = (i: number): number => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+  const n = x.length, over = new Float32Array(n).fill(0.6), most = Math.min(n >> 1, Math.round(12 / step)), w = (i: number): number => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
   const corner = x.map((_, i) => {
     if (!closed && (i < 2 || i > n - 3)) return false;
     const a = w(i - 2), b = w(i + 2), ux = x[i] - x[a], uz = z[i] - z[a], vx = x[b] - x[i], vz = z[b] - z[i], k = Math.hypot(ux, uz) || 1, l = Math.hypot(vx, vz) || 1;
@@ -462,7 +462,7 @@ const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'c
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
 
-export interface Square { p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number }
+export interface Square { p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number; /** its colour is known by name */ told?: boolean; /** which of the points are its own */ span?: [number, number] }
 /** Squares that are known by what they are laid with, and of which the map says only that it is stone: a spot on each, the kind, its colour. */
 const RENOWNED: [lat: number, lon: number, kind: number, tint: number[]][] = [
   [43.31844, 11.33170, BLOCKS, [0.27, 0.155, 0.105]], // the shell of Siena's Campo: bricks on edge
@@ -520,7 +520,8 @@ export function pave(all: Square[], green: { p: Float64Array[]; area: number }[]
     }
     if (!line) for (let i = 0, j = q.p[0].length - 2, l = 0; i < q.p[0].length; j = i, i += 2) { const d = Math.hypot(q.p[0][i] - q.p[0][j], q.p[0][i + 1] - q.p[0][j + 1]); if (d > l) { l = d; line = [q.p[0][j], q.p[0][j + 1], q.p[0][i], q.p[0][i + 1]]; } }
     const way = Math.atan2(line![3] - line![1], line![2] - line![0]), co = Math.cos(way), si = Math.sin(way), off = line![0] * -si + line![1] * co, tint = q.tint ?? hue(q.stone, h) ?? h.tint[Math.floor(((Math.abs(box[0]) * 0.0137 + Math.abs(box[1]) * 0.0291) % 1) * 97) % h.tint.length];
-    q.tint = tint as number[]; q.way = way;
+    q.told = !!q.tint; q.tint = tint as number[]; q.way = way;
+    const first = at.length / 9;
     const known = new Map<number, number>(), put = (x: number, z: number): number => {
       const key = Math.round((x + 2048) * 100) * 524288 + Math.round((z + 2048) * 100);
       let v = known.get(key);
@@ -549,8 +550,44 @@ export function pave(all: Square[], green: { p: Float64Array[]; area: number }[]
         for (let v = 1; v + 1 < g.length; v++) tri(g[0], g[v], g[v + 1]);
       }
     }
+    q.span = [first, at.length / 9];
   });
   return { at, index };
+}
+
+/** The colour of the great squares as the satellite measured it, instead of what the country's are like (from_orbit in photocopy/paving.py). A dot of its picture is ten metres
+ *  wide: only what lies well clear of the houses counts, no lawn or crown, and of the rest the lighter half, for the other lies in some house's shade. Hands back the colour the
+ *  whole town's paving has by them, where there is enough of it. */
+export function fromOrbit(open: Square[], at: number[], own: Uint16Array, solid: ArrayLike<number>, half: number, n: number, seen: { half: number; n: number; rgb: Float32Array }): number[] | null {
+  const STEP_ = 2.5, CLEAR = 5, got = new Map<number, number[][]>(), all = new Map<number, number>(), of = (x: number, z: number): number => {
+    const i = Math.floor(((x + half) * n) / (2 * half)), j = Math.floor(((z + half) * n) / (2 * half)), o = j * n + i;
+    return i >= 0 && j >= 0 && i < n && j < n && !solid[o] && own[o] < 65535 ? own[o] : 0;
+  };
+  for (let z = -half + CLEAR; z < half - CLEAR; z += STEP_) for (let x = -half + CLEAR; x < half - CLEAR; x += STEP_) {
+    const k = of(x, z);
+    if (!k) continue;
+    let clear = true;
+    for (let a = 0; a < 8 && clear; a++) clear = of(x + CLEAR * Math.cos(a * 0.7854), z + CLEAR * Math.sin(a * 0.7854)) > 0;
+    if (!clear) continue;
+    all.set(k, (all.get(k) ?? 0) + 1);
+    const i = Math.floor(((x + seen.half) * seen.n) / (2 * seen.half)), j = Math.floor(((z + seen.half) * seen.n) / (2 * seen.half)), o = (j * seen.n + i) * 3, [r, g, b] = [seen.rgb[o], seen.rgb[o + 1], seen.rgb[o + 2]];
+    if (!(r >= 0) || g > 1.04 * r || r + g + b < 0.2) continue;
+    if (!got.has(k)) got.set(k, []);
+    got.get(k)!.push([r, g, b]);
+  }
+  const town = [0, 0, 0];
+  let much = 0;
+  for (const [k, c] of got) {
+    const q = open[k - 1], room = c.length * STEP_ * STEP_;
+    if (!q || room < 400 || c.length < 0.4 * all.get(k)!) continue;
+    const light = (v: number[]): number => v[0] + v[1] + v[2], mid = (v: number[]): number => v.sort((a, b) => a - b)[v.length >> 1], m = mid(c.map(light)), up = c.filter((v) => light(v) >= m), tint = [0, 1, 2].map((b) => Math.min(0.55, Math.max(0.04, mid(up.map((v) => v[b])))));
+    much += q.area;
+    for (let b = 0; b < 3; b++) town[b] += tint[b] * q.area;
+    if (q.told || !q.span) continue;
+    q.tint = tint;
+    for (let i = q.span[0]; i < q.span[1]; i++) for (let b = 0; b < 3; b++) at[i * 9 + 6 + b] = tint[b];
+  }
+  return much > 1500 ? town.map((v) => v / much) : null;
 }
 
 /** The length of kerb laid, metres. */
