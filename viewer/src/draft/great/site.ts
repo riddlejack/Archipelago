@@ -41,7 +41,7 @@ export function siteOf(s: Shape, map: Record<string, Shape[]>, spot: (x: number,
   const [cx, cz] = middle(s.p[0]), R = reach(s.p[0], cx, cz), here = (p: ArrayLike<number>): Ring => { const o = Array.from(p, (v, i) => v - (i % 2 ? cz : cx)); if (o.length > 4 && o[0] === o[o.length - 2] && o[1] === o[o.length - 1]) o.length -= 2; return o; }, P = s.props;
   const mine = (q: Shape): boolean => { const [x, z] = middle(q.p[0]); if (Math.hypot(x - cx, z - cz) > R + 2) return false; if (within([s.p[0]], x, z)) return true; let n = 0; for (let i = 0; i < q.p[0].length; i += 2) if (within([s.p[0]], q.p[0][i], q.p[0][i + 1]) || near(s.p[0], q.p[0][i], q.p[0][i + 1]) < 0.4) n++; return n > 0.35 * q.p[0].length; };
   const pieces = (map.building_part ?? []).filter((q) => q.kind === 3 && q.p[0]?.length >= 6 && q.props.is_underground !== true && mine(q)).map((q): Piece => ({
-    rings: q.p.map(here), low: num(q.props.min_height) || num(q.props.min_floor) * 3.4, high: highOf(q), rise: num(q.props.roof_height), roof: str(q.props.roof_shape) ?? '', colour: str(q.props.facade_color), roofColour: str(q.props.roof_color), stuff: str(q.props.facade_material), roofStuff: str(q.props.roof_material) }));
+    rings: q.p.map(here), low: num(q.props.min_height) || num(q.props.min_floor) * 3.4, high: highOf(q), rise: num(q.props.roof_height), roof: str(q.props.roof_shape) ?? '', colour: str(q.props.facade_color), roofColour: aged(str(q.props.roof_color)), stuff: str(q.props.facade_material), roofStuff: str(q.props.roof_material) }));
   const round = (map.building ?? []).filter((q) => q !== s && q.kind === 3 && q.p[0]?.length >= 6 && Math.abs(turn(q.p[0])) > 16).filter((q) => { const [x, z] = middle(q.p[0]); return Math.hypot(x - cx, z - cz) < R + 90 && Array.from({ length: q.p[0].length / 2 }, (_, i) => near(s.p[0], q.p[0][i * 2], q.p[0][i * 2 + 1])).some((d) => d < 40); }).map((q) => ({ p: here(q.p[0]), h: highOf(q) || 8 }));
   const ways: Site['ways'] = [];
   for (const q of map.segment ?? []) if (q.kind === 2 && q.p[0] && (q.props.subtype ?? 'road') === 'road') {
@@ -51,7 +51,13 @@ export function siteOf(s: Shape, map: Record<string, Shape[]>, spot: (x: number,
   for (const q of map.land_use ?? []) if (q.kind === 3 && /plaza|pedestrian/.test(String(q.props.class)) && near(q.p[0], cx, cz) < R + 40) ways.push({ p: here(q.p[0]), w: 3, area: true });
   const [lat, lon] = spot(cx, cz), kind = String(P.class ?? P.subtype ?? '');
   return { id: String(P.id ?? s.id), name: str(P['@name']) ?? known?.name ?? '', lat, lon, cc, kind, rings: s.p.map(here), pieces, height: num(P.height), floors: num(P.num_floors), roof: str(P.roof_shape) ?? '', rise: num(P.roof_height),
-    colour: str(P.facade_color), roofColour: str(P.roof_color), stuff: str(P.facade_material), roofStuff: str(P.roof_material), known, round, ways };
+    colour: str(P.facade_color), roofColour: aged(str(P.roof_color)), stuff: str(P.facade_material), roofStuff: str(P.roof_material), known, round, ways };
+}
+
+/** The map says "green" and means copper that has stood in the rain: a pure green or blue is drawn toward verdigris. */
+function aged(c?: string): string | undefined {
+  if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return c; const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), most = Math.max(...v); if (v[0] === most || most - Math.min(...v) < most * 0.5) return c;
+  return `#${v.map((x, i) => Math.round(x * 0.25 + [143, 167, 156][i] * 0.75).toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** The outline a spot of the catalogue means: the one it lies in, or the likeliest near by. */
