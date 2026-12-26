@@ -3,11 +3,12 @@
 import { lean } from '../../viewer/src/lean';
 import type { Coming, WorldDoc } from '../../viewer/src/load';
 import { settle, type Sources } from '../../viewer/src/sources';
+import type { Top } from '../../viewer/src/draft/maker';
 import type { Paper } from '../../viewer/src/draft/paper';
 import { DATA, type Story } from './places';
 
 export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string; /** what the place is called */ name?: string }
-export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** its ground and its water, before its houses are made */ onLies?: (files: Record<string, string>) => void; /** and then the rest of it piece by piece */ onPiece?: (files: Record<string, string>, doc: Partial<WorldDoc>) => void; /** a paper model of it, piece by piece, long before that */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
+export interface Ask { data: string; /** heights of houses that were read off a photo */ tops?: Top[]; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** its ground and its water, before its houses are made */ onLies?: (files: Record<string, string>) => void; /** and then the rest of it piece by piece */ onPiece?: (files: Record<string, string>, doc: Partial<WorldDoc>) => void; /** a paper model of it, piece by piece, long before that */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
 /** What a copy is called, and what people have told of it. */

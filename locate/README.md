@@ -22,6 +22,10 @@ The first run fetches three ready-made networks from their makers (1 GB): MegaLo
 
 `--keep N` keeps the N photos that show what other people's photos of the same spot show, which leaves out meals, faces and wrong places. It needs many to choose from: New York from 6,000 at random was far too thin, from 36,000 it works. On 840 strangers' photos of 28 other towns, compared with the place their own takers gave, it said "yes" to 90 (one of three spots within 200 m for 81), "maybe" to 58 (46), and "no" to 692. So it seldom knows, and is mostly right when it says so.
 
+## The very camera, at sights
+
+`python -m locate.sights` (`lay`, `read`, `write`) makes a second set of files for the page, from MegaScenes: Wikimedia Commons photos that were solved against each other. `findSight` in `viewer/src/street` then gives a photo's whole camera (spot, direction, lens) with no town given, or nothing. On 100 photos by photographers who were left out, at 49 sights, it was sure of 51: half within 1.3 m and 0.2 degrees of the set's own camera, 86 of 100 within 5 m, one plainly wrong. Those were photos the set could solve itself, the easy kind. A sight as a whole lies on the map to a few metres, by its photographers' own tags.
+
 ## An index
 
 A folder of plain arrays, described at the top of `index.py`. `python -m locate.make LIST.json FOLDER INDEX` makes one from a list of photos (`id, page, author, license, lat, lon`) and a folder of `ID.jpg`. A new source is added with the same command and `--onto OLD`. Indexes are not in this repository.

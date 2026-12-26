@@ -11,7 +11,7 @@ type Found = ViewDoc & { worth: number };
 
 const STREET = /^(pedestrian|living_street|residential|unclassified|tertiary|secondary|primary)$/, CARS = /^(trunk|primary|secondary|tertiary|residential|unclassified)$/;
 const OPEN = /^(plaza|pedestrian|marketplace|square)$/, GRAND = /^(church|cathedral|basilica|chapel|monastery|religious|mosque|temple|shrine|synagogue|government|townhall|courthouse|library|museum|palace|civic|public|castle|parliament|theatre|tower|entertainment)$/;
-const n0 = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0), FOV = 27.5;
+const n0 = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0), HALF = 24 /* degrees from the middle of the picture to its upper edge (show.ts) */;
 
 /** In how many languages somebody has written its name down. */
 export const tongues = (s: Shape): number => { const m = /"common":\s*\{([^}]*)\}/.exec(String(s.props.names ?? '')); return m ? (m[1].match(/":\s*"/g) ?? []).length : 0; };
@@ -21,12 +21,8 @@ const middle = (p: ArrayLike<number>): [x: number, z: number, r: number] => {
   for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
   return [(x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2];
 };
-/** All of it within the picture and a little sky over it: how far up one looks at what ends so many degrees up. */
-const tilt = (up: number, least: number): number => +Math.max(least, Math.min(16, up + 3.5 - FOV)).toFixed(1);
-
-/** The view to the greatest house there is: down a street that leads to it, or over the square before it. Null where there is none. `spoils`: how badly walls close by
- *  spoil a view; `flank`: how well houses stand along both sides of it; `shops`: where there are some. */
-export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout?: boolean) => number, flank: (v: Stand) => number, shops: readonly (readonly [number, number])[]): ViewDoc | null {
+/** The great houses round about, and whatever may stand before them. */
+function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
   const all = plot.map.building ?? [], parts = new Map<string, Shape[]>(), greats: Great[] = [], walls: Wall[] = [];
   for (const s of plot.map.building_part ?? []) { const k = String(s.props.building_id ?? ''); if (k) (parts.get(k) ?? (parts.set(k, []), parts.get(k)!)).push(s); }
   for (const s of all) {
@@ -34,12 +30,33 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
     const p = s.p[0], id = String(s.props.id ?? s.id);
     if (Math.hypot(p[0], p[1]) > 900) continue;
     const [x, z, r] = middle(p), mine = (parts.get(id) ?? []).filter((q) => q.p[0]), tall = (q: Shape): number => n0(q.props.height) || n0(q.props.num_floors) * 3.4, told = Math.max(tall(s), ...mine.map(tall));
-    walls.push({ x, z, r, p, top: Math.max(6, Math.min(told || 9, 26)), id });
+    walls.push({ x, z, r, p, top: Math.max(6, Math.min(told || (plot.old && r > 5 ? 14 : 9), 40)) /* (an old town's houses have four floors and a roof where nobody has counted: Cologne's spires were to be seen over them on paper only) */, id });
     const kind = [s.props.class, s.props.subtype].map((v) => String(v ?? '')), fame = Math.max(tongues(s), ...mine.map(tongues)), grand = kind.some((k) => GRAND.test(k));
     if (r < 9 || (grand ? fame < 2 && r < 22 : fame < 5)) continue;
     const high = told || Math.min(30, 8 + r * 0.6), tips = mine.filter((q) => tall(q) > 0.6 * high).map((q): [number, number, number] => { const [a, b] = middle(q.p[0]); return [a, b, tall(q)]; });
     greats.push({ x, z, high, wide: r, fame: fame + (grand ? Math.max(0, Math.min(12, (high - 40) / 6)) : 0) /* (the dome of an American capitol has a name in two languages, and the whole state knows it) */, name: String(s.props['@name'] ?? ''), tips: tips.length ? tips : [[x, z, high]], ids: new Set([id]) });
   }
+  return { greats, walls };
+}
+/** The great house somebody looks at who stands on a spot that was chosen by hand. */
+export function lookedAt(plot: Plot, v: ViewDoc): Pick<ViewDoc, 'great' | 'pitch'> {
+  const a = (v.yaw * Math.PI) / 180, s = Math.sin(a), c = -Math.cos(a);
+  let most = 0, got: Pick<ViewDoc, 'great' | 'pitch'> = { pitch: v.pitch };
+  for (const g of known(plot).greats) { const x = g.x - v.x, z = g.z - v.z, d = Math.hypot(x, z), w = g.fame * Math.min(1, g.high / d / 0.5) ** 1.5; if (d > g.wide && d < 650 && (x * s + z * c) / d > 0.96 && w > most) { most = w; got = { great: spot(g, d < 110 ? 16 : 8), pitch: v.pitch < 6 ? v.pitch : /* (somebody already looks up at it) */ Math.max(v.pitch, tilt(rise(plot, g, v.x, v.z, plot.ground(v.x, v.z) + 1.62), 0)) }; } }
+  return got;
+}
+/** Its tallest part, and how broad that is at most. */
+function spot(g: Great, most: number): [number, number, number] { const [x, z] = g.tips.reduce((a, b) => (b[2] > a[2] ? b : a)); return [+x.toFixed(1), +z.toFixed(1), +Math.min(most, g.wide * 0.5).toFixed(1)]; }
+
+/** How steeply one looks up to the top of it. */
+const rise = (plot: Plot, g: Great, x: number, z: number, y: number): number => Math.max(...g.tips.map(([a, b, h]) => (Math.atan2(plot.ground(a, b) + h - y, Math.hypot(a - x, b - z)) * 180) / Math.PI));
+/** All of it within the picture and a little sky over it: how far up one looks at what ends so many degrees up. */
+const tilt = (up: number, least: number): number => +Math.max(least, Math.min(18, up + 2.5 - HALF)).toFixed(1);
+
+/** The view to the greatest house there is: down a street that leads to it, or over the square before it. Null where there is none. `spoils`: how badly walls close by
+ *  spoil a view; `flank`: how well houses stand along both sides of it; `shops`: where there are some. */
+export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout?: boolean) => number, flank: (v: Stand) => number, shops: readonly (readonly [number, number])[]): ViewDoc | null {
+  const { greats, walls } = known(plot);
   if (!greats.length) return null;
   greats.sort((a, b) => b.fame - a.fame); greats.length = Math.min(greats.length, 14);
   const fame = (g: Great, more = 0): number => 1.2 * Math.log2(1 + Math.min(40, g.fame + more));
@@ -59,8 +76,6 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
     }
     return true;
   };
-  /** How steeply one looks up to the top of it. */
-  const rise = (g: Great, x: number, z: number, y: number): number => Math.max(...g.tips.map(([a, b, h]) => (Math.atan2(plot.ground(a, b) + h - y, Math.hypot(a - x, b - z)) * 180) / Math.PI));
   /** How much crowns leave open of what lies so far off that way, and as wide as told for each metre of the way. */
   const leaves = (x: number, z: number, ux: number, uz: number, to: number, wide = 0.25, /** how fast the line rises that has to be free */ up = 0): number => {
     let shut = 0;
@@ -83,22 +98,26 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
       for (const g of greats) {
         const [tx, tz] = g.tips.length > 1 ? g.tips.reduce((a, b) => (b[2] > a[2] ? b : a)) : g.tips[0], d = Math.hypot(tx - x, tz - z), ux = (tx - x) / d, uz = (tz - z) / d;
         if (d < 45 + g.wide * 0.7 || d > 650 || ux * sx + uz * sz < 0.985) continue;
-        const y = plot.ground(x, z) + 1.62, up = rise(g, x, z, y), across = (2 * Math.atan2(Math.min(g.wide, g.high) * 0.6, d) * 180) / Math.PI;
+        const y = plot.ground(x, z) + 1.62, up = rise(plot, g, x, z, y), across = (2 * Math.atan2(Math.min(g.wide, g.high) * 0.6, d) * 180) / Math.PI;
         if (up < 4) continue; // (a church at the foot of the hill)
-        let worth = 1.15 * fame(g) * Math.min(1, up / 20) ** 0.7 * Math.min(1, across / 7) * (up > 38 ? 0.4 : up > 28 ? 0.8 : 1);
+        let worth = 1.15 * fame(g) * Math.min(1, up / 18) * Math.min(1, across / 7) * (up > 40 ? 0.4 : up > 33 ? 0.8 : 1); // (as large as it can be and still have sky over it: what fills a tenth of the picture is no landmark)
         if (worth < 2 || (best && worth <= best.worth)) continue;
         const foot = plot.ground(tx, tz), high = g.high;
         let seen = 0;
         const by = walls.filter((w) => { const f = (w.x - x) * ux + (w.z - z) * uz; return f > -w.r && f < d && Math.abs((w.x - x) * uz - (w.z - z) * ux) < w.r + g.wide * 0.4; });
-        for (const a of [-0.25, 0, 0.25]) for (const h of [0.4, 0.65, 0.9]) seen += free(x, z, y, tx - uz * a * Math.min(g.wide, high), tz + ux * a * Math.min(g.wide, high), foot + high * h, g, by) ? 1 / 9 : 0;
-        worth *= Math.min(1, seen * 1.3) ** 1.5;
+        for (const a of [-0.25, 0.25]) for (const [h, k] of [[0.65, 0.2], [0.9, 0.3]]) seen += free(x, z, y, tx - uz * a * Math.min(g.wide, high), tz + ux * a * Math.min(g.wide, high), foot + high * h, g, by) ? k : 0; // (its crown before all)
+        // (and as large as it can be: what looks over the roofs by a tenth of the picture's height is no landmark)
+        let bare = 0;
+        for (let k = 0.95; k > 0.1 && free(x, z, y, tx, tz, y + d * Math.tan((up * k * Math.PI) / 180), g, by); k -= 0.12) bare = up * (1.05 - k);
+        seen *= Math.min(1, bare / 25) ** 0.8;
+        worth *= Math.min(1, seen * 1.05) ** 1.5;
         if (worth < 2 || (best && worth <= best.worth)) continue;
         // (it stands a little to the side of the middle where the street bends to it)
         const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux + 0.6 * sx, uz + 0.6 * sz), pitch: tilt(up, 3.4) };
         const doors = shops.filter(([X, Z]) => { const f = (X - x) * sx + (Z - z) * sz; return f > 3 && f < 60 && Math.abs((X - x) * sz - (Z - z) * sx) < 24; }).length;
         worth *= leaves(x, z, ux, uz, Math.min(d, 140), (0.5 * Math.min(g.wide, high)) / d, (foot + 0.6 * high - y) / d) /* (the rows along the street frame it) */ * (0.4 + 0.6 * flank(v)) * (0.7 + 0.3 * Math.min(1, doors / 7)) * Math.max(0.2, 1 - spoils(v));
         if (best && worth <= best.worth) continue;
-        best = { ...v, y: +y.toFixed(2), name: `Along ${String(s.props['@name'])}`, score: +worth.toFixed(2), worth };
+        best = { ...v, y: +y.toFixed(2), name: `Along ${String(s.props['@name'])}`, great: spot(g, 8), score: +worth.toFixed(2), worth };
       }
     }
   }
@@ -123,7 +142,7 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
       for (const g of mine) {
         const d = Math.hypot(g.x - x, g.z - z), off = d - g.wide * 0.7;
         if (off < 22 || d > 260) continue;
-        const foot = plot.ground(g.x, g.z), up = rise(g, x, z, y), across = (2 * Math.atan2(g.wide * 0.75, d) * 180) / Math.PI;
+        const foot = plot.ground(g.x, g.z), up = rise(plot, g, x, z, y), across = (2 * Math.atan2(g.wide * 0.75, d) * 180) / Math.PI;
         // (as large as may be, and yet all of it in the picture)
         const size = Math.min(1, up / 24) * Math.min(1, across / 18) * (up > 40 ? 0.5 : up > 34 ? 0.85 : 1) * (across > 75 ? 0.6 : 1);
         let worth = fame(g, off < 150 ? 0.5 * known : 0) * size; // (and a famous square lends some of its name to the great house on it)
@@ -134,9 +153,11 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         worth *= seen ** 1.5 * leaves(x, z, ux, uz, off, 0.25, (foot + 0.4 * g.high - y) / d);
         if (worth < 1.2 || (best && worth <= best.worth)) continue;
         const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux, uz), pitch: tilt(up, 3) };
-        worth *= Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.75 : 1);
+        // (a square behind the station has the same spires over it, and nothing of a town round it: Cologne's Breslauer Platz)
+        const doors = shops.filter(([X, Z]) => { const f = (X - x) * ux + (Z - z) * uz; return f > 0 && f < 90 && Math.abs((X - x) * uz - (Z - z) * ux) < 12 + 0.9 * f; }).length;
+        worth *= Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.7 : 1) * (0.4 + 0.6 * Math.min(1, doors / 8));
         if (best && worth <= best.worth) continue;
-        best = { ...v, y: +y.toFixed(2), name: g.name ? `Over the square to ${g.name}` : 'Over the square', score: +worth.toFixed(2), worth };
+        best = { ...v, y: +y.toFixed(2), name: g.name ? `Over the square to ${g.name}` : 'Over the square', great: spot(g, 16), score: +worth.toFixed(2), worth };
       }
     }
   }
