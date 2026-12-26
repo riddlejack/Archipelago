@@ -12,6 +12,10 @@ export interface Scene {
   solids?: Solid[];
   /** the ground, finest first; where a finer one has a height the coarser ones are not drawn */
   ground: Grid[];
+  /** what lies on the ground, seen from above, the finest first: `n` by `n` points of a square reaching `half` meters from the middle, row after row from the northwest, two bytes each: water, then roads and paths */
+  cover?: { half: number; n: number; px: Uint8Array }[];
+  /** how high the trees stand over the ground, 0 where there are none */
+  trees?: Grid;
   /** more levels a person can stand on: an upper street, a bridge, a quay */
   floors?: Grid[];
 }
