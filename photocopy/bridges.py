@@ -149,6 +149,78 @@ def _flags(seg):
     return out
 
 
+FIN, FAR, HIGH, BANK = 17, 26, 8.0, 5.0  # metres: how far out from its line a deck may reach, how far beside it the ground is looked for, how high it stands at least (two streets one over another do not count), and what lies on the abutment
+
+
+def off_ground(w) -> int:
+    """Of some bridges the survey kept the deck as ground: over the quays of Porto the upper one of the Ponte Luiz I stood as a wall fifty metres high and ten thick. What falls away
+    steeply on both sides under a bridge is no hill: the ground goes on there as it does beside it, and how high it was is how high the deck lies, w.data["decks_told"], a sheet for each
+    ring. Says of how many points. (viewer/src/draft/bare.ts, `unspanned`, does the same.)"""
+    from shapely.ops import substring
+    ways, ends = {}, {}
+    key = lambda q: tuple(np.rint(np.asarray(q)[:2]).astype(int))
+    for f in [*w.data["mid"].get("segment", []), *w.data["near"].get("segment", [])]:
+        if f.geom.geom_type != "LineString" or f.props.get("subtype") not in ("road", "rail"):
+            continue
+        over = {(a, b) for k, a, b in _flags(f) if k == "bridge"} | {((q.get("between") or (0, 1))[0] or 0, (q.get("between") or (0, 1))[1] or 1) for q in f.props.get("level_rules") or [] if (q.get("value") or 0) > 0}
+        for q in f.props.get("rail_flags") or []:
+            if "is_bridge" in (q.get("values") or []):
+                over.add(tuple((q.get("between") or (0, 1))))
+        for a, b in over:
+            line = substring(shapely.force_2d(f.geom), a or 0, 1 if b is None else b, normalized=True)
+            if line.geom_type == "LineString" and line.length > 1:
+                ways[tuple(np.round(line.coords, 1).ravel())] = line  # (told twice, and by the wider map too)
+    for line in ways.values():
+        for q in (line.coords[0], line.coords[-1]):
+            ends[key(q)] = ends.get(key(q), 0) + 1
+    much, w.data["decks_told"] = 0, {}
+    for r in (0, 1):
+        g, h = w.grids[r], w.ground[r]
+        now, kept = h.copy(), np.full(h.shape, np.nan, np.float32)
+        far = max(FAR, 5 * g.cell)
+        for line in ways.values():
+            # (the last steps lie on the abutment, unless another piece of the bridge goes on from there)
+            s = np.arange(BANK if ends[key(line.coords[0])] == 1 else 0, line.length - (BANK if ends[key(line.coords[-1])] == 1 else 0) + .01, max(1, .7 * g.cell))
+            if not len(s):
+                continue
+            p, t = (shapely.get_coordinates(shapely.line_interpolate_point(line, q)) for q in (s, np.minimum(s + .5, line.length)))
+            t = t - shapely.get_coordinates(shapely.line_interpolate_point(line, np.maximum(s - .5, 0)))
+            t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+            ok = g.contains(*p.T, far + 2 * g.cell)
+            p, n = p[ok], np.column_stack([-t[ok][:, 1], t[ok][:, 0]])
+            if not len(p):
+                continue
+            e = np.arange(-math.ceil(far * 2), math.ceil(far * 2) + 1) / 2
+            i, j = (np.clip(np.floor(q + .501).astype(int), 0, g.n - 1) for q in g.rc(p[:, :1] + n[:, :1] * e, p[:, 1:] + n[:, 1:] * e))  # (`rint` takes every other row of those halfway)
+            H = h[i, j]
+            a, b = (np.quantile(H[:, (e * k >= FIN - 2)], .3, axis=1) for k in (-1, 1))
+            foot = lambda a, b, u, v: a[:, None] + (b - a)[:, None] * (np.clip(e, u, v) - u) / (v - u)
+            top = (H - foot(a, b, -20., 20.))[:, np.abs(e) <= 4].max(1)
+            step = 2 * math.ceil(max(2, 1.5 * g.cell))
+            falls = {}
+            for k in (-1, 1):  # where it falls away on either hand
+                drop = H - np.roll(H, -k * step, 1) > np.maximum(.45 * top[:, None], .45 * step)  # (and steeper than hills are: the wider ring sees every eight metres only)
+                drop &= (e * k >= 0) & (e * k < FIN)
+                falls[k] = np.where(drop.any(1), np.where(drop, np.abs(e), 99).min(1), np.nan)
+            good = (top >= HIGH) & np.isfinite(falls[-1]) & np.isfinite(falls[1])
+            out = max(3, 1.5 * g.cell)
+            for m in np.flatnonzero(good):
+                u, v = falls[-1][m] + out, falls[1][m] + out
+                left, right = (np.median(H[m, (e * k >= q) & (e * k <= q + 6)]) for k, q in ((-1, u), (1, v)))
+                y = left + (right - left) * (np.clip(e, -u, v) + u) / (u + v)
+                on = (np.abs(e) <= FIN) & (H[m] > y + .25 * top[m])
+                at = i[m, on], j[m, on]
+                kept[at] = H[m, on]
+                now[at] = np.minimum(now[at], y[on])
+        some = np.isfinite(kept)
+        if some.any():
+            w.ground[r], w.data["decks_told"][r] = now.astype(h.dtype), kept
+            much += int(some.sum())
+    if much:
+        w.note("ground under bridges", "surveyed", "", "where the survey had kept a deck as ground, the ground goes on as it lies beside the bridge, and the deck is as high as it was seen")
+    return much
+
+
 def split(over: dict) -> None:
     """Cut the streets where they go onto a bridge or into a tunnel, so that each is wholly one or the other."""
     from shapely.ops import substring
@@ -614,12 +686,15 @@ def lay(w) -> None:
         b.more.pop("leads", None)
         if where == "low" and b.kind == "arch" and not b.more.get("stone") and (b.tags.get("material") in ("stone", "granite", "limestone", "sandstone") or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
             b.more["stone"] = "#aaa292"  # Belgium's towns built theirs of the Meuse's and Euville's limestone from the railways on (St Michael's in Ghent); an older one, and any of Holland's, is of brick
+        if b.kind == "arch" and "rail" not in b.more and b.road is not None and not b.rail and (w.place.get("cc") == "NL" or w.place.get("cc") == "BE" and (since(b.tags) or 0) >= 1840):
+            b.more["rail"] = "iron"
+            b.more.setdefault("paint", "#2c3231")
         _stand(w, b)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
         if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):
             B[i].more.setdefault("paint", B[o].more["paint"])
     for b in B:
-        if scans:
+        if scans or w.data.get("decks_told"):
             if _scanned(w, scans, b) and b.more.get("rest") and np.median(b.y - b.low) < 2:
                 b.more["flat"] = b.more.pop("seen")  # that was the ground
     _stacked(B, free)
@@ -914,6 +989,9 @@ def _scanned(w, scans, b) -> bool:
             continue
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(x, z))
         h = np.where(np.isnan(h) & g.contains(x, z, 2 * g.cell), scan.surface[r, c] - w.origin_elevation - geo.drop(x**2 + z**2), h)
+    for k, a in (w.data.get("decks_told") or {}).items():  # or as the survey did that took it for ground
+        r, c = (np.clip(np.rint(q).astype(int), 0, w.grids[k].n - 1) for q in w.grids[k].rc(x, z))
+        h = np.where(np.isnan(h) & w.grids[k].contains(x, z, 2 * w.grids[k].cell), a[r, c], h)
     if np.isfinite(h).mean() < .6:
         return False
     if b.length > 300:

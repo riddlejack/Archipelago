@@ -24,7 +24,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
+from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, guilds, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -435,6 +435,8 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         if len(y) >= 10:
             got = roofs.measured(j.poly, x, z, y, cell, j.ground)
             return (_tented(j, y, rng) if _blurred(j, got, y) else got), True
+    if j.tags.get("guild") and j.poly.area > guilds.GREAT and (one := roofs.one_hip(j.poly, j.ground + j.height, f.pitch, 7.0)):
+        return one, False
     if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
         R = rings(j.poly)[0]
         k = int((j.edges[:, 0] == FRONT).argmax())
@@ -509,6 +511,8 @@ def _ridge_way(j: Job, rng) -> tuple[float, float] | None:
         gable = False
     elif not gable and deep > (2.6 if row else 1.5) * front:
         gable = True
+    if j.tags.get("guild") and front > 15:  # seven houses behind one front lie under one roof along the square (the Dukes of Brabant, Brussels)
+        gable = False
     return (-way[1], way[0]) if gable else (way[0], way[1])
 
 
@@ -601,6 +605,7 @@ def _street_front(j: Job, main: list[Block], E, info, f: fa.Family) -> Grid | No
 
 def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     """Raise walls to the blocks, and roof them."""
+    from . import clothhall
     f, near = j.family, j.near
     E = []
     for r in rings(j.poly):
@@ -704,6 +709,12 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                     out[-1] = f.eaves if near else 0.0
                     palazzi.front(M, j, p, d, L, foot, ys, ts, ground)
                     continue
+                if f.name == "cloth hall" and near and clothhall.fits(j, L, ts, ys, foot):
+                    out[-1] = 0.0
+                    clothhall.front(j, M, p, q, d, L, foot, eave, ground, int(face) == FRONT and beside < foot + 4, max(ys) > eave + 2.5)
+                    for a in range(len(ts) - 1):  # (an eave that is not quite level, or the roof's end)
+                        M.upright(pts[a], pts[a + 1], eave - .02, ys[a], ys[a + 1], BLANK)
+                    continue
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
                 if street:
                     g = in_step(g, street)
@@ -728,6 +739,10 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
             if near and f.corners:
                 carpentry.corners(M, ring, open_walls, f.corners, TRIM)
         _roof(j, M, b, loops, eaves, upstand, near)
+    if near and j.tags.get("guild") and j.poly.area > guilds.GREAT and len(info) == len(E[0]):
+        n = len(rings(j.poly)[0])
+        if (line := guilds.broadside(E[0][:n], info[:n, 0] == FRONT, j.tags.get("square"))) is not None:
+            guilds.fronton(M, line, j.ground + j.height, j.seed, (BLANK, TRIM, GILT))
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
@@ -892,12 +907,16 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     else:
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     if style.get("gevel"):
-        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0))
+        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), style["chance"][5] < {"canal house": .85, "dutch town house": .1}.get(f.name, 0), grand=bool(j.tags.get("guild")))
     else:
         for a in range(len(ts) - 1):
             M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
     if j.near and b.kind == FLAT and n:
         oldtowers.front(M, p, d, L, g, n, j, street)
+    if street and n and j.near and j.tags.get("guild") and g.floors:
+        ends, eave = style.get("gevel"), min(ys[0], ys[-1])
+        tip = (ts[int(np.argmax(ys))] * L, max(y for _, y in gevels.outline(ends, L, ts, ys)) + (.6 if ends in ("neck", "tier") else .42)) if ends else None
+        guilds.orders(M, p, d, L, g, n, f.ww, eave, tip, j.seed, lambda s, wide, y, tall_, m: wall_row(M, s, d, wide, Grid(y, y, tall_, 1, y + tall_), m, SIDE), (WALL, TRIM, GILT), f.sill, f.wh)
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
@@ -1139,6 +1158,7 @@ def _slope(M, t, plane):
 
 def _above(j, M, blocks, main, rng):
     """All that stands on the roof, chimneys and dormers."""
+    from . import clothhall
     if j.tags.get("beneath"):  # a bridge's deck lies right over it
         return
     f = j.family
@@ -1187,7 +1207,7 @@ def _above(j, M, blocks, main, rng):
         put = []
         for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
-                _gabled(j, M, b, main, put)
+                clothhall.dormers(M, b) if f.name == "cloth hall" else _gabled(j, M, b, main, put)
     if j.tags.get("railway") and main:
         for c, r, turn in round_corners(j.poly):  # a turret's own roof: eight steep sides to a needle
             foot = [c + r * np.array([math.cos(turn + k * math.pi / 4), math.sin(turn + k * math.pi / 4)]) for k in range(8)]
@@ -2145,6 +2165,7 @@ def raise_all(w, log) -> None:
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
     shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
+    guild = guilds.square(w)
     high = mid[np.nan_to_num(told_high) > 60]
     high = cKDTree(high) if len(high) > 5 and where in fa.NEW_WORLD else None
     for (p, poly, near, xy), beside, count, by, thick, center, as_high in zip(raw, company, crowd, close, dense, quarter, like):
@@ -2278,6 +2299,10 @@ def raise_all(w, log) -> None:
             over = p.get("roof_seen")
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed, [v / m for v, m in zip(over, usual)] if over and usual and over[3] > .5 else None)
             fam = fam if steps is None else replace(fam, stoop=float(steps.value))
+            if near and guilds.looks_on(guild, p, poly) and not (said.get(key) or {}).get("told"):  # round the great squares of Brabant and Flanders
+                fam = guilds.family(lat, seed)
+                guess, seen, laser = guilds.height(fam, poly, seed, (guess or seen or 0) - (.25 * fam.pitch * min(roofs.principal(poly)[1:]) if guess or seen else 0), lat), None, None
+                p = {**p, "guild": 1, "roof_shape": "hipped" if poly.area > guilds.GREAT else None, "roof_height": None, "num_floors": None, "height": None}
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
@@ -2352,6 +2377,7 @@ def raise_all(w, log) -> None:
     pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
     if where in fa.OLD_WORLD:
         crowned(jobs)
+    guilds.turns(jobs, guild)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))

@@ -481,3 +481,31 @@ def test_a_belgian_bridge_of_the_railways_time_is_of_stone_and_an_old_one_of_bri
         w.frame = SimpleNamespace(lat=51.05, lon=3.72)
         return laid(w)[0].more.get("stone")
     assert walls("1905", "BE") and not walls("1720", "BE") and not walls("1905", "NL")
+
+
+def test_a_towns_bridge_leaps_its_river_and_people_walk_through_small_arches_on_the_quays():
+    from photocopy import kit, spans
+    s = np.linspace(0, 50, 26)
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0.0, 1.0], (26, 1)), half=np.full(26, 7.0), y=5.2 - ((s - 25) / 25) ** 2, low=np.zeros(26), road=(-5, 5), name="b", tags={}, kind="arch",
+                       more={"on": (s > 16) & (s < 35), "water": -.6, "rail": "iron", "stone": "#aaa292"})
+    s0, s1 = spans._abutments(b)
+    small, great, other = spans._over_water(b, s0, s1)
+    assert great[0] < 17 and great[1] > 34 and great[0] - small[1] > 1.5 and other[0] - great[1] > 1.5  # the piers stand on the quays
+    assert all(2.6 < z - a < .5 * (great[1] - great[0]) for a, z in (small, other))
+    M = kit.Kit()
+    spans.arch(M, b, "low", np.random.default_rng(1))
+    P = np.asarray(M.P)
+    water = P[(P[:, 0] > 18.5) & (P[:, 0] < 32) & (np.abs(P[:, 2]) < 7.5)]
+    assert water[:, 1].min() > .5  # nothing stands in the river
+    assert P[:, 1].max() > b.y.max() + 3 and len(M.members) > 150  # lamps on the pedestals, iron between them
+    b.more["on"] = s < 0  # a dry one has its arches side by side
+    assert spans._over_water(b, s0, s1) is None
+
+
+def test_iron_railings_are_the_low_countries():
+    def rail(year, cc):
+        deck = Feature(shapely.box(-30, -6, 30, 6), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("bridge:structure", "arch"), ("start_date", year)]})
+        w = valley([road([(-60, 0), (60, 0)], road_flags=BRIDGE)], [deck], cc=cc)
+        w.frame = SimpleNamespace(lat=51.05, lon=3.72)
+        return laid(w)[0].more.get("rail")
+    assert rail("1905", "BE") == rail("1720", "NL") == "iron" and rail("1720", "BE") is None and rail("1905", "FR") is None

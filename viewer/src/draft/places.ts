@@ -12,6 +12,8 @@ import { told, turn, within, type Shape } from './plot';
 
 /** what a place is to the street: a shop by kind (facades.py's numbers), an office that may have a window (9), a public house with its name on it (10), or nothing one sees (-1) */
 export const OFFICE = 9, PUBLIC = 10;
+/** what a map's reader wrote to other readers, and no shop has over its door ("Inside courtyard", Cusco) */
+const NOTE = /^(if (you|closed|open)|see (the|our)|ask (for|at)|enter (by|through|from|via)|entrance|go (to|through|up)|use the|look for)\b|\b(inside|in|through) (the )?(courtyard|patio|mall|gallery)$|\b(2nd|second|3rd|third|1st|first) floor$/i;
 /** a cupboard for parcels, inside a shop of another name */
 const LOCKER = /\b(lockers?|vinted go|packstation|paczkomat|inpost|amazon hub|pickup point|afhaalpunt|pakketautomaat)\b/i;
 
@@ -181,7 +183,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const { props: q } = s, [x, z] = s.p[0], name = untranslated(cc, String(q['@name'] ?? '').replace(/\s+/g, ' ').trim()), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
     if (Math.max(Math.abs(x), Math.abs(z)) > reach || !name || name.length > 60 || conf < 0.3) continue;
     if (/closed/.test(status)) { shut.push({ heard: heard(name), x, z }); continue; }
-    if (GONE.test(name) || LOCKER.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
+    if (GONE.test(name) || LOCKER.test(name) || NOTE.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
     const taxon = told<{ primary?: string; hierarchy?: string[] }>(q, 'taxonomy'), word = (taxon?.primary ?? String(q.basic_category ?? q.category ?? '')).toLowerCase(), kind = kindOf(word, [...(taxon?.hierarchy ?? []), String(q.basic_category ?? '')].reverse().join('>').toLowerCase());
     if (kind !== PUBLIC && NO_SHOP.test(name)) continue;
     const from = (told<{ dataset?: string }[]>(q, 'sources') ?? []).map((v) => String(v.dataset)), register = from.some((v) => v === 'BrightQuery') && !from.some((v) => /meta|Foursquare|Microsoft|AllThePlaces|Uberall/.test(v));
@@ -257,7 +259,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const under = !c.above && c.kind !== OFFICE && (!first || c.sure || (c.worth > 0.95 && c.open)) || (c.kind === OFFICE && !first && !c.above);
     if (key && !first && under) doorOf.set(key, c);
     // (nobody's whole name: then its trade is over the door, and an office has no board)
-    const said = hearsay ? '' : discreet(c.name, c.word, towns);
+    const told_ = hearsay ? '' : discreet(c.name, c.word, towns), said = NOTE.test(told_) ? '' : told_;
     if (!said && c.kind === OFFICE) continue;
     const [x, z] = c.house ? before(c.house, c.x, c.z, c.street?.join(' ') ?? null) : [c.x, c.z];
     out.push({ layer: 'place', kind: 1, id: c.s?.id ?? `place/second/${out.length}`, p: [Float64Array.from([x, z])], props: { '@name': said, confidence: +Math.min(1, Math.max(0.56, c.worth)).toFixed(3), basic_category: hearsay ? '' : c.word, operating_status: 'open', kind: c.kind === OFFICE ? 8 : c.kind, ...(under ? {} : { above: true }), ...(c.house ? { house: c.house.s.id } : {}), worth: +c.worth.toFixed(3), by: c.by, ...(c.sure ? { sure: true } : {}) } });

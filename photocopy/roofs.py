@@ -255,8 +255,29 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
                 c = b.centroid
                 W, kind = [(0, 0, max(floor + 2.2, float(np.min([a * c.x + d * c.y + k for a, d, k in W]))))], FLAT
             blocks.append(Block(b.simplify(0.05), W, kind))
-    blocks = _whole(_hipped(_crested(blocks, x, z, y), x, z, y), x, z, y)
+    blocks = [_two_sided(b, x, z, y) for b in _whole(_hipped(_crested(blocks, x, z, y), x, z, y), x, z, y)]
     return blocks + _standing(blocks, x, z, y, u, v, ang, cell)
+
+
+def _two_sided(b: Block, x, z, y, far: float = 1.6) -> Block:
+    """A single slope that climbs on over a half of the house that the laser saw nothing of (a tree, a black roof, a gap between two flights) is one side of an ordinary roof: its ridge is where
+    the last of it was seen, and the other side falls again. Carried on to the far wall, such a slope stood four metres too high over Delft's market, with a blank wall to the square."""
+    if b.kind != SHED or len(b.planes) != 1:
+        return b
+    a, c, k = b.planes[0]
+    if (steep := math.hypot(a, c)) < .3:
+        return b
+    on = shapely.contains_xy(b.poly, x, z) & (np.abs(y - (a * x + c * z + k)) < .7)  # (a return or two from the far eaves are no part of it)
+    if on.sum() < 6:
+        return b
+    up = np.array([a, c]) / steep
+    seen, whole = np.column_stack([x, z])[on] @ up, np.asarray(b.poly.exterior.coords)[:, :2] @ up
+    ridge, end = float(seen.max()) + .5, float(whole.max())
+    if end - ridge < far or ridge - seen.min() < 1.2:
+        return b
+    high, low = steep * ridge + k, steep * float(whole.min()) + k
+    down = min(steep, (high - low) / (end - ridge))  # (and no lower there than at its other eaves)
+    return Block(b.poly, [b.planes[0], (-down * up[0], -down * up[1], high + down * ridge)], GABLE)
 
 
 def _one(a, b):
@@ -438,6 +459,19 @@ def wings(poly, most: int = 7, full: float = .86, price: float = 4) -> tuple[flo
     done += [p.bounds for p in todo]
     done.sort(key=lambda b: -(b[2] - b[0]) * (b[3] - b[1]))
     return ang, done
+
+
+def one_hip(poly, eave: float, pitch: float, most: float) -> list[Block]:
+    """One roof that falls to all four sides over an outline that is nearly a rectangle, whatever steps and corners it has; nothing for any other."""
+    q = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:, :2]
+    e = q[1:3] - q[:2]
+    d = e[int(np.hypot(*e.T).argmax())]
+    ang = math.atan2(d[1], d[0])
+    u0, v0, u1, v1 = shapely.transform(poly, lambda p: np.column_stack(_uv(p, ang))).bounds
+    if poly.area < .8 * (u1 - u0) * (v1 - v0):
+        return []
+    s = min(pitch, 2 * most / max(min(u1 - u0, v1 - v0), 1))
+    return [Block(poly, [_plane(*p, ang) for p in ((0, -s, eave + s * v1), (0, s, eave - s * v0), (-s, 0, eave + s * u1), (s, 0, eave - s * u0))], HIP)]
 
 
 def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, most: float | None = None, way: tuple | None = None, few: bool = False) -> list[Block]:

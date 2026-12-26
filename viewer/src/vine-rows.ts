@@ -2,11 +2,12 @@
 // pale tracks between. As paint they went under in the ground's coarse picture and a hill of vines was a smooth green; as plants they would be a hundred thousand. So each row is one low wall that
 // follows the ground, a few faces to every dozen metres. Near whoever looks it sinks away, where plants.ts sets the vines themselves (plant-trellis.ts).
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, float, length, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, transformNormalToView, varying, vec2, vec3 } from './nodes';
+import { Fn, attribute, cameraPosition, float, length, max, mix, normalize, positionGeometry, positionWorld, sign, smoothstep, texture, transformNormalToView, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
 import type { PlantsDoc } from './load';
 import { noiseTexture } from './noise';
 import { GRASS, SCRUB, SOIL } from './plant-ground';
+import { VINEWALL, strip } from './plant-sheet';
 
 const FIELD = 8;
 
@@ -16,7 +17,7 @@ type Vines = NonNullable<PlantsDoc['vines']>;
 interface Land { classAt(x: number, z: number): number; height(x: number, z: number): number }
 
 /** metres: from here on the rows stand, wholly from there on; how far out each row is there, and beyond that every other one, twice as broad; and the last */
-export const FROM = 92, WHOLE = 118, EACH = 700, LAST = 1700;
+export const FROM = 44, WHOLE = 62, EACH = 700, LAST = 1700;
 const CELL = 8, TILE = 480, MOST = 62_000;
 
 /** Which squares of CELL metres round the middle the map's own vineyards cover. */
@@ -41,6 +42,10 @@ export function spans(p: ArrayLike<number>[], a: number, b: number, d: number): 
 /** One tile's rows: four corners to every step along a row, foot and top of each side. */
 class Tile {
   p: number[] = []; way: number[] = []; own: number[] = []; idx: number[] = []; steps = 0;
+  open = false;
+  /** a row's end, closed: one looked into the dark between its sides */
+  private cap(k: number): void { this.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  end(): void { if (this.open) this.cap(this.p.length / 3 - 4); this.open = false; }
   station(x: number, y: number, z: number, a: number, b: number, half: number, foot: number, top: number, tone: number, on: boolean, near: boolean): void {
     const k = this.p.length / 3;
     for (const [s, up] of [[-1, 0], [-1, 1], [1, 1], [1, 0]]) {
@@ -49,26 +54,41 @@ class Tile {
       this.way.push(-b * s * 100, up ? 90 : 25, a * s * 100, 0);
       this.own.push(Math.min(255, h * 80), Math.min(255, tone * 120), up ? 255 : 70, near ? 255 : 0);
     }
-    if (on) { for (let i = 0; i < 3; i++) this.idx.push(k - 4 + i, k + i, k + i + 1, k - 4 + i, k + i + 1, k - 3 + i); this.steps++; }
+    if (on) { if (!this.open) this.cap(k - 4); this.open = true; for (let i = 0; i < 3; i++) this.idx.push(k - 4 + i, k + i, k + i + 1, k - 4 + i, k + i + 1, k - 3 + i); this.steps++; }
   }
 }
 
-function look(leaf: readonly number[]): THREE.MeshStandardNodeMaterial {
-  const m = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide })), own = varying(attribute('own', 'vec4')) as N, way = varying(attribute('way', 'vec4')) as N;
+/** the leaves of a wall of vines, a pace and a quarter of them each way (as near by, plant-trellis.ts) */
+const PACE = 1.25;
+function leaves(): THREE.Texture {
+  const t = new THREE.CanvasTexture(strip(VINEWALL) as unknown as HTMLCanvasElement);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+function look(leaf: readonly number[], bare: boolean): THREE.MeshStandardNodeMaterial {
+  const pic = bare ? null : leaves(), m = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide })), own = varying(attribute('own', 'vec4')) as N, way = varying(attribute('way', 'vec4')) as N;
   m.positionNode = Fn(() => {
     const at = (positionGeometry as N).toVar(), there = smoothstep(FROM, WHOLE, length(at.sub(cameraPosition))), foot = (attribute('own', 'vec4') as N).x.mul(255 / 80);
     return vec3(at.x, at.y.sub(foot.add(0.6).mul(there.oneMinus()).mul((attribute('own', 'vec4') as N).w)), at.z);
   })();
+  // where on that picture: along the row, and up its side or across its top
+  const seen = Fn(() => {
+    const p = positionWorld as N, n = way.xz.div(max(length(way.xz), 0.02)).toVar(), s = n.mul(sign(n.x.add(n.y.mul(0.001)))).toVar();
+    return texture(pic!, vec2(p.x.mul(s.y).sub(p.z.mul(s.x)), own.x.mul(255 / 80).add(p.x.mul(s.x)).add(p.z.mul(s.y))).div(PACE)).bias(-0.5);
+  });
   m.colorNode = Fn(() => {
     const p = positionWorld as N, n1 = texture(noiseTexture(), p.xz.add(p.y.mul(0.7)).div(7.3)) as N, n2 = texture(noiseTexture(), p.xz.div(47)) as N;
     // (leaves in clumps, as long as they are more than a dot or two)
     const away = length(positionWorld.sub(cameraPosition)), fine = texture(noiseTexture(), p.xz.div(13).add(p.y.mul(vec2(0.031, 0.093)))) as N, near = smoothstep(90, 330, away).oneMinus();
     // (deep under its leaves a row is dark; its top is this year's shoots)
-    const c = vec3(...(leaf as [number, number, number])).mul(own.y.mul(255 / 120)).mul(mix(float(0.27), float(1.04), own.z)).mul(n1.g.sub(0.5).mul(0.9).add(1)).mul(fine.b.sub(0.5).mul(near).mul(2.6).add(1).max(0.2)).mul(n2.g.sub(0.5).mul(0.35).add(1));
+    const c = vec3(leaf[0] + (bare ? 0 : 0.006), leaf[1], leaf[2] + (bare ? 0 : 0.008 /* (from afar there is sky in it) */)).mul(own.y.mul(255 / 120)).mul(mix(float(0.27), float(1.04), own.z)).mul(n1.g.sub(0.5).mul(0.9).add(1)).mul((pic ? mix(float(1), (seen() as N).r.mul(255 / 112), smoothstep(260, 90, away)).mul(fine.b.sub(0.5).mul(near).mul(1.2).add(1)).mul(mix(float(0.72), float(1), smoothstep(60, 260, away))) : fine.b.sub(0.5).mul(near).mul(2.6).add(1).max(0.2))).mul(n2.g.sub(0.5).mul(0.35).add(1));
     return mix(c, c.mul(vec3(1.35, 1.08, 0.9)), smoothstep(0.5, 0.75, n2.r).mul(0.6));
   })();
   // its top is no edge: shoots stand out of it by a hand's breadth here and there
-  m.maskNode = Fn(() => { const p = positionWorld as N; return own.z.lessThan((texture(noiseTexture(), p.xz.div(9.1)) as N).b.mul(0.8).add(0.55).add(smoothstep(200, 400, length(p.sub(cameraPosition))))); })();
+  m.maskNode = Fn(() => { const p = positionWorld as N, by = length(p.sub(cameraPosition));
+    if (pic) return own.z.lessThan(mix((seen() as N).r.mul(1.1).add(0.52), float(1.2), smoothstep(90, 200, by))).or(own.z.lessThan(0.8));
+    return own.z.lessThan((texture(noiseTexture(), p.xz.div(9.1)) as N).b.mul(0.8).add(0.55).add(smoothstep(200, 400, by))); })();
   m.normalNode = transformNormalToView(normalize(way.xyz)) as N;
   m.roughnessNode = float(0.82);
   return m;
@@ -100,13 +120,15 @@ export async function vineRows(doc: Vines, leaf: readonly number[], tall: number
       for (let i = 0; i <= k; i++) {
         const u = from + doc.edge + (long * i) / k, X = u * a - v * apart * b, Z = u * b + v * apart * a, on = stands(X, Z), mid = (long / k) / 2;
         if (was && !stands(X - a * mid, Z - b * mid)) was = false; // (a bank or a lane between two steps)
+        if (!on || !was) tile.end();
         if (on) { tile.station(X, land.height(X, Z), Z, a, b, half, foot, tall, tone, was, Math.max(Math.abs(X), Math.abs(Z)) < near); if (was) steps++; }
         was = on;
       }
+      tile.end();
     }
     if (performance.now() - last > 8) { await breath(); last = performance.now(); }
   }
-  const mat = look(leaf);
+  const mat = look(leaf, bare);
   for (const t of tiles.values()) {
     if (!t.steps) continue;
     const g = new THREE.BufferGeometry();

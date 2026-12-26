@@ -49,8 +49,9 @@ export function roofs(line: ArrayLike<number>, w: number, h: number, c: Camera, 
 }
 
 /** So high over the ground a camera stands on something: a balcony, a window, a roof. */
-const UP = 6;
-/** What a camera high up stands on, told as in `roofs`: the map's houses are solid, and the walls round a window or a balcony would hide what the photo shows. So the house ends under its feet. */
+export const UP = 6;
+/** What a camera high up stands on, told as in `roofs`: the map's houses are solid, and the walls round a window or a balcony would hide what the photo shows. So hardly more than its
+ *  foot is left: whoever leans on a windowsill sees nothing of the house. */
 export function under(b: Houses, spots: { x: number; y: number; z: number }[]): Map<number, number> {
   const out = new Map<number, number>();
   for (const { x, y, z } of spots) for (let i = 0; i + 1 < b.start.length; i++) {
@@ -61,7 +62,7 @@ export function under(b: Houses, spots: { x: number; y: number; z: number }[]): 
       off = Math.min(off, Math.hypot(ax + t * ex, az + t * ez));
       if (az > 0 !== az + ez > 0 && ax - (az * ex) / ez > 0) is = !is;
     }
-    if (is || off < 10) out.set(i, Math.min(out.get(i) ?? Infinity, y - 1.7));
+    if (is || off < 10) out.set(i, Math.min(out.get(i) ?? Infinity, b.foot[i] + 3));
   }
   return out;
 }
@@ -88,11 +89,11 @@ export function tops(picture: HTMLImageElement, line: Float32Array, c: Camera, b
   return told(found, b, place);
 }
 /** New roofs as the makers of paper and copy take them. */
-export function told(found: Map<number, number>, b: Houses, place: (x: number, z: number) => { lat: number; lon: number }): Top[] {
+export function told(found: Map<number, number>, b: Houses, place: (x: number, z: number) => { lat: number; lon: number }, moved?: Map<number, [number, number]>): Top[] {
   return [...found].map(([i, y]) => {
     const ring = b.ring.subarray(2 * b.start[i], 2 * b.start[i + 1]);
     let area = 0;
     for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) area += (ring[j] * ring[k + 1] - ring[k] * ring[j + 1]) / 2;
-    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i] };
+    return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
   });
 }
