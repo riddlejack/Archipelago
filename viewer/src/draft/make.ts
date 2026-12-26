@@ -42,6 +42,7 @@ import { pack, packed } from './parcel';
 import { vines, wine as vinous } from './vineyards';
 import { spiky, whole } from './raster';
 import { below, hidden, vista, mountains } from './vistas';
+import { follow, sink, type Sunk } from './sink';
 import { lidded, water } from './water';
 import { yards } from './yards';
 
@@ -630,7 +631,15 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const free = (s: Shape): boolean => !instead(hand, s.p[0]);
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building).filter(free)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
+  // (what a street took away beside a pool or a brook, the water in it follows: sink.ts)
+  let sunk: Sunk | null = null;
+  const dug = (H.lands[0].h as Float32Array).slice(), lying = (trod: () => Uint8Array): void => {
+    const { bodies, stillLevel, wet: [on] } = wet.held;
+    if (!on || !stillLevel[0]) return;
+    sunk = sink(bodies.filter((b) => !b.sea && !b.twice).flatMap((b) => b.parts.filter((q) => q.ring === 0).map(({ p }) => ({ p, runs: b.runs, pool: b.kind === 'pool', area: b.area, level: b.level, thin: b.thin ?? 99 }))), H.lands[0], dug, on, stillLevel[0], trod());
+    if (sunk && plot.shore) { const { down } = sunk; plot.shore.level = plot.shore.level.map((y, o) => y - down[o]); }
+  };
+  const way = await roads(plot, { lying, level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
   const { sat, around, begun } = await skied, sats = [sat, sat];
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
@@ -652,6 +661,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const strewn = near.classes[0].slice(); // (the trees need not wait to hear of the yards)
   Object.assign(files, near.files); mark('near');
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
+  if (sunk && rest.water.files['w_pos.gzb']) follow(rest.water.files['w_pos.gzb'] as Float32Array, rest.water.files['w_body.gzb'] as Uint8Array, rest.water.doc.water!.bodies, sunk, H.lands[0].n, H.lands[0].half);
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
   // (the blocks past the near mile look like the houses in it, and stand on ground that is as it will be)

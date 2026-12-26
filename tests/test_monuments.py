@@ -103,6 +103,16 @@ def test_a_row_of_spouts_is_not_the_canal_it_stands_in(monkeypatch):
     assert things.covered(spouts, shapely.Point(1, 20).buffer(1.5))  # but the map's own fountains in that canal give way to them
 
 
+def test_no_jet_comes_up_through_a_platform_somebody_told_of(monkeypatch):
+    deck = {"is": "prism", "line": [[-18, 2], [18, 2], [18, 14], [-18, 14]], "foot": -.6, "tall": 1.5}
+    monkeypatch.setattr(things, "_spot", lambda w, t: (100., 50.))
+    for turn, inside, beside in ((0, (100, 58), (100, 45)), (90, (92, 50), (100, 58))):
+        monkeypatch.setattr(things, "said", lambda w: [{"thing": "tank", "turn": turn, "parts": [deck]}])
+        assert things.buried(None, shapely.Point(inside)) and not things.buried(None, shapely.Point(beside))
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "a floor level with the lawn", "parts": [{**deck, "tall": .7}]}])
+    assert not things.buried(None, shapely.Point(100, 58))
+
+
 def test_a_told_pool_takes_the_place_of_the_maps():
     from photocopy import touches, water
 
