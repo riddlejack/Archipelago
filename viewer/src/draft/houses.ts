@@ -958,7 +958,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (own_) { // its windows, frames, trim and shutters are its own too
       const a = kin[Math.floor(roll(l.seed, 53) * kin.length)].facts, b = kin[Math.floor(roll(l.seed, 54) * kin.length)].facts, d = kin[Math.floor(roll(l.seed, 55) * kin.length)].facts;
       for (const q of [0, 1, 2]) { f[8 + q] = a[8 + q]; f[12 + q] = b[12 + q]; f[16 + q] = d[16 + q]; }
-      f[19] = d[19]; f[20] = Math.min(f[20] * (0.9 + 0.22 * roll(l.seed, 56)), 0.8 * k.bay); f[21] *= 0.93 + 0.13 * roll(l.seed, 57);
+      f[19] = kit.cc === 'IT' && plot.old && f[3] === 18 && /stucco|neapolitan|amalfi/.test(k.family) ? Number(roll(l.seed, 59) < 0.82) /* (four plastered houses of five there have shutters at every window: of a few houses copied from one street two had them, and a whole quarter stood without. Trastevere) */ : d[19]; f[20] = Math.min(f[20] * (0.9 + 0.22 * roll(l.seed, 56)), 0.8 * k.bay); f[21] *= 0.93 + 0.13 * roll(l.seed, 57);
       // (and some lost their mouldings when they were done up)
       if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && l.area < 500 && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
     }
