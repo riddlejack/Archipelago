@@ -95,8 +95,9 @@ export function castled(k: KitHouse, kit: Plot['kit'], fort: Fort): KitHouse {
   if (!own) return k;
   const f = [...own.facts], brick = BRICK_LANDS.test(kit.rc) || near.filter((q) => q.facts[3] === 16).reduce((a, q) => a + q.share, 0) > 0.4, wall = brick ? [0.4, 0.225, 0.145] : [0.37, 0.285, 0.185], pale = brick ? [0.58, 0.53, 0.44] : [0.39, 0.31, 0.21], tower = fort.is === 'tower';
   for (const q of [0, 1, 2]) { f[q] = f[44 + q] = wall[q]; f[8 + q] = pale[q]; }
-  f[3] = brick ? 16 : 19; f[11] = 0; f[19] = 0; f[20] = tower ? 0.6 : 1.7; f[21] = tower ? 1.7 : 2.7; f[22] = 1.5; f[23] = 1; f[24] = 2; f[25] = 3; for (const q of [12, 13, 14]) f[q] = 0.05; f[26] = 0.35; f[27] = 1; f[28] = 0; f[29] = 0.7; f[31] = 6.2; f[37] = 1; f[38] = 0; f[48] = 0.2;
-  return { ...own, family: brick ? 'palace of brick' : 'palace of stone', use: 'civic', facts: f, roof: 'flat', bay: tower ? 40 : 4.6, storey: tower ? 11 : 5.4, first: 6.2, crown: 1.2, upstand: 0.4, front: [3, 0, 0, 0, 0], side: [2, 0, 0, 0, 0], back: [1, 0, 0, 0, 0], items: [] };
+  f[3] = brick ? 16 : 19; f[11] = 0; f[19] = 0; f[20] = tower ? 0.6 : brick ? 2.7 : 2.1; f[21] = tower ? 1.7 : 3.5; f[22] = 1.5; f[23] = tower ? 1 : 2; f[24] = tower ? 1 : brick ? 3 : 2; f[25] = 1; for (const q of [0, 1, 2]) f[12 + q] = 0.85 * pale[q]; // (two or three lights under one arch)
+  f[26] = 0.35; f[27] = 1; f[28] = 0; f[29] = 0.7; f[31] = 6.2; f[37] = 1; f[38] = 0; f[48] = 0.2;
+  return { ...own, family: brick ? 'palace of brick' : 'palace of stone', use: 'civic', facts: f, roof: 'flat', bay: tower ? 40 : 5.4, storey: tower ? 11 : 6.4, first: 7, crown: 1.2, upstand: 0.4, front: [3, 0, 0, 0, 0], side: [2, 0, 0, 0, 0], back: [1, 0, 0, 0, 0], items: [] };
 }
 
 /** Teeth along the top of a wall, over what carries them. */

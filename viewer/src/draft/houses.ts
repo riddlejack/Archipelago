@@ -926,6 +926,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
+    // (whoever told a cathedral's color took it from a photograph of its shaded side: no sandstone in the sun is as dark as that. Strasbourg)
+    if (painted && l.use === 'church') { const lum = 0.3 * painted[0] + 0.59 * painted[1] + 0.11 * painted[2]; if (lum < 0.19) for (const q of [0, 1, 2]) painted[q] = Math.min(0.6, painted[q] * (0.19 / Math.max(lum, 0.03))); }
     if (painted && f[3] === RENDER && TIMBERED.test(kit.cc) && painted[0] > 1.7 * painted[2] && painted[0] >= painted[1] && painted[0] < 0.3) f[3] = BOARDS;
     // (whoever writes "pink" or "yellow" into the map in Marrakech means the ochre of its own walls: a warm word leans to what is warm hereabouts, and far where the law or the mud gives the whole town one color)
     if (painted && f[3] !== BRICK && f[3] !== BOARDS && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) { const own = ONE_HUE.test(k.family) ? 0.82 : 0.5; for (const q of [0, 1, 2]) painted[q] = (1 - own) * painted[q] + own * f[q]; }
