@@ -7,7 +7,7 @@ import { beside, churchfront, westward } from './houses-church';
 import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { inlaid, leaned, type Marble } from './marble';
-import { dressed, type Gothic } from './cathedral';
+import { dressed, zigzag, type Gothic } from './cathedral';
 import { HOOD, belfry as steeple, type Belfry } from './belfries';
 import { floorsOf, hallwall, overhang, openchapel } from './moots';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
@@ -340,7 +340,7 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- the roof
   let peak = top;
-  if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && (k.family === 'cape cod house' || h.dormers)) dormers(M, h, roof, top); }
+  if (roof) { peak = roof.lay(M); if (h.gothic?.tiled) zigzag(M, h, top, peak); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && (k.family === 'cape cod house' || h.dormers)) dormers(M, h, roof, top); }
   else if (shape === 'dome' && h.use === 'church' && h.area > 12) peak = vault(M, h, top, !!h.clay);
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
