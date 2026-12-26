@@ -36,7 +36,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [43.31860, 11.33121, 127, 20, 61], // Over the Campo to its palace and tower, Siena (chosen by eye)
   [43.40197, 10.85992, 250, 23, 65], // Over Piazza dei Priori to its palace, Volterra (chosen by eye)
   [43.11210, 12.38914, 253, 9, 52], // From before the cathedral to Palazzo dei Priori and down the Corso, Perugia (chosen by eye)
-  [43.46774, 11.04300, 50, 21, 62], // The towers over the palace's square, San Gimignano (chosen by eye)
+  [43.46774, 11.04300, 50, 16, 68], // The towers over the palace's square, San Gimignano (chosen by eye)
   [50.08694, 14.42102, 54, 8], // Over the Old Town Square to the Týn church, Prague (chosen by eye)
   [44.49373, 11.34315, 291, 12, 56], // Over Piazza Maggiore to Palazzo d'Accursio and its clock, Bologna (chosen by eye)
   [43.72259, 10.39522, 63, 12], // Over the lawn to the cathedral and the leaning tower, Pisa (chosen by eye)
