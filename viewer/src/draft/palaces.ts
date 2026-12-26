@@ -61,15 +61,16 @@ export function towered(all: Lot[], plot: Plot, most: number): void {
   // (what rises over the middle of one is of it, and has teeth of its own)
   for (const l of all) if (l.part && !l.fort && moot.has(l.group) && l.area > 120 && l.told - l.from < 1.6 * Math.sqrt(l.area)) l.fort = { is: 'body', tip: 0, toothed, way };
   // towers of families stand alone and plain, and where a town still has several of them on the map without a height it is known by them (San Gimignano)
-  const halls = all.filter((l) => l.fort && l.area > 260), hosts = all.filter((l) => toothed && !l.part && /^torre\b/i.test(nameOf(l)) && l.area > 18 && l.area < 150);
+  const halls = all.filter((l) => l.fort && l.area > 260), gone = new Set<Lot>(), hosts = all.filter((l) => toothed && (!l.part || (l.from < 1 && l.area < 30)) /* (Rognosa; those of town halls are broader) */ && /^torr[ei]\b/i.test(nameOf(l)) && l.area > 18 && l.area < 150);
   for (const l of hosts) {
     if (!l.told && hosts.filter((q) => Math.hypot(q.x - l.x, q.z - l.z) < 260).length > 3) l.told = (4.4 + 1.6 * roll(l.seed, 90)) * Math.sqrt(l.area);
+    // (what the map has on its top is a parapet)
+    for (const q of all) if (q !== l && q.from > 0.6 * l.told && q.area < 1.3 * l.area && Math.hypot(q.x - l.x, q.z - l.z) < 3) { l.told = Math.max(l.told, q.told); gone.add(q); }
     if (l.told > 3 * Math.sqrt(l.area) && l.told > 18) { l.fort = { is: 'tower', tip: l.told, toothed, plain: true, way }; l.part = true; }
   }
   // (a church has one, or two before it: eight needles told alike are the corners of something else)
   const spires = new Map<string, number>();
   for (const l of all) if (l.part && l.use === 'church' && l.told > 45 && l.area < 110) spires.set(l.group, (spires.get(l.group) ?? 0) + 1);
-  const gone = new Set<Lot>();
   for (const l of all) {
     if (gone.has(l) || l.open || l.fort || l.use === 'church' && !(l.part && l.told > 45 && l.area < 110 && (l.from < 1 || moot.has(l.group)) && toothed && spires.get(l.group)! < 3) || l.use === 'mosque' || l.use === 'temple') continue;
     // a tower the map has drawn: on the ground or from the roof of its palace up

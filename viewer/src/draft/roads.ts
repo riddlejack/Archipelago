@@ -8,6 +8,7 @@ import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
+import { ruins } from './doubt';
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, raked, yields, surface, type Level, type LevelAsk } from './roads-ground';
@@ -369,7 +370,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
       });
     }
   }
-  const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF, (x, z) => { const d = field.read(x, z); return d < 0.25 || (d < 2 && !!low[field.who]?.kerbed); }); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
+  const bridges = decks(over, plot, field, (draw) => { ruins(plot.map.ruin ?? [], plot, draw); climbs = stairs(all, plot, houses, draw, HALF, (x, z) => { const d = field.read(x, z); return d < 0.25 || (d < 2 && !!low[field.who]?.kerbed); }); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
   const gardens = plots as Fronts | null;
   if (gardens && planted.rows.length) { const first_ = gardens.hedges?.kinds.length ?? 0; gardens.hedges = { kinds: [...(gardens.hedges?.kinds ?? []), ...planted.kinds] }; gardens.rows = Float32Array.from([...gardens.rows, ...planted.rows.map((v, i) => (i % 7 ? v : v + first_))]); }
   if (gardens?.rows.length) files['garden.gzb'] = gardens.rows;
