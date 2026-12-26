@@ -67,8 +67,10 @@ def picture(v, W, H, aa=2):
     cc *= np.where(on, 1 + (lot - .5) * .24 * near, 1)[:, None] * np.where(on & (seam < .012 + hit['tfar'][k] * th / H * .5), 1 - .3 * near, 1)[:, None]; cc *= (1 + (big - .5) * .22 * own)[:, None]
     tl = own & (st == 12); cc *= np.where(tl, .75 + .35 * np.abs(np.sin(uv * 13)), 1)[:, None]; sl = own & (st == 4); cc *= np.where(sl, .85 + .3 * noise[np.floor(vy / .19).astype(int) & 255, np.floor(uv / .27).astype(int) & 255], 1)[:, None]
     P0 = p + gs * .01; lit = np.clip(nn @ sun / np.linalg.norm(sun), 0, 1) * (gs @ sun > 0); m = lit > 0; sh_ = np.zeros(len(k)); sh_[m] = shoot(P0[m], np.broadcast_to(sun / np.linalg.norm(sun), (m.sum(), 3)).copy(), 1e5)['primID'] < 0
-    r1, r2 = rng.random(len(k)), rng.random(len(k)); ph = r1 * 2 * math.pi; rr = np.sqrt(r2); tx = np.cross(nn, np.where(np.abs(nn[:, 1:2]) < .9, [[0, 1, 0]], [[1, 0, 0]])); tx /= np.linalg.norm(tx, axis=1, keepdims=True) + 1e-9; ty = np.cross(nn, tx); d = tx * (rr * np.cos(ph))[:, None] + ty * (rr * np.sin(ph))[:, None] + nn * np.sqrt(1 - r2)[:, None]
-    ao = shoot(P0, d, 60.); op = ao['primID'] < 0; amb = np.where(op[:, None], np.array([.30, .36, .46]) * (1 + .3 * d[:, 1:2]), np.array([.13, .115, .095]) * (1 - np.exp(-ao['tfar'] / 9))[:, None] + .012)
+    amb = 0
+    for _ in range(4):
+        r1, r2 = rng.random(len(k)), rng.random(len(k)); ph = r1 * 2 * math.pi; rr = np.sqrt(r2); tx = np.cross(nn, np.where(np.abs(nn[:, 1:2]) < .9, [[0, 1, 0]], [[1, 0, 0]])); tx /= np.linalg.norm(tx, axis=1, keepdims=True) + 1e-9; ty = np.cross(nn, tx); d = tx * (rr * np.cos(ph))[:, None] + ty * (rr * np.sin(ph))[:, None] + nn * np.sqrt(1 - r2)[:, None]
+        ao = shoot(P0, d, 60.); op = ao['primID'] < 0; amb = amb + .25 * np.where(op[:, None], np.array([.30, .36, .46]) * (1 + .3 * d[:, 1:2]), np.array([.13, .115, .095]) * (1 - np.exp(-ao['tfar'] / 9))[:, None] + .012)
     gl = own & (st == 7); v_ = cc * ((lit * sh_)[:, None] * np.array([2.1, 1.93, 1.66]) + amb); fr = (1 - np.abs((nn * D[k]).sum(1))) ** 4; v_ = np.where(gl[:, None], v_ * .5 + (.05 + .5 * fr)[:, None] * np.array([.5, .62, .8]), v_)
     if h.get('check'): v_ = np.where(wrong[:, None], np.array([3, 0, 3.]), v_)
     col[k] = v_; hz = 1 - np.exp(-hit['tfar'][k] / 4200); col[k] = col[k] * (1 - hz[:, None]) + np.array([.62, .72, .84]) * hz[:, None]

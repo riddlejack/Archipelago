@@ -108,11 +108,11 @@ export function plan(site: Site, S: Shape, b: Brief): Plan {
       else if (m === 'modern') { if (g < 0.4) one(); }
       else if (land === 'england') { if (big && !b.again) { cross(); if (b.rank > 0.75) twins(); } else if (big) (g < 0.4 ? twins : g < 0.7 ? west : one)(); else (g < 0.72 ? west : g < 0.85 ? one : () => {})(); }
       else if (land === 'france') { if (big && wide > 17) twins(); else if (m === 'romanesque' && arm) cross(); else (g < 0.6 ? west : g < 0.8 && arm ? cross : one)(); }
-      else if (land === 'iberia' || land === 'latin') { if (b.rank > 0.45 && wide > 15) (g < 0.72 ? twins : one)(); else (g < 0.55 ? one : g < 0.7 ? twins : () => {})(); }
+      else if (land === 'iberia' || land === 'latin') { if (b.rank > 0.45 && wide > 15) (g < 0.5 ? twins : one)(); else (g < 0.6 ? one : g < 0.66 ? twins : () => {})(); }
       else if (land === 'levante') { const r = tw(half * 0.26) / 2 + 1; add({ s: L * 0.36, t: -(half * 0.98 - r), r, kind: 'side' }); }
       else if (land === 'italy') { const r = tw(Math.max(half * 0.34, 4.6)) / 2, side = luck(34) < 0.5 ? -1 : 1, s = Math.max(L * 0.55, Math.min(back - r * 2, straight - r)); add({ s, t: side * Math.max(n + r, Math.min(half, narrow(s)) - r), r, kind: 'side' }); }
       else if (/germany|lowlands|baltic|alps/.test(land)) { if (big && m === 'romanesque') twins(); else if (b.rank > 0.72 && g < 0.34) twins(); else west(); }
-      else if (/america|oceania|africa|seasia|india|china|japan/.test(land)) { if ((arch || b.rank > 0.5) && wide > 14) (g < 0.62 ? twins : g < 0.85 ? west : one)(); else (g < 0.6 ? west : g < 0.9 ? one : () => {})(); }
+      else if (/america|oceania|africa|seasia|india|china|japan/.test(land)) { if ((arch || b.rank > 0.5) && wide > 14) (g < 0.4 ? twins : g < 0.75 ? west : one)(); else (g < 0.6 ? west : g < 0.9 ? one : () => {})(); }
       else (g < 0.7 ? west : one)(); }
   }
   // an arm that is a tower's own foot is no arm

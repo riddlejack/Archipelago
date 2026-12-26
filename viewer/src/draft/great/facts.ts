@@ -420,23 +420,25 @@ interface Claim { mainsnak: { datavalue?: { value: { amount?: string; unit?: str
 interface Entity { sitelinks?: Record<string, { title: string }>; claims?: Record<string, Claim[]> }
 const plain = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter((q) => q.length > 3 && !/^(saint|church|cathedral|basilica|mosque|temple|palace|castle|lighthouse|the|santa|sankt|tower)$/.test(q));
 
+/** Somebody who looks at the photograph too (eye.ts). */
+export type See = (i: ImageBitmap, kind: string) => Promise<Partial<Known> | null>;
 /** The colors of a picture at an address (it must let others read it, as Wikimedia's do); in a page or a worker, not in node. */
-async function look(url: string, kind: string, wait: number): Promise<Colours> {
+async function look(url: string, kind: string, wait: number, see?: See): Promise<Colours & { seen?: Partial<Known> | null }> {
   const b = await once(url, wait, (r) => r.blob()); if (!b || typeof createImageBitmap === 'undefined') return { sure: 0 };
   try {
-    const i = await createImageBitmap(b), k = Math.min(1, 330 / Math.max(i.width, i.height * 0.75)), w = Math.round(i.width * k), h = Math.round(i.height * k);
-    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return { sure: 0 };
-    g.drawImage(i, 0, 0, w, h); i.close(); return colours(g.getImageData(0, 0, w, h).data, w, h, kind);
+    const i = await createImageBitmap(b), seen = see ? await see(i, kind).catch(() => null) : null, k = Math.min(1, 330 / Math.max(i.width, i.height * 0.75)), w = Math.round(i.width * k), h = Math.round(i.height * k);
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null; if (!g) return { sure: 0, seen };
+    g.drawImage(i, 0, 0, w, h); i.close(); return { ...colours(g.getImageData(0, 0, w, h).data, w, h, kind), seen };
   } catch { return { sure: 0 }; }
 }
 /** The facts of up to a few dozen buildings: one question to the catalogue, one to each encyclopedia that is needed (English first, a home language for what English does not have), and one small picture each if `photos`.
  *  Answers in the order asked, null where nothing is known; never throws; asks for no building twice. */
-export function fetchFacts(list: readonly Wanted[], o: { photos?: boolean; /** milliseconds each question may take */ wait?: number } = {}): Promise<(Found | null)[]> {
+export function fetchFacts(list: readonly Wanted[], o: { photos?: boolean; /** milliseconds each question may take */ wait?: number; see?: See } = {}): Promise<(Found | null)[]> {
   const wait = o.wait ?? 4000, key = (q: Wanted): string => `${q.id ?? `${q.name}@${q.lat?.toFixed(3)},${q.lon?.toFixed(3)}`}${o.photos === false ? '' : '+'}`, fresh = [...new Map(list.filter((q) => !had.has(key(q))).map((q) => [key(q), q])).values()];
-  if (fresh.length) { const all = gather(fresh, o.photos !== false, wait).catch(() => fresh.map(() => null)), at = Date.now(); fresh.forEach((q, i) => had.set(key(q), all.then((l) => { if (!l[i] && at < quiet) had.delete(key(q)); return l[i]; }))); }
+  if (fresh.length) { const all = gather(fresh, o.photos !== false, wait, o.see).catch(() => fresh.map(() => null)), at = Date.now(); fresh.forEach((q, i) => had.set(key(q), all.then((l) => { if (!l[i] && at < quiet) had.delete(key(q)); return l[i]; }))); }
   return Promise.all(list.map((q) => had.get(key(q)) ?? null));
 }
-async function gather(list: Wanted[], photos: boolean, wait: number): Promise<(Found | null)[]> {
+async function gather(list: Wanted[], photos: boolean, wait: number, see?: See): Promise<(Found | null)[]> {
   const ids = list.map((q) => (/^Q\d+$/.test(q.id ?? '') ? q.id! : '')), out: (Found | null)[] = list.map(() => null), thumb: (string | undefined)[] = [], entity = new Map<string, Entity>();
   // those without a number: the article near by that has the name
   await Promise.all(list.map(async (q, i) => {
@@ -465,7 +467,7 @@ async function gather(list: Wanted[], photos: boolean, wait: number): Promise<(F
   if (!photos) return out;
   const bare = every.filter((i) => !thumb[i] && entity.get(ids[i])?.claims?.P18?.[0]?.mainsnak.datavalue), file = new Map(bare.map((i) => [`File:${String(entity.get(ids[i])!.claims!.P18[0].mainsnak.datavalue!.value)}`, i]));
   await Promise.all(lots([...file.keys()], 40).map(async (l) => { const r = await api<{ query?: { pages?: Page[] } }>('commons.wikimedia.org', { action: 'query', titles: l.join('|'), prop: 'imageinfo', iiprop: 'url', iiurlwidth: '330' }, wait); for (const p of r?.query?.pages ?? []) { const i = file.get(p.title); if (i === undefined) continue; thumb[i] = p.imageinfo?.[0]?.thumburl; out[i] ??= { known: {}, sure: 0 }; out[i]!.photo = p.imageinfo?.[0]?.descriptionurl; } }));
-  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const c = await look(thumb[i]!, list[i].kind ?? '', wait), f = out[i]; if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
+  const jobs = every.filter((i) => thumb[i]); await Promise.all(Array.from({ length: 4 }, async () => { for (let i = jobs.shift(); i !== undefined; i = jobs.shift()) { const f = out[i], c = await look(thumb[i]!, list[i].kind ?? '', wait, f && f.known.towers === undefined ? see : undefined); if (f && c.seen) f.known = merge(f.known, c.seen); if (!f || c.sure < SURE) continue; f.sure = c.sure; if (c.wall) f.known.wall = c.wall; if (c.roof) f.known.roof = c.roof; } }));
   return out;
 }
 /** Below this a color is a guess, and the stone of the land is the better one. */

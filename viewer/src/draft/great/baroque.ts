@@ -8,6 +8,7 @@ import type { Site } from './site';
 import { carve, volute } from './carving';
 import { broaches, dome, type Cover, type Drum, type Curve } from './domes';
 import { balustrade, beam, breaks, column, disc, gable, GLASS, pediment, pilaster, portal, Side, storey, top, tower, type Gable, type Stage, type Style, type Top, type What, type Win } from './fronts';
+import { hip as hipped } from './prayer';
 import { plan, underTower, type Plan, type PlanTower } from './plan';
 import { area, from, inside, near, read, to, type Shape } from './shape';
 import { BRICK, clamp, Face, look, METAL, mix, PLASTER, shade, SLATE, STONE, TILE, WOOD, type Look, type P2, type P3, type Work } from './work';
@@ -140,7 +141,7 @@ export function baroque(w: Work, site: Site, b: Brief): Done | null {
   if (annex > 2.2 && Math.abs(area(p.all)) > Math.abs(area(p.body)) * 1.03) {
     const on = (q: P2): boolean => inside(p.body, q[0], q[1]) || near(p.body, q[0], q[1]) < 0.35, R = [p.all, ...p.holes];
     for (const r of R) for (let i = 0; i < r.length; i++) { const a = r[i], c = r[(i + 1) % r.length], len = Math.hypot(c[0] - a[0], c[1] - a[1]); if (on([mix(a[0], c[0], 0.5), mix(a[1], c[1], 0.5)]) && on([mix(a[0], c[0], 0.2), mix(a[1], c[1], 0.2)])) continue; const G = Face.of(a, c), Q = new Side(w, G, { ...st, wall: st.side }), fl = annex > 6 ? 2 : 1, n = Math.floor(len / 4.2); for (let k = 0; k < n; k++) for (let e = 0; e < fl; e++) { const q = G.at(((k + 0.5) * len) / n, 0, 1.5); if (site.round.some((o) => inside(pairs(o.p), q[0], q[2]))) continue; Q.window('rect', ((k + 0.5) * len) / n, (annex / fl) * (e + 0.26), 1.05, Math.min(1.7, (annex / fl) * 0.5), { sill: true, frame: 0.14 }); } Q.done([[0, 0], [len, 0], [len, annex], [0, annex]]); w.use(st.order).string(G, 0, len, annex - 0.3, [[0, 0], [0.12, 0.05], [0.28, 0.22], [0.28, 0.32], [-0.3, 0.34]]); }
-    w.use(st.roof).lid([p.all, ...p.holes], annex + 0.02);
+    if (p.holes.length || p.all.length > 40) w.use(st.roof).lid([p.all, ...p.holes], annex + 0.02); else hipped(w, p.all, annex + 0.02, 0.42, 0.3, st.roof, st.trim, Math.min(6, Math.max(1.5, (bodyLow - annex) / 0.42))); // it leans up to the church and is level under it
   }
 
   // the low body with its lean-to roofs, or the only body a small church has

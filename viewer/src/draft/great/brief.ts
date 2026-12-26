@@ -36,8 +36,8 @@ const ringArea = (r: number[]): number => { let a = 0; for (let i = 0, n = r.len
 function byYear(kind: Kind, year: number, land: Land): Manner {
   if (kind === 'mosque') return 'islamic';
   if (kind === 'temple') return land === 'india' ? 'hindu' : land === 'japan' ? 'japanese' : land === 'china' ? 'chinese' : 'buddhist';
-  if (kind === 'church') { if (land === 'russia') return 'orthodox'; if (land === 'balkans' || land === 'turkey') return 'byzantine'; if (land === 'latin') return year > 1870 ? 'eclectic' : 'baroque'; if (land === 'italy') return year < 1220 ? 'romanesque' : year < 1420 ? 'gothic' : year < 1600 ? 'renaissance' : year < 1780 ? 'baroque' : 'classical'; if (year < 1190) return 'romanesque'; if (year < 1540) return 'gothic'; if (year < 1620) return 'renaissance'; if (year < 1780) return 'baroque'; if (year < 1840) return 'classical'; return year > 1925 ? 'modern' : 'gothic'; }
-  return year < 1500 ? 'gothic' : year < 1620 ? 'renaissance' : year < 1760 ? 'baroque' : year < 1860 ? 'classical' : year < 1925 ? 'eclectic' : 'modern';
+  if (kind === 'church') { if (year > 1948) return 'modern'; if (land === 'russia') return 'orthodox'; if (land === 'balkans' || land === 'turkey') return 'byzantine'; if (land === 'latin') return year > 1870 ? 'eclectic' : 'baroque'; if (land === 'italy') return year < 1220 ? 'romanesque' : year < 1420 ? 'gothic' : year < 1600 ? 'renaissance' : year < 1780 ? 'baroque' : 'classical'; if (year < 1190) return 'romanesque'; if (year < 1540) return 'gothic'; if (year < 1620) return 'renaissance'; if (year < 1780) return 'baroque'; if (year < 1840) return 'classical'; return year > 1925 ? 'modern' : 'gothic'; }
+  return year < 1500 ? 'gothic' : year < 1620 ? 'renaissance' : year < 1760 ? 'baroque' : year < 1860 ? 'classical' : year < 1925 || (year < 1941 && /england|america|france|iberia|latin|oceania|india/.test(land) && /townhall|museum|parliament|theatre/.test(kind)) ? 'eclectic' : 'modern';
 }
 /** The stone most old great buildings of a land are of: walls, dressings. Measured by eye off many photographs in plain light; as sRGB. */
 const STONES: Record<Land, [string, string][]> = {
