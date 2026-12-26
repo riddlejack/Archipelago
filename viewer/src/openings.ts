@@ -144,6 +144,8 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
 export function fronts(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
   // (in a famous old center a joiner has built most shops a front from pier to pier, long ago or in that manner; the others have a framed opening in the wall. Troyes, Lucca)
   const told = usually(doc);
+  // (in the old towns that Spain built in America the shop is a room behind a door in a wall a yard thick; hardly one has a window, and none a joiner's front: Cusco, Arequipa, Cuenca)
+  if (doc.old && /^(MX|PE|CO|EC|BO|PY|VE|GT|HN|NI|SV|CU|DO|PA)$/i.test(doc.place.cc ?? '')) return [0.08, 0.86, 0, 0];
   return doc.old ? [told[0], told[1] * 0.7, told[2], 0] : told;
 }
 function usually(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
