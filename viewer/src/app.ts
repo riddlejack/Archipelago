@@ -79,6 +79,7 @@ import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
 import { shopsLit } from './lamplight';
 import { Weather, clockOf, moment, type Hour } from './weather';
+import { setBack } from './traffic-past';
 import { holdRoots } from './held';
 import { beat } from './motion';
 import { REUSE, Reuse } from './reuse';
@@ -366,7 +367,9 @@ export class App {
     this.src.ahead(files(doc, true)); this.src.ahead(files(doc), true);
     // (a draft hands over its ground while all that stands on it is still being made. What does is waited for where it is read, `told`; its first views, the hour and who is about
     // before anything asks for those; and what follows with the plants, `later`)
-    const { lies } = doc, takes = (all: Partial<WorldDoc>): void => { const was = doc as unknown as Record<string, unknown>; for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v; };
+    const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, past = (): void => { if (Number.isFinite(then)) setBack(doc, then); };
+    past();
+    const { lies } = doc, takes = (all: Partial<WorldDoc>): void => { const was = doc as unknown as Record<string, unknown>; for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v; past(); };
     const later = !lies ? Promise.resolve() : this.src.rest!.then((all) => {
       takes(all);
       delete doc.lies;
@@ -376,7 +379,7 @@ export class App {
     this.entire = later;
     later.catch(() => undefined); // (whoever awaits it below hears of it)
     const told = <K extends keyof WorldDoc>(...keys: K[]): Promise<void> => (!lies ? Promise.resolve() : Promise.all(keys.map((k) => this.src.part(k))).then((v) => takes(Object.fromEntries(keys.map((k, i) => [k, v[i]])) as Partial<WorldDoc>)));
-    const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? told('buildings').then(() => Weather.load(doc, this.src, then)).catch(() => null) : null;
+    const asked = Number.isFinite(then) ? told('buildings').then(() => Weather.load(doc, this.src, then)).catch(() => null) : null;
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
     if (this.eve) await this.eve.catch((e: unknown) => { console.warn('ahead of its papers:', e); this.pipeline = undefined as never; });
@@ -655,7 +658,8 @@ export class App {
       this.drops(true);
       if (doc.water) this.water.blow(doc.water.wind);
       if (doc.folk) this.street.weather({ air: doc.folk.air, day: doc.folk.day, out: doc.folk.out, sit: doc.folk.sit }, true);
-      this.plants.group.position.y = 0;
+      this.plants.group.position.y = this.paving.group.position.y = 0;
+      this.street.shut = false;
       await this.grow(Date.parse(doc.time.utc));
       this.street.offset = doc.time.offset_h;
       const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3600000);
@@ -692,6 +696,8 @@ export class App {
     this.drops(now);
     const anew = this.snow.set(h, now), was = this.wears;
     this.plants.group.position.y = -h.deep; // what is lower than the snow is deep is under it
+    this.paving.group.position.y = h.lost * 0.24; // and nobody clears the streets of a great storm: wheels and feet stand in it
+    this.street.shut = h.lost > 0.5;
     if (this.doc.water) this.water.blow(h.record.wind_speed_10m);
     if (now || !was || Math.abs(was.folk.feels - h.folk.feels) > 2.5 || was.folk.snow !== h.folk.snow || Math.abs(was.ms - ms) > 20 * 3600000) {
       this.wears = h;

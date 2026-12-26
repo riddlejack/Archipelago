@@ -245,3 +245,20 @@ def test_a_wall_at_the_elbow_costs():
     from photocopy import waterlane
     w = N(height=lambda x, z, what="ground": np.where((what == "top") & (np.asarray(x) > 1), 9.0, 0.0))
     assert waterlane.at_elbow(w, 0, 0, 90) == 1 and waterlane.at_elbow(w, 0, 0, 270) == 0 and .3 < waterlane.at_elbow(w, 0, 0, 0) < .6
+
+
+def test_a_walled_village_of_clay_is_one_castle(square):
+    """Aït Benhaddou: from its own roofs one looked out on a plain, and the village was behind the camera."""
+    g = square.grids[0]
+    X, Z = g.centres()
+    square.ground = [(40 * np.exp(-(np.hypot(X - 160, Z) / 60) ** 2)).astype(np.float32)]
+    square.top = [square.ground[0].copy()]
+    square.place = {"cc": "MA"}
+    near = square.data["near"]
+    near["building"] = [feature("house", shapely.box(100 + 12 * i, -48 + 12 * j, 109 + 12 * i, -39 + 12 * j), "") for i in range(8) for j in range(8)]
+    near["place"] = [feature("", shapely.Point(130, -40), "Kasbah Inn", basic_category="hotel"), feature("", shapely.Point(130, -40), "Ksar of the Test", basic_category="national_park")]
+    houses, name = views._ksar(square)
+    assert name == "Ksar of the Test" and len(houses) > 55
+    assert views._castle(square).name == "Ksar of the Test"
+    square.place = {"cc": "FR"}
+    assert views._ksar(square) == ([], None)

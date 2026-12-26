@@ -119,6 +119,9 @@ def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | No
             m = wet & ((y - c[0]) ** 2 + (x - c[1]) ** 2 <= 9)
             if not any((m & e).any() for e, _, _ in ends):
                 ends.append((m, float(np.percentile(low[m], 40)), False))
+    least, sure = min((v, known) for _, v, known in ends)  # (where the middle ring knows it to leave, a coarse survey may well have a side arm's end lie a little lower)
+    if cell <= 2 and (m := _bottom(wet, low, [e for e, _, _ in ends], cell, least - (4 if sure else .75))) is not None:
+        ends.append((m, float(np.percentile(low[m], 40)), False))
     least, most = min(v for _, v, _ in ends), max(v for _, v, _ in ends)
     # it leaves where it is lowest, and by any other end as low as that
     mouth = [v <= least + min(2.0, .1 * (most - least)) for _, v, _ in ends]
@@ -134,6 +137,31 @@ def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | No
     y, x = np.gradient(ndimage.gaussian_filter(_spread(lev, wet), 2.0), cell)
     k = np.maximum(np.hypot(x, y), 2e-5) / np.maximum(np.hypot(gx, gz), 1e-12)
     return lev, -gx * k, -gz * k
+
+
+def _bottom(wet: np.ndarray, low: np.ndarray, ends: list, cell: float, under: float) -> np.ndarray | None:
+    """Where running water goes under a bridge or a street and is cut off there, lower than every end it has at the rim: its way out. A hollow halfway along it is a slip of the survey's.
+    Setenil's two arms were taken to run out at the rim, uphill from where they meet, and stood level at that height four metres over their bed."""
+    wide = ndimage.distance_transform_edt(wet) * cell
+    y, x = np.ogrid[:wet.shape[0], :wet.shape[1]]
+    left = wet & (low < under)
+    for e in ends:
+        left &= ~ndimage.binary_dilation(e, iterations=max(1, int(20 / cell)))
+    for _ in range(6):
+        if not left.any():
+            return None
+        c = np.unravel_index(np.argmin(np.where(left, low, np.inf)), wet.shape)
+        far = np.hypot(y - c[0], x - c[1]) * cell
+        broad = 2 * float(wide[(far < 12) & wet].max())
+        round_ = wet & (far < 14 + 2 * broad)
+        lab, k = ndimage.label(round_, np.ones((3, 3)))
+        at = lab == lab[c]
+        # the tip: from here every way on along the water leaves by one side
+        ring = ndimage.label(at & (far > 8 + broad), np.ones((3, 3)))[1]
+        if ring == 1 and (m := at & (far <= max(3 * cell, 3.))).sum() > 2 and np.percentile(low[m], 40) < under:
+            return m
+        left &= ~(at & (far < 14 + 2 * broad))
+    return None
 
 
 def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray, sure: list) -> np.ndarray:
@@ -318,6 +346,12 @@ def _streets(w, g: Grid) -> np.ndarray:
 def _basin(q) -> bool:
     """Standing water that people walled in: it has a rim, and its edge is laid, not strewn with pebbles."""
     return q.get("works", False) or q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
+
+
+def _keeps(q, town: bool) -> bool:
+    """Whether a body lies just where the map has it: a basin, a hot spring, and any small standing water of a town, whatever it is called. The square round it is as level as its water, and
+    the 330 m2 on Chicago's Cityfront Plaza ran out over all of it, to 1,900: a sheet that hung over the edge, seven metres above the lower streets."""
+    return bool(_basin(q) or q.get("hot") or town and q["kind"] not in RUNS and q["poly"].area < 5000)
 
 
 def _waterworks(out: list) -> None:
@@ -544,10 +578,11 @@ def _under(w, g: Grid) -> np.ndarray | None:
     return surface.rasterize(decks, g, all_touched=True) > 0 if decks else None
 
 
-def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray | None = None, kept=()) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank.
-    `under` a bridge the laser met no ground either: water is there where the map has it, and does not run on along the road."""
+    `under` a bridge the laser met no ground either: water is there where the map has it, and does not run on along the road.
+    `kept`: the numbers of small pools, which stay where the map has them. A house is a hole too: a pool of 78 m2 on a roof by Lombard Street became 5,400 m2 of water, the block and the streets round it."""
     hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
     if under is not None:
         hole = np.where(under, lab > 0, hole)
@@ -575,6 +610,7 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray |
     if not dark.any():
         return lab, G
     who = _spread(lab, lab > 0)
+    dark[[i for i in kept if i < len(dark)]] = False
     out = np.where(dark[lab], 0, lab)
     out = np.where(reach & dark[who], who, out)
     out = np.where(off, lab, out)
@@ -1025,7 +1061,7 @@ def fill(w) -> None:
             lab = np.where(lab == 0, surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(out) if q["kind"] in RUNS], g, np.int32, all_touched=True), lab)
         if scan is not None and lab.any():
             mapped, open_ = lab, G
-            lab, G = _dark(scan, lab, G, g.cell, _under(w, g))
+            lab, G = _dark(scan, lab, G, g.cell, _under(w, g), [i + 1 for i, q in enumerate(out) if _keeps(q, town) and not q.get("hot")])
             river = [i + 1 for i, q in enumerate(out) if q["kind"] in RUNS]
             still, stands = _held(w, r, np.isin(mapped, river))
             if town and held is None and not still.any():
@@ -1148,7 +1184,7 @@ def fill(w) -> None:
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q) or q.get("hot")])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _keeps(q, town)])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
             reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             free = wet & ~basin
             if (wet & basin).any() and free.any():  # (nor does it run over into the hollow that a pond beside it may fill: the great basin of the Trocadero, a tank, stood round itself in two wings)

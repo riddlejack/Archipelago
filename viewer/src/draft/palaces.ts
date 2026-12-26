@@ -1,12 +1,12 @@
 // WHAT STANDS OVER THE ROOFS OF AN OLD TOWN: its palaces with their one tall tower, and its great domes. The map tells little of them. Often the only height it
 // has of a palace is its tower's, and then the whole of Palazzo Vecchio stood in Florence as a block of offices 94 metres high.
 import { BLANK, GILT, LOUVRE, PITCHED, SHEET, TRIM, type Mesh, type Pt } from './houses-mesh';
-import type { House } from './houses-raise';
+import { roll, type House } from './houses-raise';
 import type { Lot } from './houses';
 import type { KitHouse, Plot } from './plot';
 
 /** `body`: a town hall of the Middle Ages, with battlements; `tower`: slender, with a gallery on brackets and a smaller stage on top, up to `tip` metres over its ground. */
-export interface Fort { is: 'body' | 'tower'; tip: number; toothed: boolean }
+export interface Fort { is: 'body' | 'tower'; tip: number; toothed: boolean; /** a family's tower: nothing on it but a parapet */ plain?: boolean }
 
 const EUROPE = /^(IT|SM|VA|ES|PT|AD|FR|MC|BE|NL|LU|DE|AT|CH|LI|CZ|SK|PL|HU|SI|HR|MT|GB|IE|DK|SE|EE|LV|LT|RO)$/;
 /** Where a tower has teeth and a gallery on brackets; farther north it has a tall roof, which the map tells, or a flat one. */
@@ -18,7 +18,7 @@ const BRICK_LANDS = /^IT-(45|25|34|21|36)$/;
 
 const nameOf = (l: Lot): string => String(l.s.props['@name'] ?? '');
 /** How high the walls of a palace, or of a church's nave, stand that nobody has measured. */
-const guess = (area: number, holy: boolean): number => (holy ? Math.min(24, 5 + 0.42 * Math.sqrt(area)) : Math.min(21, 11 + 0.14 * Math.sqrt(area)));
+export const guess = (area: number, holy: boolean): number => (holy ? Math.min(24, 5 + 0.42 * Math.sqrt(area)) : Math.min(21, 11 + 0.14 * Math.sqrt(area)));
 
 /** How high the house itself is where the only parts that reach the ground are towers: not as high as they. Nothing where that is no riddle. */
 export function bodied(whole: Lot, low: Lot[], old: boolean): number {
@@ -34,13 +34,28 @@ export function towered(all: Lot[], plot: Plot, most: number): void {
   const cc = plot.kit.cc, toothed = TOOTHED.test(cc);
   if (!plot.old || !EUROPE.test(cc)) return;
   const more: Lot[] = [], moot = new Set<string>();
-  for (const l of all) if (!l.from && l.use !== 'church' && toothed && l.area > 260 && MOOT.test(nameOf(l))) { moot.add(l.group); l.fort = { is: 'body', tip: 0, toothed }; }
+  for (const l of all) if (!l.from && l.use !== 'church' && toothed && l.area > 260 && MOOT.test(nameOf(l))) { moot.add(l.group); l.fort = { is: 'body', tip: 0, toothed }; if (!l.told && !l.floors) l.told = guess(l.area, false); }
+  // the belfries of Flanders: square for two thirds of their height, eight-sided above (Bruges, Ghent, Lille, Kortrijk)
+  for (const l of all) if (/^(BE|NL|FR|LU)$/.test(cc) && l.part && /\b(belfort|beffroi|belfry|halletoren)\b/i.test(nameOf(l)) && l.told > 40 && l.area > 40 && l.area < 400 && (!l.roof || l.roof === 'flat')) {
+    const tip = l.told, r = 0.43 * Math.sqrt(l.area) / Math.cos(Math.PI / 8), p = l.rings[0], turn = Math.atan2(p[3] - p[1], p[2] - p[0]) + Math.PI / 8;
+    l.told = 0.66 * tip; l.rise = 0;
+    more.push({ ...l, rings: [Array.from({ length: 8 }, (_, i) => [l.x + r * Math.cos(turn - (i * Math.PI) / 4), l.z + r * Math.sin(turn - (i * Math.PI) / 4)]).flat()], area: 0.62 * l.area, around: 6.1 * r, from: l.told - 0.5, told: tip, seed: l.seed });
+  }
   // (what rises over the middle of one is of it, and has teeth of its own)
   for (const l of all) if (l.part && !l.fort && moot.has(l.group) && l.area > 120 && l.told - l.from < 1.6 * Math.sqrt(l.area)) l.fort = { is: 'body', tip: 0, toothed };
+  // towers of families stand alone and plain, and where a town still has several of them on the map without a height it is known by them (San Gimignano)
+  const halls = all.filter((l) => l.fort && l.area > 260), hosts = all.filter((l) => toothed && !l.part && /^torre\b/i.test(nameOf(l)) && l.area > 18 && l.area < 150);
+  for (const l of hosts) {
+    if (!l.told && hosts.filter((q) => Math.hypot(q.x - l.x, q.z - l.z) < 260).length > 3) l.told = (4.4 + 1.6 * roll(l.seed, 90)) * Math.sqrt(l.area);
+    if (l.told > 3 * Math.sqrt(l.area) && l.told > 18) { l.fort = { is: 'tower', tip: l.told, toothed, plain: true }; l.part = true; }
+  }
+  // (a church has one, or two before it: eight needles told alike are the corners of something else)
+  const spires = new Map<string, number>();
+  for (const l of all) if (l.part && l.use === 'church' && l.told > 45 && l.area < 110) spires.set(l.group, (spires.get(l.group) ?? 0) + 1);
   for (const l of all) {
-    if (l.open || l.use === 'church' && !(l.part && l.told > 45 && l.area < 110 && toothed) || l.use === 'mosque' || l.use === 'temple') continue;
+    if (l.open || l.fort || l.use === 'church' && !(l.part && l.told > 45 && l.area < 110 && l.from < 1 && toothed && spires.get(l.group)! < 3) || l.use === 'mosque' || l.use === 'temple') continue;
     // a tower the map has drawn: on the ground or from the roof of its palace up
-    if (l.part && !l.fort && /^(church|civic|)$/.test(l.use) && l.area > 14 && l.area < 260 && l.told - l.from > 2 * Math.sqrt(l.area) && l.told > Math.max(26, 3.2 * Math.sqrt(l.area)) && (!l.roof || l.roof === 'flat' || l.roof === 'gabled')) { l.fort = { is: 'tower', tip: l.told, toothed }; continue; }
+    if (l.part && l.s.props.height && (moot.has(l.group) || l.use === 'church' || /\b(torre|tower|tour|turm|toren)\b/i.test(nameOf(l))) && l.area > 14 && l.area < 260 && l.told - l.from > 2 * Math.sqrt(l.area) && l.told > Math.max(26, 3.2 * Math.sqrt(l.area)) && (!l.roof || l.roof === 'flat' || l.roof === 'gabled')) { l.fort = { is: 'tower', tip: l.told, toothed, plain: !moot.has(l.group) && !halls.some((q) => Math.hypot(q.x - l.x, q.z - l.z) < 0.5 * Math.sqrt(q.area) + 25) }; continue; }
     if (l.part || l.floors || l.from) continue;
     const palace = PALACE.test(nameOf(l));
     // one told as high as its tower, all over
@@ -80,8 +95,9 @@ export function castled(k: KitHouse, kit: Plot['kit'], fort: Fort): KitHouse {
   if (!own) return k;
   const f = [...own.facts], brick = BRICK_LANDS.test(kit.rc) || near.filter((q) => q.facts[3] === 16).reduce((a, q) => a + q.share, 0) > 0.4, wall = brick ? [0.4, 0.225, 0.145] : [0.37, 0.285, 0.185], pale = brick ? [0.58, 0.53, 0.44] : [0.39, 0.31, 0.21], tower = fort.is === 'tower';
   for (const q of [0, 1, 2]) { f[q] = f[44 + q] = wall[q]; f[8 + q] = pale[q]; }
-  f[3] = brick ? 16 : 19; f[11] = 0; f[19] = 0; f[20] = tower ? 0.6 : 1.7; f[21] = tower ? 1.7 : 2.7; f[22] = 1.5; f[23] = 1; f[26] = 0.35; f[27] = 1; f[28] = 0; f[29] = 0.7; f[31] = 6.2; f[37] = 1; f[38] = 0; f[48] = 0.2;
-  return { ...own, family: brick ? 'palace of brick' : 'palace of stone', use: 'civic', facts: f, roof: 'flat', bay: tower ? 40 : 4.6, storey: tower ? 11 : 5.4, first: 6.2, crown: 1.2, upstand: 0.4, front: [3, 0, 0, 0, 0], side: [2, 0, 0, 0, 0], back: [1, 0, 0, 0, 0], items: [] };
+  f[3] = brick ? 16 : 19; f[11] = 0; f[19] = 0; f[20] = tower ? 0.6 : brick ? 2.7 : 2.1; f[21] = tower ? 1.7 : 3.5; f[22] = 1.5; f[23] = tower ? 1 : 2; f[24] = tower ? 1 : brick ? 3 : 2; f[25] = 1; for (const q of [0, 1, 2]) f[12 + q] = 0.85 * pale[q]; // (two or three lights under one arch)
+  f[26] = 0.35; f[27] = 1; f[28] = 0; f[29] = 0.7; f[31] = 6.2; f[37] = 1; f[38] = 0; f[48] = 0.2;
+  return { ...own, family: brick ? 'palace of brick' : 'palace of stone', use: 'civic', facts: f, roof: 'flat', bay: tower ? 40 : 5.4, storey: tower ? 11 : 6.4, first: 7, crown: 1.2, upstand: 0.4, front: [3, 0, 0, 0, 0], side: [2, 0, 0, 0, 0], back: [1, 0, 0, 0, 0], items: [] };
 }
 
 /** Teeth along the top of a wall, over what carries them. */
@@ -126,7 +142,7 @@ function brackets(M: Mesh, p: ArrayLike<number>, out: number, y0: number, y1: nu
 }
 
 /** Where a fort's own walls end: a tower keeps a quarter of its height for its gallery and its bells. */
-export const shaft = (fort: Fort, area: number): number => (fort.is === 'tower' ? fort.tip - (fort.toothed ? Math.min(0.26 * fort.tip, 2.9 * Math.sqrt(area)) : 0.2) : 0);
+export const shaft = (fort: Fort, area: number): number => (fort.is === 'tower' ? fort.tip - (fort.plain ? 0.8 : fort.toothed ? Math.min(0.26 * fort.tip, 2.9 * Math.sqrt(area)) : 0.2) : 0);
 
 /** What stands on a fort's walls, from `top` up. */
 export function embattled(M: Mesh, h: House, fort: Fort, top: number): number {
@@ -139,6 +155,7 @@ export function embattled(M: Mesh, h: House, fort: Fort, top: number): number {
     teeth(M, q, y + 1.1, 1.25, 1.35, 0.5);
     return y + 2.4;
   }
+  if (fort.plain) { flare(M, p, p, top - 0.1, top + 0.8, BLANK); M.level([p], top + 0.12); return top + 0.8; }
   if (!fort.toothed) { const q = wider(p, 0.35); M.level([q], top - 0.3, TRIM, false); flare(M, q, q, top - 0.3, top + 0.1, TRIM); M.level([q], top + 0.1, TRIM); if (h.far < 2) { flare(M, q, q, top + 0.1, top + 1.1, TRIM); M.level([q], top + 1.1, TRIM); } return top + 1.1; }
   // the gallery: out on brackets, a floor of its own, teeth round it
   const rest = shaftless(fort, h.area), out = 0.17 * s, a = wider(p, out), up = rest * 0.09, floor = top + up, wall = floor + rest * 0.24;
@@ -168,7 +185,7 @@ const shaftless = (fort: Fort, area: number): number => fort.tip - shaft(fort, a
 /** A great dome: over an outline of few corners it has as many faces, with ribs of stone where they meet, a pointed line and a lantern that carries a ball. Where its
  *  tiles are told they lie on it, or else its lead. What it rises to in the end. */
 export function vault(M: Mesh, h: House, top: number, tiled: boolean): number {
-  const p = h.rings[0], n = p.length / 2, far = Math.sqrt(h.area / Math.PI), tall = h.rise || far * 1.25, cut = 0.12, lit = far > 3.2;
+  const p = h.rings[0], n = p.length / 2, far = Math.sqrt(h.area / Math.PI), tall = h.rise || far * 1.25, cut = 0.12, lit = far > 3.2 && tall > 0.95 * far; // (a low one is a shell, and open or closed in the middle)
   // (a height told to the tip of its cross has the lantern in it)
   const rise = tall > 1.45 * far ? Math.max(1.05 * far, Math.min(tall * 0.62, 1.3 * far)) : tall * (lit ? 0.84 : 1), c = Math.max(0, ((rise / far) ** 2 - 1) / 2), steps = h.far ? 5 : 9, end = Math.acos((c + (lit ? cut : 0)) / (1 + c));
   const line: Pt[] = Array.from({ length: steps + 1 }, (_, i) => { const t = (end * i) / steps; return [(1 + c) * Math.cos(t) - c, ((1 + c) * Math.sin(t) * rise) / Math.sqrt(1 + 2 * c)]; });

@@ -221,7 +221,7 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
 
 export interface Plate { x: number; y: number; z: number; yaw: number; nx: number; nz: number; kind: Lid; seed: number }
 /** A round cover, a drain; and round a tree's trunk a square of soil, a longer bed of it, an iron grate. */
-export const enum Lid { cover, drain, soil, bed, iron, valve }
+export const enum Lid { cover, drain, soil, bed, iron, valve, /** a drain as wide as an old street's line of flat stones */ sump }
 
 const FILLED = new Set('DE AT CH NL PL CZ LU DK HU SK SI'.split(' ')), OBLONG = new Set('GB IE HK SG MY'.split(' ')), STUDS = new Set('US CA AU NZ PH'.split(' '));
 /** How far the iron of a cover stands up at p, 0 to 1, by what each country casts on it. */
@@ -248,9 +248,9 @@ export function plates(list: Plate[], cc: string, lying: Floor | null = null): T
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), grille = STUDS.has(cc) ? [0.46, 0.29] : [0.25, 0.25], oblong = OBLONG.has(cc), filled = FILLED.has(cc);
   m.userData.snow = 'paved'; m.userData.flat = true;
-  const at = attribute('at', 'vec4') as N, told = attribute('lie', 'vec4') as N, small = step(4.5, told.z) as N, lie = vec4(told.xy, told.z.mul(oneMinus(small)), told.w) as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
+  const at = attribute('at', 'vec4') as N, told = attribute('lie', 'vec4') as N, small = step(4.5, told.z) as N, sump = step(5.5, told.z) as N, lie = vec4(told.xy, told.z.mul(oneMinus(small)).add(sump), told.w) as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
   const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.60, 0.60), select(lie.z.lessThan(1.5), vec2(...grille), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
-  const size = mix(float(1), float(0.4), small) as N, x = flat.x.mul(cs).add(flat.y.mul(sn)).mul(size), z = flat.y.mul(cs).sub(flat.x.mul(sn)).mul(size), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
+  const size = mix(float(1), mix(float(0.4), float(0.68), sump), small) as N, x = flat.x.mul(cs).add(flat.y.mul(sn)).mul(size), z = flat.y.mul(cs).sub(flat.x.mul(sn)).mul(size), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
   // drawn a little toward the eye, so that ground a few millimetres off does not swallow it
   m.positionNode = select(length(d).lessThan(mix(float(70), float(180), tree)), w.add(n.mul(0.012)).add(d.mul(0.006)), vec3(0, -1e4, 0));
   const p = varying(flat) as N, kind = varying(lie.z) as N, grate = step(0.5, kind), pit = step(1.5, kind), iron = step(3.5, kind), seed = varying(lie.w), r = length(p);

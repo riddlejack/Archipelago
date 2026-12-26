@@ -5,7 +5,7 @@
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "functions" (a draft): the same by function, and nothing goes unnamed: every longer function of the page is made to say when it is at work (spans.mjs).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
-// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street ("size": "1920x1080x24"). "hunt": {"view": 1, "spots": [[0.5, 0.3]]}: what covers that spot of the picture (0 to 1 from its left top). "work": the longest batches of work the card had.
+// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street; [x, z, yaw, pitch] in their place is a spot of your own ("size": "1920x1080x24"). "hunt": {"view": 1, "spots": [[0.5, 0.3]]}: what covers that spot of the picture (0 to 1 from its left top). "work": the longest batches of work the card had.
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
 // "say": ["a.trimmings.letters.waiting"] with "opens" gives back what these come to twenty seconds after the place showed; `a` is window.photocopy.
 // "changes": [0.6, 0.55] with "opens": the place held still, drawn at the first sharpness until it has settled and then at the second: NAME-changes-1.jpg is
@@ -650,7 +650,7 @@ async function visit(place, engine) {
     const spots = place.looks?.length ? await within(20, frame.evaluate(() => { const d = window.photocopy.doc; return { at: d.place, kit: d.kit ?? d.place?.kit, views: (d.views ?? []).map((v) => [v.name, v.x, v.z, v.yaw, v.score]) }; })).catch(() => null) : undefined;
     for (const [i, n] of (place.looks ?? []).entries()) {
       const url = await within(300, frame.evaluate(async ([n, size]) => {
-        const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
+        const a = window.photocopy, v = Array.isArray(n) ? { x: n[0], z: n[1], y: -1e9, yaw: n[2], pitch: n[3] ?? 4 } : a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
         if (!v) return null;
         a.resize(w, h);
         a.clock = 1; // (as whoever arrives sees it: half a minute on, some rider's face was all of the picture)

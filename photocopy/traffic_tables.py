@@ -257,7 +257,7 @@ LEVANT = _row(None, "levant", _TW(motorcycle=.05, scooter=.03, bicycle=.008), "a
               pavement_obstructed=.55, full=.75, park=_stand(.62, .06, .1, .19, .03), cycle=_ride(.005, .005, .01), open_shoulder_walk=.3, livestock=("sheep", "goat", "donkey"), livery=dict(taxi="yellow"), sure=.35)
 INDIA = _row(None, "india", _TW(motorcycle=.30, scooter=.16, rickshaw=.11, cycle_rickshaw=.012, bicycle=.05, ebike=.006), "india", hours="asia", age=10, old_share=.06, dirt=.6, full=.55, park=_stand(.5, .08, .17, .2, .05),
              against=.35, lane_discipline=.2, filter=1, follow=.7, priority="none", jaywalk=.95, walk_in_road=.8, pavement_obstructed=.75, cycle=_ride(.005, .005, .01), open_shoulder_walk=.8,
-             livestock=("cow", "dog", "goat", "buffalo", "bullock_cart"), livery=dict(taxi="white .6, yellow .2, black/yellow", rickshaw="yellow/green .6, yellow/black .3, blue", bus="red .3, blue .25, white .2, green"),
+             livestock=("cow", "dog", "goat", "buffalo", "bullock_cart"), livery=dict(taxi="white .6, yellow .2, black/yellow", rickshaw="green/yellow .45, black/yellow .3, yellow/black .25", bus="red .3, blue .25, white .2, green"),
              see=("painted trucks with tassels and a wish to be hooted at",), sure=.5)
 MEKONG = _row(None, "mekong", _TW(motorcycle=.22, scooter=.38, rickshaw=.05, bicycle=.03, ebike=.01), "thai", hours="asia", age=14, dirt=.55, full=.5, against=.35, lane_discipline=.3, filter=1, follow=.7, priority="none", jaywalk=.8,
               walk_in_road=.7, pavement_obstructed=.75, cycle=_ride(.002, .003, .01), park=_stand(.45, .08, .17, .27, .03), open_shoulder_walk=.55, livestock=("dog", "cow", "buffalo", "chicken"), sure=.4)
@@ -534,7 +534,7 @@ REGIONS: dict[str, dict] = {
     "CA-QC": dict(mix=dict(hatch=.14, pickup_big=.09), cycle=dict(track=.05, lane=.12, road=.8, pavement=.03)), "CA-AB": dict(mix=dict(pickup_big=.2)), "CA-SK": dict(mix=dict(pickup_big=.23)),
     "GB-SCT": dict(park=dict(parallel=.85, angled=.03, perpendicular=.1, half_on_pavement=.01, none=.01), see=("pavement parking has been against the law since December 2023",)), "GB-NIR": dict(livery=dict(bus="blue/white .5, purple, white")),
     "RU-PRI": dict(wheel_right=.75, see=("most cars come used from Japan",)), "RU-KHA": dict(wheel_right=.5), "RU-SAK": dict(wheel_right=.8), "RU-KAM": dict(wheel_right=.75), "RU-SA": dict(wheel_right=.5, dirt=.8),
-    "IN-KL": dict(lane_discipline=.35, dirt=.4), "IN-GA": dict(mix=dict(scooter=.32, motorcycle=.2)), "IN-MZ": dict(lane_discipline=.6, see=("queues that nobody jumps",)), "IN-LA": dict(mix=dict(scooter=.06, motorcycle=.12, truck=.1), dirt=.85),
+    "IN-MH": dict(livery=dict(rickshaw="black/yellow .93, green/yellow")), "IN-KL": dict(lane_discipline=.35, dirt=.4, livery=dict(rickshaw="black/yellow .9, green/yellow")), "IN-TN": dict(livery=dict(rickshaw="yellow/yellow .7, yellow/black")), "IN-GA": dict(livery=dict(rickshaw="black/yellow"), mix=dict(scooter=.32, motorcycle=.2)), "IN-MZ": dict(lane_discipline=.6, see=("queues that nobody jumps",)), "IN-LA": dict(mix=dict(scooter=.06, motorcycle=.12, truck=.1), dirt=.85),
     "ID-BA": dict(mix=dict(scooter=.66, motorcycle=.1)), "BE-VLG": dict(mix=dict(bicycle=.14, ebike=.09)), "BE-WAL": dict(mix=dict(bicycle=.02, ebike=.01)), "AU-NT": dict(mix=dict(pickup=.24, suv=.2), dirt=.5), "TR-34": dict(follow=.8),
     "CN-HK": {}, "CN-MO": {}, "CN-54": dict(mix=dict(ebike=.12, suv=.16), livestock=("yak", "sheep", "cow")), "CN-65": dict(mix=dict(ebike=.18, rickshaw=.04), livestock=("sheep", "donkey_cart", "goat")),
 }

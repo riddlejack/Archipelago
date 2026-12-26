@@ -3,6 +3,7 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { carless } from './carless';
+import { famous } from './greats';
 import { pinned } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
@@ -25,7 +26,7 @@ import { worded } from './laid';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
-import { tongued } from './trade-words';
+import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
 import { bare, doorsteps } from './bare';
@@ -113,7 +114,7 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
     outer: thrifty ? null : lend('outer', { lat, lon, to: AFIELD }).catch(() => undefined),
-    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v)),
+    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v, data, REACH)),
     base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
     // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
     trade: lend('trade', { lat, lon, far: trade(), thrifty: !!thrifty }).catch(() => undefined),
@@ -646,7 +647,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   // (somebody else sees to the trees, while it is thought over here where one stands first)
-  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).slice(0, 1), []) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
+  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).filter((b, i) => !i || /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? ''))), ['class']) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
     Object.assign(files, green.files); mark('trees');
     piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
     step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
@@ -672,8 +673,10 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const { views: streets, lively } = choice([...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
+  const over = pinned(plot.frame).length || outlook?.view.score === 30 ? null : famous(plot, green.trunks, frame_.walls, frame_.flank, (map.place ?? []).flatMap((q) => (q.p[0] && windowed(q) ? [[q.p[0][0], q.p[0][1]] as const] : [])));
   const best = outlook?.view, won = !!best && best.score !== 30 && pinned(plot.frame).length > 0 /* (a street has won there before a judge: no lookout by rule goes before it) */, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)) && !won, open_ = best ? [best] : [], others = best && (lively || won) && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
   // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
+  if (over && over.score! > 2) others.splice(over.score! > (over.name.startsWith('Along') ? 2.8 : 4) ? 0 : 1, 0, over); // (what the town is known by, at the end of a street or over its square)
   const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !(main && great)) {

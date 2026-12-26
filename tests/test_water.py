@@ -712,6 +712,23 @@ def test_a_brook_keeps_its_own_level_where_the_ring_outside_has_no_water_near():
     assert abs(np.median(lev[0][wet[0]]) - .5) < .3 and abs(lev - ground)[wet].max() < 1.6
 
 
+def test_a_river_with_two_arms_runs_out_under_the_bridge_that_cuts_it_off():
+    """Two arms come in over the rim, meet, and go on under a bridge where the piece ends. The lower arm's end at the rim was taken for the way out, and the water stood level from there, four metres up (Setenil)."""
+    n = 160
+    r, c = np.mgrid[:n, :n]
+    arms, stem = (abs(r - 40) < 4), (abs(c - 80) < 4) & (r > 36) & (r < 130)
+    wet = arms | stem
+    bed = np.where(stem & (r > 43), -.05 * (r - 40), np.where(c < 80, .05, .02) * abs(c - 80))
+    ground = np.where(wet, bed, bed + 5).astype(np.float32)
+    lev, _, fz = water._run(wet, ground, 1.0)
+    assert abs(lev - ground)[wet].max() < .8 and np.median(fz[60:120][stem[60:120]]) > 0
+    # but a pit in the survey halfway along a river is not where it runs out
+    river = abs(c - 80) < 4
+    pit = np.where(river & (abs(r - 80) < 6), -6, .02 * r).astype(np.float32)
+    assert np.median(water._run(river, pit, 1.0)[0][120:][river[120:]]) > 1.5
+    assert water._bottom(river, pit, [], 1.0, -1.) is None
+
+
 def test_no_sheet_of_water_hangs_out_over_the_slope_below_a_brook():
     """A sheet is laid four cells under its banks; below a brook that runs across a hillside there is no bank (blue ribbons in the Grand Canyon, up to six metres in the air)."""
     g = Grid(16, 32)
@@ -725,3 +742,24 @@ def test_no_sheet_of_water_hangs_out_over_the_slope_below_a_brook():
     w.data["embanked"] = [(np.array([[-4.0, -20], [-4, 20]]), None, None, True, False)]
     hung = water._hung(w, 0, level)
     assert not hung[abs(x + 4) < 3].any() and hung[x < -9].all()
+
+
+def test_a_pool_in_a_square_stays_where_the_map_has_it():
+    """A square is as level as the pool in it, and the water ran out over all of it (Chicago's Cityfront Plaza: from 330 m2 to 1,900, over the edge of its deck)."""
+    pool = dict(poly=shapely.box(0, 0, 8, 41), kind="water", cls="water", id="a")
+    assert water._keeps(pool, True) and not water._keeps(pool, False)  # out in the country the ground says how far a pond goes
+    assert not water._keeps({**pool, "kind": "river"}, True) and not water._keeps({**pool, "poly": shapely.box(0, 0, 100, 100)}, True)
+    assert water._keeps({**pool, "kind": "human_made"}, False)
+
+
+def test_a_pool_on_a_roof_does_not_become_the_whole_house():
+    """No laser meets the ground under a house, and that hole was taken for the pool's own: 78 m2 by Lombard Street became 5,400, and the streets sank to its floor."""
+    r, c = np.mgrid[:200, :200]
+    lab = np.where((abs(r - 90) < 4) & (abs(c - 90) < 7), 1, 0)
+    lab[150:180, 20:180] = 2  # and a river, which does lie where the laser met nothing, a little beside the map's
+    scan = SimpleNamespace(measured=~((abs(r - 100) < 25) & (abs(c - 100) < 30) | (r >= 146) & (r < 176) & (c >= 20) & (c < 180)))
+    ground = np.zeros(lab.shape, np.float32)
+    loose, _ = water._dark(scan, lab, ground, 1.0)
+    held, _ = water._dark(scan, lab, ground, 1.0, None, [1])
+    assert (loose == 1).sum() > 2000 and np.array_equal(held == 1, lab == 1)
+    assert (held[147:150, 30:170] == 2).all() and not (held[177:180] == 2).any()
