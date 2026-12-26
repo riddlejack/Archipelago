@@ -83,8 +83,8 @@ export async function tries(picture: HTMLImageElement, all: Guessed[], lens: num
     on(g, i, places.length);
     const t0 = performance.now(), f = await at(picture, g, lens, bearing, eyed?.high ?? null, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
     console.debug('tried:', i + 1, 'of', places.length, f?.sure ?? 'nothing', f?.score.toFixed(2), Math.round(performance.now() - t0), JSON.stringify(f && [f.lat, f.lon, f.bearing, f.vfov]));
-    // (a lens half as long and a few steps back draw nearly the same picture: whoever knows the spot to some meters knows the lens better than the lines do)
-    if (f && wide && all[0].error <= 100 && Math.abs(Math.log(Math.tan((f.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) > 0.35) { f.sure = 'no'; f.match = 0; }
+    // (a lens half as long and a few steps back draw nearly the same picture: whoever knows the spot to some meters knows the lens better than the lines do; where they fit well it may be further off, for an AI misjudges a lens by a third now and then)
+    if (f && wide && all[0].error <= 100 && Math.abs(Math.log(Math.tan((f.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) > (f.sure === 'no' ? 0.35 : 0.5)) { f.sure = 'no'; f.match = 0; }
     if (f?.sure === 'yes' && (!i || vouched(f))) return f;
     if (f && !i) {
       bar = f.score + CLEARLY;

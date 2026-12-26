@@ -277,15 +277,16 @@ function waits(s: Shot | null): void {
   const phone = /iPhone|iPad/.test(navigator.userAgent);
   const old = el('input', { type: 'checkbox', onchange: () => { s.old = old.checked; } });
   old.checked = !!s.old;
-  // (meanwhile the page looks whether it is one of the world's famous sights: then there is nothing to ask)
+  // (the page knows some of the world's famous sights: then there is nothing to ask)
+  const ask = el('button', { type: 'button', class: 'main', onclick: () => asks(s) }, 'Ask my AI');
   s.sight ??= sight(s.url).catch(() => null);
   void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
-  lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Type what you know, or find the spot on the globe. ', word('Take it off again', () => waits(null))),
-    el('p', {}, word('I don\u2019t know. Ask my AI', () => asks(s))),
+  lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Your photo stays in this browser, so your own AI has to look.'), ask,
+    el('p', {}, 'Or type a place, or find it on the globe. ', word('Take it off again', () => waits(null))),
     el('label', {}, old, 'It\u2019s an old print'),
     ...(phone ? [el('p', { class: 'aside' }, 'Next time, tap Options in the photo picker and turn on Location, and it goes there by itself.')] : []));
   dispatchEvent(new Event('resize')); // (the globe makes room for it)
-  if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
+  if (!matchMedia('(pointer: coarse)').matches) ask.focus({ preventScroll: true });
 }
 /** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
 function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess): void {
@@ -303,7 +304,13 @@ function asks(s: Shot, /** the place it named before, to be held against a map o
   const copy = el('button', { type: 'button', class: 'main', onclick: () => { void navigator.clipboard.writeText(asked).then(() => { copy.textContent = 'Copied. Copy it again'; }, () => { field.value = asked; field.select(); aside.textContent = 'Copy it from the field above, then empty the field.'; }); } }, 'Copy the question');
   const read = (): void => {
     const all = places_(field.value);
-    if (all === 'ask') { back(); lying.querySelector('p')!.prepend('Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this? '); return; }
+    if (all === 'ask') {
+      back();
+      lying.querySelector('p')!.textContent = 'Your AI would rather not guess, because this is mainly a picture of a person or was taken indoors. Roughly where was this?';
+      lying.querySelector('.main')!.remove();
+      finder.field.focus({ preventScroll: true });
+      return;
+    }
     if (!all) { aside.textContent = field.value.trim() ? 'There is no place in that. It needs the lines that begin with PLACE.' : ''; return; }
     if (now) home();
     const told_ = eyed(field.value);

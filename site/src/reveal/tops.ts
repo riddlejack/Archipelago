@@ -49,7 +49,7 @@ export function roofs(line: ArrayLike<number>, w: number, h: number, c: Camera, 
 }
 
 /** So high over the ground a camera stands on something: a balcony, a window, a roof. */
-const UP = 6;
+export const UP = 6;
 /** What a camera high up stands on, told as in `roofs`: the map's houses are solid, and the walls round a window or a balcony would hide what the photo shows. So the house ends under its feet. */
 export function under(b: Houses, spots: { x: number; y: number; z: number }[]): Map<number, number> {
   const out = new Map<number, number>();
