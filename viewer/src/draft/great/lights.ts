@@ -17,7 +17,7 @@ const area = (s: Shape): number => Math.abs(turn(s.p[0])) / 2;
 const gap = (p: ArrayLike<number>, x: number, z: number): number => { let d = Infinity; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], t = Math.max(0, Math.min(1, ((x - p[j]) * dx + (z - p[j + 1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(p[j] + dx * t - x, p[j + 1] + dz * t - z)); } return d; };
 const off = (s: Shape, x: number, z: number): number => (within([s.p[0]], x, z) ? 0 : gap(s.p[0], x, z));
 const roundness = (s: Shape): number => { const p = s.p[0]; let l = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) l += Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]); return (4 * Math.PI * area(s)) / (l * l || 1); };
-const words = (t: string): Set<string> => new Set(t.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3 && !/^(lighthouse|light|phare|faro|farol|tower|leuchtturm|torre|turm|tour)$/.test(w)));
+const words = (t?: string | null): Set<string> => new Set((t ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3 && !/^(lighthouse|light|phare|faro|farol|tower|leuchtturm|torre|turm|tour)$/.test(w)));
 
 /** Whether a spot lies in the water, or on a rock no bigger than a tennis court; and which way the nearest open water is. */
 export function seaAt(map: Record<string, Shape[]>, x: number, z: number): Site['sea'] {

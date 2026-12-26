@@ -49,7 +49,7 @@ export function greats(map: Plot['map'], list: readonly Listed[], frame: Plot['f
   found.sort((a, b) => a.d - b.d);
   const out: Great[] = [];
   for (const q of found.slice(0, MANY)) {
-    const site = q.make(about(q.x, q.z, Math.max(150, q.r * 1.5 + 100))); if (!site || !brief(site).kind) continue;
+    let site: Site | null = null; try { site = q.make(about(q.x, q.z, Math.max(150, q.r * 1.5 + 100))); } catch (e) { console.warn('draft: a great building left as the map has it', e); } if (!site || !brief(site).kind) continue;
     const [x, z] = frame.plan(site.lat, site.lon); if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 1.5)) continue;
     let r = 0; const p = site.rings[0]; for (let i = 0; i < p.length; i += 2) r = Math.max(r, Math.hypot(p[i], p[i + 1]));
     const d = Math.hypot(x, z) - r; out.push({ site, x, z, reach: r, fine: d < NEAR && out.length < 3 ? 2 : d < MIDDLE && out.length < 10 ? 1 : 0 });

@@ -20,7 +20,7 @@ for (let j = 505; j < 520; j++) for (let i = 540; i < 560; i++) h[j * n + i] = 2
 const box = (id, x0, z0, x1, z1, props) => ({ layer: 'building', kind: 3, id, p: [Float64Array.from([x0, z0, x1, z0, x1, z1, x0, z1])], props: { id, ...props } });
 const church = box('a', 20, -9, 64, 9, { class: 'church', '@name': 'Saint-Martin' }), house = box('b', 0, 40, 10, 50, { class: 'house' }), hand = box('c', 200, 0, 240, 20, { class: 'church' });
 const map = { building: [church, house, hand], building_part: [{ ...box('d', 20, -4, 28, 4, { height: 40 }), layer: 'building_part' }] };
-const found = greats(map, [{ id: 'Q1', x: 40, z: 0, known: { kind: 'church', name: 'Saint-Martin', styles: ['Gothic'], year: 1240 } }], frame, 'FR', 1800, (s) => s.id !== 'c');
+const found = greats(map, [{ id: 'Q1', x: 40, z: 0, known: { kind: 'church', name: 'Saint-Martin', styles: ['Gothic'], year: 1240 } }, { id: 'Q9', x: 220, z: 10, known: { kind: 'church', name: null, styles: [] } }], frame, 'FR', 1800, (s) => s.id !== 'c');
 const got = raised(found.map(({ site, fine }) => ({ site, fine })), raise), made = seated(found, { map, ground, lands }), files = {}, doc = {}; follow(made, found, got);
 stood(made, files, doc, ground);
 const P = files['br_position.gzb'], I = files['br_index.gzb'], S = files['br_spans.gzb'];

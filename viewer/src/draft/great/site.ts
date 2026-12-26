@@ -56,7 +56,7 @@ export function siteOf(s: Shape, map: Record<string, Shape[]>, spot: (x: number,
 
 /** The outline a spot of the catalogue means: the one it lies in, or the likeliest near by. */
 export function outlineAt(all: Shape[], x: number, z: number, name = '', least = 30): Shape | undefined {
-  const words = (t: string): Set<string> => new Set(t.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3)), mine = words(name);
+  const words = (t?: string | null): Set<string> => new Set((t ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3)), mine = words(name);
   let best: Shape | undefined, most = -Infinity;
   for (const s of all) {
     if (s.kind !== 3 || !s.p[0] || s.p[0].length < 6) continue;
