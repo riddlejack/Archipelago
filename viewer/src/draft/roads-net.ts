@@ -8,7 +8,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 /** How a country lays its streets: `Habit` in photocopy/paving.py, brought by the kit. */
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
-  /** an old town: one stone for its streets, squares and yards alike */ one?: boolean; /** where yards are tarred or cemented over whenever somebody has the money, and dusty all year */ rough?: boolean;
+  /** an old town: one stone for its streets, squares and yards alike */ one?: boolean; /** the map tells its slabs from its setts */ told?: boolean; /** where yards are tarred or cemented over whenever somebody has the money, and dusty all year */ rough?: boolean;
   foot: [number, number][]; shared: number; /** what a street of stones between kerbs is laid with, and what the map calls setts */ setts: number; hewn?: number; sett: number[] | null; /** the color of stones as they were found */ cobble?: number[] | null; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
@@ -37,6 +37,17 @@ function found(plot: Plot): number {
   const of = much.get('unhewn_cobblestone') ?? 0;
   if (of > Math.max(150, much.get('sett') ?? 0)) return of / [...much.values()].reduce((a, b) => a + b);
   return SEEN.some(([a, b, km]) => away(plot, a, b) < km) ? 0.5 : 0;
+}
+/** What an old town's walked streets are laid with, by the length of those that somebody described: SETTS (3) where small stones outdo slabs, STONE (6) where slabs do, 0 where too
+ *  little is told. Dinan, Troyes, Colmar or Bruges have three to ten times as much of the one, Bordeaux and Salamanca twice as much of the other. */
+export function trodden(plot: Plot): number {
+  const much = [0, 0, 0, 0]; // small stones and slabs, where one walks; and in all lanes
+  for (const s of plot.map.segment ?? []) if (s.props.subtype === 'road' && LANES.test(roadClass(s))) for (const r of told<Rule[]>(s.props, 'road_surface') ?? []) {
+    const v = String(r.value), [a, b] = r.between ?? [0, 1], k = v === 'sett' || v === 'cobblestone' ? 0 : v === 'paving_stones' ? 1 : -1;
+    if (k >= 0) for (const p of s.p) if (Math.hypot(p[0], p[1]) < HEREABOUTS) { const l = ((b ?? 1) - (a ?? 0)) * lengthOf(p); much[k + 2] += l; if (/^(pedestrian|living_street)$/.test(roadClass(s))) much[k] += l; }
+  }
+  const [small, slabs] = much[0] + much[1] > 250 ? much : much.slice(2);
+  return small + slabs < 250 ? 0 : small > slabs ? 3 : 6;
 }
 /** In an old town: how many of its narrow streets are laid with stone, going by those that somebody described. An old town where nobody did is mostly stone on
  *  the continent of Europe and in what Spain and Portugal built overseas; elsewhere it is as its country has it. */

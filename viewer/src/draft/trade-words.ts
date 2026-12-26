@@ -190,6 +190,7 @@ export function worded(cc: string, t: string, r: number): string | null {
 const TURNED: [RegExp, string][] = [[/^(chemist|pharmacy|drugstore) (?=\S)/i, 'pharmacy'], [/^bakery (?=\S)/i, 'bakery'], [/^butcher('?s)? (?=\S)/i, 'butcher'], [/^(hairdresser|barber)('?s)? (?=\S)/i, 'hair'], [/^(grocery|grocer'?s) (?=\S)/i, 'grocery'], [/^(ironmonger|hardware store) (?=\S)/i, 'hardware'], [/^restaurant (?=da )/i, 'restaurant']];
 export function untranslated(cc: string, name: string): string {
   if (!/^(IT|ES|FR|PT|BR|DE|AT|CH|NL|BE|PL|CZ|MX|AR|CL|CO|PE)$/.test(cc)) return name;
+  if (cc === 'IT') name = name.replace(/^charcuterie (?=\S)/i, 'Salumeria ');
   const is = TURNED.find(([w]) => w.test(name)), own = is && worded(cc, is[1], 0);
   return own ? name.replace(is[0], `${own} `) : name;
 }

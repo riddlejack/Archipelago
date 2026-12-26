@@ -35,6 +35,8 @@ const SIDE = 1024, HALF = 110, HIGH = 700, RANGE = 1000;
 const amount: Record<Lies, N> = { open: uniform(0).setGroup(renderGroup), things: uniform(0).setGroup(renderGroup), paved: uniform(0).setGroup(renderGroup), road: uniform(0).setGroup(renderGroup), twigs: uniform(0).setGroup(renderGroup) };
 /** how far it has filled what is uneven, 0 to 1 */
 export const fill = uniform(0).setGroup(renderGroup) as N;
+/** how far a storm has shut the streets: no wheels run, and a kerb is a wave in the snow */
+const lost = uniform(0).setGroup(renderGroup) as N;
 /** the middle of the map from above, its height, and 1 once there is one */
 const mid = uniform(new THREE.Vector4()).setGroup(renderGroup) as N, reversed = uniform(0) as N;
 const above = new THREE.DepthTexture(SIDE, SIDE);
@@ -67,18 +69,18 @@ const footprints = (p: N, near: N): N => Fn(() => {
 /** Lay it over what the material has worked out, before any light falls on it. Gives how much of the pixel it is. */
 function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const p = positionWorld, n1 = texture(noiseTexture(), p.xz.div(6.1)).toVar(), n2 = texture(noiseTexture(), p.xz.div(0.77)).toVar(), n3 = texture(noiseTexture(), p.xz.div(43)).r;
-  const patch = n1.b.mul(0.45).add(n2.r.mul(0.3)).add(n3.mul(0.25)).toVar(), up = normalWorld.y.toVar(), c: N = kind === 'open' && m.name === KEPT ? mix(amount.open, amount.paved, walked) : amount[kind];
-  const hold = kind === 'twigs' ? smoothstep(0, 0.7, up).mul(0.9) : kind === 'open' ? smoothstep(0.45, 0.72, up) : smoothstep(0.42, 0.75, up);
+  const run = wheels.mul(oneMinus(lost)), patch = n1.b.mul(0.45).add(n2.r.mul(0.3)).add(n3.mul(0.25)).toVar(), up = normalWorld.y.toVar(), c: N = kind === 'open' && m.name === KEPT ? mix(amount.open, amount.paved, walked) : amount[kind];
+  const hold = kind === 'twigs' ? smoothstep(0, 0.7, up).mul(0.9) : kind === 'open' ? smoothstep(0.45, 0.72, up) : kind === 'things' ? smoothstep(0.42, 0.75, up) : max(smoothstep(0.42, 0.75, up), lost);
   // what hangs over a place keeps it bare; the wind carries some in under the edge. (Not on the land further out: little hangs over that, and the finest of it reads
   // sixteen pictures already. With a seventeenth a card that gives sixteen draws no ground at all: Horseshoe Bend in snow.)
   const dry = kind === 'twigs' || kind === 'road' || /^ground[1-9]/.test(m.name) ? float(0) : smoothstep(0.3, 0.6, over(p.add(vec3(n2.g.sub(0.5).mul(0.9), 0, n2.b.sub(0.5).mul(0.9))))).toVar();
   let much = c.mul(oneMinus(dry)).toVar();
-  if (kind === 'road' && !m.transparent) much = max(much.mul(1.15).sub(wheels.mul(oneMinus(c.mul(0.65)))), heaped.mul(smoothstep(0.35, 0.9, fill)).mul(1.1).mul(smoothstep(0.02, 0.3, amount.things))).max(0).toVar();
+  if (kind === 'road' && !m.transparent) much = max(much.mul(1.15).sub(run.mul(oneMinus(c.mul(0.65)))), heaped.mul(smoothstep(0.35, 0.9, fill)).mul(1.1).mul(smoothstep(0.02, 0.3, amount.things))).max(0).toVar();
   // where people have walked each step has pressed it down
   const foot = kind === 'paved' ? footprints(p.xz, smoothstep(16, 7, length(p.sub(cameraPosition)))) : null;
   const k = smoothstep(patch.mul(0.78).add(0.02), patch.mul(0.78).add(0.27), much).mul(hold).toVar();
   // trodden and driven on it goes grey
-  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.44).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : kind === 'open' && m.name === KEPT ? walked.mul(steps.mul(0.4).add(n1.g.mul(0.16))) : float(0);
+  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(run.mul(0.45)).add(steps.mul(0.12)).mul(oneMinus(lost.mul(0.7))) : kind === 'paved' ? steps.mul(0.44).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : kind === 'open' && m.name === KEPT ? walked.mul(steps.mul(0.4).add(n1.g.mul(0.16))) : float(0);
   const white = mix(WHITE, SLUSH, trod.mul(n2.b.mul(0.5).add(0.6)).clamp(0, 1)).mul(n2.r.sub(0.5).mul(0.06).add(1)).toVar();
   if (foot) white.mulAssign(oneMinus(foot.z.mul(n1.g.mul(0.16))));
   // what is laid over something else, as paint on a road, is gone under it: the snow is on what lies below
@@ -138,6 +140,7 @@ export class Snow {
   private want: Record<Lies, number> | null = null;
   private deep = 0;
   private fall = 0;
+  private shut = 0;
   private readonly to = onlyDepth(new THREE.RenderTarget(SIDE, SIDE, { format: THREE.RedFormat, depthTexture: above }));
   private readonly cam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 0, RANGE);
   private stale = true;
@@ -154,6 +157,7 @@ export class Snow {
     const deep = h?.deep ?? 0;
     this.want = h && (deep > 0.002 || h.things > 0.01 || h.snowfall > 0) ? { open: THREE.MathUtils.smoothstep(deep, 0.002, 0.05), things: h.things, twigs: h.twigs, paved: h.paved, road: h.road } : null;
     this.deep = THREE.MathUtils.smoothstep(deep, 0.01, 0.15);
+    this.shut = h?.lost ?? 0;
     this.fall = h ? Math.min(1, Math.sqrt(h.snowfall / 4)) : 0;
     if (h && this.fall) {
       const w = h.record.wind_speed_10m * 0.55, a = ((h.record.wind_direction_10m + 180) * Math.PI) / 180;
@@ -173,6 +177,7 @@ export class Snow {
     const go = (u: { value: number }, to: number): void => { u.value += (to - u.value) * (1 - Math.exp(-dt / 1.2)); if (Math.abs(u.value - to) < 0.003) u.value = to; };
     for (const k in amount) go(amount[k as Lies], this.want?.[k as Lies] ?? 0);
     go(fill, this.want ? this.deep : 0);
+    go(lost, this.want ? this.shut : 0);
     go(this.falling, this.fall);
     if (dt < 1) this.drift.value.addScaledVector(this.way.value, dt);
     this.time.value = clock % 3600;

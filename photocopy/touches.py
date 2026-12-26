@@ -40,6 +40,7 @@ strongest word on houses is which kinds stand here, by their names in facades.FA
     {"fact": "beds", "value": [76, 315]}         how the rock's layers stand where they were folded: degrees from level, and the bearing they go down to
     {"fact": "rock.colour", "value": "#9a7060"}  the cliffs' own colour in plain daylight, where the pictures from above show only dust and shade
     {"fact": "rock.beds", "value": 0.3}          from 0, one mass, to 1, plain layers
+    {"fact": "house.stoops", "value": 0}         the share of houses with steps up to the door from the street
     {"fact": "house.plot", "value": 4.5}          metres of street to a house, where the map draws a whole row as one outline
 
 "why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
@@ -151,7 +152,7 @@ def correct(w) -> None:
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds", "rock.colour", "walk.blocks", "walk.bond", "walk.lamps"):
+            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "house.stoops", "beds", "rock.colour", "walk.blocks", "walk.bond", "walk.lamps"):
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")

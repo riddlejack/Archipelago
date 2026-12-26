@@ -22,6 +22,8 @@ export interface Hour {
   rain: number; snowfall: number;
   /** metres of snow in the open; and how much of what stands about (roofs, cars, walls), of twigs, of pavements and of roads is white, 0 to 1 */
   deep: number; things: number; twigs: number; paved: number; road: number;
+  /** how far a great storm has shut the streets, 0 to 1: neither ploughed nor shovelled, kerb and carriageway one */
+  lost: number;
   /** how wet the ground is, 0 to 1, whether or not it rains */
   wet: number;
   /** what a metre of air at the ground takes of green light, falling rain and snow counted in, and how much of that they are */
@@ -76,26 +78,29 @@ export function moment(doc: WorldDoc, said: string): number {
 }
 
 /** What the hours have left lying, hour by hour. */
-interface Lying { deep: Float32Array; things: Float32Array; twigs: Float32Array; paved: Float32Array; road: Float32Array; wet: Float32Array }
+interface Lying { deep: Float32Array; things: Float32Array; twigs: Float32Array; paved: Float32Array; road: Float32Array; wet: Float32Array; /** how far the streets are lost under it */ lost: Float32Array }
 
 function lie(r: Rows, n: number, town: number): Lying {
   const at = (k: Name, i: number, no = 0): number => { const v = r[k]?.[i]; return v === undefined || Number.isNaN(v) ? no : v; }, row = (): Float32Array => new Float32Array(n);
-  const out: Lying = { deep: row(), things: row(), twigs: row(), paved: row(), road: row(), wet: row() };
+  const out: Lying = { deep: row(), things: row(), twigs: row(), paved: row(), road: row(), wet: row(), lost: row() }, falls = row();
   // centimetres of snow on each, and millimetres of water on the ground
-  let open = at('snow_depth', 0) * 100, things = Math.min(open, 3), twigs = 0, paved = open * 0.2, road = 0, water = 0;
-  const swept = 1 - Math.exp(-1 / (22 - 18.5 * town)), walked = 1 - Math.exp(-1 / (30 - 22 * town));
+  let open = at('snow_depth', 0) * 100, things = Math.min(open, 3), twigs = 0, paved = open * 0.2, road = 0, water = 0, day = 0, late = 0;
   for (let i = 0; i < n; i++) {
     const t = at('temperature_2m', i, 10), white = at('snowfall_water_equivalent', i), rain = Math.max(0, at('precipitation', i) - white), wind = Math.hypot(at('wind_u_component_10m', i), at('wind_v_component_10m', i));
     // a centimetre of snow holds a millimetre of water when it is cold, more when it is about to melt
     const fell = white * along(t, [-6, -1, 1.5], [1.15, 0.95, 0.55]), thaw = Math.max(0, t) * 0.055 + rain * 0.10 * clamp(t / 4) + (i ? Math.max(0, out.deep[i - 1] - 0.05) * 0.10 : 0); // (deep snow sinks under its own weight)
     open = Math.max(0, open + fell - thaw);
+    // past a foot in a day ploughs and shovels fall behind, and a great storm shuts a town for days
+    day += (falls[i] = fell) - (i >= 24 ? falls[i - 24] : 0);
+    late = Math.max(late * 0.985, clamp((day - 32) / 18));
+    const tended = town * (1 - late), swept = 1 - Math.exp(-1 / (22 - 18.5 * tended)), walked = 1 - Math.exp(-1 / (30 - 22 * tended));
     // the record of the land speaks for ten kilometres of country: it knows what fell before these days
     const known = at('snow_depth', i, -1) * 100;
     if (known >= 0) open += (Math.max(open, known) - open) * (i ? 0.25 : 1);
     things = clamp(things + fell - thaw * 1.7 - things * 0.012 * (1 + clamp(t + 4, 0, 8)), 0, Math.max(open, fell));
     twigs = clamp(twigs + fell - thaw * 3 - twigs * (0.05 + 0.02 * wind + 0.1 * clamp((t + 2) / 3)), 0, 4);
-    paved = clamp(paved + fell - thaw * 1.5 - paved * walked - 0.2 * town, 0, 30 - 24 * town); // (and there it is shovelled)
-    road = clamp(road + fell - thaw * 1.5 - road * swept - (t > -9 ? 0.4 : 0.1) * town, 0, 30 - 26 * town); // (salt, and the plough comes when there is a hand's breadth)
+    paved = clamp(paved + fell - thaw * 1.5 - paved * walked * (1 - late) - 0.2 * tended, 0, 30 - 24 * tended + 40 * late); // (and there it is shovelled)
+    road = clamp(road + fell - thaw * 1.5 - road * swept * (1 - late) - (t > -9 ? 0.4 : 0.1) * tended, 0, 30 - 26 * tended + 40 * late); // (salt, and the plough comes when there is a hand's breadth)
     const drip = Math.min(1.5, thaw * 0.9 + (t > -9 && road > 0.05 ? 0.3 : 0)) * (open > 0.2 ? 1 : 0);
     water = clamp(water + rain + drip - (0.05 + 0.03 * wind) * clamp(0.25 + t / 14, 0.25, 2.2) - water * 0.12, 0, 4);
     out.deep[i] = open / 100;
@@ -104,6 +109,7 @@ function lie(r: Rows, n: number, town: number): Lying {
     out.paved[i] = smooth(0.1, 1.8, paved);
     out.road[i] = smooth(0.1, 2.2, road);
     out.wet[i] = clamp(Math.sqrt(water / 0.9));
+    out.lost[i] = smooth(9, 24, road);
   }
   return out;
 }
@@ -197,7 +203,7 @@ export class Weather {
     };
     if (seen > 0) record.visibility = seen;
     return {
-      ms, record, rain, snowfall, deep, things: left(L.things), twigs: left(L.twigs), paved: left(L.paved), road: left(L.road), wet: left(L.wet), haze, drops, air,
+      ms, record, rain, snowfall, deep, things: left(L.things), twigs: left(L.twigs), paved: left(L.paved), road: left(L.road), lost: left(L.lost), wet: left(L.wet), haze, drops, air,
       folk: { feels: felt, wind, wet: fall, sun: bright, snow: snowfall > 0 || lies },
       ...this.willing(ms, wind, fall, snowfall > 0 || lies),
     };
