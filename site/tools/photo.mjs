@@ -13,12 +13,10 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), flag = (k) => args.includes(`--${k}`), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 if (args[0] === 'question') {
-  const text = readFileSync(fileURLToPath(new URL('../src/reveal/guesses.ts', import.meta.url)), 'utf8'), example = /const EXAMPLE = '(.*)';/.exec(text)[1];
-  console.log(/QUESTION = `([\s\S]*?)`;/.exec(text)[1].replace('${EXAMPLE}', example));
+  console.log((await import('../src/reveal/guesses.ts')).QUESTION); // (Node 22.18 or newer reads it as it is)
   process.exit(0);
 }
 const out = opt('out', 'photo-out'), base = opt('base', 'http://127.0.0.1:8080/'), long = flag('patient') ? 1200000 : 90000;
