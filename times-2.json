@@ -1,0 +1,282 @@
+[
+ {
+  "name": "chicago",
+  "query": "&pieces=2&pixels=1.2",
+  "what": "film fly",
+  "engine": "chrome",
+  "shots": [
+   "chicago-fly-00.jpg",
+   "chicago-fly-01.jpg",
+   "chicago-fly-02.jpg",
+   "chicago-fly-03.jpg",
+   "chicago-fly-04.jpg",
+   "chicago-fly-05.jpg",
+   "chicago-fly-06.jpg",
+   "chicago-fly-07.jpg",
+   "chicago-fly-08.jpg",
+   "chicago-fly-09.jpg",
+   "chicago-fly-10.jpg",
+   "chicago-fly-11.jpg"
+  ],
+  "says": [
+   [
+    "chicago-fly-00.jpg",
+    [
+     -256.31,
+     150.03,
+     93.29
+    ],
+    1
+   ],
+   [
+    "chicago-fly-01.jpg",
+    [
+     -261.54,
+     150.03,
+     95.19
+    ],
+    1
+   ],
+   [
+    "chicago-fly-02.jpg",
+    [
+     -266.76,
+     150.03,
+     97.09
+    ],
+    1
+   ],
+   [
+    "chicago-fly-03.jpg",
+    [
+     -271.99,
+     150.03,
+     99
+    ],
+    1
+   ],
+   [
+    "chicago-fly-04.jpg",
+    [
+     -277.22,
+     150.03,
+     100.9
+    ],
+    1
+   ],
+   [
+    "chicago-fly-05.jpg",
+    [
+     -282.45,
+     150.03,
+     102.8
+    ],
+    1
+   ],
+   [
+    "chicago-fly-06.jpg",
+    [
+     -287.69,
+     150.03,
+     104.71
+    ],
+    1
+   ],
+   [
+    "chicago-fly-07.jpg",
+    [
+     -292.93,
+     150.03,
+     106.62
+    ],
+    1
+   ],
+   [
+    "chicago-fly-08.jpg",
+    [
+     -298.17,
+     150.03,
+     108.53
+    ],
+    1
+   ],
+   [
+    "chicago-fly-09.jpg",
+    [
+     -303.42,
+     150.03,
+     110.44
+    ],
+    1
+   ],
+   [
+    "chicago-fly-10.jpg",
+    [
+     -308.67,
+     150.03,
+     112.35
+    ],
+    1
+   ],
+   [
+    "chicago-fly-11.jpg",
+    [
+     -313.92,
+     150.03,
+     114.26
+    ],
+    1
+   ]
+  ],
+  "card": {
+   "textures": 916,
+   "buffers": 390,
+   "most": 1533,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film look",
+  "engine": "chrome",
+  "shots": [
+   "chicago-look-00.jpg",
+   "chicago-look-01.jpg",
+   "chicago-look-02.jpg",
+   "chicago-look-03.jpg",
+   "chicago-look-04.jpg",
+   "chicago-look-05.jpg",
+   "chicago-look-06.jpg",
+   "chicago-look-07.jpg",
+   "chicago-look-08.jpg",
+   "chicago-look-09.jpg",
+   "chicago-look-10.jpg",
+   "chicago-look-11.jpg"
+  ],
+  "says": [
+   [
+    "chicago-look-00.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    21
+   ],
+   [
+    "chicago-look-01.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    22
+   ],
+   [
+    "chicago-look-02.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    22
+   ],
+   [
+    "chicago-look-03.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    23
+   ],
+   [
+    "chicago-look-04.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    23
+   ],
+   [
+    "chicago-look-05.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    24
+   ],
+   [
+    "chicago-look-06.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    24
+   ],
+   [
+    "chicago-look-07.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    24
+   ],
+   [
+    "chicago-look-08.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    25
+   ],
+   [
+    "chicago-look-09.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    25
+   ],
+   [
+    "chicago-look-10.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    26
+   ],
+   [
+    "chicago-look-11.jpg",
+    [
+     0,
+     1.68,
+     0
+    ],
+    26
+   ]
+  ],
+  "card": {
+   "textures": 917,
+   "buffers": 393,
+   "most": 1492,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
