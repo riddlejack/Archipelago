@@ -13,17 +13,18 @@ export const LOW = -1, SPAN = 17;
 export const metres = Float32Array.from({ length: 65536 }, (_, i) => 2 ** (LOW + (i / 65535) * SPAN));
 
 const VERTEX = `#version 300 es
-layout(location=0) in vec3 at; uniform mat4 to; uniform vec3 eye; out vec3 p; out vec2 spot;
-void main(){ p = at - eye; spot = at.xz; gl_Position = vec4(at, 1.) * to; }`; // the matrix is handed over row by row
+layout(location=0) in vec3 at; uniform mat4 to; uniform vec3 eye; out vec3 p; out vec3 spot;
+void main(){ p = at - eye; spot = at; gl_Position = vec4(at, 1.) * to; }`; // the matrix is handed over row by row
 const FRAGMENT = `#version 300 es
-precision highp float; in vec3 p; in vec2 spot; uniform vec3 back; uniform float kind, clear; uniform bool plan; uniform sampler2D cover0, cover1; uniform vec2 halves; out vec4 o;
+precision highp float; in vec3 p; in vec3 spot; uniform vec3 back; uniform float kind, clear; uniform bool plan; uniform sampler2D cover0, cover1; uniform vec2 halves; uniform float sea; out vec4 o;
 void main(){
   float d = length(p); if (d < clear) discard;
   vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   float v = plan ? clamp((p.y + 1000.) / 10000., 0., 1.) : clamp((log2(max(-dot(p, back), .001)) - float(${LOW})) / float(${SPAN}), 0., 1.);
   float q = floor(v * 65535. + .5), way = abs(n.y) > .7 ? 0. : 1. + floor(mod(atan(n.x, n.z) / 6.2831853 + 1., 1.) * 254.);
-  float what = kind, far = max(abs(spot.x), abs(spot.y));
-  if (kind == ${GROUND}. && !plan && far < halves.y) { vec2 c = far < halves.x ? texture(cover0, spot / halves.x * .5 + .5).rg : texture(cover1, spot / halves.y * .5 + .5).rg; if (c.r > .5) what = ${WATER}.; else if (c.g > .5) what = ${WAY}.; }
+  float what = kind, far = max(abs(spot.x), abs(spot.z));
+  if (kind == ${GROUND}. && !plan && far < halves.y) { vec2 c = far < halves.x ? texture(cover0, spot.xz / halves.x * .5 + .5).rg : texture(cover1, spot.xz / halves.y * .5 + .5).rg; if (c.r > .5) what = ${WATER}.; else if (c.g > .5) what = ${WAY}.; }
+  else if (kind == ${GROUND}. && !plan && halves.y > 0. && spot.y < sea) what = ${WATER}.; // (the open sea, farther out than the map was asked)
   o = vec4(floor(q / 256.) / 255., mod(q, 256.) / 255., way / 255., what / 255.);
 }`;
 
@@ -50,7 +51,7 @@ export class Draw {
   private parts: Part[] = []; private at: Record<string, WebGLUniformLocation | null> = {}; private target: WebGLFramebuffer; private store: WebGLRenderbuffer | null = null; private program: WebGLProgram; /** what `tiles` drew last */ sheet: WebGLTexture | null = null;
   private many: { multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offsets: Int32Array, oo: number, n: number): void } | null;
   private counts = new Int32Array(4096); private offsets = new Int32Array(4096);
-  private cover: WebGLTexture[] = []; private halves = [0, 0];
+  private cover: WebGLTexture[] = []; private halves = [0, 0]; private sea: number;
   private w = 0; private h = 0; triangles = 0; drawn = 0; /** seconds the card took, waiting included */ busy = 0;
   constructor(scene: Scene, private middle: [number, number], far = 9000) {
     const canvas = typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: 4, height: 4 }) : new OffscreenCanvas(4, 4);
@@ -58,13 +59,14 @@ export class Draw {
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl; this.many = gl.getExtension('WEBGL_multi_draw');
     const program = this.program = this.made(VERTEX, FRAGMENT); gl.useProgram(program);
-    for (const n of ['to', 'eye', 'back', 'kind', 'clear', 'plan', 'cover0', 'cover1', 'halves']) this.at[n] = gl.getUniformLocation(program, n);
+    for (const n of ['to', 'eye', 'back', 'kind', 'clear', 'plan', 'cover0', 'cover1', 'halves', 'sea']) this.at[n] = gl.getUniformLocation(program, n);
     this.target = gl.createFramebuffer()!;
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.disable(gl.DITHER); gl.clearColor(0, 0, 0, 0);
     if (scene.houses?.length) { const m = blocks(scene.houses, middle, far); this.add(m.position, m.index, HOUSE, m.part); }
     for (const s of scene.solids ?? []) this.add(s.position, s.index, s.kind === 'house' ? HOUSE : s.kind === 'ground' ? GROUND : OTHER, s.part);
     if (scene.trees) { const m = crowns(scene.trees, scene.ground); if (m.index.length) this.add(m.position, m.index, TREE); }
     this.cover = (scene.cover ?? []).slice(0, 2).map(({ n, px }) => { const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, px); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE); return t; });
+    this.sea = scene.sea ?? -1e9;
     this.halves = [this.cover[0] ? scene.cover![0].half : 0, this.cover[0] ? (scene.cover![1] ?? scene.cover![0]).half : 0];
     scene.ground.forEach((g, i) => { const m = sheet(g, scene.ground.slice(0, i), 0.4 * i); if (m.index.length) this.add(m.position, m.index, GROUND); });
   }
@@ -123,7 +125,7 @@ export class Draw {
     const gl = this.gl, at = this.at;
     this.size(w, h); gl.useProgram(this.program); gl.enable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, w, h); gl.scissor(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniform1i(at.plan, plan ? 1 : 0); gl.uniform2f(at.halves, this.halves[0], this.halves[1]); gl.uniform1i(at.cover0, 0); gl.uniform1i(at.cover1, 1);
+    gl.uniform1i(at.plan, plan ? 1 : 0); gl.uniform2f(at.halves, this.halves[0], this.halves[1]); gl.uniform1f(at.sea, this.sea); gl.uniform1i(at.cover0, 0); gl.uniform1i(at.cover1, 1);
     [1, 0].forEach((k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, this.cover[k] ?? this.cover[0] ?? null); });
     for (const p of this.parts) {
       gl.bindVertexArray(p.vao); gl.uniform1f(at.kind, p.kind); gl.uniform1f(at.clear, p.kind === OTHER ? clear : p.kind === TREE ? Math.min(clear, 6) : p.kind === HOUSE ? Math.min(clear, 2) : 0);
