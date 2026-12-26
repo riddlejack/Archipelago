@@ -166,6 +166,7 @@ type Ends = 'step' | 'neck' | 'bell' | 'spout';
 /** How many of a family's street gables are built up past the roof, and what they end in. */
 const HABITS: Record<string, [number, [Ends, number][]]> = {
   'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
+  'dutch town house': [0.92, [['step', 3], ['neck', 2.5], ['spout', 2.5], ['bell', 2]]],
   'flemish house': [0.85, [['step', 5], ['spout', 2], ['bell', 1.5], ['neck', 0.5]]],
   'guild house': [1, [['neck', 6], ['bell', 3]]],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
@@ -210,7 +211,9 @@ export function gable(family: string, L: number, peak: readonly [number, number]
   if (!habit || L < 3.2 || L > 12 || peak[1] - ground > 27 || Math.abs(peak[0] / L - 0.5) > 0.2 || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
   let u = roll(seed, 67) * habit[1].reduce((s, q) => s + q[1], 0);
   const kind = habit[1].find((q) => (u -= q[1]) < 0)?.[0] ?? 'step';
-  return kind === 'neck' && L > 8.5 ? (family === 'guild house' ? 'bell' : 'step') : kind;
+  if (family === 'guild house') return kind === 'neck' && L > 8.5 ? 'bell' : kind;
+  // (a bell is three windows wide. Over five of them, in Delft, it was a barn's; and where the ridge stands off the middle its two halves did not meet)
+  return (kind === 'neck' && L > 8.5) || (kind === 'bell' && L > 7.5) ? 'step' : (kind === 'neck' || kind === 'bell') && Math.abs(peak[0] / L - 0.5) > 0.08 ? 'spout' : kind;
 }
 /** One half of its outline, metres from the house's edge and height, from the edge to the middle. H: half its width; e, r: eave and ridge. */
 function side(kind: Ends, H: number, e: number, r: number): Pt[] {

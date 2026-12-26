@@ -302,7 +302,12 @@ export function raise(M: Mesh, h: House): boolean {
     if (!near) continue;
     // ---- what stands out from it
     if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
-    if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
+    if (line) crowned(M, e, ends!, line, peak!, wallTop, off < 200 && ((k.family === 'canal house' && style[5] < 0.85) || (k.family === 'dutch town house' && style[5] < 0.1)));
+    // (where a Dutch front has no gable it ends in a white frieze and a deep wooden cornice with the gutter in it)
+    if (street && !line && !peak && !h.hung && GABLED.test(k.family) && e.L > 2.4 && off < 260) {
+      const p: Pt = [ax, az], q: Pt = [ax + e.dx * e.L, az + e.dz * e.L];
+      M.ledge(p, q, wallTop - 0.62, wallTop - 0.54, 0.1); M.ledge(p, q, wallTop - 0.54, wallTop - 0.2, 0.05); M.ledge(p, q, wallTop - 0.2, wallTop - 0.08, 0.26); M.ledge(p, q, wallTop - 0.08, wallTop + 0.08, 0.36);
+    }
     if (street && n && k.family === 'guild house' && !h.hung && g.floors > 0) orders(M, e, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' ? 0.6 : 0.42)] : null, h.seed);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
@@ -387,6 +392,8 @@ function fronted(h: House): Skeleton | null {
   return { nodes, faces, left: [] };
 }
 
+/** Whose gables are one narrow house wide: what is broader ends in a straight cornice there. */
+const GABLED = /^(canal|dutch town) house$/;
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
 function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
   const { edges } = h, N = sk.nodes, n = edges.length, near = h.far < 2;
@@ -408,7 +415,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
     const fit: [number, number][] = [], ring0 = h.rings[0].length / 2;
     for (let i = 0; i < ring0; i++) {
       const e = edges[i], a = edges[prev[i]], b = edges[next[i]], face = sk.faces[i];
-      if (hall && (e.L > 15 || h.eaved) && e.face === FRONT) continue;
+      if (hall && (e.L > (GABLED.test(k.family) ? 8.2 : 15) || h.eaved) && e.face === FRONT) continue;
       if (e.L < 2 || a.dx * e.dz - a.dz * e.dx < 0.85 || e.dx * b.dz - e.dz * b.dx < 0.85) { if (!(a.dx * e.dz - a.dz * e.dx < -0.85 && e.dx * b.dz - e.dz * b.dx < -0.85) || e.L < 2) continue; }
       const c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz;
       // a square's four slopes nearly meet; its slope is a gable's if its own top is short
