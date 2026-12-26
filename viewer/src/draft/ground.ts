@@ -9,7 +9,7 @@ import { RINGS, dice, turn, type Files, type Plot, type Rgb, type Shape } from '
 import { at, blur, distance, lumps } from './raster';
 import { fill } from './roads-field';
 import type { Seen } from './sat';
-import { paintOf, quarters, rowed, type Paint } from './vineyards';
+import { paintOf, parcels, quarters, rowed, sown, type Paint } from './vineyards';
 
 export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5, ROCK = 6, GRAVEL = 7, FIELD = 8, SNOW = 9, SCRUB = 10, BED = 11, COBBLE = 12, PITCH = 13, ROOFTOP = 14, DECK = 15;
 /** linear, where nothing measured says otherwise */
@@ -330,6 +330,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
     const vast = r === 1 && plot.wine; // (from space vines are shrubs or crops, and the map of a whole district leaves out all but its largest vineyards)
     if (vast) for (let o = 0; o < k.length; o++) if (!told[o] && (k[o] === SCRUB || k[o] === FIELD)) k[o] = SOIL;
+    if (r === 0 && kit.doc.plants) sown(k, n, l.half, SOIL, GRASS, parcels(plot, plot.map.land_use ?? [], l.half), low);
     classes[r] = k;
     files[`class${r}.gzb`] = r === 0 ? floored(k, roof) : k;
   }

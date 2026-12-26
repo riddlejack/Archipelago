@@ -16,7 +16,7 @@ from .sources.climate import months
 LAND = {"IT", "PT", "CH", "FR", "SI", "HR", "HU", "AT", "DE", "SM"}
 ROWS = (1.0, 2.7, 4.4)  # metres behind the brink of the wall
 APART = 1.25  # metres from one plant's shoots to the next one's
-KIND = dict(form="vine", name="grape vine", latin="Vitis vinifera", leaf=(.075, .105, .047), bloom=None, h=(1.15, 1.6))
+KIND = dict(form="vine", name="grape vine", latin="Vitis vinifera", leaf=(.068, .110, .029), bloom=None, h=(1.15, 1.6))
 RIPENS = 16.0  # degrees, the mean of its seven warm months: where it is colder few steps in a hillside bear vines (Normandy 14.9, the Salzkammergut 15.3), and the map has to tell of a vineyard
 STEP, FLIGHT = 22.0, 250.0  # metres: from one wall of a flight to the next at most, and how much of such walls makes a hillside of terraces
 TOWN = {"park", "horticulture", "residential", "managed", "pedestrian", "cemetery", "religious", "education", "recreation", "entertainment", "medical", "military"}  # whose walls hold up lawns and streets
