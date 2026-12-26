@@ -11,6 +11,8 @@ const PLAN = { starts: 24, metres: 9, first: [8, 7], second: [6, 12, 12] };
 /** By how much the best view has to beat every view from another spot or in another direction before the page may say that it fits: of 21 photos whose cameras are known the 10 that did were all right,
  *  and of the rest one in two was not (2026-12-26). */
 const CLEAR = 0.35;
+/** And from so many meters to the side it may not look the same (Tallinn, an open road: 'yes', 52 m off). */
+const VAGUE = 45;
 /** So many meters to each side the best camera is tried again; and by how much the fit drops there where the spot is just about told (measured on 29 finds in Chicago: 0.1 or less where the
  *  camera was 27 to 48 m off, 0.2 to 1 where it was right). */
 const SLIDE = 25, DROP = 0.17;
@@ -65,7 +67,7 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
     // on fifty photos of Chicago 18 of 19 with a sum over 2.6 whose rivals all looked the same way were right, and no sum alone could tell. Lines alone never
     // make a 'yes': no right one had a shape under 1.77, and among white blocks one at 1.61 stood 35 m off
     const enough = tells.skyline > 0.015 || tells.inside > 1.5;
-    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clear > CLEAR ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
+    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clear > CLEAR && loose < VAGUE ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
     return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], told: told[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
