@@ -155,6 +155,14 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
   };
   // (a church's tower is a part of it with a height of its own: Kraków's is told 80 m, the church nothing)
   const parts = (plot.map.building_part ?? []).flatMap((b) => { const h = Number(b.props.height ?? 0), p = b.p[0]; return b.kind === 3 && p && h > 18 ? [[p[0], p[1], h]] : []; });
+  // (a block of twelve floors over the lanes of an old town is what one sees first and what nobody came for: Dijon)
+  const blocks = !plot.old ? [] : (plot.map.building ?? []).flatMap((b) => {
+    const p = b.p[0], h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2, what = `${String(b.props.class ?? '')} ${String(b.props.subtype ?? '')}`;
+    if (b.kind !== 3 || !p || h < 24 || HOLY.test(what) || /tower|gate|monument|castle|palace|civic|government|townhall|entertainment/.test(what) || /"common":\s*\{\s*"/.test(String(b.props.names ?? ''))) return [];
+    let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += (2 * p[i]) / p.length; z += (2 * p[i + 1]) / p.length; }
+    let wide = 0; for (let i = 0; i < p.length; i += 2) wide = Math.max(wide, Math.hypot(p[i] - x, p[i + 1] - z));
+    return [{ x, z, wide, high: h }];
+  });
   const marks = (plot.map.building ?? []).flatMap((b) => {
     const p = b.p[0], what = `${String(b.props.class ?? '')} ${String(b.props.subtype ?? '')}`, h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2;
     if (b.kind !== 3 || !p || !(/church|cathedral|mosque|temple/.test(what) || (h > 24 && /tower|gate|monument/.test(what)))) return [];
@@ -167,6 +175,25 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
     return [{ x, z, wide, high }];
   }), told = new Map<string, number>();
 
+  /** How much of a tower looks over the roofs between: the tangent of its height less that of the steepest of them. */
+  const above = (v: Stand, m: { x: number; z: number; wide: number; high: number }): number => {
+    const dx = m.x - v.x, dz = m.z - v.z, d = Math.hypot(dx, dz), eye = plot.ground(v.x, v.z) + 1.6;
+    const near = d - m.wide * 0.6 - 3, ex = dx / d, ez = dz / d;
+    let over = 0; // (as steep as the roofs between hide it)
+    for (const f of faces.near(v.x + (dx * near) / d / 2, v.z + (dz * near) / d / 2, near / 2 + 1)) {
+      const fx = f[2] - f[0], fz = f[3] - f[1], det = ex * fz - ez * fx;
+      if (Math.abs(det) < 1e-9) continue;
+      const u = ((f[0] - v.x) * fz - (f[1] - v.z) * fx) / det, w = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det;
+      if (u > 0.5 && u < near && w >= 0 && w <= 1) over = Math.max(over, (plot.ground(v.x + ex * u, v.z + ez * u) + f[4] + 1.5 - eye) / u);
+    }
+    return Math.max(0, (plot.ground(m.x, m.z) + m.high - eye) / d - over);
+  };
+  const towers = (v: Stand): number => {
+    const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
+    let bad = 0;
+    for (const b of blocks) { const dx = b.x - v.x, dz = b.z - v.z, d = Math.hypot(dx, dz); if (d < 220 && d > 8 && (dx * ux + dz * uz) / d > 0.86) bad = Math.max(bad, Math.min(0.5, 2.2 * Math.max(0, above(v, b) - 0.05))); }
+    return bad;
+  };
   return {
     stuck,
     flank: (v) => {
@@ -181,20 +208,11 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
     closes: (v) => {
       const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), k = `c${v.x} ${v.z} ${v.yaw}`, had = told.get(k);
       if (had !== undefined) return had;
-      const eye = plot.ground(v.x, v.z) + 1.6;
       let best = 0;
       for (const m of marks) {
         const dx = m.x - v.x, dz = m.z - v.z, d = Math.hypot(dx, dz), aside = Math.abs(dx * uz - dz * ux) / d;
         if (d < 45 || d > 380 || dx * ux + dz * uz < 0 || aside > 0.28) continue;
-        const near = d - m.wide * 0.6 - 3, ex = dx / d, ez = dz / d;
-        let over = 0; // (as steep as the roofs between hide it)
-        for (const f of faces.near(v.x + (dx * near) / d / 2, v.z + (dz * near) / d / 2, near / 2 + 1)) {
-          const fx = f[2] - f[0], fz = f[3] - f[1], det = ex * fz - ez * fx;
-          if (Math.abs(det) < 1e-9) continue;
-          const u = ((f[0] - v.x) * fz - (f[1] - v.z) * fx) / det, w = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det;
-          if (u > 0.5 && u < near && w >= 0 && w <= 1) over = Math.max(over, (plot.ground(v.x + ex * u, v.z + ez * u) + f[4] + 1.5 - eye) / u);
-        }
-        best = Math.max(best, Math.min(2, Math.max(0, (plot.ground(m.x, m.z) + m.high - eye) / d - over) / 0.09) * (1 - 1.5 * aside));
+        best = Math.max(best, Math.min(2, above(v, m) / 0.09) * (1 - 1.5 * aside));
       }
       told.set(k, best);
       return best;
@@ -226,7 +244,7 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
       // (even a shop window is too much when it stands at one's shoulder, and no one house should be a third of the picture)
       for (const [share, may, , close, touch] of cover(v).values()) { bad += Math.max(0, share - may, 0.8 * (close - 0.15)) + Math.max(0, touch - 0.05) + 1.5 * Math.max(0, share - 0.33); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); arms += close; }
       // (nor one shed beside another; and who climbs up for the view doesn't have it from a gap between two houses)
-      return bad + Math.max(0, sheds - 0.14) + (lookout ? 1.6 * Math.max(0, arms - 0.03) : 0);
+      return bad + towers(v) + Math.max(0, sheds - 0.14) + (lookout ? 1.6 * Math.max(0, arms - 0.03) : 0);
     },
     sight: (v) => {
       const had = sights.get(name(v));
