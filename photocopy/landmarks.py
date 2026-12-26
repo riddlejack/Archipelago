@@ -161,7 +161,7 @@ HALLS = re.compile(r"\w*hall(e|es|en|s)?\b|loggia|broletto|weigh ?house|\bwaag\b
 
 def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
     """Whether the part q with the outline g is the clock tower of the building p: of a town hall, or of a market hall whose use nobody wrote down. Bruges' belfry was an office tower for want of the word."""
-    if not stately(q, g) or GATE.search(p.get("name") or ""):  # (the round towers of a town gate have no clocks)
+    if not stately(q, g) or q.get("borne") or GATE.search(p.get("name") or ""):  # (the round towers of a town gate have no clocks)
         return False
     old = cc not in NEW and p.get("class") in (None, "commercial", "retail", "museum") and p.get("subtype") in (None, "commercial", "entertainment") and "glass" not in (q.get("facade_material"), p.get("facade_material"))
     return civic(p) or old and (bool(HALLS.search(p.get("name") or "")) or q.get("facade_material") in ("stone", "brick", "sandstone", "limestone")) and (p.get("height") or 0) < .5 * (q.get("height") or 0)
@@ -170,7 +170,7 @@ def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
 def beneath(p: dict, bell: dict | None) -> dict:
     """What the hall of a building p is like whose clock tower is `bell`: built with it, a few tall floors of the same stone under a steep roof. Bruges' had fronts of glass."""
     if p.get("class") == "townhall" and spired(p):  # (Brussels' was a palace with columns, and its spire hung in the air above it)
-        return dict(castle=True, range=True, roof_shape="hipped")
+        return dict(castle=True, cloth=True, range=True, roof_shape="hipped")
     if bell is None or civic(p):
         return {}
     return dict(castle=True, range=True, height=float(np.clip(p.get("height") or 0, 15.5, 19)), num_floors=None, roof_shape=p.get("roof_shape") if p.get("roof_shape") not in (None, "flat") else "hipped",
@@ -205,6 +205,14 @@ def spired(p: dict) -> bool:
     return any((q.get("height") or 0) > 45 and g.area < 260 and q.get("roof_shape") in ("pyramidal", "cone") for q, g in p.get("parts") or [])
 
 
+def _of_hall(q: dict, g, parts: list) -> dict:
+    """What a part of such a hall is: high ones its towers, the great one the hall itself, and a shaft that carries another part has no roof of its own."""
+    if not (q.get("roof_shape") or q.get("min_height")) and g.area > 200 and (q.get("height") or 0) < 45:
+        return dict(castle=True, cloth=True, range=True, roof_shape="hipped")
+    borne = any(k is not g and abs((o.get("min_height") or 0) - (q.get("height") or 0)) < 1.5 and k.representative_point().within(g.buffer(1)) for o, k in parts)
+    return (dict(castle=True) if (q.get("height") or 0) > 20 else {}) | (dict(borne=True, roof_shape="flat") if borne and q.get("height") else {})
+
+
 def town_halls(w, raw) -> int:
     """A town hall that only its name gives away is one all the same: Bruges' was a brick house of seven floors. In the Low Countries one that stands by the old church is
     older than any brick house round it: a few tall floors of pale stone under a steep roof."""
@@ -213,7 +221,7 @@ def town_halls(w, raw) -> int:
     for i, (p, g, near, *rest) in enumerate(raw):
         if near and cc not in NEW and p.get("class") == "townhall" and spired(p):
             stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c3b698" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
-            raw[i] = ({**p, **stone, "parts": [({**({"castle": True} if (q.get("height") or 0) > 20 else {}), **stone, **q}, h) for q, h in p["parts"]]}, g, near, *rest)
+            raw[i] = ({**p, **stone, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **{k: v for k, v in q.items() if v is not None}}, h) for q, h in p["parts"]]}, g, near, *rest)
             n += 1
         if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue

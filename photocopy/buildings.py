@@ -1390,7 +1390,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     trim = fa.paint(f.trim, rng, .05)
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
-    elif told_wall and f.name in ("church", "castle", "castle hall", "castle tower") and skin == fa.ASHLAR:  # cut from the same stone: a gray cathedral had wreaths of gold (Burgos)
+    elif told_wall and f.name in ("church", "castle", "castle hall", "castle tower", "cloth hall") and skin == fa.ASHLAR:  # cut from the same stone: a gray cathedral had wreaths of gold (Burgos)
         trim = .75 * wall * min(1.1, .8 / float(wall.max())) + .25 * trim
     infill = fa.paint(f.infill, own) if f.infill else wall
     # boards under wide eaves stay brown; where rain and sun reach them they go grey; new ones are the colour of honey
@@ -1832,6 +1832,9 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
+LOW = 9.0  # metres: what is lower than a wall by so much, an arcade or a porch before it, leaves it the front it is (Brussels' town hall was blind above its arcade)
+
+
 def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None, feet: np.ndarray | None = None) -> list[np.ndarray]:
     """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
     `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses).
@@ -1887,7 +1890,8 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         look = (to * N[i]).sum(1) / dist
         room[i] = np.where(look > .5, np.minimum(room[i], np.maximum(dist - half - .3, 0)), room[i])
         sight = shapely.linestrings(np.stack([mid[i] + N[i] * 0.8, mid[i] + to * 0.98], 1))
-        si, _ = tree.query(sight, predicate="intersects")
+        si, k = tree.query(sight, predicate="intersects")
+        si = si[tops[k] > tops[who[i[si]]] - LOW]
         clear = np.ones(len(i), bool)
         clear[si] = False
         face[i[(look > 0.75) & (dist < half + 26) & clear & (L[i] > 1.2)]] = FRONT
@@ -1897,7 +1901,8 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         for t in (0.25, 0.5, 0.75):
             a = A + d * t
             i = np.unique(shapely.STRtree(squares).query(shapely.points(a + N * 5.0), predicate="dwithin", distance=4.0)[0])
-            si, _ = tree.query(shapely.linestrings(np.stack([a[i] + N[i] * 0.8, a[i] + N[i] * 5.0], 1)), predicate="intersects")
+            si, k = tree.query(shapely.linestrings(np.stack([a[i] + N[i] * 0.8, a[i] + N[i] * 5.0], 1)), predicate="intersects")
+            si = si[tops[k] > tops[who[i[si]]] - LOW]
             i = np.setdiff1d(i, i[si])
             face[i[L[i] > 1.2]] = FRONT
     ya, yb = w.height(A[:, 0], A[:, 1]), w.height(B[:, 0], B[:, 1])
@@ -1969,7 +1974,7 @@ def _bridges_own(w) -> list:
 def _stands_on(w, poly, decks) -> float | None:
     """How high the deck lies that a small house stands on out over the water, such as the towers of Boston's Longfellow Bridge: their ground is the river's bed."""
     wet = (w.data.get("wet") or {}).get(0)
-    if wet is None or poly.area > 250:
+    if wet is None or poly.area > 250 or not decks:
         return None
     c = poly.centroid
     if not float(w.grids[0].sample(wet.astype(np.float32), np.array([c.x]), np.array([c.y]))[0]) > .5:
@@ -2051,6 +2056,8 @@ def raise_all(w, log) -> None:
     said, year = fronts.merge(w), era(w)
     towers = _bridges_own(w)
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
+    spans = shapely.STRtree([b.outline for b in decks])
+    crossing = lambda poly: [decks[i] for i in np.sort(spans.query(poly))]  # (Stockholm: seven hundred bridges for each of twenty thousand houses)
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
     found = told_of.placed(found, said)
@@ -2084,7 +2091,7 @@ def raise_all(w, log) -> None:
             continue
         if any(poly.intersection(b).area > .6 * poly.area for b in towers):
             continue
-        poly = _beside_decks(poly, decks)
+        poly = _beside_decks(poly, crossing(poly))
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
     raw = [q for q in raw if not (q[2] and _on_a_hump(w, *q[:2]))]
@@ -2141,7 +2148,7 @@ def raise_all(w, log) -> None:
         lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
-        if (deck := _stands_on(w, poly, decks)) is not None:
+        if (deck := _stands_on(w, poly, crossing(poly))) is not None:
             g = np.maximum(g, deck)
         key = p["id"]
         seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
@@ -2181,7 +2188,7 @@ def raise_all(w, log) -> None:
             row = [raw[i][1] for i in tree.query(poly, predicate="dwithin", distance=1.5) if raw[i][0] is not p and raw[i][0].get("what") != "canopy" and raw[i][1].area > 25]
             if row and shapely.buffer(shapely.union_all(row), 1.5).intersection(poly.exterior).length > .28 * poly.length:
                 p = {**p, "leans": True}
-        over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
+        over = next((b for b in crossing(poly) if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
             if clear > 7 and laser is not None and np.percentile(laser[2], 98) - mean > .55 * clear > height:  # over one end of it: Fort Point under the Golden Gate had a tower as high as the deck

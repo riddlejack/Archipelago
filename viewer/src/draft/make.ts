@@ -611,7 +611,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (kit.doc.plants) files['low.gzb'] = land.low;
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
-  const grapes = kit.doc.plants ? vines(plot, RINGS[0].half, way.hedges?.kinds.length ?? 0) : null;
+  const grapes = kit.doc.plants ? vines(plot, RINGS[0].half, way.hedges?.kinds.length ?? 0, mid) : null;
   if (grapes) { // (they stand in the garden's list of kinds, whether anybody there has a hedge or not)
     way.hedges ??= { kinds: [], file: 'garden.gzb' };
     way.hedges = { ...way.hedges, kinds: [...way.hedges.kinds, ...grapes.kinds] };
@@ -647,7 +647,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   // (somebody else sees to the trees, while it is thought over here where one stands first)
-  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).slice(0, 1), []) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
+  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).filter((b, i) => !i || /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? ''))), ['class']) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
     Object.assign(files, green.files); mark('trees');
     piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
     step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });

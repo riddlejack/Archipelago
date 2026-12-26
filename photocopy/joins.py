@@ -12,7 +12,7 @@ from scipy import sparse
 from scipy.sparse import csgraph, linalg
 from scipy.spatial import cKDTree
 
-from . import nd as ndimage, surface
+from . import embank, nd as ndimage, surface
 
 SLOPE = .06  # what is made up runs out at this, on top of whatever slope the street has there
 EVEN = 1.5  # metres before the deck that lie as high as it does
@@ -20,6 +20,7 @@ SOFT = 5.0  # metres in which the made ground bends from level to SLOPE
 UNDER = 2.2  # metres that the bank goes on under the deck: a cell of the ground is a metre wide, and half of the crack was that
 HIDDEN = .03  # metres that it lies lower there
 SIDE = 3.2  # metres beside a carriageway that rise and sink with it: its pavement
+WALK = .8  # and beside a path, which has none
 BANK, BROAD = 1 / 1.6, 2.5  # up and down in one, from there on; but no bank is broader than this many metres: beside a street in a town that is a wall
 MOST = 3.0  # metres: more than this and the ground is another street...
 DIP = 9.0  # ...unless it is a hole no deeper than this, on whose far side the same street goes on (`_streets`)
@@ -389,6 +390,8 @@ def lay(w) -> list[dict]:
         mine[win] = np.where((s > -UNDER) & (s < 3) & (v > v0 - .6) & (v < v1 + .6), i, mine[win])
     high = np.array([q["y"] for q in out] + [0.0])
     sum_, all_, here = np.zeros(G.shape), np.zeros(G.shape), np.zeros(G.shape, bool)
+    hard = embank._hard(w, g, G.shape) if w.data.get("covers") else None
+    level, foot = np.zeros(G.shape, bool), w.data.get("ramp_foot")  # what lies as high as the way does; and what lies at the foot of a ramp's wall (rampart.py)
     for i, got in enumerate(out):
         b, e, t, n, v0, v1 = got.pop("way")
         c, y, off = got["at"], got["y"], got["off"]
@@ -398,8 +401,10 @@ def lay(w) -> list[dict]:
         if on is None:  # the map has no way here, or it has it in the air: a few steps have to do
             s = np.arange(0, 8.0)
             q, far, wide = c + t * s[:, None], s, np.full(8, float(b.half[e]) - SIDE)
+            by = np.full(8, SIDE)
         else:
             q, far, wide = p[on[0]], on[1], half[on[0]]
+            by = np.where(cars[on[0]], SIDE, WALK)
         # a window of the ground round it, and how far each of its cells is from the deck along the road
         r, k = g.rc(*np.r_[q, [c]].T)
         pad = int(np.ceil((max(float(wide.max()) + SIDE, float(b.half[e])) + BROAD + 1) / g.cell))
@@ -409,7 +414,9 @@ def lay(w) -> list[dict]:
         s, v = (at - c) @ t, (at - c) @ n
         aside = np.maximum(np.maximum(v0 - v, v - v1), 0)
         apron = (s > -.8) & (s < 6) & (aside < 1.5)
-        street = (d < wide[j] + SIDE) & (s > -.8) | apron
+        if on is not None and hard is not None:  # beside a street that is narrower than its bridge the paving of the quay goes on to the abutment's foot, and is not heaped up before it
+            apron &= (d < wide[j] + by[j]) | (y - now < .5) | ~hard[win]
+        street = (d < wide[j] + by[j]) & (s > -.8) | apron
         D = np.where(street & (s < 9), np.minimum(np.where(apron, 1e9, far[j]), np.maximum(s, 0) + np.maximum(aside - 1.5, 0)), far[j])  # square to the deck at its end, and along the street from there
         D = ndimage.gaussian_filter(D, 1.2 / g.cell, mode="nearest")  # (the points along it are a metre apart, and so would be the steps)
         room = np.maximum(D - EVEN, 0)
@@ -417,9 +424,11 @@ def lay(w) -> list[dict]:
         lift = np.clip(now, y - room, y + room) - now
         lift[np.where(apron, aside > .3, d > wide[j] + .5) & (np.abs(lift) > MOST)] = 0  # what lies so much lower beside the way is past a wall: the bed of the Seine stood up in spikes before its quay
         # beyond the pavement a bank runs out; another street that happens to lie there, lower or higher, is let be
-        lift = _bank(lift, np.where(apron, 0, np.maximum(d - wide[j] - SIDE, 0)))
+        lift = _bank(lift, np.where(apron, 0, np.maximum(d - wide[j] - by[j], 0)))
         lift[~street & (drive[win] | (s < -.8))] = 0
         lift[now + lift > low[win] + APART] = 0
+        if foot is not None:
+            lift[foot[win]] = np.minimum(lift[foot[win]], 0)
         lies = np.zeros(now.shape, bool)
         lies[(np.abs(lift) > .004) | apron] = True
         first = np.argwhere(apron)
@@ -436,6 +445,7 @@ def lay(w) -> list[dict]:
         sum_[win] += want * m
         all_[win] += m
         here[win] |= touch
+        level[win] |= touch & (street | own)
         got["cured"] = True
     for q in out:
         q.pop("way", None)
@@ -447,6 +457,8 @@ def lay(w) -> list[dict]:
     w.ground[0] = to.astype(w.ground[0].dtype)
     more = w.ground[0] - was
     _walls(w, was, more)
+    up, on = w.data.get("ramps") or (0, False)
+    w.data["ramps"] = (up + np.maximum(more, 0)).astype(np.float32), on | level & (more > .02)
     if (face := (w.data.get("cliff") or {}).get(0)) is not None:  # nor is there a rock face any more where the survey had a drop: the ground is drawn back behind one
         w.data["cliff"][0] = face & ~here
         steep = w.data["cliff_steep"]

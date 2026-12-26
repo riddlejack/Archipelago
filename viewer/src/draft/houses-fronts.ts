@@ -1,7 +1,7 @@
 // WHAT STANDS BEFORE A HOUSE'S WALL AND MAKES IT ONE OF ITS COUNTRY: the timbers of a half-timbered front, the porch of an American or an
 // Australian one, the small roof over a Japanese ground floor, the stepped and curved gables of the Low Countries and the Hanse. As
 // photocopy/carpentry.py and photocopy/gevels.py build them for full worlds; what each kind of house has is told here by its family.
-import { BLANK, IRON, TIMBER, TRIM, WALL, type Mesh, type Pt } from './houses-mesh';
+import { BLANK, GILT, IRON, TIMBER, TRIM, WALL, type Mesh, type Pt } from './houses-mesh';
 import { roll, type Edge, type Grid } from './houses-raise';
 
 type V3 = [number, number, number];
@@ -167,16 +167,50 @@ type Ends = 'step' | 'neck' | 'bell' | 'spout';
 const HABITS: Record<string, [number, [Ends, number][]]> = {
   'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
   'flemish house': [0.85, [['step', 5], ['spout', 2], ['bell', 1.5], ['neck', 0.5]]],
+  'guild house': [1, [['neck', 6], ['bell', 3]]],
   'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
   'town of the middle': [0.3, [['bell', 3], ['spout', 2], ['step', 2]]],
 };
+/** The orders on a guild's front: a pilaster between every two windows, floor by floor, each floor with its own beam and cornice, capitals gilded on some, and a gilded
+ *  vase on the gable's tip. `top`: where the wall ends under the gable; `tip`: the middle and the height of the gable, where it has one. */
+export function orders(M: Mesh, e: Edge, g: Grid, n: number, wide: number, top: number, tip: readonly [number, number] | null, seed: number): void {
+  const nx = -e.dz, nz = e.dx, m = Math.max(n, 1), bw = e.L / m, half = Math.min(0.19, (bw - wide) / 2 - 0.06), rich = roll(seed, 151) < 0.55, a: Pt = [e.x, e.z], b: Pt = [e.x + e.dx * e.L, e.z + e.dz * e.L];
+  if (half < 0.07) return;
+  const block = (u: number, w: number, out: number, y0: number, y1: number, kind = TRIM): void => { const c = Math.min(e.L - w, Math.max(w, u)); M.box(e.x + e.dx * c + (nx * out) / 2, e.z + e.dz * c + (nz * out) / 2, e.dx, e.dz, w, out / 2, y0, y1, kind); };
+  for (let k = 0; k < g.floors; k++) {
+    const y0 = g.first + k * g.storey, y1 = Math.min(y0 + g.storey, top);
+    if (y1 - y0 < 2) break;
+    M.ledge(a, b, y0 - 0.34, y0 - 0.1, 0.1); M.ledge(a, b, y0 - 0.1, y0 + 0.03, 0.24);
+    for (let i = 0; i <= m; i++) {
+      const u = i * bw;
+      block(u, half + 0.05, 0.17, y0 + 0.03, y0 + 0.34);
+      block(u, half, 0.12, y0 + 0.34, y1 - 0.62);
+      block(u, half + 0.03, 0.15, y1 - 0.62, y1 - 0.5, rich ? GILT : TRIM); block(u, half + 0.07, 0.19, y1 - 0.5, y1 - 0.34, rich && k === g.floors - 1 ? GILT : TRIM);
+    }
+  }
+  M.ledge(a, b, top - 0.34, top - 0.1, 0.1); M.ledge(a, b, top - 0.1, top + 0.06, 0.3);
+  if (!tip) return;
+  // (one more row of windows stands in the gable, between pilasters of its own)
+  const high = tip[1] - top, H = Math.min(3.3, high * 0.62), w = Math.min(e.L * 0.44, high > 4.5 ? 3.3 : 1.7), l = Math.max(half, 0.1);
+  if (H > 1.8 && w > 1.1) {
+    const u0 = tip[0] - w / 2, y0 = top + 0.07, o = 0.05, [x, z] = [a[0] + e.dx * u0 + nx * o, a[1] + e.dz * u0 + nz * o];
+    M.upright(x, z, x + e.dx * w, z + e.dz * w, y0, y0 + H, y0 + H, WALL, M.row(w, { ground: y0, first: y0, storey: H, floors: 1 }, w > 2.6 ? 2 : 1, 0, -1, 0, 0, 0, x, z, e.dx, e.dz));
+    for (const u of [u0 - l * 0.4, u0 + w + l * 0.4]) { block(u, l, 0.17, y0, y0 + H - 0.24); block(u, l + 0.05, 0.22, y0 + H - 0.24, y0 + H - 0.04, rich ? GILT : TRIM); }
+    M.ledge([a[0] + e.dx * (u0 - 0.3), a[1] + e.dz * (u0 - 0.3)], [a[0] + e.dx * (u0 + w + 0.3), a[1] + e.dz * (u0 + w + 0.3)], y0 + H - 0.04, y0 + H + 0.14, 0.3);
+  }
+  const foot = tip[1], cx = e.x + e.dx * tip[0] - nx * 0.12, cz = e.z + e.dz * tip[0] - nz * 0.12, vase: Pt[] = [[0.13, 0], [0.13, 0.14], [0.05, 0.2], [0.2, 0.5], [0.22, 0.66], [0.1, 0.78], [0.13, 0.86], [0.02, 1.12]], sides = 8;
+  for (let j = 0; j + 1 < vase.length; j++) for (let s = 0; s < sides; s++) {
+    const [r0, h0] = vase[j], [r1, h1] = vase[j + 1], t0 = (s * 2 * Math.PI) / sides, t1 = t0 + (2 * Math.PI) / sides, t = (t0 + t1) / 2, l = Math.hypot(h1 - h0, r1 - r0) || 1, up = (r0 - r1) / l, flat_ = (h1 - h0) / l, p = (r: number, q: number, h: number): V3 => [cx + Math.cos(q) * r, foot + h, cz + Math.sin(q) * r];
+    face(M, [p(r0, t0, h0), p(r0, t1, h0), p(r1, t1, h1), p(r1, t0, h1)], [Math.cos(t) * flat_, up, Math.sin(t) * flat_], rich ? GILT : TRIM);
+  }
+}
 /** What the gable of this front ends in, or nothing. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */
 export function gable(family: string, L: number, peak: readonly [number, number], eave: number, ground: number, seed: number): Ends | null {
   const habit = HABITS[family];
   if (!habit || L < 3.2 || L > 12 || peak[1] - ground > 27 || Math.abs(peak[0] / L - 0.5) > 0.2 || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
   let u = roll(seed, 67) * habit[1].reduce((s, q) => s + q[1], 0);
   const kind = habit[1].find((q) => (u -= q[1]) < 0)?.[0] ?? 'step';
-  return kind === 'neck' && L > 8.5 ? 'step' : kind;
+  return kind === 'neck' && L > 8.5 ? (family === 'guild house' ? 'bell' : 'step') : kind;
 }
 /** One half of its outline, metres from the house's edge and height, from the edge to the middle. H: half its width; e, r: eave and ridge. */
 function side(kind: Ends, H: number, e: number, r: number): Pt[] {

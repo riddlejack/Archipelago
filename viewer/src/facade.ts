@@ -293,7 +293,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
       const wet0 = texture(noiseTexture(), vec2(u.div(15.7).add(seed.mul(5)), p.y.div(12.3))).toVar(), streak = mix(float(0.5), texture(noiseTexture(), vec2(u.add(wet0.g.sub(0.5).mul(1.1)).div(6.1).add(seed), p.y.div(34))).b, smoothstep(0.44, 0.74, wet0.r).mul(0.9).add(0.14)).toVar();
       // (most plaster is one even color: painted every ten or twenty years, it is dirty under its sills, its gutter and at its foot and nowhere else. One house in six has not been
       // done for a generation, nearly half of them where it rains on lime all winter. With clouds on every wall Clifden was a gray town)
-      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)))).mul(step(0.5, abs(kind.sub(3)))).toVar();
+      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)), float(0.95), smoothstep(0.58, 0.70, dot(f0.xyz, vec3(0.30, 0.59, 0.11)))) /* (white is lime, laid on anew each spring: a gray one in Cusco's plaza was a shed of concrete) */)).mul(step(0.5, abs(kind.sub(3)))).toVar();
       // (the bare wall a tall house turns to the lower one beside it is seldom painted with the front: the coat it got when it was built, gray and in patches. Clean and white it looked like paper. Brussels)
       const turned = step(abs(kind.sub(3)), 0.5).mul(step(abs(f0.w.sub(18)), 0.5)).mul(smoothstep(8, 9, f8.y.sub(f8.x))).mul(step(h1(seed.add(41)), 0.8)).toVar();
       col.assign(mix(col, mix(col, vec3(1.07, 1, 0.87).mul(dot(col, vec3(0.30, 0.59, 0.11))), 0.5).mul(texture(noiseTexture(), vec2(u.div(17).add(seed.mul(3)), p.y.div(11))).b.mul(0.20).add(0.58)), turned));
@@ -696,6 +696,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
             const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
             bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.085), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
+            // two or three lights side by side under one round arch, thin shafts between them and stone over their heads: a palace of the Middle Ages in Tuscany
+            const lancets = step(rowsN, 1.5).mul(step(1.5, cols)).mul(step(1.5, arch)).mul(oneMinus(curtain)).toVar(), light6 = ww.div(cols).mul(0.5).toVar(), at6 = fract(gx).mul(2).sub(1).toVar();
+            bar.assign(max(bar, lancets.mul(max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), 0.075, du), smoothstep(dv.negate(), dv, qy.sub(v1.sub(ww.mul(0.5))).sub(light6.mul(1.15).mul(sqrt(max(oneMinus(at6.mul(at6)), 0))).sub(0.1)))))));
             const rim = oneMinus(cover(qx, x0.add(0.06), x1.sub(0.06), du).mul(cover(qy, v0.add(0.07), v1.sub(0.06).sub(crown(qx)), dv)));
             frame.assign(max(bar, rim).mul(mix(float(1), float(0.0), curtain)).mul(oneMinus(blank1)));
             glass.assign(pane.mul(oneMinus(frame)).mul(oneMinus(blank1)));

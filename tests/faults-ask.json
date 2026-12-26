@@ -1,16 +1,5 @@
 [
  {
-  "name": "front-chicago-river",
-  "lat": 41.8885,
-  "lon": -87.6249,
-  "more": [
-   "--title=Chicago River at Michigan Avenue",
-   "--when=2025-09-10T14:30",
-   "--bearing=24",
-   "--stand=41.888203,-87.625869"
-  ]
- },
- {
   "name": "notre-dame-seen",
   "lat": 48.853,
   "lon": 2.3499
@@ -117,6 +106,17 @@
    "--when=2025-06-08T07:30",
    "--bearing=253.6",
    "--stand=51.50591,-0.07313"
+  ]
+ },
+ {
+  "name": "front-chicago-river",
+  "lat": 41.8885,
+  "lon": -87.6249,
+  "more": [
+   "--title=Chicago River at Michigan Avenue",
+   "--when=2025-09-10T14:30",
+   "--bearing=24",
+   "--stand=41.888203,-87.625869"
   ]
  }
 ]

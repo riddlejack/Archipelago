@@ -137,14 +137,27 @@ const WARES = {
   }, 20, 110, 0.5, 0.9, 35),
   /** suitcases that stand on their wheels */
   luggage: () => gear((k, near) => { [[-0.48, 0.44, 0.68], [-0.08, 0.37, 0.56], [0.24, 0.31, 0.46], [0.52, 0.2, 0.34]].forEach(([x, w, h], i) => { const hue = [0x23262d, 0x7b2f2c, 0x2e4a5f, 0xa8936a][i], z = 0.36 + 0.05 * (i % 2); k.own(hue, 0.5).soft(w, h, w * 0.55, x, h / 2 + 0.05, z, 0.035).own(0x18191b, 0.6); for (const e of [-1, 1]) k.box(0.04, 0.05, w * 0.45, x + e * w * 0.38, 0.026, z); if (near) { for (let q = 0; q < 5; q++) k.own(hue, 0.45).soft(0.018, h * 0.86, 0.012, x + (q - 2) * w * 0.17, h / 2 + 0.05, z + w * 0.275, 0.005); } k.own(STEEL, 0.35, 0.8).bar([[x - w * 0.22, h + 0.04, z - w * 0.2], [x - w * 0.22, h + 0.3, z - w * 0.2], [x + w * 0.22, h + 0.3, z - w * 0.2], [x + w * 0.22, h + 0.04, z - w * 0.2]], 0.009, 0.009, near ? 6 : 3); }); }, 18, 100, 0.5, 0.85, 35),
-  /** flowers in pails on two steps */
+  /** flowers in pails on two steps, the back one a rack of slats */
   flowers: () => gear((k, near) => {
-    k.own(WOOD, 0.85).soft(1.3, 0.3, 0.3, 0, 0.15, 0.25, 0.01);
+    k.own(WOOD, 0.85).made('boardX');
+    if (near) {
+      for (let i = 0; i < 3; i++) k.soft(1.3, 0.016, 0.082, 0, 0.292, 0.15 + i * 0.1, 0.004).soft(1.3, 0.07, 0.014, 0, 0.06 + i * 0.095, 0.405, 0.004);
+      for (const x of [-0.62, 0, 0.62]) for (const z of [0.11, 0.385]) k.soft(0.035, 0.285, 0.025, x, 0.1425, z, 0.003);
+    } else k.box(1.3, 0.3, 0.3, 0, 0.15, 0.25);
     for (let i = 0; i < 8; i++) {
-      const back = i % 2 === 0, x = -0.52 + Math.floor(i / 2) * 0.345 + (back ? 0 : 0.06), z = back ? 0.25 : 0.58, y = back ? 0.3 : 0, hue = PETALS[(i * 3) % 7], n = near ? 15 : 4;
+      const back = i % 2 === 0, x = -0.52 + Math.floor(i / 2) * 0.345 + (back ? 0 : 0.06), z = back ? 0.25 : 0.58, y = back ? 0.3 : 0, kind = (i * 3) % 7, hue = PETALS[kind], n = near ? 26 : 5, tall = 0.4 + 0.1 * rnd(i, 3);
       tub(k.own([0x5a5f62, 0x2f4a3a, 0x1e2022][i % 3], 0.5, 0.2), near, x, y, z, 0.1, 0.24);
-      leaves(k, near, x, y + 0.2, z, 0.26, 0.13, [0x3f6b2a, 0x55803a, 0x2f5524], i);
-      for (let q = 0; q < n; q++) { const a = q * 2.4, r = 0.12 * Math.sqrt((q + 0.5) / n); k.own(q % 5 ? hue : PETALS[(i + q) % 7], 0.8).ball(near ? 0.034 : 0.07, near ? 0.026 : 0.05, near ? 0.034 : 0.07, x + Math.cos(a) * r, y + 0.44 + 0.05 * rnd(q, i), z + Math.sin(a) * r, near ? 7 : 5); }
+      leaves(k, near, x, y + 0.2, z, tall - 0.14, 0.11, [0x3f6b2a, 0x55803a, 0x2f5524], i);
+      for (let q = 0; q < n; q++) {
+        const a = q * 2.4, r = 0.125 * Math.sqrt((q + 0.5) / n), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, Y = y + tall + 0.045 * (1 - (r / 0.125) ** 2) + 0.035 * rnd(q, i);
+        if (!near) { k.own(hue, 0.85).ball(0.055, 0.03, 0.055, X, Y, Z, 5); continue; }
+        // (each a cup of petals no broader than two fingers, some shut and some wide open, with a stalk under it)
+        const open = 0.35 + 0.65 * rnd(q, i + 9), R = 0.013 + 0.007 * open, m = kind % 2 ? 6 : 5, shade = 0.8 + 0.3 * rnd(q + 7, i), tone = [16, 8, 0].reduce((c, b) => c | (Math.min(255, Math.round(((hue >> b) & 255) * shade)) << b), 0);
+        k.own(0x4f7a34, 0.8).skin(1, 1, (u, v) => [X + (u - 0.5) * 0.005, Y - 0.13 + v * 0.13, Z]);
+        k.own(tone, 0.85);
+        for (let e = 0; e < m; e++) { const b = (e / m) * TAU + q, c = Math.cos(b), t = Math.sin(b); k.skin(2, 2, (u, v) => { const w = R * 1.25 * Math.sin(Math.PI * (0.16 + 0.74 * v)) * (u - 0.5), out = R * (0.15 + v * (0.35 + 0.9 * open)); return [X + c * out - t * w, Y + R * 1.5 * v * (1.15 - open * 0.75 * v), Z + t * out + c * w]; }); }
+        k.own(kind % 2 ? 0xd9a52a : tone, 0.9).ball(0.0055, 0.006, 0.0055, X, Y + 0.006, Z, 5);
+      }
     }
   }, 22, 130, 0.45, 0.9, 40),
   /** pails, basins, brooms and stools of coloured plastic */
