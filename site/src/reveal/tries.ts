@@ -85,7 +85,8 @@ function shown(known: Known, all: { part: number; x: number; z: number; roof: nu
 const CLEARLY = 0.3;
 /** Every place in turn, the likeliest first, until one fits for certain; else the likeliest, unless another fits clearly better. `on` is told which one is being looked at. */
 export async function tries(picture: HTMLImageElement, all: Guessed[], lens: number[] | null, bearing: number | null, eyed: { across: number | null; high: number | null } | undefined, signal: AbortSignal, /** whether more than the lines says so */ vouched: (f: Fit) => boolean, on: (g: Group, i: number, of: number) => void, /** the copy that is begun there, if one is */ copy: (g: Group, i: number) => Begun | null): Promise<Fit | null> {
-  const places = groups(all);
+  // (somebody who read the spot off a map knows it is there: the other towns named before that are not worth the seconds)
+  const places = groups(all[0]?.from === 'map' ? all.filter((g) => g.from === 'map') : all);
   let best: Fit | null = null, bar = 0, held: Fit | null = null;
   const { width: w, height: h } = picture, wide = eyed?.across && !lens ? (w > h ? (2 * Math.atan((Math.tan((eyed.across * Math.PI) / 360) * h) / w) * 180) / Math.PI : eyed.across) : null;
   for (const [i, g] of places.entries()) {
