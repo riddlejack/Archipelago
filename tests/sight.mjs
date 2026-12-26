@@ -29,6 +29,11 @@ const c = cameraOf(mine, W, H, told, M);
 check(c && Math.hypot(...c.at.map((v, i) => v - at[i])) < 0.4, `the camera, ${c && Math.hypot(...c.at.map((v, i) => v - at[i])).toFixed(2)} m off, though a third of the points are told wrong`);
 check(c && Math.abs(c.focal / focal - 1) < 0.02 && c.loose < 0.5, `its lens, ${c?.focal.toFixed(0)} for 700, and that it is sure of itself (${c?.loose.toFixed(2)} m)`);
 check(!cameraOf({ ...mine, looks: looks(200) }, W, H, told, M), 'nothing for a photo of something else');
+check(c && c.rival < 0.3, 'that no other camera would do');
+{ // the same front on the far side of the building
+  const back = told.map((t) => ({ ...t, world: t.world.map((v, i) => [28 - v, 20 - v, v][i % 3]) })), d = cameraOf(mine, W, H, [...told, ...back], M);
+  check(d && d.rival > 0.8, `that a building with two like sides leaves two cameras (${d?.rival.toFixed(2)})`);
+}
 
 { // the files
   const known = { print: 4, points: 2, looks: 4, reach: 2.5, photos: 3, sights: [[5, 1, 2, 1], [9, 3, 4, 2]] }, prints = Int8Array.of(127, 0, 0, 0, 0, 127, 0, 0, 0, 90, 90, 0).buffer;

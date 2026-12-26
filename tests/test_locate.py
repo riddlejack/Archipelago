@@ -191,3 +191,13 @@ def test_a_sight_moves_onto_the_house_maps_as_a_whole():
     q = shifted(dict(x=100, y=1, z=-50, turn=90, scale=2), p)  # z runs south there, and a turn is clockwise
     assert np.allclose(q["at"], [100, 30, 5]) and np.allclose(q["look"], [1, 0, 0])
     assert np.allclose(q["world"][0] - q["at"], 10 * q["look"])
+
+
+def test_a_photo_solved_from_the_wrong_side_is_left_out():
+    from locate.sights import astray
+    p = dict(at=(0, -100, 2), world=np.tile([[0.0, 0, 5]], (30, 1)))
+    north = lambda m: (50 + m / 111195, 8.0)  # noqa: E731
+    assert astray(p | dict(gps=north(120)), [50, 8])
+    assert not astray(p | dict(gps=north(-60)), [50, 8])  # the same side
+    assert not astray(p | dict(gps=north(10)), [50, 8])  # the sight itself, as many give it
+    assert not astray(p | dict(gps=None), [50, 8])
