@@ -1,16 +1,5 @@
 [
  {
-  "name": "front-chicago-river",
-  "lat": 41.8885,
-  "lon": -87.6249,
-  "more": [
-   "--title=Chicago River at Michigan Avenue",
-   "--when=2025-09-10T14:30",
-   "--bearing=24",
-   "--stand=41.888203,-87.625869"
-  ]
- },
- {
   "name": "notre-dame-seen",
   "lat": 48.853,
   "lon": 2.3499
@@ -74,5 +63,60 @@
   "name": "ghent-seen",
   "lat": 51.0539,
   "lon": 3.7235
+ },
+ {
+  "name": "front-colosseum",
+  "lat": 41.890206,
+  "lon": 12.492318,
+  "more": [
+   "--title=Colosseum",
+   "--when=2026-05-02T17:00",
+   "--bearing=141.5",
+   "--stand=41.891262,12.491085"
+  ]
+ },
+ {
+  "name": "front-reine",
+  "lat": 67.9324,
+  "lon": 13.088,
+  "more": [
+   "--title=Reine, Lofoten",
+   "--when=2025-06-12T17:00",
+   "--bearing=321",
+   "--stand=67.933252,13.086212"
+  ]
+ },
+ {
+  "name": "front-taj-mahal",
+  "lat": 27.17345,
+  "lon": 78.042193,
+  "more": [
+   "--title=Taj Mahal",
+   "--when=2026-02-18T09:00",
+   "--bearing=0",
+   "--stand=27.173374,78.042193"
+  ]
+ },
+ {
+  "name": "front-tower-bridge",
+  "lat": 51.5044,
+  "lon": -0.0785,
+  "more": [
+   "--title=Tower Bridge",
+   "--when=2025-06-08T07:30",
+   "--bearing=253.6",
+   "--stand=51.50591,-0.07313"
+  ]
+ },
+ {
+  "name": "front-chicago-river",
+  "lat": 41.8885,
+  "lon": -87.6249,
+  "more": [
+   "--title=Chicago River at Michigan Avenue",
+   "--when=2025-09-10T14:30",
+   "--bearing=24",
+   "--stand=41.888203,-87.625869"
+  ]
  }
 ]

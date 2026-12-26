@@ -445,3 +445,13 @@ def test_a_bridge_from_before_there_was_iron_is_of_stone_though_only_feet_cross_
         assert bridges._kind(b, "italy", {})[0] == "arch", year
     b.tags["start_date"] = "1890"
     assert bridges._kind(b, "italy", {})[0] == "ribs"
+
+
+@pytest.mark.parametrize("kind", ["residential", "footway"])
+def test_a_bridge_ends_on_the_street_it_comes_to_and_not_up_the_rock_behind(kind):
+    """The end of a deck looks for a bank a little way on. Across the street beyond the river stood a rock, and the deck went on over the street and up its face (Setenil, 17 metres in 28)."""
+    w = valley([road([(-60, 0), (-14, 0)], kind), road([(-14, 0), (14, 0)], kind, road_flags=BRIDGE), road([(14, 0), (17, 0)], kind), road([(17, -80), (17, 80)])], deep=5.0, half=12.0)
+    x, _ = w.grids[0].centres()
+    w.ground[0] = np.where(np.broadcast_to(x, w.ground[0].shape) > 21, 15, w.ground[0]).astype(np.float32)
+    b, = laid(w)
+    assert abs(b.y[0]) < .4 and abs(b.y[-1]) < .4 and b.c[:, 0].max() < 18

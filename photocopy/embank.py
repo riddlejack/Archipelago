@@ -501,6 +501,11 @@ def _deepen(w, g, k: dict, deep: np.ndarray, foot: np.ndarray, land: np.ndarray,
     under = (line[i, j] == 2) & ~land
     wet = w.data["wet"][0]
     slot = foot & under & ~wet  # between the wall and where the map has the river begin
+    lab, n = ndimage.label(~(wet | slot), np.ones((3, 3)))
+    if n:  # and what that leaves of the old bank, a heap of a few steps with water all round it
+        ids = np.arange(1, n + 1)
+        size, off, high = (np.asarray(f(q, lab, ids)) for f, q in ((ndimage.sum_labels, np.ones_like(far)), (ndimage.maximum, far), (ndimage.maximum, w.ground[0] - level)))
+        slot |= np.isin(lab, ids[(size * g.cell**2 < 40) & (off < 10) & (high < 1.6)]) & under
     w.data["wet"][0] = wet = wet | slot
     water.flooded(w, slot)
     if slot.any():
@@ -852,7 +857,10 @@ def lay(w) -> None:
         t = np.clip((near - 5) / 10, 0, 1)
         G = np.where(nb & (near > 0) & ~wet, top * (1 - t) + np.maximum(G, top * (1 - t) + G * t) * t, G).astype(np.float32)
         base = np.where(wet, level, G)
+    if fine and wet.any():
+        lines = _rejoined(lines, wet, g)
     k = w.data["ledges"] = _sides(lines, base, G, wet, level, g, _hard(w, g, G.shape) if fine else None)
+    _afloat(k, g.sample(level, *k["p"].T))
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(lies, *(k["p"] + k["up"] * 1.2).T)), k["top"])
@@ -918,7 +926,9 @@ def lay(w) -> None:
         quay = np.zeros((g.n, g.n), bool)
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*k["p"][k["under"] & k["good"]].T))
         quay[r, c] = True
-        touched |= (ndimage.distance_transform_edt(~quay) * g.cell < 14) & ~wet & (ndimage.distance_transform_edt(~wet) * g.cell < 16) if quay.any() else False
+        if quay.any():
+            by = (ndimage.distance_transform_edt(~quay) * g.cell < 14) & ~wet & (ndimage.distance_transform_edt(~wet) * g.cell < 16)
+            touched |= ndimage.binary_propagation(by & ndimage.binary_dilation(quay, iterations=3), mask=by)  # (on this side of the water: the grassy bank across a brook became a pavement that hung into it)
     if (port := w.data.get("port")) is not None and port.any():  # what lies behind a harbour's quays is a floor to work on
         touched |= (ndimage.distance_transform_edt(~port) * g.cell < 20) & ~w.data["wet"][0]
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: touched | (w.data.get("made_ground") or {}).get(0, False)}
@@ -970,6 +980,59 @@ def _closed(k: dict, most: float = 9.0) -> None:
             for name in ("top", "foot"):
                 k[name][q] = np.interp(q, (i0, i1), (k[name][i0], k[name][i1]))
             k["good"][q] = k["under"][q] = True
+
+
+def _rejoined(lines: list, wet: np.ndarray, g, most: float = 7.0) -> list:
+    """Two walls along one water that end a few steps short of each other, each on the other's way, are one: there a stair, a tree or a drain had the survey see a slope, and one looked
+    through the gap at bare earth behind both (Setenil). They all have their high ground on the same hand, so the end of one goes on at the start of another."""
+    lines = [np.asarray(q, float)[:, :2] for q in lines]
+    near = ndimage.distance_transform_edt(~wet).astype(np.float32) * g.cell
+
+    def way(q, last):  # which way it goes at its end, over the last three metres
+        ln = shapely.LineString(q)
+        a, b = (ln.length - min(3, ln.length), ln.length) if last else (0, min(3, ln.length))
+        t = np.subtract(*shapely.get_coordinates(ln.interpolate([b, a])))
+        return t / max(np.hypot(*t), 1e-6)
+    pairs = []
+    for i, a in enumerate(lines):
+        for j, b in enumerate(lines):
+            if i == j or not .05 < (d := np.hypot(*(b[0] - a[-1]))) < most:
+                continue
+            on = (b[0] - a[-1]) / d
+            if min(way(a, True) @ on, way(b, False) @ on) > (.8 if d > 1.5 else .5) and g.sample(near, *np.linspace(a[-1], b[0], 5).T).max() < 4:
+                pairs.append((d, i, j))
+    after, before = {}, {}
+    for _, i, j in sorted(pairs):
+        if i in after or j in before:
+            continue
+        head = i
+        while head in before and head != j:
+            head = before[head]
+        if head != j:  # (no ring of them)
+            after[i], before[j] = j, i
+    out = []
+    for i in range(len(lines)):
+        if i in before:
+            continue
+        run = [lines[i]]
+        while i in after:
+            i = after[i]
+            run.append(lines[i])
+        out.append(np.concatenate(run))
+    return out
+
+
+def _afloat(k: dict, level: np.ndarray, most: float = 9.0) -> None:
+    """Where a wall stands in the water on either side of a few metres that seem dry, it stands in it there too: what lies before it is a heap of the old bank, and it stuck out of the
+    river as a hump of gravel."""
+    for a, b in zip(k["at"], k["at"][1:]):
+        lab, n = ndimage.label(~k["under"][a:b])
+        for i in range(1, n + 1):
+            q = np.flatnonzero(lab == i) + a
+            if q[0] == a or q[-1] == b - 1 or np.linalg.norm(np.diff(k["p"][q[0] - 1:q[-1] + 2], axis=0), axis=1).sum() > most or (k["foot"][q] > level[q] + 1).any():
+                continue
+            k["foot"][q] = np.minimum(k["foot"][q], np.interp(q, (q[0] - 1, q[-1] + 1), k["foot"][[q[0] - 1, q[-1] + 1]]))
+            k["under"][q] = True
 
 
 def _met(runs: list, most: float = 3.0) -> None:
@@ -1615,7 +1678,7 @@ def stone(where: str, plain, p: dict | None = None):
         "germany": (("#9a9184", "#a3988a", "#8d8477"), fa.ASHLAR, ("#b1aaa0",)), "alps": (("#918b80", "#9d978c"), fa.ASHLAR, ("#aaa59b",)), "east_europe": (("#978e80", "#a1998b"), fa.ASHLAR, ("#b1aa9e",)), "balkans": (("#b3a88f", "#a79c85"), fa.ASHLAR, ("#c2b9a5",)),
         "greece": (("#b9ae98", "#ada38f"), fa.ASHLAR, ("#cbc3b2",)), "levant": (("#c2ae88", "#b7a480"), fa.ASHLAR, ("#cdbd9c",)), "caucasus": (("#94897a", "#8a8073"), fa.ASHLAR, ("#aca497",)),
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))
-    trim = tuple(_worn(t, walls[0]) for t in trim)
+    trim = tuple(_worn(t, t if skin == fa.BRICK else walls[0]) for t in trim)  # (on brick lies bluestone: half of the bricks' red in it, the quays of Bruges and Ghent were edged in pink)
     if p and (p.get("under") or skin == fa.ASHLAR):  # by a river it is of big blocks, black with crust and green where the water stands (viewer/src/facade.ts reads that off `stain` and `reveal`)
         return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#656259",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
     return replace(plain, walls=walls, skin=skin, trim=trim, roof=("#7d7a73", "#86827a"))

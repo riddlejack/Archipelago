@@ -182,7 +182,7 @@ export function plateSheet(style: PlateStyle, cc = '', tags = 0): THREE.DataText
 const font = (s: PlateStyle, f: Face): string => `bold ${f.h / f.w > 0.4 && (s.head || s.foot) ? (s.foot ? 68 : 78) : 100}px "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
 
 /** The picture behind a number, as much of it as one sees from the next car. */
-function scene(g: OffscreenCanvasRenderingContext2D, x: number, y: number, art: string): void {
+export function scene(g: OffscreenCanvasRenderingContext2D, x: number, y: number, art: string): void {
   const peaks = [30, 38, 22, 34, 14, 30, 24, 40, 20, 36, 28, 42, 32], line = (to: number, k: number, at: number): void => {
     g.beginPath(); g.moveTo(x, y + to);
     peaks.forEach((h, i) => g.lineTo(x + (i * 256) / (peaks.length - 1), y + at + h * k));

@@ -174,6 +174,7 @@ export class Plants {
   /** where on the shelf each library shrub's pictures are, by file */
   private readonly cells = new Map<string, number[]>();
   private doc: PlantsDoc | null = null;
+  private vines: (NonNullable<PlantsDoc['vines']> & { box: number[][] }) | null = null;
   private src!: Source;
   private sky!: Sky;
   private terrain!: Terrain;
@@ -251,12 +252,13 @@ export class Plants {
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
     await inSpells(p.raise(d));
+    if (d.vines) p.vines = { ...d.vines, box: d.vines.parcels.map(({ p: [r] }) => [0, 1].flatMap((a) => { const v = r.filter((_, i) => i % 2 === a); return [Math.min(...v), Math.max(...v)]; })) };
     if (d.garden && garden) {
       const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
-      const vine = d.garden.kinds.findIndex((k) => k.form === 'vine' || k.form === 'stock'), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
+      const room = d.garden.kinds.map((k) => (k.form === 'vine' || k.form === 'stock' ? 4.5 : k.form === 'trellis' ? 7 : 0)), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
       for (let q = 0; q < p.planted.length; q += 8) {
-        if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 4.5)) continue; // (one stands between the rows to look, and not up to the chin in leaves)
+        if (room[p.planted[q]] && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < room[p.planted[q]])) continue; // (one stands between the rows to look, and not up to the chin in leaves)
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
@@ -303,7 +305,7 @@ export class Plants {
     this.bedKinds = [];
     for (const [i, b] of (d.garden?.kinds ?? []).entries()) {
       const gone = (b as { gone?: boolean }).gone;
-      if (!gone) yield* this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box, face: b.face && { across: b.face.across, cells: this.cells.get(b.face.file)! } }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, b.brush && b.form !== 'twigs' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined, true);
+      if (!gone) yield* this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.reach ?? (b.box ? 420 : b.h[1] > 0.6 ? 260 : 170), box: b.box, face: b.face && { across: b.face.across, cells: this.cells.get(b.face.file)! } }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, b.brush && b.form !== 'twigs' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined, true);
       this.bedKinds.push(gone ? -1 : this.kinds.length - 1);
     }
   }
@@ -423,6 +425,37 @@ export class Plants {
       if (v < 255) most = Math.min(most, v / 20);
     }
     return most;
+  }
+  /** The vines of the map's vineyards in one sown square, as rows of `planted`: along the rows of their parcel, one or two in thirty died. */
+  private vineyard(x0: number, z0: number): number[][] {
+    const { kind, apart, along, edge, parcels, box } = this.vines!, g = this.ground, out: number[][] = [];
+    parcels.forEach(({ p, way: [a, b], tone }, n) => {
+      const [w, e, s, t] = box[n];
+      if (x0 > e || x0 + PLOT < w || z0 > t || z0 + PLOT < s) return;
+      // (the square's middle in rows and steps along them, and as far round it as its corners are)
+      const u0 = (x0 + PLOT / 2) * a + (z0 + PLOT / 2) * b, v0 = (z0 + PLOT / 2) * a - (x0 + PLOT / 2) * b, far = PLOT * 0.71;
+      const stands = (x: number, z: number): boolean => {
+        let within = false, near = 1e9;
+        for (const q of p) for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) {
+          const px = q[j], pz = q[j + 1], dx = q[i] - px, dz = q[i + 1] - pz;
+          if (pz > z !== q[i + 1] > z && x < px + (dx * (z - pz)) / dz) within = !within;
+          const k = Math.min(1, Math.max(0, ((x - px) * dx + (z - pz) * dz) / (dx * dx + dz * dz || 1)));
+          near = Math.min(near, Math.hypot(px + dx * k - x, pz + dz * k - z));
+        }
+        if (!within || near < edge || ![SOIL, GRASS, SCRUB].includes(g.classAt(x, z)) || g.built(x, z) || g.nearWater(x, z) < 0.5 || Math.hypot(g.height(x + 1, z) - g.height(x - 1, z), g.height(x, z + 1) - g.height(x, z - 1)) > 2.2 /* (a terrace's wall) */) return false;
+        // (there is a clearing before whoever stands there to look)
+        return !this.stands.some(([sx, sz, , yaw]) => { const f = Math.hypot(x - sx, z - sz), y = ((yaw ?? 0) * Math.PI) / 180; return f < 4.5 || (f < 12 && (x - sx) * Math.sin(y) - (z - sz) * Math.cos(y) > 0.75 * f); });
+      };
+      const here = (x: number, z: number): boolean => x >= x0 && x < x0 + PLOT && z >= z0 && z < z0 + PLOT, [low, high] = this.kinds[this.bedKinds[kind]].h;
+      const whole = this.kinds[this.bedKinds[kind]].form === 'trellis' ? along * 0.47 : 0;
+      for (let v = Math.ceil((v0 - far) / apart); v * apart < v0 + far; v++) for (let u = Math.ceil((u0 - far) / along); u * along < u0 + far; u++) {
+        const r = mulberry(Math.imul(u, 73856093) ^ Math.imul(v, 19349663) ^ Math.imul(n + 1, 83492791)), loose = whole ? 0 : 1; // (a row in one piece stands end to end with the next)
+        const c = u * along + (r() - 0.5) * 0.16 * loose, e = v * apart + (r() - 0.5) * 0.08 * loose, x = c * a - e * b, z = c * b + e * a;
+        if (!here(x, z) || r() < 0.045 * loose || !stands(x, z) || (whole && !(stands(x - a * whole, z - b * whole) && stands(x + a * whole, z + b * whole)))) continue;
+        out.push([kind, x, z, low + (high - low) * r(), Math.atan2(b, a) + (r() < 0.5 ? Math.PI : 0), 0.96 + 0.08 * r(), (0.5 + 0.5 * tone) * (0.93 + 0.14 * r()), -1e9]);
+      }
+    });
+    return out;
   }
 
   /** Sow one square of ground: a list for each kind, the same whenever it is asked for. `wide`: only those that are seen from beyond the reach of the others. */
@@ -546,14 +579,16 @@ export class Plants {
       return pick;
     };
     // what people planted stands where they put it
-    for (const q of this.beds.get(named(i, j)) ?? []) {
-      const [n, x, z, h, spin, by, light, soil] = this.planted.subarray(q, q + 8), told = soil > -1e8, k = this.bedKinds[n];
-      if (k < 0) continue; // cut down, or not up yet
+    const plant = ([n, x, z, h, spin, by, light, soil]: ArrayLike<number> & Iterable<number>): void => {
+      const told = soil > -1e8, k = this.bedKinds[n];
+      if (k < 0) return; // cut down, or not up yet
       const ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
       const slope = told ? [0, 0] : [g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5)]; // the soil of a raised bed is raked level
       out[k].push(x, (told ? soil : g.height(x, z)) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], slope[0], slope[1]);
-    }
+    };
+    for (const q of this.beds.get(named(i, j)) ?? []) plant(this.planted.subarray(q, q + 8));
+    if (this.vines) for (const one of this.vineyard(x0, z0)) plant(one);
     // and between it, wherever a bed is dug, lies chipped wood
     const mulch = near ? this.kinds.findIndex((K) => K.form === 'chips') : -1;
     if (mulch >= 0) {

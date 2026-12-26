@@ -66,3 +66,25 @@ def test_a_quay_gives_way_to_the_street_along_it():
     assert 1.8 < out["along"]["wall"] < 2.4 and out["along"]["dry"] and out["along"]["h"] == 3 and out["along"]["beyond"]
     for other in ("away", "down"):  # one that keeps its distance, or ends at the water, moves nothing
         assert out[other]["wall"] == 0 and not out[other]["dry"]
+
+
+TRODDEN = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/kerbs-');
+buildSync({ stdin: { contents: "export { trodden } from './draft/roads-net';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
+const { trodden } = await import(dir + '/b.mjs');
+const way = (cls, stone, long, z) => ({ props: { subtype: 'road', class: cls, road_surface: [{ value: stone, between: null }] }, p: [Float64Array.of(0, z, long, z)] }), of = (...segment) => trodden({ map: { segment } });
+console.log(JSON.stringify([
+  of(way('pedestrian', 'sett', 300, 0), way('pedestrian', 'paving_stones', 60, 9), way('residential', 'paving_stones', 900, 20)), // Troyes: the walked streets have the say
+  of(way('pedestrian', 'paving_stones', 400, 0), way('living_street', 'sett', 200, 9)), // Bordeaux
+  of(way('residential', 'sett', 300, 0), way('pedestrian', 'paving_stones', 90, 0)), // hardly a walked one: all lanes
+  of(way('pedestrian', 'sett', 120, 0), way('residential', 'paved', 900, 0)), // too little told
+]));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_an_old_town_is_laid_with_what_most_of_its_walked_streets_are():
+    out = subprocess.run(["node", "--input-type=module", "-e", TRODDEN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [3, 6, 3, 0]
