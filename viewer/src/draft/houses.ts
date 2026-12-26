@@ -2,6 +2,7 @@
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { belfries } from './belfries';
+import { borne } from './borne';
 import { marbled } from './marble';
 import { LAWNED } from './ground';
 import { era, unlike, type Stuff } from './registers';
@@ -148,7 +149,8 @@ function lots(plot: Plot): Lot[] {
     const away = Math.hypot(ax, az), tol = away < NEAR ? 0.14 : 0.45, rings = [plain(p0, tol)];
     if (rings[0].length < 6) return null;
     let area = turn(rings[0]), cx = 0, cz = 0;
-    if (Math.abs(area) < 5 || (away > NEAR && Math.abs(area) < 24)) return null;
+    // (twice its area. A column is a part of its own: without them what they carry hung in the air at the Parthenon)
+    if (Math.abs(area) < (part && n0(s.props.height) > 2.5 ? 0.6 : 5) || (away > NEAR && Math.abs(area) < 24)) return null;
     // the middle of it, and the way round that the walls want
     const o = rings[0];
     for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) { const c = (o[j] - ax) * (o[i + 1] - az) - (o[i] - ax) * (o[j + 1] - az); cx += (o[j] + o[i] - 2 * ax) * c; cz += (o[j + 1] + o[i + 1] - 2 * az) * c; }
@@ -198,6 +200,7 @@ function lots(plot: Plot): Lot[] {
     }
     out.push(whole);
   }
+  borne(out);
   // the count of a house is two bytes in the files: the nearest have it
   if (out.length > 65000) { out.sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z); out.length = 65000; }
   return out;
