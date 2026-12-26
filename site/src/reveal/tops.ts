@@ -1,7 +1,8 @@
 // HOW HIGH THE HOUSES ARE, read off the photo: most heights on the map are guesses, or floors that somebody counted times three meters. Once the camera is known, the line
 // where a house ends against the sky tells its roof to the width of a pixel, and paper and copy are made that high. Only what is plain is taken: a house whose roof keeps the same
 // height over most of its width, and not a tree, a spire or a crane before it.
-import type { Blocks } from '../../../viewer/src/draft/paper';
+import type { Frame } from '../../../viewer/src/draft/frame';
+import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import type { Top } from '../../../viewer/src/draft/maker';
 import { axes, focal, type Camera } from './view';
 
@@ -96,4 +97,33 @@ export function told(found: Map<number, number>, b: Houses, place: (x: number, z
     for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) area += (ring[j] * ring[k + 1] - ring[k] * ring[j + 1]) / 2;
     return { ...place(ring[0], ring[1]), area: Math.abs(area), high: y - b.foot[i], ...(moved?.has(i) ? { move: moved.get(i)! } : {}) };
   });
+}
+
+/** One house of the paper, moved and with another roof: `i` is its number. */
+export function bend(b: Blocks, i: number, dx: number, dz: number, roof: number): void {
+  const { ring, start, from, index, position } = b, up = roof - b.roof[i];
+  let first = Infinity, last = -1;
+  for (let k = from[i]; k < from[i + 1]; k++) { first = Math.min(first, index[k]); last = Math.max(last, index[k]); }
+  for (let v = first; v <= last; v++) { position[3 * v] += dx; position[3 * v + 2] += dz; if (v & 1) position[3 * v + 1] += up; }
+  for (let k = start[i]; k < start[i + 1]; k++) { ring[2 * k] += dx; ring[2 * k + 1] += dz; }
+  b.roof[i] = roof;
+}
+/** A paper that was made before the photo had been read, with what the photo shows of its houses. */
+export function lifted(p: Paper, all: Top[], frame: Frame): Paper {
+  const again = (b?: Blocks): Blocks | undefined => {
+    if (!b || !all.length) return b;
+    const own: Blocks = { ...b, position: b.position.slice(), ring: b.ring.slice(), roof: b.roof.slice() };
+    for (const t of all) {
+      const [x, z] = frame.plan(t.lat, t.lon);
+      for (let i = 0; i < b.foot.length; i++) {
+        if (Math.abs(b.ring[2 * b.start[i]] - x) > 1 || Math.abs(b.ring[2 * b.start[i] + 1] - z) > 1) continue;
+        const [{ area }] = told(new Map([[i, 0]]), b, () => ({ lat: 0, lon: 0 }));
+        if (Math.abs(area / t.area - 1) > 0.02) continue;
+        bend(own, i, t.move?.[0] ?? 0, t.move?.[1] ?? 0, b.foot[i] + t.high);
+        break;
+      }
+    }
+    return own;
+  };
+  return { ...p, ...(p.houses ? { houses: again(p.houses) } : {}), ...(p.far ? { far: again(p.far) } : {}) };
 }

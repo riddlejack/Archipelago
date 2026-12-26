@@ -4,6 +4,7 @@ import { Frame } from '../../../viewer/src/draft/frame';
 import type { Top } from '../../../viewer/src/draft/maker';
 import type { Paper } from '../../../viewer/src/draft/paper';
 import type { Placed } from '../../../viewer/src/lineup';
+import type { Begun } from '../begun';
 import { draft } from '../draft';
 import { camera, Known, look, reads } from './auto';
 import { spans } from './bridges';
@@ -35,7 +36,7 @@ export function groups(all: Guessed[]): Group[] {
 
 /** The camera that fits at one of them (`eye`: meters over the ground there; `loose`: so far off it may be though it fits), and how surely. */
 export interface Fit extends Guessed { /** nothing fits, but from the very spot that was named the lines lie best like this */ turn?: Placed | null; bearing: number; pitch: number; roll: number; vfov: number; eye: number; loose: number; sure: 'yes' | 'maybe' | 'no'; score: number; /** what share of its lines lies on the photo's */ match: number; /** how much of what fitted well looked the same way */ agree: number; /** how high it shows the houses to be */ tops: Top[]; /** of these, the house it was taken from */ own: Top[]; /** meters: it was told by other photos of a sight and not by our buildings, which are looked at that far round it */ near?: number }
-async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, bearing: number | null, across: number | null, high: number | null, signal: AbortSignal): Promise<Fit | null> {
+async function at(picture: HTMLImageElement, g: Group, copy: Begun | null, lens: number[] | null, bearing: number | null, across: number | null, high: number | null, signal: AbortSignal): Promise<Fit | null> {
   const known = new Known(), enough = new AbortController(), stop = AbortSignal.any([signal, enough.signal]);
   let land: Paper['ground'], houses: Paper['houses'], streets: NonNullable<Paper['marks']>[number] | undefined, span: ((x: number, z: number) => number) | null = null, whole!: () => void;
   const there = new Promise<void>((f) => { whole = f; });
@@ -47,15 +48,18 @@ async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, be
     }
     return 0;
   };
-  const made = draft(g.lat, g.lon, { trial: true, signal: stop, onPaper: (p) => {
+  // (where the whole copy is begun already, it is its paper)
+  const hear = (p: Paper): void => {
     known.add(p);
     land ??= p.ground;
     houses ??= p.houses;
     streets ??= p.marks?.find((m) => m.half < 600);
     if (streets && land && !span) known.marked(span = spans(streets, height));
     if (known.whole && span) { whole(); enough.abort(); }
-  } }).then(() => undefined, (e: unknown) => { if (signal.aborted) throw e; });
+  }, made = copy ? copy.files : draft(g.lat, g.lon, { trial: true, signal: stop, onPaper: hear }).then(() => undefined, (e: unknown) => { if (signal.aborted) throw e; });
+  copy?.hear(hear, stop);
   await Promise.race([there, made]);
+  if (copy?.failed && !known.ready && !signal.aborted) return at(picture, g, null, lens, bearing, across, high, signal);
   if (signal.aborted || !known.ready) return null;
   const [first, ...also] = g.spots, start = { x: first.x, y: height(first.x, first.z) + (high ?? 0), z: first.z };
   if (high) known.high = start;
@@ -81,14 +85,14 @@ function shown(known: Known, all: { part: number; x: number; z: number; roof: nu
 /** By so much a later place has to fit better than the likeliest: whoever named them is right with the first far more often than with the rest. */
 const CLEARLY = 0.3;
 /** Every place in turn, the likeliest first, until one fits for certain; else the likeliest, unless another fits clearly better. `on` is told which one is being looked at. */
-export async function tries(picture: HTMLImageElement, all: Guessed[], lens: number[] | null, bearing: number | null, eyed: { across: number | null; high: number | null } | undefined, signal: AbortSignal, /** whether more than the lines says so */ vouched: (f: Fit) => boolean, on: (g: Group, i: number, of: number) => void): Promise<Fit | null> {
+export async function tries(picture: HTMLImageElement, all: Guessed[], lens: number[] | null, bearing: number | null, eyed: { across: number | null; high: number | null } | undefined, signal: AbortSignal, /** whether more than the lines says so */ vouched: (f: Fit) => boolean, on: (g: Group, i: number, of: number) => void, /** the copy that is begun there, if one is */ copy: (g: Group, i: number) => Begun | null): Promise<Fit | null> {
   const places = groups(all);
   let best: Fit | null = null, bar = 0, held: Fit | null = null;
   const { width: w, height: h } = picture, wide = eyed?.across && !lens ? (w > h ? (2 * Math.atan((Math.tan((eyed.across * Math.PI) / 360) * h) / w) * 180) / Math.PI : eyed.across) : null;
   for (const [i, g] of places.entries()) {
     if (signal.aborted) return null;
     on(g, i, places.length);
-    const t0 = performance.now(), f = await at(picture, g, lens, bearing, eyed?.across ?? null, eyed?.high ?? null, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
+    const t0 = performance.now(), f = await at(picture, g, copy(g, i), lens, bearing, eyed?.across ?? null, eyed?.high ?? null, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
     console.debug('tried:', i + 1, 'of', places.length, f?.sure ?? 'nothing', f?.score.toFixed(2), Math.round(performance.now() - t0), JSON.stringify(f && [f.lat, f.lon, f.bearing, f.vfov]));
     // (a lens half as long and a few steps back draw nearly the same picture: whoever knows the spot to some meters knows the lens better than lines that fit nowhere well)
     if (f?.sure === 'no' && wide && all[0].error <= 100 && Math.abs(Math.log(Math.tan((f.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) > 0.35) f.match = 0;

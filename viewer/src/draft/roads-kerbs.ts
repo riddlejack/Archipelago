@@ -469,6 +469,9 @@ export interface Square { /** strips of stone across it, from a spot in metres *
 /** Squares that are known by what they are laid with, and of which the map says only that it is stone: a spot on each, the kind, its colour. */
 const RENOWNED: [lat: number, lon: number, kind: number, tint: number[], ribs?: Ribs][] = [
   [43.31844, 11.33170, BLOCKS, [0.27, 0.155, 0.105], { at: [43.318195, 11.331811], from: 245, step: 20, many: 8, wide: 0.75, tint: [0.43, 0.39, 0.32] }], // the shell of Siena's Campo: bricks on edge in nine fields, one for each of the Nine who ruled
+  [43.76975, 11.25560, SLABS, [0.255, 0.258, 0.256]], // Piazza della Signoria, Florence: gray-blue stone of the hills in large slabs
+  [44.49380, 11.34300, SLABS, [0.4, 0.38, 0.35]], // Piazza Maggiore, Bologna: pale granite
+  [43.11205, 12.38900, SLABS, [0.36, 0.335, 0.3]], // Piazza IV Novembre, Perugia
 ];
 /** The open places the map has an outline for, the nearest first. */
 export function squares(plot: Plot, h: Habit, half: number): Square[] {

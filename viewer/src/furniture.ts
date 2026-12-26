@@ -333,7 +333,7 @@ export class Furniture {
       const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
       if (this.before(x, z)) return false;
-      this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
+      (kind === 'bicycle' ? this.cycle(hash(Math.round(x * 10), Math.round(z * 10))) : this.stock(kind, PARKED[kind])).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
       return true;
     };
@@ -359,6 +359,12 @@ export class Furniture {
     }
     return null;
   }
+  /** A parked bicycle of one kind or the other: upright ones with a low frame are most of them in the Low Countries, Denmark, northern Germany and Japan, and few in America. */
+  private cycle(h: number): ReturnType<Furniture['stock']> {
+    const upright = /^(NL|BE|DK|JP|CN)$/.test(this.cc) ? 0.75 : /^(DE|SE|FI|NO|AT|CH|IT)$/.test(this.cc) ? 0.45 : /^(US|CA|AU|NZ)$/.test(this.cc) ? 0.1 : 0.25;
+    return h < upright ? this.stock('roadster', P.roadster) : this.stock('bicycle', P.bicycle);
+  }
+
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(from: Spot, i: number): void {
     // (a rack is mapped to a metre or two, and by a wall: at Troyes the back wheels of all of them stood in the house)
@@ -372,7 +378,7 @@ export class Furniture {
     for (let j = 0; j < 6; j++) {
       if (hash(i * 7 + j, 62) > 0.25 + town * 0.35) continue;
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
-      this.stock('bicycle', P.bicycle).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
+      this.cycle(hash(i * 7 + j, 66)).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
     }
   }
 
@@ -749,7 +755,10 @@ export class Furniture {
     const bright = this.doc.screens ?? [], hung = !us && side.wires >= 0.8;
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
-      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z); let way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1;
+      const rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
+      // (nor does anybody plant them between the halves of a divided road: in Mesa they stood among the rails of its tram)
+      if (r.oneway) { const inner = (w: 1 | -1): boolean => [2, 6, 10].some((d) => { const k = this.kerb(r, r.line.len / 2, w, d), o = this.roads.beside(k.x, k.z, 14); return !!o && o.road !== r && !!o.road.oneway && !this.built.solid(k.x, k.z); }); if (inner(way)) way = -way as 1 | -1; if (inner(way)) continue; }
       if (hung && STRUNG.has(this.cc) && !r.deck && !r.buried && town > 0.12) this.strands(r);
       if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < (east || hung ? 1.9 : 2.6) || rural && r.rank < 2) continue; // (the lanes of Tokyo have theirs against the walls)
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east

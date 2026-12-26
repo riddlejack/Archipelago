@@ -5,6 +5,7 @@ import { ACCENT, BLANK, GILT, IRON, LEVEL, PITCHED, SHEET, TRIM, type Mesh, type
 import type { Edge, House } from './houses-raise';
 import type { Bells, Hall, Head } from './moots-known';
 import { Side, arch, head, machicoulis, type P2 } from './moots';
+import { figure } from './figures';
 import { flare, teeth, wider } from './palaces';
 
 /** Every side of an outline as a wall of its own, `y0` and `high` for the lie of its picture. */
@@ -72,15 +73,17 @@ export function headed(M: Mesh, h: House, is: Head, y: number, tip: number): num
     return tip;
   }
   if (is === 'columns') {
-    const out = 0.16 * s, a = wider(p, out), floor = at(0.1), wall = at(0.3), b = wider(p, -0.16 * s), top = at(0.64);
+    const out = 0.16 * s, a = wider(p, out), floor = at(0.1), wall = at(0.3), b = wider(p, -0.16 * s), top = at(0.6);
     machicoulis(M, p, a, out, floor, 0.09 * R, 0.19 * s); M.level([a], floor, TRIM, false); flare(M, a, a, floor, wall, BLANK); M.level([a], wall - 0.4); teeth(M, a, wall, 0.13 * s + 0.35, 0.1 * s + 0.6, 0.45);
     for (const S of sides(M, a, floor, wall - floor)) for (const x of [0.25, 0.5, 0.75]) { const q = head(S.e.L * x, 0.7, floor + 0.35 * (wall - floor), floor + 0.6 * (wall - floor), 0.5, 4); S.dark(q, 0.02); }
     // four columns as thick as a man is tall, and a crown on them
     for (let i = 0; i < b.length; i += 2) M.turned(b[i], b[i + 1], [[0.13 * s, wall - 0.4], [0.13 * s, wall + 0.6], [0.105 * s, wall + 0.8], [0.1 * s, top - 1.3], [0.16 * s, top - 0.3], [0.16 * s, top]], 14, BLANK);
-    const c = wider(b, 0.12 * s), d = wider(c, 0.09 * s), high = at(0.8);
+    const c = wider(b, 0.12 * s), d = wider(c, 0.09 * s), high = at(0.735);
     M.level([c], top, TRIM, false); flare(M, c, c, top, top + 0.07 * R, BLANK); machicoulis(M, c, d, 0.09 * s, top + 0.09 * R, 0.05 * R, 0.13 * s); M.level([d], top + 0.09 * R, TRIM, false); flare(M, d, d, top + 0.09 * R, high, BLANK); M.level([d], high - 0.2); teeth(M, d, high, 0.1 * s + 0.2, 0.08 * s + 0.4, 0.35);
     bell(M, h.x, h.z, wall + 0.42 * (top - wall), 0.12 * s);
-    M.turned(h.x, h.z, [[0.4 * s, high - 0.2], [0, tip]], 4, SHEET, turn); M.box(h.x, h.z, 1, 0, 0.05, 0.05, tip - 0.2, tip + 2.6, GILT); M.turned(h.x, h.z, [[0, tip], [0.28, tip + 0.3], [0, tip + 0.6]], 8, GILT);
+    M.turned(h.x, h.z, [[0.4 * s, high - 0.2], [0, tip]], 4, SHEET, turn); M.box(h.x, h.z, 1, 0, 0.06, 0.06, tip - 0.2, tip + 2.4, IRON); M.turned(h.x, h.z, [[0, tip - 0.1], [0.36, tip + 0.1], [0.5, tip + 0.45], [0.36, tip + 0.8], [0, tip + 1]], 10, GILT);
+    // (the lion that holds the lily, as a vane)
+    M.box(h.x, h.z, h.way[0], h.way[1], 0.75, 0.05, tip + 2.3, tip + 2.95, GILT); M.box(h.x + h.way[0] * 0.65, h.z + h.way[1] * 0.65, h.way[0], h.way[1], 0.28, 0.06, tip + 2.8, tip + 3.45, GILT); M.box(h.x - h.way[0] * 0.6, h.z - h.way[1] * 0.6, h.way[0], h.way[1], 0.1, 0.05, tip + 2.9, tip + 3.7, GILT);
     return tip;
   }
   if (is === 'frame') {
@@ -136,24 +139,19 @@ export function dial(S: Side, x: number, y: number, r: number, sun: boolean): vo
 /** A man of marble twice as high as one, on his block. */
 export function giant(M: Mesh, x: number, z: number, y: number, dx: number, dz: number, turn: number): void {
   M.box(x, z, dx, dz, 1.15, 1.15, y - 0.5, y + 0.35, TRIM); M.box(x, z, dx, dz, 0.85, 0.85, y + 0.35, y + 1.9, BLANK); M.box(x, z, dx, dz, 1, 1, y + 1.9, y + 2.1, TRIM);
-  const f = y + 2.1, at = (u: number, o: number): Pt => [x + dx * u - dz * o, z + dz * u + dx * o], limb = (a: readonly number[], b: readonly number[], r0: number, r1: number): void => { const [ax, az] = at(a[0], a[2]), [bx, bz] = at(b[0], b[2]), n = 7; for (let i = 0; i < n; i++) { const t = (i * 2 * Math.PI) / n, T = ((i + 1) * 2 * Math.PI) / n, q = (cx: number, cy: number, cz: number, r: number, w: number): [number, number, number] => [cx + r * Math.cos(w), cy, cz + r * Math.sin(w)], m = (t + T) / 2; piece(M, [q(ax, f + a[1], az, r0, T), q(ax, f + a[1], az, r0, t), q(bx, f + b[1], bz, r1, t), q(bx, f + b[1], bz, r1, T)], [Math.cos(m), 0, Math.sin(m)], BLANK); } };
-  // (standing on one leg, a hand at the shoulder: from ten metres off he is known by that)
-  limb([0.28 * turn, 0, 0.05], [0.26 * turn, 1.25, 0.05], 0.2, 0.2); limb([0.26 * turn, 1.25, 0.05], [0.2 * turn, 2.45, 0], 0.2, 0.34); limb([-0.42 * turn, 0, 0.25], [-0.34 * turn, 1.25, 0.32], 0.18, 0.2); limb([-0.34 * turn, 1.25, 0.32], [-0.2 * turn, 2.45, 0], 0.2, 0.33);
-  limb([0, 2.3, 0], [0, 2.9, 0], 0.5, 0.42); limb([0, 2.9, 0], [0.03 * turn, 3.75, 0], 0.42, 0.66); limb([0.03 * turn, 3.75, 0], [0.04 * turn, 4.05, 0], 0.66, 0.2);
-  limb([0.62 * turn, 2.75, 0.05], [0.64 * turn, 3.85, 0], 0.13, 0.2); limb([0.66 * turn, 1.95, 0.12], [0.62 * turn, 2.8, 0.05], 0.11, 0.13); limb([-0.72 * turn, 2.95, 0.15], [-0.6 * turn, 3.85, 0], 0.14, 0.2); limb([-0.72 * turn, 2.95, 0.15], [-0.5 * turn, 3.95, 0.4], 0.12, 0.11);
-  const [hx, hz] = at(0.05 * turn, 0.05); M.turned(hx, hz, [[0.17, f + 4], [0.2, f + 4.2], [0.33, f + 4.45], [0.36, f + 4.7], [0.28, f + 4.98], [0, f + 5.1]], 9, BLANK);
+  figure(M, 'hero', x, z, y + 2.1, dx, dz, 5.1, BLANK, turn);
 }
 
 /** Marble, copper and white plaster on a hall or its tower, which stand in a record of their own: gives the colors of it (wall, trim, sheet), or nothing if there is none. */
-export function pale(M: Mesh, h: House, top: number, hall: Hall | undefined, bells: Bells | undefined, is: Head | undefined, tip: number, /** once more, for the clock of a tower whose head is of brick */ clock = false): { wall: readonly number[]; trim: readonly number[]; sheet?: readonly number[]; brick?: boolean } | null {
+export function pale(M: Mesh, h: House, top: number, hall: Hall | undefined, bells: Bells | undefined, is: Head | undefined, tip: number, /** once more, for the clock of a tower whose head is of brick */ clock = false): { wall: readonly number[]; trim: readonly number[]; sheet?: readonly number[]; brick?: boolean; /** smooth, no joints */ bare?: boolean } | null {
   const p = h.rings[0], WHITE = [0.68, 0.65, 0.57], STONE = [0.6, 0.555, 0.46];
   if (clock && is !== 'lantern') return null;
   if (is === 'siena') { headed(M, h, is, top, tip); if (bells?.dial) { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); } return { wall: STONE, trim: WHITE }; }
   if (is === 'lantern' && !clock) { headed(M, h, is, top, tip); return { wall: [0.36, 0.225, 0.155], trim: [0.5, 0.44, 0.35], sheet: [0.2, 0.36, 0.29], brick: true }; }
-  if (bells?.dial && h.fort?.is === 'tower') { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); return { wall: WHITE, trim: STONE }; }
+  if (bells?.dial && h.fort?.is === 'tower') { const S = toward(M, p, bells.dial[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + bells.dial[0], bells.dial[1], false); return { wall: WHITE, trim: STONE, bare: true }; }
   const sun = h.fort?.block ? hall?.block?.sun : undefined;
-  if (sun) { const S = toward(M, p, sun[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + sun[0], sun[1], true); return { wall: WHITE, trim: STONE }; }
-  if (hall?.clock && h.fort?.is === 'body' && !h.fort.block) { const [u, y, r, way] = hall.clock; dial(toward(M, p, way, h.ground, 50), u, h.ground + y, r, false); return { wall: WHITE, trim: STONE }; }
-  if (hall?.giants && !h.fort?.block) { const g = hall.giants, S = toward(M, p, g.front, h.ground, 50); g.at.forEach((u, i) => { const [x, z] = S.at(u, g.out), y = h.ground + 0.15; giant(M, x, z, y, S.e.dx, S.e.dz, i ? -1 : 1); }); return { wall: WHITE, trim: STONE }; }
+  if (sun) { const S = toward(M, p, sun[2], h.ground, 50); dial(S, S.e.L / 2, h.ground + sun[0], sun[1], true); return { wall: WHITE, trim: STONE, bare: true }; }
+  if (hall?.clock && h.fort?.is === 'body' && !h.fort.block) { const [u, y, r, way] = hall.clock; dial(toward(M, p, way, h.ground, 50), u, h.ground + y, r, false); return { wall: WHITE, trim: STONE, bare: true }; }
+  if (hall?.giants && !h.fort?.block) { const g = hall.giants, S = toward(M, p, g.front, h.ground, 50); g.at.forEach((u, i) => { const [x, z] = S.at(u, g.out), y = h.ground + 0.15; giant(M, x, z, y, S.e.dx, S.e.dz, i ? -1 : 1); }); return { wall: WHITE, trim: STONE, bare: true }; }
   return null;
 }
