@@ -145,6 +145,9 @@ HOUSES = (
     # Florence and the towns down the Arno: straw, cream and pale yellow, frames and sills of gray sandstone, green or brown shutters, and rafters that reach a meter over the street
     F("florentine stucco", "#e6d3a4 #ecdfc2 #dfc68e #e9dbb8 #e3cf9e #efe6d0 #d9bd86 #e5d2b2 #dcc9a0", skin=STUCCO, trim="#a59c8a #978f80 #b0a692", sash="#5b4a3c #e6e0d2", accent="#3f5243 #4a5a48 #5b4a3c #35483c", fh=3.6, gh=4.5, bay=2.9, ww=1.05, wh=1.9, sill=.85, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.22, base=.5, cornice=(0, 0),
       pitched=.98, kind="hipped", pitch=.32, eaves=.95, chimney=.5, shops=.5, roof="#b0694a #a56044 #b87654 #985840", roof_skin=TILE),
+    # (toward the coast the plaster turns from cream to yellow, ocher and pink)
+    F("luccan stucco", "#e0bd80 #e6cb98 #dcae72 #e2b79a #dba88a #ecdcbc #e8c8ae #d8a270 #e4c48c", skin=STUCCO, trim="#a59c8a #978f80 #b0a692", sash="#5b4a3c #e6e0d2", accent="#3f5243 #4a5a48 #5b4a3c #35483c", fh=3.6, gh=4.5, bay=2.9, ww=1.05, wh=1.9, sill=.85, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.22, base=.5, cornice=(0, 0),
+      pitched=.98, kind="hipped", pitch=.32, eaves=.95, chimney=.5, shops=.5, roof="#b0694a #a56044 #b87654 #985840", roof_skin=TILE),
     # the town palaces of Italy: a plain broad block, floors half as tall again as those next door, a gable over every window and a cornice that shades the top one
     F("palazzo", "#d9bf98 #dfc8a8 #d2aa86 #d8b592 #e2d2b6 #cba480 #d8c2a4", skin=STUCCO, trim="#ddd3c0 #d4c9b4", sash="#5b4a3c #4a4038", accent="#4a3a2c #5b4a38", fh=4.5, gh=5.4, bay=3.6, ww=1.35, wh=2.4, sill=.95, panes=(2, 3), surround=HOOD, reveal=.3, shutters=.2, band=.5, base=1.0, cornice=(.95, .9), brackets=True,
       pitched=.95, kind="hipped", pitch=.3, eaves=.55, chimney=.4, roof="#b56c46 #a86040 #bd7850 #9c5a3e", roof_skin=TILE),

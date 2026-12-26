@@ -236,7 +236,8 @@ TOWNS = (
     O("es-madrid-centro", ((40.4150, -3.7050, 1.5),), "city", "the middle of Madrid", "spanish town 1", "spanish town 9; madrid brick .5", 9.0, 6),
     O("es-salamanca", ((40.9650, -5.6640, 1.5), (39.4740, -6.3700, 1.0), (42.3410, -3.7040, .5), (42.5990, -5.5690, .5)), "city", "Salamanca", "golden stone town 1", "golden stone town 5; spanish town 1", 9.0, 5),
     O("mt-valletta", ((35.8980, 14.5130, 4.0), (35.8860, 14.4030, 2.0)), "city", "Valletta", "maltese house 1", "maltese house 1", 7.0, 6),
-    O("it-firenze", ((43.7700, 11.2550, 3.0), (43.8430, 10.5030, 1.5), (43.7160, 10.4010, 1.5)), "city", "Florence, Lucca and Pisa", "florentine stucco 5; tuscan stone 1", "florentine stucco 9; tuscan stone 1", 9.0, 6),
+    O("it-lucca", ((43.8430, 10.5030, 1.5), (43.7160, 10.4010, 1.5), (43.9330, 10.9170, .7)), "city", "Lucca, Pisa and Pistoia", "luccan stucco 7; tuscan stone 1", "luccan stucco 9; tuscan stone 1", 8.0, 5),
+    O("it-firenze", ((43.7700, 11.2550, 3.0),), "city", "Florence", "florentine stucco 5; tuscan stone 1", "florentine stucco 9; tuscan stone 1", 9.0, 6),
     O("it-siena", ((43.3190, 11.3310, 1.8),), "town", "Siena", "sienese house 5; florentine stucco 2.6; tuscan stone .5", "sienese house 5; florentine stucco 2.6; tuscan stone .5", 8.0, 5),
     O("it-bologna", ((44.4940, 11.3430, 2.0), (44.8380, 11.6200, 1.5), (44.6460, 10.9260, 1.3), (44.4170, 12.2010, .7)), "city", "Bologna", "bolognese house 1", "bolognese house 1", 9.0, 5),
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
@@ -301,7 +302,9 @@ TOWNS = (
     O("gr-crete", ((36.4440, 28.2250, 3.0),)),
     O("hr-dalmatia", ((42.6410, 18.1090, 4.0), (42.4245, 18.7710, .4), (42.2780, 18.8380, .2), (43.3370, 17.8150, .4), (43.5080, 16.4400, .4), (44.1150, 15.2240, .4), (43.5170, 16.2510, .3), (43.1725, 16.4420, .4))),
     # (and centers that were laid out like the quarters round them for want of a line here)
-    O("it-toscana", ((43.1110, 12.3890, .8), (43.0700, 12.6170, .6), (42.7185, 12.1110, .6), (43.4677, 11.0430, .4), (43.2750, 11.9850, .4)), "town"),
+    O("it-toscana", ((43.1110, 12.3890, .8), (43.0700, 12.6170, .6), (42.7185, 12.1110, .6), (43.4677, 11.0430, .4), (43.2750, 11.9850, .4),
+                      # Volterra, Gubbio, Montepulciano, Montalcino, Pienza, Todi, Spoleto, Massa Marittima, Spello, Monteriggioni
+                      (43.4020, 10.8600, .5), (43.3525, 12.5780, .6), (43.0925, 11.7810, .5), (43.0585, 11.4890, .3), (43.0767, 11.6788, .25), (42.7815, 12.4075, .4), (42.7365, 12.7375, .45), (43.0497, 10.8925, .35), (42.9925, 12.6710, .35), (43.3900, 11.2235, .15)), "town"),
     O("it-milano", ((45.0710, 7.6850, 1.2), (45.4640, 9.1900, 1.3), (45.7040, 9.6630, .5)), "city"),
     O("nl-amsterdam", ((52.1590, 4.4920, .9), (52.0900, 5.1210, .9), (52.3810, 4.6370, .8), (52.0110, 4.7110, .6), (52.0110, 4.3590, .7), (52.6320, 4.7480, .6)), "city"),
     O("fr-paris", ((48.8580, 2.3590, .9), (48.8865, 2.3400, .6), (48.8505, 2.3470, .5)), "city"),

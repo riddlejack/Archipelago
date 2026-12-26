@@ -25,14 +25,14 @@ MULCH = np.array([.088, .066, .048], np.float32)
 # kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
 BEDS = {
     "cool": """
-        hydrangea | Hydrangea macrophylla | hydrangea | #6b7c33 | .6-1.15 | .85 | 4.5 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #c4b0dc @6-9 | twigs
+        hydrangea | Hydrangea macrophylla | hydrangea | #586f2c | .6-1.15 | .85 | 4.5 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #c4b0dc @6-9 | twigs
         rose | Rosa × hybrida | rosebush | #52652f | .55-1.0 | .6 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
         lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .48 | 1 | #7a68b8 @6-8 | green
         shasta daisy | Leucanthemum × superbum | aster | #586a2f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
         Michaelmas daisy | Symphyotrichum novi-belgii | aster | #586a2f | .5-.9 | .45 | .7 | #8f78c4 #c878a8 @8-10 | gone
         garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.6 | #c41e2c #e8b81e #d8628c #ece8dc @4-5 | gone
-        euonymus | Euonymus fortunei | sclero | #6a7a36 | .4-.8 | .8 | .8 | | green
-        Japanese pittosporum | Pittosporum tobira | sclero | #54662f | .7-1.2 | 1.1 | .6 | | green
+        euonymus | Euonymus fortunei | sclero | #64792c | .4-.8 | .8 | .5 | | green
+        Japanese pittosporum | Pittosporum tobira | sclero | #4a6626 | .6-1.0 | 1.1 | .3 | | green
     """,
     "cold": """
         rugosa rose | Rosa rugosa | briar | #41682f | .6-1.1 | .8 | 2 | #c83c86 #ece6e2 @6-9 | twigs
@@ -388,7 +388,7 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
-    for A, sort in ((vine, vines.kind(w)), (trained, dict(vines.TRAINED))):
+    for A, sort in ((vine, vines.kind(w)), (trained, vines.field(w))):
         if len(A):
             rows.append(np.column_stack([A[:, 0] + len(kinds), A[:, 1:]]))
             kinds.append(sort)
