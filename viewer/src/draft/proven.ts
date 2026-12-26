@@ -2,7 +2,7 @@
 // with it. A town keeps such a view until a better one is found there; elsewhere the rules in `chosen` (make.ts) find one by themselves.
 import type { Frame } from './frame';
 
-const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alone, which then is taken as it stands; or the street's name where the map has none */ pitch?: number | string][] = [
+const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alone, which then is taken as it stands; or the street's name where the map has none */ pitch?: number | string, /** how much it takes in from top to bottom, if not 48 degrees */ lens?: number][] = [
   [39.95005, -75.1701, 94], // Walnut Street, Philadelphia
   [40.72738, -73.98471, 298], // Saint Marks Place, New York
   [64.14473, -21.92416, 294], // Laugavegur, Reykjavik
@@ -30,14 +30,15 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [33.04799, -96.75553, 180], // Cassidy Drive, Plano
   [48.07704, 7.35725, 125], // Rue des Marchands, Colmar (chosen by eye)
   [49.44122, 1.09229, 113, 'Rue du Gros-Horloge'], // Rue du Gros-Horloge to the cathedral, Rouen
-  [43.76984, 11.25529, 133, 16], // Over Piazza della Signoria to Palazzo Vecchio, Florence (chosen by eye)
+  [43.77000, 11.25528, 140, 17, 60], // Over Piazza della Signoria to Palazzo Vecchio, Florence (chosen by eye)
   [43.77533, 11.25929, 221, 'Via dei Servi'], // Via dei Servi to the dome, Florence (chosen by eye)
   [40.84810, 14.25441, 246, 'Via Benedetto Croce'], // Spaccanapoli, Naples
-  [43.31865, 11.33115, 130, 20], // Over the Campo to its palace and tower, Siena (chosen by eye)
-  [43.40205, 10.85982, 238, 14], // Over Piazza dei Priori to its palace, Volterra (chosen by eye)
-  [43.11205, 12.38892, 214, 13], // From before the cathedral to Palazzo dei Priori and down the Corso, Perugia (chosen by eye)
-  [43.46775, 11.04315, 55, 12], // The towers over the palace's square, San Gimignano (chosen by eye)
+  [43.31860, 11.33121, 127, 20, 61], // Over the Campo to its palace and tower, Siena (chosen by eye)
+  [43.40197, 10.85992, 250, 23, 65], // Over Piazza dei Priori to its palace, Volterra (chosen by eye)
+  [43.11210, 12.38914, 253, 9, 52], // From before the cathedral to Palazzo dei Priori and down the Corso, Perugia (chosen by eye)
+  [43.46774, 11.04300, 50, 19, 71], // The towers over the palace's square, San Gimignano (chosen by eye)
   [50.08694, 14.42102, 54, 8], // Over the Old Town Square to the Týn church, Prague (chosen by eye)
+  [44.49373, 11.34315, 291, 12, 56], // Over Piazza Maggiore to Palazzo d'Accursio and its clock, Bologna (chosen by eye)
   [43.72259, 10.39522, 63, 12], // Over the lawn to the cathedral and the leaning tower, Pisa (chosen by eye)
   [50.06344, 19.94029, 206.5], // Floriańska to Saint Mary's, Kraków
   [48.29588, 4.07341, 55], // Rue Émile Zola, Troyes
@@ -95,6 +96,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [-51.07200, -72.99700, 359, 4], // Salto Grande to Torres del Paine (chosen by eye)
   [48.52700, -113.99300, 46, 2], // Lake McDonald to Glacier National Park (chosen by eye)
   [-49.33140, -72.88630, 300, 5], // El Chaltén to Patagonia (chosen by eye)
+  [37.82760, -122.48170, 160, -2], // Battery Spencer to the Golden Gate Bridge (chosen by eye)
   [46.69023, 7.86192, 148, 6], // Over the Aare to the Jungfrau, Interlaken (chosen by eye)
   [46.60948, 7.92275, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
   [46.01926, 7.75182, 238, 8], // Over the roofs to the Matterhorn, Zermatt (chosen by eye)
@@ -105,7 +107,7 @@ export const pinned = (frame: Frame): { x: number; z: number; yaw: number; name?
   PROVEN.filter(([la, lo, , pitch]) => typeof pitch !== 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02).map(([la, lo, yaw, name]) => { const [x, z] = frame.plan(la, lo); return { x: +x.toFixed(2), z: +z.toFixed(2), yaw, ...(name ? { name: `Along ${name}` } : {}) }; }).filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < 480);
 
 /** The lookout by eye there is within the middle of a draft: over houses and out to the peaks a rule finds the nearest slope as good as the famous one. */
-export function lookout(frame: Frame): { x: number; z: number; yaw: number; pitch: number } | null {
-  for (const [la, lo, yaw, pitch] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch }; }
+export function lookout(frame: Frame): { x: number; z: number; yaw: number; pitch: number; lens?: number } | null {
+  for (const [la, lo, yaw, pitch, lens] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch, ...(lens ? { lens } : {}) }; }
   return null;
 }

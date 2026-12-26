@@ -24,6 +24,8 @@ export interface Guess {
   bearing?: number | null; bearingError?: number;
   /** degrees from the top of the picture to its bottom, one or several to try */
   vfov?: number | number[] | null;
+  /** where nobody knows the lens: about how many degrees the photo sees along its longer side, by eye, good to some 25 percent */
+  across?: number | null;
   /** the eye's height over the ground, 1.6 if not said */
   eye?: number;
 }

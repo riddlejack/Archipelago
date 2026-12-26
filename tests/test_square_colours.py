@@ -74,12 +74,12 @@ import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/gaps-');
 buildSync({ stdin: { contents: "export { rest } from './draft/roads-rest';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
 const { rest } = await import(dir + '/b.mjs');
-const n = 80, go = (cast) => {
+const n = 80, go = (brick) => {
   const of = new Uint8Array(n * n).fill(4), y = { of, own: new Uint16Array(n * n).fill(1), solid: new Uint8Array(n * n), wet: null, tar: new Float32Array(n * n), half: 20, n };
-  let got; rest({ p: [], runs: [] }, [], { rough: 0, foot: [[5, 1]], one: true, tint: [[.2, .1, .1]], cast }, 0, y, () => 0, () => 0, [], (t) => { got = t; });
+  let got; rest({ p: [], runs: [] }, [], { rough: 0, foot: [[5, 1]], one: true, tint: [[.2, .1, .1]], setts: 5, brick }, 0, y, () => 0, () => 0, [], (t) => { got = t; });
   return got.of[40 * n + 40];
 };
-console.log(JSON.stringify([go(false), go(true)]));
+console.log(JSON.stringify([go([.16, .1, .08]), go(undefined)]));
 """
 
 
