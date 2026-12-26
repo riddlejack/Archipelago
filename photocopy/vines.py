@@ -55,12 +55,6 @@ def field(w) -> dict:
     return {**TRAINED, "bloom": ((.235, .260, .070) if abs(w.frame.lat) > 47.2 else (.034, .028, .062)) if 8 <= month <= 10 else None}
 
 
-def field(w) -> dict:
-    """A field's row as it stands in this month: from August to the harvest with its grapes, white ones in the north and blue ones elsewhere."""
-    month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
-    return {**TRAINED, "bloom": ((.235, .260, .070) if abs(w.frame.lat) > 47.2 else (.034, .028, .062)) if 8 <= month <= 10 else None}
-
-
 def trained(w) -> tuple[np.ndarray, np.ndarray]:
     """The vines that stand by themselves, and the rows of mapped fields in leaf, which are drawn by the piece: (n, 7) both. A tractor keeps those as narrow as a hedge; pruned, and on terraces, each is a plant."""
     A = rows(w)
