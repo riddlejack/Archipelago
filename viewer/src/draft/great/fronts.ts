@@ -3,6 +3,7 @@
 // one above; bell towers in stages with their helms. baroque.ts says which of it a church gets and how high; here is how it is made.
 import { blob, carve, loft, plate, volute } from './carving';
 import { broaches, dome, finial, looking, ngon, turned, DARKNESS, type Cover, type Finial } from './domes';
+import { arcade } from './orders';
 import { clamp, Face, look, METAL, mix, PANE, shade, TAU, WOOD, type Look, type P2, type P3, type Stamp, type Work } from './work';
 
 export type Cap = 'tuscan' | 'ionic' | 'corinthian';
@@ -127,6 +128,13 @@ export function breaks(u0: number, u1: number, at: readonly (readonly [number, n
 }
 /** What is left of a stretch when some are taken out of it. */
 export function between(a: number, b: number, out: readonly P2[]): P2[] { const o: P2[] = []; let x = a; for (const [p, q] of [...out].sort((m, n) => m[0] - n[0])) { if (p - x > 0.05) o.push([x, p]); x = Math.max(x, q); } if (b - x > 0.05) o.push([x, b]); return o; }
+/** A porch as wide as a church's front: arches on piers, or an old beam on columns, under a roof that leans on the wall. `most` its greatest height. */
+export function leaning(w: Work, F: Face, half: number, y0: number, most: number, kind: 'arches' | 'columns', st: Pick<Style, 'wall' | 'order' | 'trim' | 'roof' | 'cap'>): void {
+  const d = clamp(half * 0.42, 2.4, 4.6), h = clamp(half * 0.62, 3.4, Math.min(6.4, most)), G = F.move(0, 0, d), n = Math.max(3, Math.round((half * 2) / (h * 0.68)) | 1), y1 = y0 + h, up = y1 + d * 0.42, nx = -F.uz, nz = F.ux; w.use(shade(st.trim, 0.92)).block(F, -half - 0.1, half + 0.1, 0, y0, d + 0.12, 0);
+  if (kind === 'arches') arcade(w, G, -half, half, y0, y1, st.wall, { n, h: h * 0.8, room: d - 0.75, deep: 0.6, trim: st.trim });
+  else { const dia = clamp(h * 0.12, 0.42, 0.8), eh = h * 0.17; for (let i = 0; i <= n; i++) column(w, F, mix(-half + dia, half - dia, i / n), d - dia * 0.75, y0, y1 - eh, dia, st.cap, st.order); beam(w, F, [[-half, 0], [-half, d], [half, d], [half, 0]], y1 - eh, eh, st.order, 1); w.use(st.trim).flat([F.at(-half, y1 - eh, 0), F.at(half, y1 - eh, 0), F.at(half, y1 - eh, d - 0.1), F.at(-half, y1 - eh, d - 0.1)]); }
+  const e = half + 0.3, o = d + 0.35; w.use(st.roof).flat([F.at(-e, y1 + 0.05, o), F.at(e, y1 + 0.05, o), F.at(e, up, 0), F.at(-e, up, 0)], (q) => q[0] * nz - q[2] * nx + 1000); w.use(st.wall); for (const s of [-1, 1]) { const t = [F.at(s * half, y1, 0), F.at(s * half, y1, d), F.at(s * half, up, 0)]; w.flat(s > 0 ? [t[1], t[0], t[2]] : [t[0], t[1], t[2]]); }
+}
 /** The beam the order bears: architrave, frieze, cornice, along a path [u, o] on the wall. `rich` 0 plain, 1 with dentils, 2 with brackets. */
 export function beam(w: Work, G: Face, path: readonly (readonly [number, number])[], y: number, h: number, l: Look, rich = 1, frieze?: Look): void {
   const ring = path.map(([u, o]): P2 => { const p = G.at(u, 0, o); return [p[0], p[2]]; }), Y = G.y + y, k = (q: readonly P2[]): P2[] => q.map(([a, b]): P2 => [a * h, b * h]); w.use(l);

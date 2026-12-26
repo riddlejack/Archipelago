@@ -7,10 +7,9 @@ import type { Done } from './index';
 import type { Site } from './site';
 import { carve, volute } from './carving';
 import { broaches, dome, type Cover, type Drum, type Curve } from './domes';
-import { balustrade, beam, breaks, column, disc, gable, GLASS, pediment, pilaster, portal, Side, storey, top, tower, type Gable, type Stage, type Style, type Top, type What, type Win } from './fronts';
-import { arcade } from './orders';
+import { balustrade, beam, breaks, column, disc, gable, GLASS, leaning, pediment, pilaster, portal, Side, storey, top, tower, type Gable, type Stage, type Style, type Top, type What, type Win } from './fronts';
 import { hip as hipped } from './prayer';
-import { capOf, plan, underTower, type Plan, type PlanTower } from './plan';
+import { capOf, mapDome, plan, underTower, type Plan, type PlanTower } from './plan';
 import { area, from, inside, near, read, to, type Shape } from './shape';
 import { BRICK, clamp, Face, look, METAL, mix, PLASTER, shade, SLATE, STONE, TILE, WOOD, type Look, type P2, type P3, type Work } from './work';
 
@@ -173,7 +172,7 @@ export function baroque(w: Work, site: Site, b: Brief): Done | null {
     cornice(V, p.high, kHigh); roofTo(grow(V, kHigh * 0.55), p.high, st.roof, (s) => X(ridgeAt(s), 0, ridge));
   }
   // the arm across, its ends with a gable of their own
-  if (!m.dome && ((site.known?.domes ?? 0) > 0 || site.known?.dome || /dome|cupola/.test((site.known?.says ?? []).join(' ')))) m.dome = { curve: 'half', sides: 0, cover: { look: st.helm, kind: 'ribs', n: 8, rib: st.rib }, drum: 'pilasters', tall: 0.8 }; const toldDome = (site.known?.domes ?? 0) > 0 || !!site.known?.dome;
+  const onMap = mapDome(site); if (!m.dome && (onMap > 0 || (site.known?.domes ?? 0) > 0 || site.known?.dome || /dome|cupola/.test((site.known?.says ?? []).join(' ')))) m.dome = { curve: 'half', sides: 0, cover: { look: st.helm, kind: 'ribs', n: 8, rib: st.rib }, drum: 'pilasters', tall: 0.8 }; const toldDome = onMap > 0 || (site.known?.domes ?? 0) > 0 || !!site.known?.dome;
   const domed = m.dome && (toldDome || round || p.arm || p.towers.some((t) => t.kind === 'cross')) ? m.dome : null, cross = p.towers.find((t) => t.kind === 'cross');
   if (p.arm && (p.arm.left > p.n * 1.08 || p.arm.right > p.n * 1.08)) {
     const { s0, s1 } = p.arm, tl = Math.max(p.arm.left, p.n) + 0.12, tr = Math.max(p.arm.right, p.n) + 0.12, ms = (s0 + s1) / 2, rh = (s1 - s0) / 2, rr = p.high + p.rise * Math.min(1, rh / p.n), R = [P(s0, -tl), P(s0, tr), P(s1, tr), P(s1, -tl)], ring = area(R) > 0 ? [...R].reverse() : R;
@@ -248,12 +247,7 @@ export function baroque(w: Work, site: Site, b: Brief): Done | null {
     if (m.portico && west!.s - west!.r > sF - 1.2) { portico(Math.min(wide, Math.max(tr * 1.5, wide * 0.72)), Math.min(h, wide * 1.5), clamp(h * 0.08, 0.4, 1.6)); }
   }
 
-  if (m.narthex && w.fine && front !== 'tower' && !beforeTower) { // a porch as wide as the front: arches on piers, or an old beam on columns, under a roof that leans on the wall
-    const half = wide * 0.98, d = clamp(half * 0.42, 2.4, 4.6), h = clamp(half * 0.62, 3.4, Math.min(6.4, (p.high - y0) * 0.46)), G = F.move(0, 0, d), n = Math.max(3, Math.round((half * 2) / (h * 0.68)) | 1), y1 = y0 + h, up = y1 + d * 0.42; w.use(shade(st.trim, 0.92)).block(F, -half - 0.1, half + 0.1, 0, y0, d + 0.12, 0);
-    if (m.narthex === 'arches') arcade(w, G, -half, half, y0, y1, st.wall, { n, h: h * 0.8, room: d - 0.75, deep: 0.6, trim: st.trim });
-    else { const dia = clamp(h * 0.12, 0.42, 0.8), eh = h * 0.17; for (let i = 0; i <= n; i++) columnOf(mix(-half + dia, half - dia, i / n), d - dia * 0.75, y0, y1 - eh, dia); beam(w, F, [[-half, 0], [-half, d], [half, d], [half, 0]], y1 - eh, eh, st.order, 1); w.use(st.trim).flat([F.at(-half, y1 - eh, 0), F.at(half, y1 - eh, 0), F.at(half, y1 - eh, d - 0.1), F.at(-half, y1 - eh, d - 0.1)]); }
-    const e = half + 0.3, o = d + 0.35; w.use(st.roof).flat([F.at(-e, y1 + 0.05, o), F.at(e, y1 + 0.05, o), F.at(e, up, 0), F.at(-e, up, 0)], (q) => q[0] * -f.az + q[2] * f.ax + 1000); w.use(st.wall); for (const s of [-1, 1]) { const t = [F.at(s * half, y1, 0), F.at(s * half, y1, d), F.at(s * half, up, 0)]; w.flat(s > 0 ? [t[1], t[0], t[2]] : [t[0], t[1], t[2]]); }
-  }
+  if (m.narthex && w.fine && front !== 'tower' && !beforeTower) leaning(w, F, wide * 0.98, y0, (p.high - y0) * 0.46, m.narthex, st);
 
   function lotG(): Gable { return L(55) < 0.45 ? 'mission' : L(55) < 0.75 ? 'bell' : 'steps'; }
   /** The back of a pediment that stands before a roof, and its flanks. */
