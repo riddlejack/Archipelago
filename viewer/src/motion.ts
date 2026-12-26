@@ -53,8 +53,8 @@ const STILL = 0.06;
 /** the bits of a number from 2 up that a half float keeps whole: ten of its fraction, and which power of two */
 const spelt = (code: N): N => uintBitsToFloat(code.shiftRight(uint(10)).add(uint(128)).shiftLeft(uint(23)).bitOr(code.bitAnd(uint(1023)).shiftLeft(uint(13))) as never) as N;
 const spell = (alpha: N): N => { const bits = (floatBitsToUint(max(alpha, 1) as never) as N).toVar(); return float(bits.shiftRight(uint(23)).bitAnd(uint(255)).sub(uint(127)).max(uint(1)).sub(uint(1)).mul(uint(1024)).add(bits.shiftRight(uint(13)).bitAnd(uint(1023)))).toVar(); };
-/** twice as far off is so many codes; the first of them, which says as far as the pane; and how many there are */
-const TWICE = 72, PANE = SIDE * SIDE + 1, LAST = 15 * 1024 - 1 - PANE;
+/** twice as far off is so many codes (at 72 the last said nine times, and with the nose at a window the far wall of a shop is twelve and more); the first of them, which says as far as the pane; and how many there are */
+const TWICE = 40, PANE = SIDE * SIDE + 1, LAST = 15 * 1024 - 1 - PANE;
 const FLAT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('panes') === 'flat';
 /** The alpha for what stands still and is seen through a pane, `times` as far off as that. */
 export const beyond = (times: N): N => (FLAT ? float(1) : select((times as N).greaterThan(1.02), spelt(uint(floor(log2(max(times, 1)).mul(TWICE).add(0.5)).min(LAST).add(PANE))), float(1)));
