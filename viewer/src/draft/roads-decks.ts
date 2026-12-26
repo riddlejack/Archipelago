@@ -243,7 +243,7 @@ export function decks(all: Span[], plot: Plot, field: Field, more?: (draw: Quad)
     T.push([o, o + 1, o + 2], [o, o + 2, o + 3]);
   };
   const roofed = (plot.map.building ?? []).filter((q) => q.kind === 3 && q.p[0]?.length >= 8 && q.props.is_underground !== true).map((q) => { const r = q.p[0]; let a = Infinity, c = -Infinity, e = Infinity, f = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); e = Math.min(e, r[i + 1]); f = Math.max(f, r[i + 1]); } return { r, a, c, e, f }; });
-  const inside = (b: Span): boolean => [0.25, 0.5, 0.75].every((f) => { const [x, z] = b.line.at(b.line.length * f); return roofed.some((q) => x > q.a && x < q.c && z > q.e && z < q.f && within([q.r], x, z)); });
+  const inside = (b: Span): boolean => [0.1, 0.3, 0.5, 0.7, 0.9].filter((f) => { const [x, z] = b.line.at(b.line.length * f); return roofed.some((q) => x > q.a && x < q.c && z > q.e && z < q.f && within([q.r], x, z)); }).length > 2;
   for (const b of all) {
     if (!b.side[0]) continue; // the pavement of a road that has it
     if (!b.way && b.wet && inside(b)) continue; // (the ways over a bridge that is a building, houses-spans.ts: they ran through the Rialto's arch at the height of the water)
@@ -276,7 +276,7 @@ export function decks(all: Span[], plot: Plot, field: Field, more?: (draw: Quad)
   }
   more?.(quad);
   const bridged = (x: number, z: number): boolean => all.some((b) => b.line.near(x, z).d < Math.max(...b.side) + 0.6);
-  quays(plot, quad, bridged);
+  quays(plot, quad, bridged, (x, z) => field.read(x, z) < 0.6);
   const moored = boats(plot, quad, bridged);
   if (!P.length) return { doc: {}, files: {}, boats: 0 };
   // drawn in squares of the plan

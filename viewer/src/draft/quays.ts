@@ -179,7 +179,7 @@ export function eased(p: [number, number][]): void {
   }
 }
 
-/** The squares within a step of a wall: how far behind it the middle of each lies, or before it (less than nothing), and how high the water stands there. */
+/** The squares a wall runs through: how far behind it the middle of each lies, or before it (less than nothing), and how high the water stands there. */
 function beside(w: Quay): Map<number, { far: number; d: number; low: number }> {
   const out = new Map<number, { far: number; d: number; low: number }>();
   for (let i = 0; i + 1 < w.p.length; i++) {
@@ -188,7 +188,7 @@ function beside(w: Quay): Map<number, { far: number; d: number; low: number }> {
     for (let c = Math.floor(Math.min(ax, bx) - 1.5); c <= Math.max(ax, bx) + 1.5; c++) for (let j = Math.floor(Math.min(az, bz) - 1.5); j <= Math.max(az, bz) + 1.5; j++) {
       if (c < -HALF || j < -HALF || c >= HALF || j >= HALF) continue;
       const px = c + 0.5 - ax, pz = j + 0.5 - az, f = Math.min(1, Math.max(0, (px * dx + pz * dz) / (L * L))), far = Math.hypot(px - dx * f, pz - dz * f), o = (j + HALF) * N + c + HALF;
-      if (far > 1.3 || far >= (out.get(o)?.far ?? 9) || ((f === 0 && !i) || (f === 1 && i + 2 === w.p.length))) continue; // (past its ends it says nothing)
+      if (far > 0.75 /* (nothing moved farther) */ || far >= (out.get(o)?.far ?? 9) || ((f === 0 && !i) || (f === 1 && i + 2 === w.p.length))) continue; // (past its ends it says nothing)
       const u = w.n[i][0] + (w.n[i + 1][0] - w.n[i][0]) * f, v = w.n[i][1] + (w.n[i + 1][1] - w.n[i][1]) * f;
       out.set(o, { far, d: far * ((px - dx * f) * u + (pz - dz * f) * v < 0 ? -1 : 1), low: w.low[i] });
     }
@@ -242,8 +242,8 @@ function post(draw: Quad, [x, y, z]: number[], stout: boolean): void {
   for (let i = 0; i + 2 < n; i += 2) draw([0, i + 1, i + 2, i + 3].map((j) => [x + c[Math.min(j, n)][0] * r, y + h, z + c[Math.min(j, n)][1] * r]).reverse(), -99, METAL, hue, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
 }
 
-/** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there. */
-export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean): void {
+/** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there, `tarred`: a street lies there. */
+export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean, tarred: (x: number, z: number) => boolean = () => false): void {
   const S = plot.shore;
   if (!S?.walls.length) return;
   const { h } = plot.lands[0], { face, cap, stuff, course } = builtOf(plot.kit.cc ?? ''), turned = facing(draw);
@@ -261,7 +261,7 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -5; k <= 5; k++) if (raw[i + k] !== undefined) { const f = 6 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
     const lift = w.up?.map((_, i, all) => { let q = 0, c = 0; for (let k = -2; k <= 2; k++) if (all[i + k] !== undefined) { q += all[i + k]; c++; } return q / c; }) ?? top.map(() => 0);
     const over = w.p.map(([x, z]) => bridged(x, z)), rail = railed(top.map((y, i) => y - w.low[i]));
-    for (const [o, { d, low }] of beside(w)) if (d < 0 && !S.wet[o]) { S.wet[o] = 1; S.level[o] = low; h[o] = Math.min(h[o], low - 1.7); }
+    for (const [o, { d, low }] of beside(w)) if (d < 0 && !S.wet[o] && !tarred((o % N) + 0.5 - HALF, Math.floor(o / N) + 0.5 - HALF)) { S.wet[o] = 1; S.level[o] = low; h[o] = Math.min(h[o], low - 1.7); }
     // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
     for (let i = 0; i < m; i++) for (let k = 0; k < 4 && (i + 1 < m || !k); k++) for (let t = 0.3; t < 3.4; t += 0.5) {
       const a = at(i, t, top[i]), b = i + 1 < m ? at(i + 1, t, top[i + 1]) : a, f = k / 4, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, z = a[2] + (b[2] - a[2]) * f, o = Math.floor(z + HALF) * N + Math.floor(x + HALF);
