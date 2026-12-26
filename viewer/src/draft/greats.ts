@@ -42,7 +42,7 @@ function known(plot: Plot): { greats: Great[]; walls: Wall[] } {
 export function lookedAt(plot: Plot, v: ViewDoc): Pick<ViewDoc, 'great' | 'pitch'> {
   const a = (v.yaw * Math.PI) / 180, s = Math.sin(a), c = -Math.cos(a);
   let most = 0, got: Pick<ViewDoc, 'great' | 'pitch'> = { pitch: v.pitch };
-  for (const g of known(plot).greats) { const x = g.x - v.x, z = g.z - v.z, d = Math.hypot(x, z), w = g.fame * Math.min(1, g.high / d / 0.3); if (d > g.wide && d < 650 && (x * s + z * c) / d > 0.96 && w > most) { most = w; got = { great: spot(g, d < 110 ? 16 : 8), pitch: v.pitch < 6 ? v.pitch : /* (somebody already looks up at it) */ Math.max(v.pitch, tilt(rise(plot, g, v.x, v.z, plot.ground(v.x, v.z) + 1.62), 0)) }; } }
+  for (const g of known(plot).greats) { const x = g.x - v.x, z = g.z - v.z, d = Math.hypot(x, z), w = g.fame * Math.min(1, g.high / d / 0.5) ** 1.5; if (d > g.wide && d < 650 && (x * s + z * c) / d > 0.96 && w > most) { most = w; got = { great: spot(g, d < 110 ? 16 : 8), pitch: v.pitch < 6 ? v.pitch : /* (somebody already looks up at it) */ Math.max(v.pitch, tilt(rise(plot, g, v.x, v.z, plot.ground(v.x, v.z) + 1.62), 0)) }; } }
   return got;
 }
 /** Its tallest part, and how broad that is at most. */
