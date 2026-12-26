@@ -60,7 +60,7 @@ ACROSS 67 (degrees the photo sees across its long side: phone 67, its wide lens 
 HIGH 1.6 (meters the camera was above the ground below it)
 LINE 0,31 4,33.5 8,34; 60,30 64,29 (the far land's edge against the sky, percent of width and height from the top left, a point every 5 percent; a semicolon where something hides it; or none)
 If it was taken indoors or is mainly a picture of a person, answer only: ASK ME`;
-const SECOND = (maps: Drawn[], first: string | null): string => `${first ? `Where did the camera stand? At a first look at this photo alone somebody said:\n${first}\n\n` : ''}Three maps round ${first ? 'that' : 'your'} place, north up: far, wide, near. Latitudes in red and longitudes in blue at the edges, houses with their numbers or heights, brown lines are heights in meters, places numbered in pink. The place may be hundreds of meters or kilometers off, so begin with the far map: which bay, valley or quarter is it at all? Then: which street, quay, path or lookout sees the things in the photo in this order from left to right? Recognize, don't calculate. Answer in lines, nothing else, the PLACE first:
+const SECOND = (maps: Drawn[], first: string | null, /** the visitor has moved the map: so many meters round its middle */ told?: number): string => `${told ? 'Where did the camera stand? ' : first ? `Where did the camera stand? At a first look at this photo alone somebody said:\n${first}\n\n` : ''}Three maps${told ? '' : ` round ${first ? 'that' : 'your'} place`}, north up: far, wide, near.${told ? ` Whoever took the photo says it was within ${told} m of their middle.` : ''} Latitudes in red and longitudes in blue at the edges, houses with their numbers or heights, brown lines are heights in meters, places numbered in pink. ${told ? 'Which' : 'The place may be hundreds of meters or kilometers off, so begin with the far map: which bay, valley or quarter is it at all? Then: which'} street, quay, path or lookout sees the things in the photo in this order from left to right? Recognize, don't calculate. Answer in lines, nothing else, the PLACE first:
 PLACE latitude, longitude | radius in km | chance | facing degrees +- degrees | name
 (the camera's spot read off the grid to five decimals; the radius honest, right four times in five. A second PLACE line only if another spot fits as well)
 SURE yes, maybe or no (yes: something in the photo would look different from the next street, cape or bend; no: it can't be on these maps)
@@ -113,18 +113,39 @@ export function weigh(first: Heard, [a, b]: (Heard | null)[], far: number): Seco
   return { ...best, all: all.slice(0, 5).map((g) => (both ? g : { ...g, once: true })), both, signs: first.signs, eyed: { across: best.eyed.across ?? first.eyed.across, high: best.eyed.high ?? first.eyed.high, line: best.eyed.line.length ? best.eyed.line : first.eyed.line } };
 }
 
+/** From a place to the edge of its far map, kilometers. */
+const reach = (radius: number): number => Math.min(16, Math.max(1.4, 4 * radius));
+/** A place that may be `radius` kilometers off, on three maps: far, wide, near. */
+function three(at: { lat: number; lon: number }, radius: number, signal: AbortSignal): Promise<Drawn[]> {
+  const wide = Math.min(3, Math.max(0.35, 1.2 * radius));
+  const all = Promise.all([drawn(at, reach(radius), { numbers: 70, from: 401 }, signal), drawn(at, wide, { numbers: 90, from: 1 }, signal), drawn(at, Math.min(wide / 2.2, Math.max(0.16, 0.35 * radius)), { numbers: 130, from: 201 }, signal)]);
+  all.catch(() => undefined);
+  return all;
+}
+/** Two look at the maps who don't hear each other. */
+async function both(maps: Drawn[], words: (voice: number) => string, before: (voice: number) => Promise<Picture>[], signal: AbortSignal): Promise<(Heard | null)[]> {
+  const points = maps.flatMap((m) => m.points), shown = await Promise.all(maps.map((m) => text64(m.picture)));
+  const got: (Heard | null)[] = [null, null], looks = [1, 2].map(async (v, i) => { got[i] = heard(await say(v, words(v), [...(await Promise.all(before(v))), ...shown], () => undefined, signal), true, points); return got[i]; }).map((p) => p.catch((e: unknown) => { if (!signal.aborted) console.warn('no second look', e); return null; }));
+  // (once one is sure the other has a little time left to say the same)
+  await Promise.race([Promise.all(looks), ...looks.map((p) => p.then((r) => new Promise((f) => { if (r?.sure === 'yes') setTimeout(f, PATIENCE); })))]);
+  console.debug('looks:', JSON.stringify(got.map((r) => r && [r.sure, r.all[0]?.lat, r.all[0]?.lon, r.all[0]?.radius, r.pins.length])));
+  return got;
+}
+/** WHOEVER WAS THERE HAS MOVED THE MAP: their AI looks round its middle, `radius` kilometers. Of 45 plain photos whose place no look had come near, 25 came within 100 m so with 300 m of
+ *  doubt, and 16 with a kilometer (blind, 2026-12-26). Null where it finds nothing there. */
+export async function there(url: string, at: { lat: number; lon: number }, radius: number, signal: AbortSignal): Promise<Second | null> {
+  const photo = shrunk(url), maps = await three(at, radius, signal), told = Math.round(radius * 10) * 100;
+  const got = await both(maps, () => SECOND(maps, null, told), () => [photo], signal), none: Heard = { all: [{ ...at, radius, chance: 0, name: '' }], eyed: eyed(''), signs: [], sure: null, pins: [] };
+  const best = weigh(none, got, 2000 * radius);
+  return best && { ...best, all: best.all.filter((g) => g.chance > 0) };
+}
+
 /** All looks at a photo. `on` hears of everything new as it comes. */
 export function look(url: string, on: { said?: (h: Heard) => void }, signal: AbortSignal): Look {
   const photo = shrunk(url);
   let maps: Promise<Drawn[]> | null = null, km = 0;
   // (drawn as soon as there is a place, while the rest of the answer is still being said)
-  const draw = (g: Guess): Promise<Drawn[]> => {
-    const r = g.radius, wide = Math.min(3, Math.max(0.35, 1.2 * r));
-    km = Math.min(16, Math.max(1.4, 4 * r));
-    const all = Promise.all([drawn(g, km, { numbers: 70, from: 401 }, signal), drawn(g, wide, { numbers: 90, from: 1 }, signal), drawn(g, Math.min(wide / 2.2, Math.max(0.16, 0.35 * r)), { numbers: 130, from: 201 }, signal)]);
-    all.catch(() => undefined);
-    return all;
-  };
+  const draw = (g: Guess): Promise<Drawn[]> => { km = reach(g.radius); return three(g, g.radius, signal); };
   const worth = (g: Guess): boolean => g.radius > NEAR / 5 && g.radius <= 40; // (or no map would hold it)
   const first = (async (): Promise<Heard | 'ask'> => {
     const text = await say(1, FIRST, [await photo], (t) => { const h = heard(t); if (h.all.length && worth(h.all[0])) maps ??= draw(h.all[0]); on.said?.(h); }, signal), h = heard(text, true);
@@ -135,12 +156,10 @@ export function look(url: string, on: { said?: (h: Heard) => void }, signal: Abo
   const second = (async (): Promise<Second | null> => {
     const h = await first;
     if (h === 'ask' || !worth(h.all[0])) return null;
-    const three = await (maps ??= draw(h.all[0])), points = three.flatMap((m) => m.points), shown = await Promise.all(three.map((m) => text64(m.picture))), [g] = h.all;
+    const drawn_ = await (maps ??= draw(h.all[0])), [g] = h.all;
     const line = `PLACE ${g.lat}, ${g.lon} | ${g.radius} km | ${Math.round(100 * g.chance)} % | ${g.name}`;
-    const got: (Heard | null)[] = [null, null], looks = [1, 2].map(async (v, i) => { got[i] = heard(await say(v, SECOND(three, v > 1 ? line : null), v > 1 ? [await photo, ...shown] : shown, () => undefined, signal), true, points); return got[i]; }).map((p) => p.catch((e: unknown) => { if (!signal.aborted) console.warn('no second look', e); return null; }));
-    // (once one is sure the other has a little time left to say the same)
-    await Promise.race([Promise.all(looks), ...looks.map((p) => p.then((r) => new Promise((f) => { if (r?.sure === 'yes') setTimeout(f, PATIENCE); })))]);
-    console.debug('looks:', JSON.stringify(got.map((r) => r && [r.sure, r.all[0]?.lat, r.all[0]?.lon, r.all[0]?.radius, r.pins.length])));
+    // (the first of them has seen the photo already, and knows what it said)
+    const got = await both(drawn_, (v) => SECOND(drawn_, v > 1 ? line : null), (v) => (v > 1 ? [photo] : []), signal);
     return weigh(h, got, 1000 * km);
   })().catch((e: unknown) => { if (!signal.aborted) console.warn('no second look', e); return null; });
   return { first, second };
