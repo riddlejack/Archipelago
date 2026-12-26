@@ -12,15 +12,24 @@ const HEADS = {
   outside: ['out', 'in', 'in', 'in', 'in'], ruin: ['ruin', 'whole'], towers: ['two', 'one', 'none', 'dome'], place: ['front', 'side', 'cross'], cap: ['spire', 'flat', 'dome'], sort: ['castle', 'palace'], modern: ['modern', 'old'], castle: ['battlements', 'pointed roofs', 'walls under roofs', 'roofless'],
   mid: ['portico', 'pediment', 'plain front', 'loggia'], roof: ['flat roof', 'steep roof', 'mansard roof'], top: ['plain', 'tower', 'corner', 'dome'], church: ['gothic', 'romanesque', 'baroque', 'classical', 'byzantine', 'modern'], civic: ['gothic', 'renaissance', 'baroque', 'classical', 'eclectic', 'modern'],
   front: ['two-storey front', 'temple front', 'columned porch', 'arcaded porch', 'curved gable', 'simple front', 'tower'], paint: ['white tower', 'red tower', 'tower of natural stone', 'tower of natural brick', 'white tower with red bands', 'white tower with black bands'], shaft: ['round shaft', 'square shaft', 'frame'], wing: ['church', 'wing'], tint: ['white', 'gray', 'yellow', 'red', 'tan'], over: ['dome', 'none'],
+  parts: ['sky', 'tree', 'ground', 'wall', 'tower', 'dome', 'roof'],
 } as const;
 type Head = keyof typeof HEADS;
 /** The two that also weigh the land and the year. */
 const SIDE = LANDS_OF.length + YEARS.length + 2, sided = (h: Head): boolean => h === 'church' || h === 'civic';
 const FROM = ((): Record<Head, number> => { let n = 0; const o = {} as Record<Head, number>; for (const h of Object.keys(HEADS) as Head[]) { o[h] = n; n += HEADS[h].length * (WIDE + 1 + (sided(h) ? SIDE : 0)); } return o; })();
 /** How many numbers the table has. */
-export const LENGTH = FROM.over + HEADS.over.length * (WIDE + 1);
-/** What was seen, of length 1, and the table that reads it. */
-export interface Seen { e: Float32Array; table: Float32Array }
+export const LENGTH = FROM.parts + HEADS.parts.length * (WIDE + 1);
+/** What was seen, of length 1, and the table that reads it; `p` the same for each of 14 by 14 squares of the picture, row by row. */
+export interface Seen { e: Float32Array; table: Float32Array; p?: Float32Array }
+/** Where in a photograph walls and roofs are: shares, 0 to 1, on 14 by 14 squares over the picture laid whole on a square. */
+export interface Where { wall: ArrayLike<number>; roof: ArrayLike<number> }
+/** Told by words alone: each square is nearer to "a stone facade", "a church tower", "green leaves of a tree" or the others, as the net's own words have it (after Zhou et al. 2022, MaskCLIP). */
+export function where(s: Seen): Where | undefined {
+  if (!s.p) return undefined; const n = s.p.length / WIDE, wall = new Float32Array(n), roof = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = sums({ e: s.p.subarray(i * WIDE, (i + 1) * WIDE), table: s.table }, 'parts'), top = Math.max(...v), e = v.map((q) => Math.exp(q - top)), all = e.reduce((a, b) => a + b, 0); wall[i] = (e[3] + e[4] + e[5]) / all; roof[i] = e[6] / all; }
+  return { wall, roof };
+}
 
 function sums(s: Seen, h: Head, side?: readonly number[]): number[] {
   const k = HEADS[h].length, t = FROM[h]; return HEADS[h].map((_, c) => { let v = s.table[t + k * WIDE + c]; for (let i = 0; i < WIDE; i++) v += s.e[i] * s.table[t + c * WIDE + i]; if (side) for (const i of side) v += s.table[t + k * (WIDE + 1) + c * SIDE + i]; return v; });
