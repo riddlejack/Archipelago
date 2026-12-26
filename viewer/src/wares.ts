@@ -2,7 +2,7 @@
 // from what the shop sells (goods.ts), how much of it from the country. It stands against the wall, beside the door, and leaves the way by free.
 import * as THREE from 'three/webgpu';
 import type { Buildings } from './facade';
-import { SHUT, lot, rollers } from './openings';
+import { SHUT, greeted, lot, rollers } from './openings';
 import { Things } from './doings-gear';
 import { crate, gear, heap, weave, type Gear, type Soft } from './doings-props';
 import { sells } from './goods';
@@ -217,16 +217,16 @@ export class Wares {
 
   /** `free`: a spot on the pavement with nothing on it. `take`: something stands there now. */
   constructor(doc: WorldDoc, b: Buildings, ground: (x: number, z: number) => number, free: (x: number, z: number, r: number) => boolean, take: (x: number, z: number, r: number) => void) {
-    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4)), [down] = rollers(doc), eyes = (doc.views ?? []).slice(0, 8).map((v) => [v.x, v.z]);
+    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4)), [down] = rollers(doc), hello = greeted(doc), eyes = (doc.views ?? []).slice(0, 8).map((v) => [v.x, v.z]);
     for (let r = 0; r < first; r++) {
       const o = r * 16, code = Math.round(R[o + 7]), L = R[o + 1];
       if (code < 0 || code % 4 !== 3 || (code >> 2) % 4 !== 1 || L < 3 || Math.round(R[o + 8]) === -2) continue; // (-2: that front stands on piers over the pavement, its shops are farther back: draft/houses-raise.ts)
       const many = Math.max(1, code >> 5), wide = L / many, dx = R[o + 14], dz = R[o + 15], foot = R[o + 2];
       for (let i = 0; i < many; i++) {
         const id = Math.round(R[o + 11]) - first + i, shop = B.shops[id];
-        if (!shop || wide < 2.9 || lot(SHUT + i, 0, r) >= 1 - down) continue; // (nothing stands before a roller that is down)
+        if (!shop || wide < 2.9) continue;
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
-        if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
+        if (Math.max(Math.abs(mx), Math.abs(mz)) > 480 || lot(SHUT + i, 0, r) >= 1 - down && Math.hypot(mx - hello[0], mz - hello[1]) > hello[2]) continue; // (nothing stands before a roller that is down)
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
         if (/\b(home|bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
         const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : east ? ['cases', 'board', 'planter', 'planter'] : ['board', 'board', 'planter', 'planter']) : (much < 0.4 ? BEHIND[sold] : undefined) ?? (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
