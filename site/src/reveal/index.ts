@@ -8,6 +8,7 @@ import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
 import { Known, camera, cool, look } from './auto';
+import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, type Hint } from './hills';
