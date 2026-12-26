@@ -7,7 +7,7 @@ import type { Eyed, Guess } from './guesses';
 /** So far round what was typed a photo of it may have been taken, kilometers: people name the mountain and not the meadow. */
 const AROUND = 25;
 /** A spot it may have been: `error` in meters, and which way and how wide it looked, where that is told as well; `credit`: the open photos it was told by. */
-export interface Guessed { lat: number; lon: number; error: number; bearing?: number; vfov?: number; credit?: Credit[]; name?: string; /** what it was told by, where that is more than a guess: other people's photos of the same street, or hills that fit for certain */ from?: 'street' | 'hills' }
+export interface Guessed { lat: number; lon: number; error: number; bearing?: number; /** so many degrees off that may be, where the camera is to be looked for by it */ within?: number; vfov?: number; credit?: Credit[]; name?: string; /** what it was told by, where that is more than a guess: other people's photos of the same street, or hills that fit for certain */ from?: 'street' | 'hills' }
 /** Where a photo may have been taken, and what told it: the line of its hills, other photos of the same street, the lines of its houses (tries.ts), a famous sight in it (sights.ts), or only what the visitor's AI made of it. */
 export interface Hint { by: 'hills' | 'street' | 'ai' | 'lines' | 'sight'; spots: Guessed[]; sure: 'yes' | 'maybe' }
 /** Null where the hills tell nothing: a street, a forest, flat country. */
@@ -38,7 +38,7 @@ export async function street(picture: HTMLImageElement, at: { lat: number; lon: 
 export async function hint(picture: HTMLImageElement, at: { lat: number; lon: number }, across: number | null, signal: AbortSignal, all?: Guess[], eyed?: Eyed): Promise<Hint | null> {
   // (side by side: the streets answer sooner, and where they know anything it is a town, whose houses tell more than its hills)
   const enough = new AbortController(), none = (e: unknown): null => { if (signal.aborted) throw e; return null; };
-  const told = (all ?? []).map((g): Guessed => ({ lat: g.lat, lon: g.lon, error: g.radius * 1000, name: g.name }));
+  const told = (all ?? []).map((g): Guessed => ({ lat: g.lat, lon: g.lon, error: g.radius * 1000, name: g.name, bearing: g.bearing, within: g.within }));
   const land_ = hills(picture, at, across, AbortSignal.any([signal, enough.signal]), all, eyed).catch(none);
   land_.catch(() => undefined);
   const streets = await street(picture, at, signal, all).catch(none);

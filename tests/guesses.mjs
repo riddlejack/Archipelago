@@ -18,7 +18,11 @@ for (const [what, text, want] of tests) {
   if (!good) bad++;
   console.log(good ? 'good' : 'BAD ', what, good ? '' : JSON.stringify(got));
 }
-const e = eyed('PLACE 1.5, 2.5 | 1 km | 50 % | x\n**ACROSS 24**\nLINE 0,31 4,33.5; 60,30 64%, 29% 70,28\nThat is all.'), fine = JSON.stringify(e) === JSON.stringify({ across: 24, line: [[[0, 0.31], [0.04, 0.335]], [[0.6, 0.3], [0.64, 0.29], [0.7, 0.28]]] }), none = eyed('PLACE 1.5, 2.5 | 1 km | 50 % | x\nLINE none');
+const e = eyed('PLACE 1.5, 2.5 | 1 km | 50 % | x\n**ACROSS 24**\nLINE 0,31 4,33.5; 60,30 64%, 29% 70,28\nThat is all.'), fine = JSON.stringify(e) === JSON.stringify({ across: 24, high: null, line: [[[0, 0.31], [0.04, 0.335]], [[0.6, 0.3], [0.64, 0.29], [0.7, 0.28]]] }), none = eyed('PLACE 1.5, 2.5 | 1 km | 50 % | x\nLINE none');
 console.log(fine ? 'good' : 'BAD ', 'the far land, traced', fine ? '' : JSON.stringify(e));
 if (!fine || none.line.length || none.across !== null) bad++;
+const [w] = guesses('PLACE 41.88880, -87.62420 | 0.1 km | 70 % | facing 350\u00b0 \u00b1 25 | Michigan Avenue Bridge'), [v] = guesses('PLACE 1.5, 2.5 | 1 km | 50 % | facing 10 +- 180 | x'), high = eyed('HIGH 38 m').high === 38 && eyed('HIGH 1.6').high === null;
+const way = w.bearing === 350 && w.within === 25 && w.radius === 0.1 && w.chance === 0.7 && w.name === 'Michigan Avenue Bridge' && v.bearing === undefined && v.radius === 1 && high;
+console.log(way ? 'good' : 'BAD ', 'which way it looked, and how high it was', way ? '' : JSON.stringify([w, v, eyed('HIGH 38 m')]));
+if (!way) bad++;
 process.exit(bad ? 1 : 0);

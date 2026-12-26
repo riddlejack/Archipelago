@@ -227,7 +227,7 @@ export class Reveal {
     if (!patient && cardless()) return null;
     const { globe, shot } = this.ask, hand = this.watched(signal), stop = AbortSignal.any([signal, hand.signal]);
     try {
-      const f = await tries(image, h.spots, this.lenses, shot.bearing, stop, (f) => vouched(h, f), (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
+      const f = await tries(image, h.spots, this.lenses, shot.bearing, shot.eyed, stop, (f) => vouched(h, f), (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
       return hand.signal.aborted ? undefined : f;
     } finally { this.trial = null; hand.abort(); }
   }
@@ -334,7 +334,7 @@ export class Reveal {
         const at = { x, z, y: this.ground(x, z) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov };
         void this.glide(at);
         const late = AbortSignal.any([this.stop.signal, this.hand.signal, AbortSignal.timeout(PATIENCE)]);
-        const r = this.sheet?.slow && !patient ? null : await look(this.image!, this.parts, { x, z, error: Math.max(8, 1.5 * f.near), bearing: f.bearing, bearingError: 4, vfov: f.vfov, eye: f.eye }, late, () => undefined).catch(() => null);
+        const r = this.sheet?.slow && !patient ? null : await look(this.image!, this.parts, { x, z, error: Math.max(8, 1.5 * f.near), bearing: f.bearing, bearingError: 6, vfov: [1, 0.88, 0.94, 1.07, 1.15].map((k) => k * f.vfov), eye: f.eye }, late, () => undefined).catch(() => null);
         if (this.touched || this.stop.signal.aborted) { this.seeking = 'done'; return; }
         const c = r && r.sure === 'yes' ? camera(r.pose) : null;
         this.seeking = 'done';
@@ -343,7 +343,9 @@ export class Reveal {
       }
       this.seeking = 'done';
       this.loose = f.sure === 'yes' && f.loose > 25 ? Math.round(f.loose / 10) * 10 : 0;
-      await this.found({ x, z, y: this.ground(x, z) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, f.sure);
+      this.unsure = f.sure === 'no';
+      const [ox, oz] = this.unsure ? this.outside(x, z) : [x, z];
+      await this.found({ x: ox, z: oz, y: this.ground(ox, oz) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, this.unsure ? 'maybe' : f.sure);
       if (f.sure === 'yes') cool();
       return;
     }
@@ -360,7 +362,7 @@ export class Reveal {
     try {
       const image = this.image, at = (error: number, onGuess: (c: Camera) => void) => look(image, this.parts, { x: 0, z: 0, error, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, onGuess);
       let r = await at(this.room || round(shot), (g) => { best = g; void this.glide(g); });
-      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'ai') && wide(shot)) { // (other photos of the street tell the spot better than lines farther off)
+      if (r.sure !== 'yes' && !this.room && wide(shot)) { // (whoever named the spot knows better than lines farther off)
         best = camera(r.pose);
         this.wider = true;
         this.does('line');
@@ -374,8 +376,11 @@ export class Reveal {
       // in 18 of 19 photos of Chicago)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
+      // (hills or a street told where it was, and nothing fits near it: then that holds, and the best that was found is only the next guess)
+      const keep = this.unsure && !this.placed && this.room > 0 && this.start !== null;
+      if (keep) this.others.unshift(camera(r.pose));
       this.loose = r.sure === 'yes' && r.loose > 25 ? Math.round(r.loose / 10) * 10 : 0;
-      await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
+      await this.found(keep ? { ...this.start! } : camera(r.pose), this.unsure ? 'maybe' : r.sure);
       // (the network and its place on the graphics card are given back while the copy is made; whoever wants to look once more waits a second longer)
       if (r.sure === 'yes') cool();
     } catch (e) {
@@ -807,7 +812,10 @@ export class Reveal {
     const x = c.x + this.off[0], z = c.z + this.off[2], span = this.span(c.x, c.z), up = c.y - span;
     // (a bridge lies a little higher or lower in the copy, and one stands on it, not in it)
     const y = c.y + this.off[1], deck = up > 0 && up < 4 ? deckAt(app?.doc.decks, x, z, y - up) : NaN;
-    return { ...c, x, y: Math.abs(deck - (y - up)) < 5 ? deck + up : y, z };
+    if (Math.abs(deck - (y - up)) < 5) return { ...c, x, y: deck + up, z };
+    // (nor under the copy's ground, where that lies higher than the paper's)
+    const floor = app?.terrain.height(x, z) ?? NaN;
+    return { ...c, x, y: up > 0 && y < floor + Math.min(up, 1.2) ? floor + up : y, z };
   }
   /** The copy is seen from where the photo is. */
   private follow(): void { this.app?.show?.rig.set(posed(this.there(this.camera), this.rect, innerWidth, innerHeight), 'stand'); }
