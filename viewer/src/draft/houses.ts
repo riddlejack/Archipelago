@@ -554,6 +554,8 @@ function chooser(plot: Plot) {
       // (in a town's middle hardly two that lean on each other are of one builder and one year)
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
       // (and in Flanders a plastered front stands between brick ones: five in a row and nobody knew it for Ghent)
+      // (a terrace of London stands four floors high and its mansions five: what is told to be taller is a block of flats of our time. Camden's canal had a Georgian cliff of eight)
+      if ((l.floors > 5.5 || l.told > 19) && /^(london stock|red london brick|british semi|english )/.test(k.family)) s += 4 + 2 * Math.max(0, l.floors - 6);
       if (k.family === 'flemish house' && k.facts[3] !== BRICK) for (const q of beside) s += q.facts[3] !== BRICK ? 1.7 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)

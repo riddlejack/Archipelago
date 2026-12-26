@@ -1,5 +1,6 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
+import { dress } from './chains';
 import { ASPHALT } from './roads';
 import { ROUND, ROUND_SHARE, SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SHUT, SIDE, balconied, bare, doorway, kept, lot, opening, readFacts, readWall, rollers, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
@@ -50,6 +51,8 @@ const TOWERS = set('JP KR CN TW HK MO');
 /** and where whoever is upstairs has a board across the wall under the windows */
 const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX PE EC BO CO GT PY DO TR IQ JO');
 /** where most shops of a trading street hang a second sign out over the pavement, balconies above it or not */
+const LETTERED = set('PE EC BO CO MX CL CU GT');
+const linear = (hex: string): Rgb => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as Rgb;
 const JUT = set('VN TH KH LA MM MY SG ID PH IN BD LK NP EG MA');
 /** where a roof hung from the front runs over the pavement from shop to shop */
 const ROOFED = set('AU NZ');
@@ -104,7 +107,8 @@ export class Layout {
     asidesOf(doc).forEach((a, i) => { const to = a.up ? this.over : this.small; to.set(a.shop, [...(to.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]); });
     this.shut = shutBy(doc);
     [this.down] = rollers(doc);
-    this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
+    // (a parapet of concrete round a balcony is one in five, and two in five where cement is cheaper than iron: in Manila tubs hung over every shop, and bars are what is there)
+    const cast = (doc.place.cc ?? '').toUpperCase(); this.rails = [CUT.bars, /^(IN|PK|BD|EG|NG|GH|SN|CI|CM|LK|NP)$/.test(cast) ? CUT.solid : CUT.bars, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, /^(PH|TH|VN|KH|LA|ID|MY)$/.test(cast) ? CUT.bars : CUT.solid];
     const n = doc.buildings!.shop_row;
     for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(this.same(rows[r * 16]));
     this.painted = (doc.buildings?.shops.length ?? 0) + asidesOf(doc).length;
@@ -251,7 +255,7 @@ export class Layout {
         }
         if (bricked(w, i, k)) continue;
         // iron before the windows on the street, straight in one house and in scrolls in the next: Oaxaca, Ronda, Kampala, Tunis
-        if (front && !facet && !shed && there !== 1 && w.floors < 6 && CAGED.has(this.cc) && this.house(36) < (under ? 0.8 : CAGED_ALL.has(this.cc) ? (this.doc.old ? 0.85 : 0.5) : 0)) // (in a medina hardly a window is without)
+        if (front && !facet && !shed && there !== 1 && w.floors < 6 && CAGED.has(this.cc) && this.house(36) < (under ? 0.8 : CAGED_ALL.has(this.cc) ? (this.doc.old ? (this.cc === 'IN' ? 0.12 : 0.85) : 0.5) : 0)) // (in a medina hardly a window is without)
           this.cut(this.house(37) < 0.6 ? CUT.bars : CUT.scroll, u, y - 0.03, under && this.house(38) < 0.4 ? 0.16 : 0.05, o.ww + 0.1, o.wh + 0.05, pick([IRON, IRON, [0.02, 0.035, 0.03], mix(f.sash, IRON, 0.4)], this.house(39)), 120);
         // a small roof of tiles on two arms over each window in the hills of Morocco
         if (front && !facet && this.cc === 'MA' && this.doc.old && this.house(33) < 0.55) this.put('box', u, top + 0.2, 0, o.ww + 0.5, 0.06, 0.42, pick([[0.30, 0.12, 0.06], [0.05, 0.16, 0.09], [0.26, 0.11, 0.06]], this.house(34)), SKIN.slats, 120, { pitch: 0.5 });
@@ -1001,6 +1005,7 @@ export class Layout {
       let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
       if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
       if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }
+      const worn = dress(it.n); if (worn && how !== SIGN.neon) { back = hue; ink = linear(worn.letters); }
       const depth = how === SIGN.lit && !this.doc.old ? 0.17 : 0.07;
       // a shop as wide as two or three has one board from end to end, not its name over every window
       const again = i > 0 && !!it.n && list[shop - 1]?.n === it.n;
@@ -1049,7 +1054,7 @@ export class Layout {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
-      } else if (r(12) < (this.doc.flowers && this.doc.old ? 0.72 : this.square(u) || w.escape >= 0 ? 0.08 : JUT.has(this.cc) ? (w.balcony ? 0.4 : 0.62) : w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      } else if (r(12) < (this.doc.flowers && this.doc.old ? 0.72 : this.doc.old && LETTERED.has(this.cc) ? 0.14 /* (the name on the wall, or a small sign, hardly both) */ : this.square(u) || w.escape >= 0 ? 0.08 : JUT.has(this.cc) ? (w.balcony ? 0.4 : 0.62) : w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         // (at the end of its board, not before the name on it; and letters are only stood on their heads where that can still be read, and where there are enough of them)
         // (nor beside a house that stands farther out, which hides half of it)

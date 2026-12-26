@@ -617,15 +617,33 @@ export const racks = (): Prop => both((k, near) => {
   k.paint(0x767c80, 0.4, 0.7);
   for (const x of [-0.9, 0, 0.9]) k.bar(near ? [[x, 0, -0.34], [x, 0.62, -0.34], ...arc(6, (t): V3 => [x, 0.66 + Math.sin(t * Math.PI) * 0.16, -0.34 + t * 0.68]), [x, 0.62, 0.34], [x, 0, 0.34]] : [[x, 0, -0.34], [x, 0.8, -0.2], [x, 0.8, 0.2], [x, 0, 0.34]], 0.024, 0.024, near ? 7 : 3);
 }, 35, 120, 0.4, 1.1);
-/** Somebody's bicycle, leaning, along z. Its frame takes the instance's colour. */
-export const bicycle = (): Prop => both((k, near) => {
-  const n = near ? 20 : 8;
+/**
+ * Somebody's bicycle, along z. Its frame takes the instance's colour. `roadster`: upright, with a low curved tube to step over,
+ * mudguards, a carrier and bars swept back, as they stand by the dozen in Holland and Flanders. The bars are of steel with black
+ * grips: all black, wide and at one height, those of a row ran together from afar into a plank lying on it.
+ */
+const bicycles = (roadster: boolean) => (): Prop => both((k, near) => {
+  const n = near ? 20 : 8, t = near ? 6 : 3;
   k.paint(0x101112, 0.8);
   for (const z of [-0.52, 0.52]) k.ring(0.332, 0.018, 0, 0.355, z, n, Math.PI * 2, Math.PI / 2, near ? 6 : 3);
   if (near) { k.paint(0x9a9fa2, 0.35, 0.7); for (const z of [-0.52, 0.52]) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI; k.box(0.003, 0.66, 0.003, 0, 0.35, z, a, 0, 0); } }
   k.paint(0xffffff, 0.35, 0.2, GLOW.tint);
-  const S: V3 = [0, 0.78, -0.2], B: V3 = [0, 0.29, -0.08], H: V3 = [0, 0.82, 0.34], R: V3 = [0, 0.35, -0.52], F: V3 = [0, 0.35, 0.52];
-  for (const [a, b] of [[S, B], [B, [0, 0.68, 0.37]], [S, H], [R, B], [R, S], [H, F]] as [V3, V3][]) k.bar([a, b], 0.015, 0.015, near ? 6 : 3);
-  k.paint(0x141516, 0.7).box(0.13, 0.05, 0.25, 0, 0.93, -0.24).bar([S, [0, 0.92, -0.24]], 0.012, 0.012, 4).bar([H, [0, 0.98, 0.31]], 0.012, 0.012, 4).bar([[-0.29, 1.0, 0.2], [-0.2, 0.99, 0.32], [0.2, 0.99, 0.32], [0.29, 1.0, 0.2]], 0.012, 0.012, near ? 5 : 3);
-  if (near) k.bar([[-0.09, 0.29, -0.2], [-0.09, 0.29, 0.02]], 0.02, 0.02, 4).bar([[0.09, 0.29, -0.16], [0.09, 0.27, 0.0]], 0.02, 0.02, 4);
+  const S: V3 = roadster ? [0, 0.74, -0.24] : [0, 0.78, -0.2], B: V3 = [0, 0.29, -0.08], H: V3 = [0, roadster ? 0.88 : 0.82, 0.34], R: V3 = [0, 0.35, -0.52], F: V3 = [0, 0.35, 0.52];
+  for (const q of [[S, B], roadster ? [B, [0, 0.40, 0.13], [0, 0.58, 0.29], [0, 0.76, 0.36]] : [B, [0, 0.68, 0.37]], ...(roadster ? [] : [[S, H]]), [R, B], [R, S], [H, F]] as V3[][]) k.bar(q, 0.015, 0.015, t);
+  const steel = (): Kit => k.paint(0xa9adb0, 0.35, 0.75), black = (): Kit => k.paint(0x141516, 0.7);
+  if (roadster) {
+    // guards over both wheels, the case round the chain, and a carrier
+    black(); for (const z of [-0.52, 0.52]) k.bar(arc(near ? 9 : 4, (u): V3 => { const a = (z > 0 ? 0.35 : -0.05) + u * 2.2; return [0, 0.355 + Math.sin(a) * 0.375, z + Math.cos(a) * 0.375]; }), 0.017, 0.017, near ? 4 : 3);
+    k.box(0.03, 0.085, 0.46, 0.05, 0.32, -0.29).box(0.13, 0.015, 0.34, 0, 0.765, -0.53);
+    if (near) for (const x of [-0.055, 0.055]) k.bar([[x, 0.76, -0.62], [x * 0.9, 0.36, -0.53]], 0.005, 0.005, 3);
+    k.paint(0x4a3020, 0.6).box(0.19, 0.05, 0.12, 0, 0.90, -0.34).box(0.11, 0.045, 0.08, 0, 0.90, -0.24).box(0.05, 0.04, 0.08, 0, 0.90, -0.16);
+    steel().bar([S, [0, 0.88, -0.28]], 0.012, 0.012, 4).bar([H, [0, 1.07, 0.29]], 0.012, 0.012, 4).bar([[-0.265, 1.05, 0.06], [-0.24, 1.085, 0.18], [-0.13, 1.09, 0.29], [0.13, 1.09, 0.29], [0.24, 1.085, 0.18], [0.265, 1.05, 0.06]], 0.010, 0.010, near ? 5 : 3).box(0.05, 0.06, 0.05, 0, 0.90, 0.42);
+    black(); for (const x of [-1, 1]) k.bar([[x * 0.268, 1.046, 0.05], [x * 0.275, 1.03, -0.05]], 0.016, 0.016, near ? 6 : 3);
+  } else {
+    black().box(0.145, 0.045, 0.10, 0, 0.93, -0.31).box(0.09, 0.04, 0.08, 0, 0.93, -0.22).box(0.045, 0.035, 0.09, 0, 0.93, -0.135);
+    steel().bar([S, [0, 0.92, -0.24]], 0.012, 0.012, 4).bar([H, [0, 0.98, 0.31]], 0.012, 0.012, 4).bar([[-0.18, 0.995, 0.31], [0.18, 0.995, 0.31]], 0.011, 0.011, near ? 5 : 3);
+    black(); for (const x of [-1, 1]) k.bar([[x * 0.18, 0.995, 0.31], [x * 0.275, 1.0, 0.27]], 0.016, 0.016, near ? 6 : 3);
+  }
+  if (near) black().bar([[-0.09, 0.29, -0.2], [-0.09, 0.29, 0.02]], 0.02, 0.02, 4).bar([[0.09, 0.29, -0.16], [0.09, 0.27, 0.0]], 0.02, 0.02, 4);
 }, 30, 110, 0.5, 1);
+export const bicycle = bicycles(false), roadster = bicycles(true);

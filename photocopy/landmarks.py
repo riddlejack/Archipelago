@@ -233,7 +233,7 @@ def town_halls(w, raw) -> int:
     holy = [g for p, g, near, *_ in raw if near and p.get("class") in ("church", "cathedral", "chapel") and g.area > 250]
     for i, (p, g, near, *rest) in enumerate(raw):
         if near and cc not in NEW and p.get("class") == "townhall" and spired(p):
-            stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#c2b9a5" if cc in ("BE", "NL", "FR") else None)) if p.get(k) or v}
+            stone = {k: p.get(k) or v for k, v in (("facade_material", "stone"), ("facade_color", "#a59f95" if cc == "BE" else "#c2b9a5" if cc in ("NL", "FR") else None)) if p.get(k) or v}
             parts = p["parts"]
             if tower := _spire_of(parts):  # the masons' great work, storey over storey of lights: built as a minster's tower is, and not of the hall's plain walls
                 parts = [t for t in parts if not any(t[1] is h for _, h in tower)]
@@ -247,7 +247,7 @@ def town_halls(w, raw) -> int:
             continue
         q = {**p, "class": "townhall", "subtype": "civic"}
         if cc in ("BE", "NL") and g.area < 2600 and p.get("facade_material") in (None, "stone", "sandstone", "limestone") and any(g.distance(c) < 90 for c in holy):
-            q |= beneath({k: v for k, v in p.items() if k != "subtype"}, {}) | dict(facade_color=p.get("facade_color") or "#c3b698", facade_material=p.get("facade_material") or "stone")
+            q |= beneath({k: v for k, v in p.items() if k != "subtype"}, {}) | dict(facade_color=p.get("facade_color") or ("#b1a899" if cc == "BE" else "#c3b698"), facade_material=p.get("facade_material") or "stone")
             if cc == "BE":  # clothhall.py
                 q["cloth"] = True
         raw[i] = (q, g, near, *rest)

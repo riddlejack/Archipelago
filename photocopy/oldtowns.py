@@ -22,16 +22,16 @@ _TERRACE = "#b9a78e #a9997f #c4b59c"
 
 HOUSES = (
     # --- India
-    F("pink haveli", "#c86a4a #c4623f #cd7757 #bf5f44 #d08468 #c86a4a", skin=STUCCO, trim="#f0e4d4 #ecdcc8", sash="#5b4030 #7a5a40 #efe4d4", accent="#5b4030 #3f8078 #4a7a6a #7a4a36", fh=3.3, gh=3.7, bay=2.3, ww=.85, wh=1.55, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.9, base=.2,
-      cornice=(.45, .3), brackets=True, balcony=JULIET, balconies=.45, shops=.92, sides=.3, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
+    F("pink haveli", "#c86a4a #c4623f #cd7757 #bf5f44 #d08468 #c86a4a", skin=STUCCO, trim="#f0e4d4 #ecdcc8", sash="#5b4030 #7a5a40 #efe4d4", accent="#5b4030 #3f8078 #4a7a6a #7a4a36", fh=3.3, gh=3.7, bay=2.3, ww=.85, wh=1.55, sill=.7, panes=(2, 2), arch=2, surround=NONE, reveal=.2, band=0, base=.2,
+      cornice=(.08, .3), balcony=JULIET, balconies=.08, shops=.92, sides=.3, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
     F("blue haveli", "#7ea3cf #8db0d8 #6f96c6 #9dbcdd #a9c3de #7ea3cf #d8d3c6 #c29a72", skin=STUCCO, trim="#cfdbe6 #d8c4a4", sash="#5b4030 #35608a", accent="#5b4030 #2f5f8f #35604f", fh=3.1, gh=3.3, bay=2.7, ww=.8, wh=1.35, sill=.8, panes=(2, 2), arch=1, surround=FRAME, reveal=.2, band=.3,
       cornice=(.35, .22), balcony=JULIET, balconies=.3, shops=.35, sides=.3, stain=.4, roof=_TERRACE, roof_skin=STUCCO),
     F("khedive block", "#cfbf9f #c4b392 #d9ccb2 #b8a98e #c9b69a #d2c3aa #bdb19c", skin=STUCCO, trim="#dccfb6 #c9bb9f", sash="#6a4e36 #5b4030 #7d7568", accent="#5b4634 #4a4a40 #35403a", fh=3.7, gh=4.6, bay=2.9, ww=1.15, wh=2.3, sill=.35, panes=(2, 2), arch=1, surround=HOOD, reveal=.22, shutters=.6, band=.45, base=.6,
       cornice=(.6, .7), brackets=True, balcony=JULIET, balconies=.6, ac=.35, stain=.45, shops=.85, sides=.2, roof=_TERRACE, roof_skin=STUCCO),
-    F("golden haveli", "#cfa565 #c79b5a #d8b176 #c29657 #d3aa6e", skin=ASHLAR, trim="#d8b176 #cfa565", sash="#5b4030 #4a3322", accent="#5b4030 #35604f #35608a", fh=3.2, gh=3.4, bay=2.3, ww=.8, wh=1.5, sill=.6, panes=(2, 2), arch=2, surround=FRAME, reveal=.26, band=.7, cornice=(.45, .3), brackets=True,
-      balcony=JULIET, balconies=.7, shops=.4, sides=.3, roof="#c4a878 #b89b6c", roof_skin=STUCCO),
-    F("white haveli", "#efeae0 #ebe5d9 #f2eee5 #e6dfd0 #efeae0 #dcc9a8", skin=STUCCO, trim="#f2eee5 #e6dfd0", sash="#5b4030 #35608a", accent="#5b4030 #35608a #35604f", fh=3.2, gh=3.5, bay=2.4, ww=.85, wh=1.5, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.22, band=.5, cornice=(.4, .28), brackets=True,
-      balcony=JULIET, balconies=.5, shops=.55, sides=.35, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
+    F("golden haveli", "#cfa565 #c79b5a #d8b176 #c29657 #d3aa6e", skin=ASHLAR, trim="#d8b176 #cfa565", sash="#5b4030 #4a3322", accent="#5b4030 #35604f #35608a", fh=3.2, gh=3.4, bay=2.3, ww=.8, wh=1.5, sill=.6, panes=(2, 2), arch=2, surround=NONE, reveal=.26, band=0, cornice=(.08, .3),
+      balcony=JULIET, balconies=.08, shops=.4, sides=.3, roof="#c4a878 #b89b6c", roof_skin=STUCCO),
+    F("white haveli", "#efeae0 #ebe5d9 #f2eee5 #e6dfd0 #efeae0 #dcc9a8", skin=STUCCO, trim="#f2eee5 #e6dfd0", sash="#5b4030 #35608a", accent="#5b4030 #35608a #35604f", fh=3.2, gh=3.5, bay=2.4, ww=.85, wh=1.5, sill=.7, panes=(2, 2), arch=2, surround=NONE, reveal=.22, band=0, cornice=(.08, .3),
+      balcony=JULIET, balconies=.08, shops=.55, sides=.35, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
     F("bazaar house", "#d3a26c #c98a5f #dcbf8c #c4745a #b9a38c #d8cebb #8fadb2 #a9b594 #e0cfa8 #b5654a", skin=STUCCO, trim="#e6dcc8 #d3c4a8", sash="#5b4030 #7a6a58 #3f5f56", accent="#5b4030 #35604f #35608a #7a3a2c", fh=3.2, gh=3.6, bay=2.4, ww=.95, wh=1.6, sill=.6, panes=(2, 2), arch=0, surround=FRAME, reveal=.16, band=.3,
       cornice=(.35, .28), balcony=RUNNING, balconies=.55, ac=.12, shops=.92, sides=.25, stain=.6, roof=_TERRACE, roof_skin=STUCCO),
     F("ochre colonial house", "#dfb052 #d9a848 #e6bd66 #e3b85c #efe9da #ead2a0", skin=STUCCO, trim="#f2efe6 #f2efe6", sash="#efece2 #5b4030", accent="#5b4030 #6b5a44 #35604f #8a8f8c", fh=3.8, gh=4.1, bay=2.8, ww=1.05, wh=2.1, sill=.5, panes=(2, 3), arch=1, surround=FRAME, reveal=.22, shutters=.85, band=.5, base=.25,

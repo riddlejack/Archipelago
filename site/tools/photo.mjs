@@ -61,6 +61,8 @@ for (const t of list) {
     if (!flag('no-copy')) {
       if (await until(() => document.body.dataset.reveal === 'copy', long * 4)) { mark('copy'); await page.waitForTimeout(flag('real') ? 2500 : 15000); }
       else r.errors.push('no copy');
+      // (what hour it is there, by its own clocks, and how light)
+      r.light = await page.evaluate(() => { const a = window.photocopySite?.app; return a?.show && { hour: +a.show.localHour().toFixed(1), day: +a.sky.day.value.toFixed(2), lamps: +a.sky.lamplit.value.toFixed(2), night: +a.sky.night.value.toFixed(2) }; }).catch(() => null);
       for (const [n, look] of [['3-photo', { split: 1, photo: 1, over: 0, paper: 1, lamp: 0 }], ['4-copy', { split: 0, photo: 0, over: 0, paper: r.seconds.copy ? 0 : 1, lamp: 0 }]]) {
         const box = await page.evaluate((l) => window.photocopyReveal.bare(l), look); await page.waitForTimeout(flag('real') ? 300 : 3000);
         await page.screenshot({ path: `${out}/${t.key}-${n}.png`, clip: box, timeout: 120000 }).catch(() => 0);
