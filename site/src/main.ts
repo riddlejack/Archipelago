@@ -14,6 +14,7 @@ import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
 import { eyed, guesses as places_, QUESTION } from './reveal/guesses';
+import { sight } from './reveal/sights';
 import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
@@ -275,6 +276,9 @@ function waits(s: Shot | null): void {
   const phone = /iPhone|iPad/.test(navigator.userAgent);
   const old = el('input', { type: 'checkbox', onchange: () => { s.old = old.checked; } });
   old.checked = !!s.old;
+  // (meanwhile the page looks whether it is one of the world's famous sights: then there is nothing to ask)
+  s.sight ??= sight(s.url).catch(() => null);
+  void s.sight.then((c) => { if (!c || waiting !== s || now || s.guesses || finder.field.value.trim() || lying.querySelector('textarea')?.value) return; go({ name: c.name ?? '', lat: c.lat, lon: c.lon }, 'A famous sight', s); });
   lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Type what you know, or find the spot on the globe. ', word('Take it off again', () => waits(null))),
     el('p', {}, word('I don\u2019t know. Ask my AI', () => asks(s))),
     el('label', {}, old, 'It\u2019s an old print'),

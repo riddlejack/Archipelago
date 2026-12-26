@@ -30,7 +30,7 @@ export function groups(all: Guessed[]): Group[] {
 }
 
 /** The camera that fits at one of them (`eye`: meters over the ground there; `loose`: so far off it may be though it fits), and how surely. */
-export interface Fit extends Guessed { bearing: number; pitch: number; roll: number; vfov: number; eye: number; loose: number; sure: 'yes' | 'maybe' | 'no'; score: number; /** how high it shows the houses to be */ tops: Top[] }
+export interface Fit extends Guessed { bearing: number; pitch: number; roll: number; vfov: number; eye: number; loose: number; sure: 'yes' | 'maybe' | 'no'; score: number; /** how high it shows the houses to be */ tops: Top[]; /** meters: it was told by other photos of a sight and not by our buildings, which are looked at that far round it */ near?: number }
 async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, bearing: number | null, signal: AbortSignal): Promise<Fit | null> {
   const known = new Known(), enough = new AbortController(), stop = AbortSignal.any([signal, enough.signal]);
   let land: Paper['ground'], houses: Paper['houses'], streets: NonNullable<Paper['marks']>[number] | undefined, span: ((x: number, z: number) => number) | null = null, whole!: () => void;

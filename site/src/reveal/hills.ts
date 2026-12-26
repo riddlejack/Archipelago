@@ -8,8 +8,8 @@ import type { Eyed, Guess } from './guesses';
 const AROUND = 25;
 /** A spot it may have been: `error` in meters, and which way and how wide it looked, where that is told as well; `credit`: the open photos it was told by. */
 export interface Guessed { lat: number; lon: number; error: number; bearing?: number; vfov?: number; credit?: Credit[]; name?: string }
-/** Where a photo may have been taken, and what told it: the line of its hills, other photos of the same street, the lines of its houses (tries.ts), or only what the visitor's AI made of it. */
-export interface Hint { by: 'hills' | 'street' | 'ai' | 'lines'; spots: Guessed[]; sure: 'yes' | 'maybe' }
+/** Where a photo may have been taken, and what told it: the line of its hills, other photos of the same street, the lines of its houses (tries.ts), a famous sight in it (sights.ts), or only what the visitor's AI made of it. */
+export interface Hint { by: 'hills' | 'street' | 'ai' | 'lines' | 'sight'; spots: Guessed[]; sure: 'yes' | 'maybe' }
 /** Null where the hills tell nothing: a street, a forest, flat country. */
 export async function hills(picture: HTMLImageElement, at: { lat: number; lon: number }, /** degrees over the photo's long side, where its file says so */ across: number | null, signal: AbortSignal, all?: Guess[], eyed?: Eyed): Promise<Hint | null> {
   const [{ findSpot }, { readPhoto }] = await Promise.all([import('../../../viewer/src/whereabouts'), import('../../../viewer/src/lineup')]);
