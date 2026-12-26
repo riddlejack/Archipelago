@@ -63,6 +63,7 @@ const bedded = (plot: Plot): number[] | null => {
   const slab = flagged(plot);
   if (slab) return slab;
   const { cc, rock } = plot.kit, kind = String((rock as { kind?: string } | null)?.kind ?? '');
+  if (cc === 'PL') return [0.27, 0.254, 0.228]; // (slabs and setts of Silesian and Strzegom granite, pale with some buff in it)
   return /^(HR|ME|MT)$/.test(cc) ? [0.43, 0.405, 0.36] : cc === 'FR' && plot.frame.lon < -1 && plot.frame.lat > 46.8 ? [0.235, 0.222, 0.2] /* (Brittany and the Cotentin have no limestone: granite) */ : cc === 'FR' || (/^(IT|ES|GR|CY|PT|IL|PS)$/.test(cc) && /limestone|karst|chalk/.test(kind)) ? [0.36, 0.322, 0.262] : null;
 };
 /** Setts are of hard stone, granite or sandstone, whatever the town stands on: gray with some brown in it. */
