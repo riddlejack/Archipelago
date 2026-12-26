@@ -108,6 +108,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // tussocks stand apart, each a tuft or three; a turf is closed
     const cell = mix(float(0.24), float(0.52), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
     const hub = vec2(id.x.sub(shift), line).add(h.xy.mul(0.9).add(0.05)).mul(cell).toVar();
+    // (they gather and leave gaps, as each came up from its neighbor's seed: one to every square of a net was a planted field)
+    hub.addAssign(texture(noiseTexture(), hub.div(5.3)).level(0).rg.sub(0.5).mul(smoothstep(0.35, 0.7, A.w)).mul(1.15));
     const young = step(0.62, r.z).mul(smoothstep(0.35, 0.6, A.w)).toVar(); // seedlings between them
     const root2 = mix(xz, hub, A.w.mul(mix(float(0.85), float(0.1), young))).toVar();
     // crops stand in rows

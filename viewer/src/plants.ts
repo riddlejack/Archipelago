@@ -550,9 +550,15 @@ export class Plants {
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
         const kin = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'hedgehog', 'pricklypear'].includes(K.form); // brush of dry country comes up in the lee of its elders: a big one, a few of half its size against it, and then bare ground
         if (kin && ((a * 6151) % 1) < 0.45) continue;
+        const colony = K.form === 'fireweed'; // it spreads by its roots: where there is one there are two dozen, and then none for a long way
+        if (colony && ((a * 6151) % 1) < 0.94) continue;
         const tall = short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1); // (on bare stones they are this year's seedlings)
         put(k, x, z, tall, r);
+        for (let v = colony ? 14 + Math.floor(((s * 7919) % 1) * 20) : 0, wide = 0.55 + v * 0.045; v > 0; v--) {
+          const way = r() * 6.283, off = wide * Math.sqrt(r()), u = x + Math.sin(way) * off * 1.4, y = z + Math.cos(way) * off;
+          if (g.classAt(u, y) === c && !g.built(u, y) && !g.mark(u, y)) put(k, u, y, tall * (1.08 - 0.45 * (off / wide) ** 2 - 0.15 * r()), r);
+        }
         for (let v = kin ? Math.floor(((s * 7919) % 1) ** 1.5 * 4.6) : 0; v > 0; v--) {
           const way = r() * 6.283, off = tall * (0.45 + 0.75 * r()) + 0.12, u = x + Math.sin(way) * off, y = z + Math.cos(way) * off;
           if (g.classAt(u, y) === c && !g.built(u, y) && !g.mark(u, y)) put(k, u, y, Math.max(0.16, tall * (0.22 + 0.48 * r())), r);
