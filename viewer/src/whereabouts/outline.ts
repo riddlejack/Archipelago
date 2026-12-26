@@ -18,13 +18,19 @@ function edges(px: Uint8ClampedArray, w: number, h: number): Float32Array {
   return g;
 }
 
-/** The edge by itself. `NaN` where a column has no sky at its top. */
-export function skylineOf(px: Uint8ClampedArray, w: number, h: number): Float32Array {
+/** The edge by itself. `NaN` where a column has no sky at its top. `along`: a row for each column that somebody has pointed at (NaN: nothing there); then the edge is
+ *  looked for only close by it. */
+export function skylineOf(px: Uint8ClampedArray, w: number, h: number, along?: ArrayLike<number>): Float32Array {
   const g = edges(px, w, h), cost = new Float32Array(w * h), from = new Int16Array(w * h), out = new Float32Array(w);
   // the sky's own grain counts for nothing: what goes on is measured against the photo's stronger edges
   const some = g.filter((_, i) => i % 97 === 0).sort(), mean = Math.max(1, some[Math.floor(some.length * 0.75)]);
   // what a column pays for ending the sky at a row: all that goes on above it, less the edge itself
   for (let x = 0; x < w; x++) for (let y = 0, sum = 0; y < h; y++) { const v = Math.min(8, g[y * w + x] / mean); cost[y * w + x] = sum * 0.12 - v * 1.5 + (y / h) * 1.5; sum += Math.max(0, v - 0.8); }
+  const band = Math.max(6, h * 0.035);
+  if (along) for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+    const off = Math.abs(y - along[x]) / band, v = Math.min(8, g[y * w + x] / mean);
+    cost[y * w + x] = off === off ? (off > 1 ? 1e4 * off : 1.5 * off * off - v * 1.5) : 0;
+  }
   const reach = Math.max(3, Math.round(h / 60)), a = new Float32Array(h), b = new Float32Array(h);
   for (let y = 0; y < h; y++) a[y] = cost[y * w];
   for (let x = 1; x < w; x++) {
@@ -36,7 +42,7 @@ export function skylineOf(px: Uint8ClampedArray, w: number, h: number): Float32A
     a.set(b);
   }
   let y = 0; for (let q = 1; q < h; q++) if (a[q] < a[y]) y = q;
-  for (let x = w - 1; x >= 0; x--) { out[x] = y < 3 || y > h - 4 ? NaN : y; if (x) y = from[y * w + x]; }
+  for (let x = w - 1; x >= 0; x--) { out[x] = y < 3 || y > h - 4 || (along && !(along[x] === along[x])) ? NaN : y; if (x) y = from[y * w + x]; }
   return out;
 }
 
@@ -62,3 +68,19 @@ export function outlineOf(px: Uint8ClampedArray, w: number, h: number, skyline?:
   }
   return { x, y, w: t, px: 1 / half };
 }
+
+/** Shares of the photo's width: from, to. */
+export type Stretch = [number, number];
+/** Only the stretches of an outline where the sky ends at far land, and not at a tree, a roof or a cloud, as somebody who looked at the photo says. */
+export function only(o: Outline, land: Stretch[]): Outline {
+  return { ...o, w: o.w.map((w, i) => { const at = (i + 0.5) / o.w.length; return land.some(([a, b]) => at >= a && at <= b) ? w : 0; }) };
+}
+/** Lines that somebody traced along the far land by eye (shares of the photo's width and height, each a stretch of its own), moved to the edge they meant. */
+export function traced(px: Uint8ClampedArray, w: number, h: number, lines: [number, number][][]): Outline {
+  const row = new Float32Array(w).fill(NaN);
+  for (const l of lines) { const s = [...l].sort((a, b) => a[0] - b[0]); for (let k = 1; k < s.length; k++) for (let x = Math.max(0, Math.ceil(s[k - 1][0] * w)); x < w && x <= s[k][0] * w; x++) row[x] = (s[k - 1][1] + ((s[k][1] - s[k - 1][1]) * (x / w - s[k - 1][0])) / Math.max(1e-6, s[k][0] - s[k - 1][0])) * h; }
+  const o = outlineOf(px, w, h, skylineOf(px, w, h, row));
+  return { ...o, w: o.w.map((v) => (v ? Math.max(0.5, v) : 0)) };
+}
+/** The share of the width an outline speaks for. */
+export const spoken = (o: Outline): number => o.w.reduce((n, w) => n + (w > 0 ? 1 : 0), 0) / o.w.length;
