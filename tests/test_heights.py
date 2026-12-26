@@ -72,6 +72,9 @@ def test_missing_houses_are_put_between_the_drawn_ones():
     near, mid = dict(building=list(drawn), segment=[street]), dict(building=[], segment=[])
     n = infill.fill([m, None], near, mid)
     assert n > 20 and len(near["building"]) == len(drawn) + n
+    park = Feature(shapely.box(-100, 5, 100, 75), dict(id="p", subtype="park", **{"class": "park"}))
+    near, mid = dict(building=[box(x, z, 9, 9, f"{x}/{z}") for x in range(-90, 91, 30) for z in (-55, -25, 25, 55)], segment=[street]), dict(building=[], segment=[], land_use=[park])
+    assert infill.fill([m, None], near, mid) > 10 and not any(f.props.get("plot") and f.geom.intersection(park.geom).area > 2 for f in near["building"]), "none in the park"
 
 
 def test_a_guessed_house_yields_to_what_somebody_told_of():

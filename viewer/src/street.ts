@@ -44,6 +44,7 @@ import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, beside, company, eyes, filled, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
+import { basins } from './fountains';
 import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
@@ -248,8 +249,8 @@ export class Street {
     const grown = (x: number, z: number, r = 0.3): boolean => { let on = false; sown.near(x, z, r + 0.35, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < r + 0.35; }); return on; };
     const amid = (x: number, z: number): boolean => { let on = false; told.near(x, z, 0, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < q[2] + 0.25; }); return on; };
     if (begun && (doc.folk?.crush?.some((c) => c.scramble) || doc.folk?.spots.some((q) => q.road && q.at))) begun = { ...begun, roads: new Roads(doc, begun.plan) }; // (people who stand in the road take lanes from it)
-    const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks, doc.rims)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid,
-      (x, z) => { let on = !doc.springs?.vents.length && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
+    const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks, doc.rims)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), pools = basins(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z) || pools.in(x, z), lift, amid,
+      (x, z) => { let on = !doc.springs?.vents.length && !pools.by(x, z, 1.01) && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     await inSpells(roads.lay());
@@ -279,7 +280,7 @@ export class Street {
       s.notes.push({ part: rails.cable ? 'cable cars' : 'trams', how: 'invented', source: 'Photocopy', detail: `${rails.count} on the tracks and with the stops the map has; when they come, how full they are and, but for the best known, their paint are made up` });
     }
 
-    const bays = parked(doc.bays ?? [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
+    const bays = parked((!doc.traffic?.carless && doc.bays) || [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
     if (s.traffic.cars.length || slots.length || bays.length || doc.elevated) walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z));
     overhead();
     await breath();
@@ -290,7 +291,7 @@ export class Street {
       // (a car park the map draws over a basin's edge, a quay's lane under the river's level: nobody leaves a car where water stands over the ground)
       const sunk = (c: CarAt): boolean => { if (!water || water.dry(c.x - 0.5, c.z - 0.5, c.x + 0.5, c.z + 0.5)) return false; const y = water.top(c.x, c.z); return y !== null && y > c.y + 0.25; };
       slots.forEach((p, i) => {
-        if (bikes.has(i)) return;
+        if (bikes.has(i) || doc.traffic?.carless) return;
         if (p.luck > Math.max(fullness(roads, home, plan.density(p.x, p.z)), p.road.trade * (hour > 8 && hour < 20 ? 1 : 0.5))) return;
         // `steer` and `roll` are for whoever draws them: wheels turned to the kerb on a hill, and two of them up on a pavement
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer };
@@ -604,6 +605,8 @@ export class Street {
     this.stale = true;
   }
 
+  /** a great storm has shut the streets: nobody drives, though the cars go on in secret, and are back when it is cleared */
+  shut = false;
   /** How hard it rains or snows now, 0 to 1 (rain.ts). */
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
@@ -641,7 +644,7 @@ export class Street {
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => !this.shut && c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         this.between(c, o, a);
         o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
         this.settle(o, aloft(c), c.y);
@@ -684,7 +687,7 @@ export class Street {
     if (!this.mounts) return;
     const e = camera.position, a = 1 - this.back(time, 1), few = !Street.goes(this.life); // (where people stand, riders are nearly all there is to do in a frame)
     this.mounts.begin(camera);
-    this.nearest(this.traffic.riders.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 0.7 : 2)), e.x, e.z, few ? FEW_REACH : RIDE_REACH, few ? FEW : RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
+    this.nearest(this.traffic.riders.filter((c) => !this.shut && c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 0.7 : 2)), e.x, e.z, few ? FEW_REACH : RIDE_REACH, few ? FEW : RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
       this.between(c, o, a);
       o.kind = c.kind as CarKind;
       this.settle(o, aloft(c), c.y);

@@ -562,10 +562,10 @@ def lay(w) -> None:
         at = p + t * d[:, None, None] + side * v[None, :, None]
         h = np.median(ground(at[..., 0].ravel(), at[..., 1].ravel()).reshape(len(d), len(v)), 1)
         near = h[1:7]
-        if h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
+        if wall := h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
             near = h
         y = float(np.median(near[near > near.max() - .8]))
-        if b.road is None and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it
+        if (b.road is None or wall) and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it; nor does a street's climb over the street it comes to, up the rock behind that (Setenil)
             low = float(np.median(ground(*on.T)))
             if low < y - 1.5:
                 return low, 0.0
@@ -1068,16 +1068,18 @@ def _approach(w, b, more: float, least: float, ends) -> float:
     if below.any():
         s = b.s[cKDTree(b.c).query(q[below])[1]]
         high[below] = np.minimum(high[below], np.maximum(high[below].max() - np.maximum(np.minimum(s, b.length - s) - min(4, .1 * b.length), 0) / 1.2, 0))
-    field = w.data.setdefault("_up", np.zeros_like(y))
+    field, road = w.data.setdefault("_up", (np.zeros_like(y), np.zeros(y.shape, bool)))
     field[m] = np.maximum(field[m], high)
+    road[m] |= np.where(ok, d - half[keep][k], 9).min(1) <= 1.6
     return up
 
 
 def _raised(w, B) -> None:
     """The ground, once every bridge has asked for its banks, and the ends of those that another one's bank reaches."""
-    field, g = w.data.pop("_up", None), w.grids[0]
-    if field is None:
+    had, g = w.data.pop("_up", None), w.grids[0]
+    if had is None:
         return
+    field = had[0]
     for b in B:
         out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
         want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
@@ -1089,6 +1091,7 @@ def _raised(w, B) -> None:
             b.y = b.y + more[0] * (1 - u) + more[1] * u
         b.more.pop("up", None)
     w.ground[0] = (w.ground[0] + field).astype(w.ground[0].dtype)
+    w.data["ramps"] = had  # between houses their sides are walls: rampart.py
 
 
 def _over_the_street(b, need, thick) -> None:
@@ -1128,7 +1131,7 @@ def _over_each_other(B) -> None:
 def _onward(w, b, e) -> np.ndarray | None:
     """Points along the first metres of the path on the ground that goes on from this end, if the map has one."""
     p = shapely.Point(*b.c[-e])
-    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 4 and not surface.raised(q) and q.props.get("class") != "steps"]
+    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 2.5 and not surface.raised(q) and q.props.get("class") != "steps"]
     far, _, g = min(near, default=(1e9, 0, None), key=lambda q: q[:2])
     if far > 2.5:
         return None
@@ -1483,7 +1486,9 @@ def _kind(b, where, had) -> tuple[str, dict]:
     if t.get("material") in refuges.MASONRY and not b.rail and L < 400 and s.strip() in ("yes", "bridge", "yes bridge", "bridge yes", "", "arch", "yes viaduct", "viaduct"):
         return "arch", more  # what is built of stone stands on arches
     old = where in OLD
-    heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
+    if (begun := since(t)) and begun < 1780 and not wood and (not s.replace("yes", "").replace("bridge", "").replace("viaduct", "").strip() or "arch" in s):  # before the first of iron they were of stone or of wood: the Ponte Sant'Angelo had stood on ribs of steel, because feet alone cross it
+        return "arch", more | dict(span=17)
+    heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or begun and begun < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
         steel = any(q in str(t) for q in ("steel", "iron")) or t.get("surface") == "metal" or _wide_open(b) > 70  # no arch of stone from before 1900 spans as much
         began = re.match(r"\d{4}", str(t.get("start_date", "")))
@@ -1498,6 +1503,16 @@ def _kind(b, where, had) -> tuple[str, dict]:
     if wood and b.road is None:
         return "timber", more
     return "beam", more
+
+
+def since(t: dict) -> int | None:
+    """The year it was begun, as the map writes it: 1882-05, 134, ~1450, C13."""
+    s = str(t.get("start_date") or "")
+    if m := re.match(r"\D{0,8}?(\d{3,4})(?!\d)", s):
+        return int(m[1])
+    if m := re.search(r"\bC(\d{1,2})\b", s):
+        return 100 * (int(m[1]) - 1)
+    return 100 if "roman" in str(t.get("historic:civilization") or "") else None
 
 
 def _wide_open(b) -> float:

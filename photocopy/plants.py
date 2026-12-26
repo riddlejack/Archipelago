@@ -7,12 +7,14 @@ and height of every low bush.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import shapely
 from . import nd as ndimage
 from shapely import box
 
-from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
+from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, vines, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .raster import Grid
@@ -352,8 +354,13 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     # how green the open ground looked from above in this month: straw where red beats green
     c = w.data["colours"][0]
     open_ = np.isin(k, (GRASS, SCRUB, FIELD))
-    r, g = (np.median(c[open_][:, :2], 0) if open_.sum() > 400 else (.07, .11))
-    straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1)) if straw is None else straw
+    if straw is None:
+        clear = open_ & (built(k, 2 * w.grids[0].half) < .06)  # (a square of grass among streets is seen mixed with them, and all of Havana's were straw)
+        q = clear if clear.sum() > 4000 else open_
+        r, g = np.median(c[q][:, :2], 0) if q.sum() > 400 else (.07, .11)
+        straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1))
+        if q is open_ and share(50) > .3:  # then the months' heat and rain know better
+            straw = min(straw, withering(lat, lon, elev)["wild"][w.when.month - 1] * .8 + .1)
 
     T = {q: list(v) for q, v in SWARD.items()}
     turf = flora.grass(z, season, here)
@@ -375,6 +382,9 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
         T[q][6] = float(np.clip(T[q][6] * (.35 + (2.1 if q == GRAVEL else 1.5) * straw), 0, .95))  # (stones hold no water: what stands in them dries first)
+    if kind in ("steppe", "desert") and straw > .6:  # under pinyon and juniper the ground is bare and what grass there is as dry as in the open; it stood there green, a lawn beside the road
+        T[FOREST][1] *= .5
+        T[FOREST][6] = max(T[FOREST][6], .9 * T[GRASS][6])
     # crops: green and short in spring, tall and ripe in high summer, stubble after
     if abs(lat) > 20:
         T[FIELD][0] = float(np.interp(season, [1, 3, 5, 7, 8, 9, 12], [.06, .10, .40, .75, .55, .14, .06]))
@@ -384,7 +394,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
             T[q][0] *= .6
             T[q][5] *= .4
     # felted leaves and old growth: how much of a dry country's green is grey
-    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK, GRAVEL) else 0] for q, v in T.items()}
+    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK, GRAVEL) or q == FOREST and kind in ("steppe", "desert") and straw > .6 else 0] for q, v in T.items()}
     if turf["fresh"]:  # and in the wet tropics new leaves come all year
         for q in (GRASS, SCRUB):
             T[q].append(turf["fresh"])
@@ -429,6 +439,8 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if snow:
         tall = next((b for b in bushes if b["form"] == "twigs" and b["h"][1] > .8), {})
         bushes += [TWIGS | {q: tall[q] for q in ("name", "latin") if tall}, STEMS]
+    if share(50) > .25:  # under the trees of a park or a campus it is mown and raked, and what comes up by itself is a fern here and there
+        bushes = [b | dict(per=b["per"] | {str(FOREST): round(b["per"][str(FOREST)] * .2, 5)}) if b["form"] in ("fern", "bracken") and str(FOREST) in b["per"] else b for b in bushes]
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
@@ -466,6 +478,10 @@ def ground(w) -> tuple[np.ndarray, int]:
         k = k[::k.shape[0] // h.shape[0], ::k.shape[0] // h.shape[0]]
         street = ndimage.binary_dilation(np.isin(k, (ASPHALT, PAVING, COBBLE)), iterations=1)  # there it met parked cars, bins and people
         low = np.where((h > .28) & (h < 2.5) & ~tall & (s.roof < .1) & ~street, h, 0)
+        if (p := w.data.get("plants")) and p["kind"] in ("temperate", "boreal", "heath") and p["straw"] < .45:
+            # and in a green meadow what it met by itself, low, is a stone, a tuft or a sheep: scrub comes into grass in thickets, and spreads from them
+            much = ndimage.uniform_filter((low > 0).astype(np.float32), max(3, round(9 / g.cell)))
+            low[(k == GRASS) & (much < np.interp(low, [.5, 1.6], [.30, .10]))] = 0
         out = np.clip(low * 110, 0, 250).astype(np.uint8)
         n = int(((low > 0) & (low >= ndimage.maximum_filter(low, 3))).sum())
     elif (leaf := (w.data.get("canopy") or [None])[0]) is not None:
@@ -636,7 +652,24 @@ def fallen(w, season: float | None) -> np.ndarray | None:
     lay = np.clip(lay * 1.6, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)
     low = w.data["plants"]["low"][::2, ::2]
     lay = np.where(low == 254, .6 * lay**1.5, lay)  # (whoever mows a lawn rakes it, or the mower cuts them up: they lie thick only round the trees)
-    return np.dstack([col, np.where(low == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
+    swept = np.where(np.isin(k, (PAVING, COBBLE)), np.minimum(.075 * lay, .03), 0)  # paving is swept, and by noon there are a few on it again: one to five to a square metre under trees that turn
+    return np.dstack([col, np.where(low == 255, swept, lay)]).astype(np.float32) if lay.max() > .02 else None
+
+
+POINTED = re.compile(r"^(Acer (?!negundo)|Platanus|Liquidambar|Liriodendron|Populus alba|Vitis)")  # leaves with points, like a hand
+BAYED = re.compile(r"^Quercus (?!ilex|suber|agrifolia|wislizeni|virginiana|coccifera|chrysolepis|serrata|acutissima|phellos|glauca|myrsinifolia)|^(Crataegus|Artocarpus altilis)")  # and with bays, like an oak's
+
+
+def lobed(w) -> list[float]:
+    """How much of what the trees here drop has points, and how much has bays. The rest is plain ovals: under a neem or a beech nobody finds a maple's leaf (they lay at the Taj Mahal)."""
+    T = w.data["trees"]
+    T = T[np.isin(T[:, 5].astype(int), [trees.NAMES.index(q) for q in LEAFY if q in trees.NAMES])]
+    latin = [str(library.assets()[q].get("latin")) for q in w.data.get("library", [])]
+    which = T[:, 11].astype(int) if T.shape[1] > 11 else np.full(len(T), -1)
+    plane, oak = trees.NAMES.index("plane"), trees.NAMES.index("oak")
+    is_ = lambda p, kind: np.array([bool(p.match(latin[i])) if 0 <= i < len(latin) else int(t) == kind for i, t in zip(which, T[:, 5])], float)
+    area = T[:, 4] ** 2
+    return [round(float((is_(p, kind) * area).sum() / max(area.sum(), 1e-6)), 2) for p, kind in ((POINTED, plane), (BAYED, oak))]
 
 
 def golden(w) -> None:
@@ -667,6 +700,18 @@ def bared(w) -> None:
     at = np.arange(n) * k.shape[0] // n
     on = ndimage.gaussian_filter((k[np.ix_(at, at)] == SCRUB).astype(np.float32), 1.2 * n / (2 * g.half))
     near = np.arange(n) * g.n // n
+    # Beside trees such a picture is half crown and shade, and the ground there came out as green as they are: a lawn along a road in the desert. What grows there is as dry
+    # as what stands in the open near by, and gets that ground's colour, as dark as it was seen
+    if (leaf := (w.data.get("canopy") or [None])[0]) is not None:
+        weigh, meter = np.array([.3, .6, .1], np.float32), n / (2 * g.half)
+        crown = ndimage.binary_dilation(leaf.top > 2.5, iterations=max(1, round(5 / g.cell)))
+        by = ndimage.gaussian_filter(crown[np.ix_(near, near)].astype(np.float32), meter) * np.isin(k[np.ix_(at, at)], (GRASS, SOIL, FOREST, SCRUB)) * (w.data["plants"]["low"][np.ix_(near, near)] != 254)
+        dry = (c[..., 0] > 1.06 * c[..., 1]).astype(np.float32) * np.isin(k[np.ix_(at, at)], (GRASS, SOIL, FOREST, SCRUB))
+        share = ndimage.gaussian_filter(dry, 12 * meter, truncate=2.5)
+        much = .9 * by * np.clip((1.06 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .10, 0, 1) * np.clip((share - .10) / .20, 0, 1)
+        own = np.dstack([ndimage.gaussian_filter(c[..., i] * dry, 12 * meter, truncate=2.5) / np.maximum(share, 1e-3) for i in range(3)])
+        light = np.clip((c[..., :3] @ weigh) / np.maximum(own @ weigh, 1e-3), .45, 1.2) ** .6
+        c[..., :3] += much[..., None] * (own * light[..., None] - c[..., :3])
     cover = .4
     fade = on * np.clip((300 - np.hypot(*g.centres())[np.ix_(near, near)]) / 160, 0, 1)
     red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
@@ -688,24 +733,36 @@ def bared(w) -> None:
         c[..., i] *= 1 + rust * part
 
 
+def built(k: np.ndarray, wide: float) -> np.ndarray:
+    """How much of the 240 metres round each square of a map of classes, so many metres wide, is street, paving or a pool."""
+    return ndimage.uniform_filter(np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH)).astype(np.float32), max(3, int(240 * k.shape[0] / wide)))
+
+
 def lawned(w) -> None:
     """Lawns are as green as the lawns round them. In a town's picture from the air a square of grass is mixed with the walls, shadows and asphalt at its side,
     or the picture is of a spring before the leaves: what is mown then came out gray, brown or purple, with a few green tufts standing on it like weeds. In a green
     country and season grass whose picture is not green gets the colour of what is, and keeps some of its own light and dark."""
     p = w.data["plants"]
-    if p["kind"] in ("steppe", "desert", "alpine", "polar") or p["straw"] > .45 or "low" not in p or (p["low"] == 254).mean() < .004:
+    if p["kind"] in ("steppe", "desert", "alpine", "polar") or p["straw"] > .45 and withering(w.frame.lat, w.frame.lon, w.origin_elevation)["lawn"][w.when.month - 1] > .30 or "low" not in p or (p["low"] == 254).mean() < .004:
         return
     for r_, (c, k) in enumerate(list(zip(w.data["colours"], w.data["classes"]))[:2]):
         at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
         k = k[np.ix_(at, at)]
-        town = ndimage.uniform_filter(np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH)).astype(np.float32), max(3, int(240 * c.shape[0] / (2 * w.grids[r_].half))))
-        on = np.isin(k, (GRASS, MOWN)) & (town > .06)  # (hills behind the town are as dry as they are)
+        town = built(k, 2 * w.grids[r_].half)
+        on = (k == GRASS) & (town > .06)
+        if p["straw"] > .45:
+            if r_ or not np.ndim(p["low"]):
+                break
+            by = np.arange(c.shape[0]) * p["low"].shape[0] // c.shape[0]
+            on &= p["low"][np.ix_(by, by)] == 254  # (hills behind the town are as dry as they are; and where the country is brown only what is watered is green)
         if on.sum() < 50:
             continue
         r, g, b = c[on].T
         green = (r < .92 * g) & (b < .80 * g) & (g > .03)
         own = np.median(c[on][green], 0) if green.sum() > 400 else np.array([.075, .100, .045])
-        gone = np.clip(np.maximum((r / np.maximum(g, 1e-3) - .86) / .10, (b / np.maximum(g, 1e-3) - .72) / .12), 0, 1)[:, None] * np.clip((town[on] - .06) / .06, 0, 1)[:, None]
+        own = own * min(1, .125 / (own @ (.3, .6, .1)))  # (in a town of pale stone even the greenest of a coarse picture is half street: no lawn is as light as that)
+        own[2] = min(own[2], .5 * own[1])
+        gone = np.clip(np.max([(r / np.maximum(g, 1e-3) - .86) / .10, (b / np.maximum(g, 1e-3) - .56) / .14, (r * .3 + g * .6 + b * .1 - .13) / .04], 0), 0, 1)[:, None] * np.clip((town[on] - .06) / .06, 0, 1)[:, None]
         light = np.clip((r * .3 + g * .6 + b * .1) / (own @ (.3, .6, .1)), .5, 1.6)[:, None] ** .4
         c[on] = (c[on] * (1 - gone) + own * light * gone).astype(c.dtype)
 
@@ -729,6 +786,8 @@ def grow(w) -> None:
         spare = ndimage.zoom(rng.random((len(q) // 4 + 1,) * 2), 4, order=0)[:len(q), :len(q)] < .12
         p["low"] = np.where((k[np.ix_(q, q)] == ROCK) & (p["low"] != 254) & ~spare, 0, p["low"]).astype(p["low"].dtype)
     p["garden"] = garden.plant(w)
+    if far := vines.far(w):
+        p["vines"] = far
     garden.clear(w, p["low"])
     if m := unlawn(w, p["low"]):
         w.note("plazas", "surveyed", "NAIP aerial imagery", f"{m:,} m² that the map has as lawn or park are pale stone or concrete in the picture from the air, and are paved")
@@ -843,6 +902,9 @@ def pack(w, out) -> dict:
         low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
     if strips := suburb.strips(w):  # a town mows between kerb and sidewalk
         low[(low <= 253) & (surface.rasterize([(q, 1) for q in strips], w.grids[0]) > 0)] = 254
+    if rows := vines.grown(w)[1]:  # what a laser met between knee and shoulder in a vineyard is its vines, and those stand there already (Saint-Emilion's rows were gorse)
+        X, Z = w.grids[0].centres()
+        low[(low <= 250) & (np.hypot(X, Z) < vines.SEEN) & (surface.rasterize([(q, 1) for q in rows], w.grids[0]) > 0)] = 251
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate([np.column_stack([q, np.zeros((len(q), 5 - q.shape[1]))]) for q in shown]), w.grids[0]
@@ -886,7 +948,7 @@ def pack(w, out) -> dict:
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)
         srgb = np.where(lin <= .0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - .055)
-        p["fallen"] = dict(file=out.bin("fallen", (np.dstack([srgb, leaves[..., 3]]) * 255 + .5).astype(np.uint8)), n=leaves.shape[0], much=p["year"]["fallen"][p["year"]["now"]])
+        p["fallen"] = dict(file=out.bin("fallen", (np.dstack([srgb, leaves[..., 3]]) * 255 + .5).astype(np.uint8)), n=leaves.shape[0], much=p["year"]["fallen"][p["year"]["now"]], lobed=lobed(w))
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
     if (cut := blown(w)) is not None:

@@ -29,10 +29,10 @@ const SELLS: [string, RegExp][] = [
   ['shoes', /shoe|\bboots?\b|sneaker|footwear|cobbler|chaussur|calzatur|scarpe|zapat|calzado|schuh|sapat|обув|靴|鞋/],
   ['fabrics', /fabric|textile|\bcloth\b|\bsilks?\b|haberdash|curtain|yarn|\bwool\b|tissus|tessuti|telas|stoffe|tecidos|ткани|\bsari|布/],
   ['books', /book|librair|libreria|librería|buchhand|bücher|livraria|книг|書店|书店|stationer|papeterie|cartoleria|papeler|newsagent|\bcomics?\b|\bprint(s|er|ers|ing)?\b/],
-  ['chemist', /pharma|chemist|\bdrugs?\b|drug.?store|drogu?er|farmac|apothe|аптек|薬|药|perfum|parfum|cosmetic|beauty|vitamin/],
+  ['chemist', /pharma|chemist|\bdrugs?\b|drug.?store|droger|farmac|apothe|аптек|薬|药|perfum|parfum|cosmetic|beauty|vitamin/],
   ['electric', /electronic|\bphones?\b|mobile|wireless|\bcell|camera|\bphoto\b|video|computer|\baudio|hi.?fi|television|\bradio(?! city)|gaming|elettronic|electrónic|électroni|elektronik|téléphon|telefon|celular|электроник|電気|电器|手机/],
   ['bakery', /baker|boulanger|patisser|pâtisser|panader|panificio|pasticcer|padaria|konditor|bäcker|bagel|donut|doughnut|\bcakes?\b|cupcake|пекарн|булочн|ベーカリー|面包/],
-  ['hardware', /hardware|\btools?\b|\bpaints?\b|quincaill|ferrament|ferreter|eisenwaren|baumarkt|electrical|plumb|locksmith|bicycle|\bbikes?\b|cycles\b|bicicl|v[ée]los?\b|fahrr[aä]d|fiets(?!pad)|rowery|\bcykel|велос|自転車|ferragens|金物|五金/],
+  ['hardware', /hardware|droguerie|\btools?\b|\bpaints?\b|quincaill|ferrament|ferreter|eisenwaren|baumarkt|electrical|plumb|locksmith|bicycle|\bbikes?\b|cycles\b|bicicl|v[ée]los?\b|fahrr[aä]d|fiets(?!pad)|rowery|\bcykel|велос|自転車|ferragens|金物|五金/],
   ['bar', /liquor|\bwines?\b|spirits|\bvins?\b|cave à|vinoteca|enoteca|bodega de vino|\bpub\b|\bbar\b|tavern|brewery|weinhand|酒/],
   ['florist', /florist|\bflowers?\b|\bfleurs?\b|fleuriste|\bfior[ai]|florer[ií]a|floricultura|blumen|цвет|花屋|花店|garden cent/],
   ['toys', /\btoys?\b|jouets?\b|giocattol|jugueter|spielwaren|spielzeug|brinquedo|игруш|玩具|おもちゃ|model shop|hobby/],
@@ -83,6 +83,17 @@ async function opened(src: Source, name: string): Promise<Uint8Array | null> {
 /** Open the pictures of all there is to sell before it is known who sells what. */
 export function goodsAhead(): void { const src = new Source(''); for (const k of Object.keys(GOODS)) for (const name of [k, `${k}-2`]) before(`goods ${name}`, () => opened(src, name)); }
 
+/** How such pictures are read, which is part of the shader that reads them: also of an empty one, until it is known what is sold (facade.ts, `Walls`). */
+export function shelved(t: THREE.DataArrayTexture): THREE.DataArrayTexture {
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** For the shops that are there; nothing if none of them sells goods. */
 export function goodsFor(shops: Shop[], year: number): Goods | null {
   // (flat screens and telephones to touch would be wrong in an old street)
@@ -97,12 +108,7 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
   });
   const again = kinds.filter((k) => seen[k] >= 0), one = GOODS_W * GOODS_H * 4, layers = kinds.length * 2 + again.length;
   const data = new Uint8Array(one * layers), t = new THREE.DataArrayTexture(data, GOODS_W, GOODS_H, layers);
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.ClampToEdgeWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
+  shelved(t);
   const src = new Source(''); // (they lie beside the page, not in the world's folder)
   const bring = async (name: string, layer: number, many: number) => {
     const px = await once(`goods ${name}`, () => opened(src, name));

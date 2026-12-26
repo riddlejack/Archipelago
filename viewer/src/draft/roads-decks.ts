@@ -32,12 +32,13 @@ function over(plot: Plot, x: number, z: number): { deep: number; top: number } |
  *  cut out of their roads and put up in the air, with a step of the bank at either end. */
 export function ashore(roads: Road[], plot: Plot): Road[] {
   if (!plot.shore) return roads;
+  const ends = roads.filter((r) => r.up).flatMap((r) => [[r.p[0], r.p[1]], r.p.slice(-2)]), bridged = (x: number, z: number): boolean => ends.some(([a, b]) => Math.hypot(a - x, b - z) < 1);
   return roads.flatMap((r) => {
     if (r.up || r.deep || r.rail) return [r];
     const l = new Line(r.p), m = Math.max(1, Math.round(l.length)), at = (i: number): number => (l.length * i) / m;
     const wet = Array.from({ length: m + 1 }, (_, i) => (over(plot, ...l.at(at(i)))?.deep ?? 0) > 0.35);
-    // (a brook that one steps over is none, and a gap of a few steps between two is no ground)
-    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2) wet.fill(false, a, b + 1); a = b; }
+    // (a brook that one steps over is none, but where a bridge ends short of its bank the last step goes over water too; and a gap of a few steps between two is no ground)
+    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2 && !(!a && bridged(...l.at(0))) && !(b === m && bridged(...l.at(l.length)))) wet.fill(false, a, b + 1); a = b; }
     if (!wet.includes(true)) return [r];
     for (let a = 1; a <= m; a++) if (!wet[a] && wet[a - 1]) { let b = a; while (b <= m && !wet[b]) b++; if (b <= m && b - a < 5) wet.fill(true, a, b); a = b; }
     const out: Road[] = [], piece = (a: number, b: number, up: boolean): void => {
@@ -55,6 +56,34 @@ export function ashore(roads: Road[], plot: Plot): Road[] {
       from = e; a = b;
     }
     piece(from, l.length, false);
+    return out;
+  });
+}
+
+/** What lies between two places along a road. */
+export function piece(r: Road, l: Line, s: number, e: number): Road {
+  const p = [...l.at(s)];
+  for (let i = 0; i < l.n; i++) if (l.s[i] > s + 0.05 && l.s[i] < e - 0.05) p.push(l.x[i], l.z[i]);
+  p.push(...l.at(e));
+  return { ...r, p, joins: r.joins.filter((q) => q.at >= s && q.at <= e).map((q) => ({ ...q, at: q.at - s })) };
+}
+
+/** A hiker's path does not run straight down a cliff: the survey and the map lie some metres apart, and it was painted on the rock like a stripe. What falls more
+ *  steeply than anyone climbs without a ladder is left out, and so is what is left of the path between two such places. */
+export function climbable(roads: Road[], ground: Plot['ground']): Road[] {
+  return roads.flatMap((r) => {
+    if (r.up || r.deep || r.rail || r.alley || !(['path', 'track', 'bridleway'].includes(r.cls) || (r.cls === 'footway' && r.country))) return [r];
+    const l = new Line(r.p), m = Math.round(l.length);
+    if (m < 4) return [r];
+    const at = (i: number): number => (l.length * i) / m, h = Array.from({ length: m + 1 }, (_, i) => ground(...l.at(at(i)))), sheer = h.map((_, i) => Math.abs(h[Math.min(m, i + 1)] - h[Math.max(0, i - 1)]) > 2.4);
+    if (!sheer.includes(true)) return [r];
+    const out: Road[] = [];
+    for (let a = 0; a <= m; a++) if (!sheer[a]) {
+      let b = a; while (b < m && !sheer[b + 1]) b++;
+      const s = at(a), e = at(b);
+      if (e - s > 10) out.push(piece(r, l, s, e));
+      a = b;
+    }
     return out;
   });
 }

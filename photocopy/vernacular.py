@@ -65,22 +65,41 @@ HOUSES = (
     F("portland stone", "#dedbd1 #d3cfc3 #e4e1d8 #c9c5b8", skin=fa.ASHLAR, trim="#e4e1d8 #d6d2c6", sash="#3a3f3c #e9e6dc", accent="#1d2a3a #17261f #141416", fh=3.5, gh=4.6, bay=2.3, ww=1.2, wh=2.1, sill=.6, panes=(2, 2), surround=FRAME, band=.8, base=.9, cornice=(.5, .7), pitched=.4, kind="mansard", roof="#4b4e54 #55575b", roof_skin=SLATE),
     F("half timbered", "#e9e2d0 #e3d6b8 #e6dcc4 #d9b98a #c98f6b #d3a878 #b9c0a4 #e9e2d0", skin=STUCCO, trim="#3a2c22 #4a3728", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28", fh=2.6, gh=2.7, bay=2.0, ww=.85, wh=1.15, sill=.85, panes=(2, 2), surround=NONE, reveal=.08, shutters=.35, cornice=(0, 0),
       pitched=1, pitch=1.15, eaves=.3, knee=.3, gable=.6, frame=1, jetty=.28, chimney=.6, boards=(0, 0, .15), roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
+    # Alsace paints its timbered houses in full colors side by side: ochre, salmon, brick red, sky blue, leaf green, white
+    F("alsatian house", "#dcae58 #d38c6e #b75f49 #a3bdcc #a9b98a #efe8d8 #e8cb7c #dba896 #cf8542 #e9dcc0 #92adc0 #f0e6cc #e6c08c", skin=STUCCO, trim="#3a2c22 #4a3728", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28", fh=2.6, gh=2.7, bay=2.0, ww=.85, wh=1.15, sill=.85, panes=(2, 2), surround=NONE, reveal=.08, shutters=.7, cornice=(0, 0),
+      pitched=1, pitch=1.15, eaves=.3, knee=.3, gable=.6, frame=1, jetty=.28, chimney=.6, boards=(0, 0, .15), roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
+    # the plastered houses that stand between the timbered ones in Colmar and Strasbourg: windows framed in the pink sandstone of the Vosges, wooden shutters, the same steep roof
+    F("alsatian town house", "#e4c98f #dba97c #ead9b4 #c98468 #d6b06a #b4bfae #a3b5c2 #efe4cc #cc9156 #b5675a #e2bda4", skin=STUCCO, trim="#cfab9b #c49f90 #d8bbab #d9cdb8", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28 #8a8478", fh=2.85, gh=3.3, bay=2.2, ww=1.0, wh=1.6, sill=.75, panes=(2, 2), surround=FRAME, reveal=.11, shutters=.8, band=.18, cornice=(.18, .28),
+      pitched=1, pitch=1.05, eaves=.3, gable=.25, chimney=.8, roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
+    # the plastered houses of Franconia's and Swabia's old towns: their gable to the street, storey over storey of small attic windows in it, under very steep red beaver tails (Rothenburg, Dinkelsbuehl)
+    F("franconian town house", "#e8dcc0 #dfc9a0 #e3cfae #d9b48c #d8a58a #cdd0b8 #c8d0d0 #ece6d6 #d4a96c #e6d6c4", skin=STUCCO, trim="#e9e2d2 #d9cdb8 #cfc0a4 #d8c8b4", sash="#efece2", accent="#4a6a4a #5a4030 #6b3a24 #7a2f28 #4a5a5a", fh=2.75, gh=3.2, bay=2.0, ww=.95, wh=1.4, sill=.8, panes=(2, 3), surround=FRAME, reveal=.1, shutters=.4, band=.12, cornice=(.14, .16),
+      pitched=1, pitch=1.4, eaves=.22, gable=.78, chimney=.6, roof="#9a4a32 #a3573c #8e4430 #ab6246 #84503c", roof_skin=TILE),
     # --- France and the Low Countries
     F("old french town", "#e3dccb #d9d1bf #ece6d8 #d6cfc2 #e6d9bc #cfcabf #dfd6c6 #e8e2d6", skin=STUCCO, trim="#e3dccb #d9d1bf", sash="#eeeade #d9d4c6 #cfd2cf", accent="#d6d2c6 #b9bdb9 #8f958f #6f6a60 #e3dfd4", fh=2.95, gh=3.7, bay=2.2, ww=1.0, wh=2.0, sill=.3, panes=(2, 3), surround=NONE, reveal=.2, shutters=.6, band=.3, cornice=(.28, .3), pitched=.95, pitch=.8, kind="mansard", eaves=0, balcony=JULIET, balconies=.75, chimney=.9, sides=.15, shops=.45, thick=.1, roof="#7b838a #6d757d #8a5a48 #7a4e3e", roof_skin=SEAM),
     # the small houses round Paris, built by the hundred thousand from 1900 to 1940: cream render, or the rough rusty millstone of the Marne with bands of brick, under steep flat tiles
     F("pavillon", "#e6dfcd #ddd3bd #e9e4d8 #d6cab2 #e3d6b8 #cfc6b4 #d9c9a8", skin=STUCCO, trim="#e9e4d8 #ece6d8 #d9d1bf #a5806a", sash="#eeeade #e9e6dc #8a8f8c", accent="#8f958f #5f6f66 #7a4a38 #e3dfd4 #6f6a60", fh=2.8, gh=2.9, bay=3.0, ww=1.1, wh=1.4, sill=.85, panes=(2, 3), surround=LINTEL, reveal=.18, shutters=.75, cornice=(0, 0), pitched=1, pitch=.95, eaves=.35, gable=.45, knee=.3, chimney=.95, roof="#8a4f3a #7d4634 #94614b #6f4a40 #55585c", roof_skin=TILE),
     F("millstone pavillon", "#a8794f #9a6e4a #b08a5f #94683f #a3835c", skin=RUBBLE, trim="#a5553f #e3dccb #b8674e", sash="#eeeade #e9e6dc", accent="#8f958f #5f6f66 #7a4a38 #e3dfd4", fh=2.9, gh=3.0, bay=2.9, ww=1.1, wh=1.6, sill=.8, panes=(2, 3), arch=1, surround=LINTEL, reveal=.2, shutters=.7, band=.6, cornice=(0, 0), pitched=1, pitch=1.0, eaves=.4, gable=.6, knee=.35, chimney=.95, roof="#8a4f3a #7d4634 #94614b #55585c", roof_skin=TILE),
     # (what most of France's towns are of, beyond Paris: two or three plain floors of render or pale stone, tall windows with shutters, slates or flat tiles, hardly a balcony)
-    F("french town house", "#e2d9c6 #d8cdb6 #eae2d0 #d3c6ac #dfd2ba #ccc3b0 #e6d9bd #d6cfc2", skin=STUCCO, trim="#ded3bc #d0c3a8", sash="#efece4 #e3dfd4 #cfd2cf #b3b9b2", accent="#e6e2d8 #c9ccc6 #a7b0ab #8f9aa0 #b7a78c #7d8a80 #8a5a48", fh=2.8, gh=3.2, bay=2.6, ww=.95, wh=1.65, sill=.6, panes=(2, 3), surround=FRAME, reveal=.2, shutters=.75, band=.2, cornice=(.16, .2), pitched=1, pitch=.95, eaves=.12, knee=.15, gable=.08, chimney=.95, balcony=JULIET, balconies=.07, sides=.12, shops=.4, thick=.09, roof="#4f535a #5c6067 #7a4e3e #8a5a48 #6b4a3e", roof_skin=SLATE),
-    F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.05, knee=.3, chimney=.95, gable=0, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
+    F("french town house", "#e2d9c6 #d8cdb6 #eae2d0 #d3c6ac #dfd2ba #ccc3b0 #e6d9bd #d6cfc2", skin=STUCCO, trim="#ded3bc #d0c3a8", sash="#efece4 #e3dfd4 #cfd2cf #b3b9b2", accent="#e6e2d8 #c9ccc6 #a7b0ab #8f9aa0 #b7a78c #7d8a80 #8a5a48", fh=2.8, gh=3.2, bay=2.6, ww=.95, wh=1.8, sill=.5, panes=(2, 4), surround=FRAME, reveal=.2, shutters=.75, band=.2, cornice=(.16, .2), pitched=1, pitch=.95, eaves=.3, knee=.15, gable=.08, chimney=.95, balcony=JULIET, balconies=.07, sides=.12, shops=.4, thick=.09, roof="#4f535a #5c6067 #7a4e3e #8a5a48 #6b4a3e", roof_skin=SLATE),
+    F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.2, knee=.3, chimney=.95, gable=0, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
     F("provence", "#d0b188 #dabf9b #c59b70 #d5a77f #cbb08e #c7b490 #e1cfac", skin=STUCCO, trim="#d8c9a8 #c9b48c", sash="#e8e2d2 #8fa3a0", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a5a48", fh=2.9, gh=3.1, bay=2.9, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=FRAME, reveal=.25, shutters=.95, cornice=(.18, .2), pitched=.97, pitch=.32, eaves=.3, gable=.05, chimney=.6, thick=.09, roof="#b57f5a #a87350 #c08f6a #a0694a", roof_skin=TILE),
     F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, thick=.09, roof="#a8623f #9a5a3c", roof_skin=TILE),
+    # (Delft, Leiden, Haarlem, Utrecht: lower than Amsterdam's canals and browner. Many fronts were painted or given a straight cornice, hardly one is black, and few keep their hoist)
+    F("dutch town house", "#7d4e3c #8a5a46 #96654f #74503f #86604c #a0705a #3f3430 #e4dccb #d6d3c6 #cfc3a8", skin=BRICK, trim="#efeadd #e4dcc8", sash="#f4f1e8 #f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a #2b3a34", fh=3.15, gh=3.6, bay=1.85, ww=1.1, wh=1.9, sill=.6, panes=(2, 3), surround=LINTEL, reveal=.08, cornice=(.4, .6), pitched=.95, pitch=1.15, eaves=.08, gable=.7, chimney=.7, roof="#b0623f #a95a3a #b86d49 #a2583c #5f4a42 #4e4a49", roof_skin=TILE),
     F("flemish house", "#8a4a38 #96604b #b98a6a #e6dcc4 #d9c9a8 #7a4437", skin=BRICK, trim="#efeadd", sash="#f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a", fh=3.0, gh=3.3, bay=1.9, ww=1.0, wh=1.75, sill=.7, panes=(2, 2), surround=LINTEL, reveal=.1, cornice=(.15, .25), pitched=.95, pitch=1.1, eaves=.08, gable=.7, chimney=.7, roof="#8a5240 #6b3f33 #4b4d52", roof_skin=TILE),
     # --- the Alps and the middle of Europe
     F("salzkammergut", "#efeade #f1ede2 #ece7da #f1ede2 #e3cf9f #dcbf86 #c9a79c #d8d2c0", skin=STUCCO, trim="#e6e0d0 #5a493b", sash="#efece2 #6b4a30", accent="#2f4034 #3f2c20 #4a5f4a #54392a #2f4034", thick=.1, fh=2.6, gh=2.7, bay=2.3, ww=.85, wh=1.15, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.6, cornice=(0, 0),
       pitched=1, pitch=.95, eaves=.95, knee=.4, gable=.9, balcony=TIMBER, balconies=.6, chimney=.8, band=3, boards=(0, .1, .25, .5), roof="#6a645c #5c5650 #746d64 #57504a #7d766c", roof_skin=SLATE),
     F("salzkammergut barn", "#6f4a30 #7d5436 #5c3f2a #8a5f3e #6b5a4a #7a6a58", skin=DECK, trim="#57473a #665445", sash="#e6e0d0 #5c3f2a", accent="#54392a #2f4034", fh=2.5, gh=2.6, bay=2.5, ww=.8, wh=1.0, sill=.85, panes=(2, 2), surround=FRAME, reveal=.06, cornice=(0, 0), thick=.1, pitched=1, pitch=.95, eaves=.9, knee=.3, gable=.85, balcony=TIMBER, balconies=.5, chimney=.5, boards=(0, .2, .5), roof="#6a645c #5c5650 #746d64", roof_skin=SLATE),
     F("walser chalet", "#5a3f2a #4a3322 #6b4e35 #3f2c1f #6f5a46", skin=DECK, trim="#4a3322", sash="#efece2", accent="#7a2f28 #3f5a3a #e6e0d0", fh=2.4, gh=2.7, bay=1.7, ww=.8, wh=1.0, sill=.8, panes=(2, 2), surround=FRAME, reveal=.06, shutters=.7, cornice=(0, 0), pitched=1, pitch=.5, eaves=1.3, gable=.9, balcony=TIMBER, balconies=.9, chimney=.8, boards=(0, .1, .3), roof="#6f6a62 #5c5852 #7d776d", roof_skin=SLABS),
+    # the same houses on a whitewashed ground floor of stone, where kitchen, cellar or shop is: boards begin a floor up (band=3)
+    F("walser chalet on stone", "#ece8dc #e6e0d0 #dcd6c8 #f1ede2", skin=STUCCO, trim="#6b4e35 #5a3f2a #57422f", sash="#efece2", accent="#7a2f28 #3f5a3a #e6e0d0", fh=2.4, gh=2.7, bay=1.7, ww=.8, wh=1.0, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.7, band=3, cornice=(0, 0), pitched=1, pitch=.5, eaves=1.3, gable=.9, balcony=TIMBER, balconies=.9, chimney=.8, boards=(0, .1, .3), roof="#6f6a62 #5c5852 #7d776d", roof_skin=SLABS),
+    # round the Jungfrau: broad low gables of honey to red-brown boards under clay tiles, small panes in rows, a balcony along every floor; and the pale hotels of 1900
+    F("oberland chalet", "#5e4735 #6a503a #4b3a2d #7a5f42 #44362b #8a6c48 #5a4535", skin=DECK, trim="#4f3726 #5f4632", sash="#efece2", accent="#3f5a3a #7a2f28 #2f4a34 #8a3a2a", fh=2.5, gh=2.7, bay=1.9, ww=.95, wh=1.15, sill=.8, panes=(2, 2), surround=FRAME, reveal=.06, shutters=.85, cornice=(0, 0), pitched=1, pitch=.45, eaves=1.4, gable=.95, balcony=TIMBER, balconies=.95, chimney=.85, boards=(0, 0, .1), roof="#6b4d40 #755645 #5f4a40 #7d5f4e #5f5852 #6f6a62", roof_skin=SLATE),
+    F("oberland chalet on stone", "#ece8dc #e9e4d6 #f1ede2 #e3dccb #ddd8cc", skin=STUCCO, trim="#6b4e35 #5a3f2a #57422f", sash="#efece2", accent="#3f5a3a #7a2f28 #2f4a34 #8a3a2a", fh=2.5, gh=2.7, bay=1.9, ww=.95, wh=1.15, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, band=3, cornice=(0, 0), pitched=1, pitch=.45, eaves=1.4, gable=.95, balcony=TIMBER, balconies=.95, chimney=.85, boards=(0, 0, .1), roof="#6b4d40 #755645 #5f4a40 #7d5f4e #5f5852 #6f6a62", roof_skin=SLATE),
+    F("oberland hotel", "#efe9dc #e8dcc0 #e3cf9f #f1ece0 #dfe0d6 #e6d3b4", skin=STUCCO, trim="#f1ece0 #d8cdb4 #7a5637", sash="#efece2", accent="#3f5a3a #5f7a5a #6b3a24 #4f6a78", fh=3.0, gh=3.4, bay=2.7, ww=1.05, wh=1.7, sill=.6, panes=(2, 2), surround=FRAME, reveal=.18, shutters=.7, band=.25, cornice=(.1, .2), pitched=1, pitch=.6, eaves=.9, balcony=TIMBER, balconies=.8, chimney=.8, roof="#654b40 #5f5852 #55504b #75564a", roof_skin=SLATE),
+    # the towns on the valley floors, which grew with the railway and its guests: three to five floors under render, white and cream, shutters at every window, a broad roof of brown tiles
+    F("swiss town house", "#f1ede2 #ece6d6 #f3f0e8 #e8dcc0 #efe3c4 #e2ddd0 #ead2b0 #dcdcd4", skin=STUCCO, trim="#e6dfcf #d8cdb4 #c9bca0", sash="#efece2", accent="#3f5a3a #5f7a5a #6b3a24 #4f6a78 #7a7a72", fh=2.95, gh=3.4, bay=2.6, ww=1.05, wh=1.55, sill=.75, panes=(2, 2), surround=FRAME, reveal=.18, shutters=.85, cornice=(.1, .2), pitched=1, pitch=.62, eaves=.75, gable=.5, balcony=SLAB, balconies=.45, chimney=.85, shops=.5, roof="#7d5a48 #6f4a3c #85604c #5f5852", roof_skin=SLATE),
     F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLABS),
     # Riga beyond its old town: five and six floors from 1900 to 1914, tall windows with a cross of brown wood, bays that run up to a gable, sheet metal roofs
     F("riga tenement", "#cfc7b2 #b9b5a8 #d8cda6 #a5afae #c6ad8f #dfd9c8 #b99c7c #9aa294 #d9c3a6 #8f9698", skin=STUCCO, trim="#e2dccb #d2c9b4 #b7b2a5", sash="#5b4030 #6a4a36 #e9e5da #3f4a40", accent="#4a3426 #2f3f38 #5b231d", fh=3.6, gh=4.0, bay=2.35, ww=1.15, wh=2.15, sill=.7, panes=(2, 3), rhythm=(EVEN, PAIRS), surround=HOOD, reveal=.2, band=.45, base=.9, cornice=(.45, .6), brackets=True, pitched=.75, kind="hipped", pitch=.45, eaves=.2, projecting=.35, canted=True, balcony=JULIET, balconies=.3, chimney=.8, stain=.25, sides=.05, roof="#6f7477 #5b6063 #7d3f33 #868b8c", roof_skin=SEAM),
@@ -92,6 +111,11 @@ HOUSES = (
       cornice=(.16, .22), pitched=.64, pitch=.26, eaves=.34, gable=.15, sides=.9, balcony=LONG, balconies=.93, chimney=.5, stain=.3, thick=.14, roof="#8f887a #7f786b #9a9181 #746e63 #a56a4c #b07a5a #9a6044", roof_skin=SLABS),
     F("ligurian tiled", "#e8d3b0 #dfb29c #e8ca98 #e9dbc3 #d4c8b2 #e5c3ae #d9d8d2 #dcbd8e #cf9672 #cda258 #dda791 #c9917c", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #3f7358 #28503a #4d7d5a #35604a #a0623a #8a5a30", fh=2.85, gh=2.95, bay=2.9, ww=.88, wh=1.5, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.95, band=.32,
       cornice=(.16, .22), pitched=.64, pitch=.26, eaves=.34, gable=.15, sides=.9, balcony=LONG, balconies=.93, chimney=.5, stain=.3, thick=.14, roof="#b07050 #a56a4c #bd7f5c #9a6044 #b98a68", roof_skin=TILE),
+    # Positano, Amalfi, Capri: limewashed boxes that climb the cliff, a terrace on every roof, arches to the sea; white and cream most of them, the rest in rose, ochre and brick faded by salt
+    F("amalfi white", "#f1ede2 #eee7d6 #f3f0e8 #ece2cc #efe9dc #e9dcc2", skin=STUCCO, trim="#f1ede2 #e6dcc4", sash="#5b4030 #efeadd #3f6a5a", accent="#3f6a5a #5b4030 #4f7f8f #2f5a48", fh=3.1, gh=3.2, bay=3.0, ww=1.05, wh=1.9, sill=.35, panes=(2, 2), arch=1, surround=NONE, reveal=.26, shutters=.45, cornice=(.06, .55),
+      balcony=RUNNING, balconies=.5, pitched=.12, pitch=.34, eaves=.2, sides=.7, chimney=.35, thick=.09, stain=.18, roof="#d8c6a8 #cdb594 #c98f6b #dcd2be", roof_skin=TILE),
+    F("amalfi pastel", "#e3b9a0 #e6c48e #d99f82 #e8cfa6 #cf8a6c #e2b7ae #d9ac62 #e9d6b4", skin=STUCCO, trim="#f1ede2 #e9dfc8", sash="#5b4030 #efeadd", accent="#3f6a5a #5b4030 #2f5a48", fh=3.1, gh=3.2, bay=2.9, ww=1.0, wh=1.9, sill=.35, panes=(2, 2), arch=1, surround=FRAME, reveal=.24, shutters=.7, cornice=(.08, .5),
+      balcony=RUNNING, balconies=.5, pitched=.25, pitch=.34, eaves=.25, sides=.7, chimney=.35, thick=.09, stain=.22, roof="#d8c6a8 #cdb594 #b07050 #a56a4c", roof_skin=TILE),
     F("venetian house", "#ac6853 #ba7d62 #9f5846 #c28c6c #cea980 #c8b190 #935d4d #d6c1a5", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, thick=.09, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, thick=.09, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
     # what is left of the towers that great families lived in: sheer rough stone, a small window here and there, the top taken down long ago and tiled over
@@ -122,6 +146,9 @@ HOUSES = (
       pitched=.85, kind="hipped", pitch=.34, eaves=.5, balcony=JULIET, balconies=.2, chimney=.5, shops=.5, roof="#b56c46 #a86040 #bd7850 #9c5a3e", roof_skin=TILE),
     # Florence and the towns down the Arno: straw, cream and pale yellow, frames and sills of gray sandstone, green or brown shutters, and rafters that reach a meter over the street
     F("florentine stucco", "#e6d3a4 #ecdfc2 #dfc68e #e9dbb8 #e3cf9e #efe6d0 #d9bd86 #e5d2b2 #dcc9a0", skin=STUCCO, trim="#a59c8a #978f80 #b0a692", sash="#5b4a3c #e6e0d2", accent="#3f5243 #4a5a48 #5b4a3c #35483c", fh=3.6, gh=4.5, bay=2.9, ww=1.05, wh=1.9, sill=.85, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.22, base=.5, cornice=(0, 0),
+      pitched=.98, kind="hipped", pitch=.32, eaves=.95, chimney=.5, shops=.5, roof="#b0694a #a56044 #b87654 #985840", roof_skin=TILE),
+    # (toward the coast the plaster turns from cream to yellow, ocher and pink)
+    F("luccan stucco", "#e0bd80 #e6cb98 #dcae72 #e2b79a #dba88a #ecdcbc #e8c8ae #d8a270 #e4c48c", skin=STUCCO, trim="#a59c8a #978f80 #b0a692", sash="#5b4a3c #e6e0d2", accent="#3f5243 #4a5a48 #5b4a3c #35483c", fh=3.6, gh=4.5, bay=2.9, ww=1.05, wh=1.9, sill=.85, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.22, base=.5, cornice=(0, 0),
       pitched=.98, kind="hipped", pitch=.32, eaves=.95, chimney=.5, shops=.5, roof="#b0694a #a56044 #b87654 #985840", roof_skin=TILE),
     # the town palaces of Italy: a plain broad block, floors half as tall again as those next door, a gable over every window and a cornice that shades the top one
     F("palazzo", "#d9bf98 #dfc8a8 #d2aa86 #d8b592 #e2d2b6 #cba480 #d8c2a4", skin=STUCCO, trim="#ddd3c0 #d4c9b4", sash="#5b4a3c #4a4038", accent="#4a3a2c #5b4a38", fh=4.5, gh=5.4, bay=3.6, ww=1.35, wh=2.4, sill=.95, panes=(2, 3), surround=HOOD, reveal=.3, shutters=.2, band=.5, base=1.0, cornice=(.95, .9), brackets=True,
@@ -194,6 +221,8 @@ HOUSES = (
     F("swahili house", "#e3dcc8 #ece8dc #d3c9b0 #c9bda0 #dcc9a0", skin=STUCCO, trim="#d8cfba #c9bda0", sash="#4a3322 #5b4030", accent="#4a3322 #5b4030 #35604f", fh=3.3, gh=3.5, bay=2.8, ww=.9, wh=1.7, sill=.5, panes=(2, 3), surround=FRAME, reveal=.32, shutters=.7, cornice=(.1, .3), pitched=.6, kind="hipped", pitch=.4, eaves=.4, balcony=TIMBER, balconies=.3, sides=.3, stain=.7, roof=_TIN, roof_skin=SEAM),
     F("cape dutch", "#f1efe8 #efece4 #f1efe8 #ece6d6", skin=STUCCO, trim="#f1efe8", sash="#f1efe8 #35503c #4a3322", accent="#35503c #2f4a36 #4a3322", fh=3.2, gh=3.3, bay=2.9, ww=1.1, wh=1.75, sill=.6, panes=(3, 4), surround=FRAME, reveal=.18, shutters=.8, cornice=(0, 0), pitched=1, pitch=1.0, eaves=.35, thick=.3, thatch=True, gable=0, chimney=.4, roof=_THATCH, roof_skin=THATCH),
     # --- North America
+    # (William Levitt's, and ten thousand builders' after him: a room and a half deep, a steep roof with bedrooms in it, two small dormers over the front)
+    F("cape cod house", "#ece9e0 #efece4 #f0ead2 #e6d9b0 #cfd3d2 #b9c3c8 #a9b9c4 #b7bfa8 #dcd3c0 #9fa6a6", skin=CLAPBOARD, trim="#f4f2ea", sash="#f4f2ea", accent="#1f1f21 #17261f #4f1a1a #1d2a3a #6b2a24", fh=2.6, gh=2.6, bay=2.7, ww=1.05, wh=1.35, sill=.85, panes=(2, 3), surround=FRAME, reveal=.05, shutters=.5, cornice=(0, 0), pitched=1, pitch=1.0, eaves=.2, gable=.05, corners=.14, chimney=.75, garage=.1, dormers=4.0, roof="#55524e #4a4a4c #6b6660 #5a5652 #6b5a50", roof_skin=SLATE),
     F("new england house", "#ece9e0 #efece4 #ece9e0 #c9c2ae #8d3a32 #a9b3b0 #8f9aa0 #d9c78f #7d8a86 #9c958a", skin=CLAPBOARD, trim="#f4f2ea", sash="#f4f2ea", accent="#1f1f21 #17261f #4f1a1a #1d2a3a", fh=2.7, gh=2.75, bay=2.35, ww=.9, wh=1.45, sill=.7, panes=(3, 4), surround=FRAME, reveal=.06, shutters=.55, cornice=(0, 0), pitched=1, pitch=.8, eaves=.2, gable=.3, corners=.16, chimney=.9, porch=.3, full=.4, roof="#55524e #4a4a4c #6b6660 #5a5652", roof_skin=SLATE),
     F("shingle cottage", "#8f887a #9c9588 #7f786c #a59f92 #8f887a", skin=SLATE, trim="#f1efe7", sash="#f4f2ea", accent="#1d2a3a #2f4a3a #f1efe7", fh=2.6, gh=2.65, bay=2.6, ww=.95, wh=1.35, sill=.75, panes=(3, 4), surround=FRAME, reveal=.06, shutters=.2, cornice=(0, 0), pitched=1, pitch=.9, eaves=.2, knee=.2, corners=.14, chimney=.8, porch=.25, roof="#7d776c #6b665c #8a8478", roof_skin=SLATE),
     F("craftsman bungalow", "#7f8a72 #8a7a62 #a08f74 #6f7a78 #c9bda0 #9a8a70 #5f6b5a #b5a88f #87715c", skin=CLAPBOARD, trim="#ece6d6 #efece2", sash="#ece6d6 #3a2c22", accent="#4a3322 #5b231d #2f3a2e", fh=2.7, gh=2.85, bay=3.0, ww=1.25, wh=1.35, sill=.8, panes=(2, 2), surround=FRAME, reveal=.07, cornice=(0, 0), pitched=1, pitch=.42, eaves=.75, gable=.65, corners=.12, chimney=.7, porch=.95, full=.85, roof="#5f5a52 #6b655c #4f4d4a #7a7266", roof_skin=SLATE),
@@ -318,7 +347,9 @@ LOCALS = (
     L("Paris inside its boulevards", "FR", (48.814, 48.903, 2.252, 2.416), "old french town 3; haussmann 2", "haussmann 7; old french town 4; modern infill .3", "haussmann 1", 0, 14.0, 9),
     L("the suburbs of Paris", "FR", (48.4, 49.2, 1.6, 3.0), "pavillon 7; millstone pavillon 2.4; old french town .6", "haussmann 2; old french town 3; modern infill 2; postwar brick 1", "pavillon 3; stone village 2", .1, 9.0, 5),
     L("Brittany and the granite end of Normandy", "FR", ((47.2, 48.95, -5.2, -1.6), (48.45, 49.75, -1.96, -1.15)), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", 0.6, 6.5),
-    L("Normandy and Alsace", "FR", ((48.6, 50.1, -1.0, 1.7), (47.5, 49.1, 6.9, 8.3)), "half timbered 5; german house 2", "half timbered 4; town of the middle 3", "half timbered 2; german house 1", 0.4, 6.5, 4),
+    L("the Amalfi coast, Capri and Procida", "IT", ((40.53, 40.70, 14.18, 14.76), (40.74, 40.77, 13.98, 14.05)), "amalfi white 7; amalfi pastel 2.4; stone village .2", "amalfi white 7; amalfi pastel 2.6", "amalfi white 4; stone village 1", most=4),
+    L("Alsace", "FR", ((47.5, 49.1, 6.9, 8.3),), "alsatian house 7; alsatian town house 2; german house 1", "alsatian house 7; alsatian town house 4.5", "alsatian house 3; german house 2", 0.4, 6.5, 4),
+    L("Normandy", "FR", ((48.6, 50.1, -1.0, 1.7),), "half timbered 7; french town house 2", "half timbered 7; french town house 3", "half timbered 2; stone village 1; french town house 1", 0.4, 6.5, 4),
     L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", 0, 8.0, 4),
     L("Provence and the Riviera", "FR MC", (43.0, 44.5, 3.0, 7.7), "provence 6; stone village 1", "provence 6; italian stucco 2; apartment tower .5", "provence 3; stone village 1", 0, 6.0, 5),
     L("Flanders", "BE FR", (50.6, 51.4, 2.2, 4.6), "flemish house 6; british semi 1", "flemish house 5; canal house 1; modern infill 1", "flemish house 1", 0, 5.5, 4),
@@ -327,7 +358,8 @@ LOCALS = (
     # --- the Alps and the middle of Europe
     L("the Netherlands beside its canals", "NL", (), "dutch row house 8; canal house 1.2; modern infill .5", "canal house 4; dutch row house 3; modern infill 1.5", "dutch row house 3; forest cottage 1", 0, 5.6, 5),
     L("the Salzkammergut", "AT", (47.4, 47.95, 13.1, 14.0), "salzkammergut 6; salzkammergut barn 2.5", "salzkammergut 1", "salzkammergut 3; alpine timber 2; salzkammergut barn 1", 0.4, 0, 4),
-    L("the Valais and the Bernese Oberland", "CH", ((45.9, 46.75, 7.0, 8.5),), "walser chalet 6; alpine 1", "walser chalet 3; alpine 3", "walser chalet 1", 0, 0, 4),
+    L("the Bernese Oberland", "CH", ((46.45, 46.80, 7.10, 8.36),), "oberland chalet on stone 4; oberland chalet 3; walser chalet 1; oberland hotel .7", "oberland hotel 4; oberland chalet on stone 3; alpine 1", "oberland chalet 3; walser chalet 2", 0, 0, 4),
+    L("the Valais and the Bernese Oberland", "CH", ((45.9, 46.75, 7.0, 8.5),), "walser chalet on stone 4; walser chalet 2.5; alpine 1", "walser chalet on stone 4; alpine 3", "walser chalet 1", 0, 0, 4),
     L("the Engadine", "CH", (46.3, 47.0, 9.5, 10.5), "engadine house 5; walser chalet 1", "engadine house 1", "engadine house 1; walser chalet 1", 0, 0, 4),
     L("the towns of the Swiss plain", "CH", ((46.12, 46.60, 5.95, 6.75), (46.70, 47.75, 6.80, 7.55), (46.90, 47.85, 7.35, 8.60), (47.20, 47.75, 8.45, 9.50)), "german house 5; funkis villa 1.5; modern infill 1", "town of the middle 4; gruenderzeit 3; modern infill 2.5", "german house 2; alpine 2", .2, 0, 6),
     L("the German cities built anew", "DE", ((50.09, 50.15, 8.62, 8.75), (50.91, 50.97, 6.91, 7.00), (51.29, 51.34, 9.45, 9.54), (52.35, 52.40, 9.69, 9.78), (51.49, 51.54, 7.42, 7.51), (51.43, 51.48, 6.97, 7.05), (51.46, 51.50, 7.18, 7.26), (48.88, 48.91, 8.68, 8.73),
@@ -426,7 +458,7 @@ LOCALS = (
     L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", 0.5, 0, 3),
     # (small houses of a floor and a half on their own lawns, thousands to one plan)
     # (one builder, 1947 to 1958: small houses of boards or shingles painted pale, the long side to the street, rooms under the roof, and three generations of owners who built on)
-    L("the Levittowns", "US", ((40.695, 40.765, -73.555, -73.475), (40.10, 40.21, -74.97, -74.78)), "us house 6; new england house 2.5", "rowhouse brick 2; postwar brick 1", "us house 1", .6, 0, 3),
+    L("the Levittowns", "US", ((40.695, 40.765, -73.555, -73.475), (40.10, 40.21, -74.97, -74.78)), "cape cod house 6; us house 3; new england house 1", "rowhouse brick 2; postwar brick 1", "cape cod house 1", .6, 0, 3),
     L("Long Island", "US", ((40.55, 41.05, -73.73, -71.8),), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
     L("Philadelphia, Baltimore and Washington", "US", ((39.86, 40.09, -75.27, -75.02), (39.23, 39.36, -76.69, -76.53), (38.84, 38.96, -77.08, -76.95)), "rowhouse brick 8; us house 1", "rowhouse brick 5; prewar apartments 1.5; modern infill 1", "us house 1", 0, 5.0, 4),
     L("New England", "US", ((41.0, 45.4, -73.4, -66.9),), "new england house 7; us house 1", "new england house 3; rowhouse brick 3; tenement 1", "new england house 1", 0.2, 0, 4),
@@ -494,6 +526,51 @@ def local(place: dict, lat: float, lon: float) -> Local | None:
 
 
 GRANITE = {"breton granite", "granite village"}
+
+
+# What lies on the steep roofs of north-western Europe: slate where it is quarried or came by river, small flat tiles of brown clay elsewhere, and hollow ones only in the
+# lowlands to the north. (countries, box, how much of it is slate; the rest is flat tile.) A house of timber or plaster wears its region's roof, whatever its kind has at home:
+# under one brown tile for all, Monschau and Dinan were towns of Alsace.
+COVERS = (
+    ("FR", (47.15, 51.0, -5.3, .35), .95),  # Brittany, Anjou, Maine, the west of Normandy
+    ("FR", (48.6, 50.2, .35, 1.75), .8),  # Rouen and the country of Caux
+    ("FR", (49.5, 50.3, 4.0, 5.4), .92),  # the Ardennes
+    ("FR", (46.5, 48.05, .35, 2.75), .5),  # Touraine, Berry, the Sologne
+    ("FR", (46.4, 48.75, 2.75, 5.7), .1),  # Burgundy and Champagne
+    ("FR", (47.4, 49.1, 6.8, 8.35), .03),  # Alsace
+    ("DE", (49.9, 50.62, 6.0, 8.35), .93),  # the Eifel, the Moselle, the Hunsrueck, the Taunus and the Lahn
+    ("DE", (50.62, 51.45, 7.15, 8.6), .93),  # Siegerland, Sauerland, the hills of Berg
+    ("DE", (50.45, 50.70, 6.1, 6.65), .95),  # Monschau and its valley
+    ("DE", (51.75, 51.95, 10.25, 10.75), .5),  # Goslar and the Harz
+    ("DE", (50.25, 50.75, 10.6, 11.8), .85),  # the forest of Thuringia
+    ("DE", (47.3, 49.9, 8.35, 13.9), .03),  # Swabia, Franconia, Bavaria
+    ("GB", (50.6, 54.9, -3.0, 1.8), .12),  # England: small flat tiles of clay (its ribbed ones, by the North Sea, are no rule for York, Stratford and Lavenham)
+    ("LU", (49.4, 50.2, 5.7, 6.6), .93),
+    ("BE", (49.4, 50.45, 4.3, 6.5), .9),
+)
+ENGLISH_TILES = ("#6f5a4c", "#7a5f50", "#66544a", "#80614f", "#5f5048")
+SLATES, FLAT_TILES = ("#4a5058", "#525960", "#5b626b", "#50565c", "#585d63"), ("#7a5a48", "#8a5a45", "#84604c", "#96543e", "#6f5446")
+
+
+def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
+    """The family under the roof of its region (COVERS), and between the timbers of the Eifel and the Sauerland the white they are limed with there."""
+    if cc == "FR" and f.name == "half timbered":  # (between French timbers lies lime with sand in it, cream and buff; one panel in nine is a faded rose, none is orange)
+        f = replace(f, walls=("#e9e2d0", "#e3d6b8", "#e6dcc4", "#d8c8a8", "#e4dccb", "#cfbd9f", "#c6c5b2", "#e9e2d0", "#cfb5a2"), panes=(2, 3), wh=1.45, sill=.65)  # (and a tall casement of two leaves)
+        f = replace(f, trim=("#3a2c22", "#54402f", "#6b5643", "#4a3f36", "#5f4a38"))  # oak that nobody tarred: brown, gray and pale beside each other
+    if cc == "GB" and f.name == "half timbered":  # rows of lights with small panes in lead
+        f = replace(f, bay=2.4, ww=1.5, wh=1.15, panes=(6, 4), sash=("#4a443c", "#5b5348", "#3f3a34", "#cfc6b2"))
+    if cc == "GB" and f.name == "village villa":  # (an arch of bricks on edge over the window; a white hood over every one was a railway town's)
+        f = replace(f, surround=fa.NONE)
+    share = next((s for c, (a, b, u, v), s in COVERS if c == cc and a <= lat <= b and u <= lon <= v), None)
+    if share and share >= .5 and f.name == "church" and f.roof_skin in (TILE, SLATE):  # (where the houses have slate the church has)
+        return replace(f, roof_skin=SLATE, roof=SLATES)
+    if share is None or f.roof_skin not in (TILE, SLATE) or f.wall != fa.PUNCHED or not f.pitched or f.pitch < .6 or f.roofed or f.kind == "mansard":
+        return f
+    n, tiles = round(20 * share), ENGLISH_TILES if cc == "GB" else FLAT_TILES
+    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(tiles[i % len(tiles)] for i in range(20 - n)))
+    if f.name == "half timbered" and cc == "DE" and share > .8:
+        f = replace(f, walls=("#ece8dc", "#e9e4d6", "#f0ece2", "#e6e0d0"), trim=("#2b2624", "#2f2824", "#332a24", "#5c2a24"), accent=("#3a5a40", "#7a2a26", "#8a3028", "#41584a"))
+    return f
 
 
 def quarried(home: Local | None, f: Family) -> Family:

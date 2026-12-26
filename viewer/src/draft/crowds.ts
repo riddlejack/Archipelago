@@ -1,5 +1,6 @@
 // WHERE A DRAFT IS CROWDED: the famous squares and streets that photocopy/crush.py knows by name, and the shopping streets of any town, which are
 // closed to cars and have a shop behind every door. How busy the other pavements are, the viewer works out from the street itself.
+import { kerbless } from './carless';
 import type { CrushDoc } from '../crush';
 import type { WorldDoc } from '../load';
 import type { Plot, Shape } from './plot';
@@ -18,7 +19,8 @@ const MAIN = /^(residential|unclassified|living_street|tertiary|secondary|primar
 const RUN = 60, BESIDE = 24, FEW = 5, HALF = 520, MOST = 18;
 
 export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
-  if (!known || plot.living === 'country') return [];
+  const strolled = kerbless(plot.frame.lat, plot.frame.lon); // (a village without cars lives in its street, however small it is: Wengen's stood empty)
+  if (!known || (plot.living === 'country' && !strolled)) return [];
   const at = (q: number[]): number[] => { const o: number[] = []; for (let i = 0; i < q.length; i += 2) { const [x, z] = plot.frame.plan(q[i], q[i + 1]); o.push(+x.toFixed(1), +z.toFixed(1)); } return o; };
   const out: CrushDoc[] = [];
   for (const [name, where, r, walk, stand, clock, cross] of known.places) {
@@ -31,7 +33,7 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
   const shops = (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]), runs: { c: CrushDoc; n: number }[] = [], untold = plot.old && shops.length < 15; // (in China hardly a shop is on the map)
   // (and in most of those hardly a stall is: there every fourth house keeps one)
   const bustle = plot.living === 'city' && BUSTLE.test(plot.kit.cc), few = bustle && shops.length < 400 ? (plot.map.building ?? []).filter((s) => s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < HALF).map((s) => s.p[0]) : [];
-  const street = (s: Shape): boolean => s.kind === 2 && ((bustle && LANE.test(String(s.props.class))) || s.props.class === 'pedestrian' || (plot.old && s.props.class === 'living_street')), main = (s: Shape): boolean => s.kind === 2 && !street(s) && MAIN.test(String(s.props.class));
+  const street = (s: Shape): boolean => s.kind === 2 && (((bustle || strolled) && LANE.test(String(s.props.class))) || s.props.class === 'pedestrian' || (plot.old && s.props.class === 'living_street')), main = (s: Shape): boolean => s.kind === 2 && !street(s) && MAIN.test(String(s.props.class));
   for (const s of plot.map.segment ?? []) if (street(s) || main(s)) for (const p of s.p) {
     let from = 0, gone = 0;
     for (let i = 0; i + 3 < p.length; i += 2) {
@@ -62,7 +64,8 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
 /** Nobody opens on an empty street: where the first views look along one in a town, a dozen people are on its pavements between ten and sixty metres off, and
  *  cars or whatever is driven there stand along its kerbs. What the shops say already is left alone where it says more. */
 export function greeting(views: readonly { x: number; z: number; yaw: number }[], streets: WorldDoc['streets'], busy: CrushDoc[], plot: Plot, known: Crowds | undefined): void {
-  if (plot.living === 'country' || !known) return;
+  const strolled = kerbless(plot.frame.lat, plot.frame.lon);
+  if ((plot.living === 'country' && !strolled) || !known) return;
   const bustle = BUSTLE.test(plot.kit.cc), least = bustle ? 0.42 : 0.24;
   for (const [nth, v] of views.slice(0, 3).entries()) {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), want = nth ? least * 0.6 : least;
@@ -83,7 +86,7 @@ export function greeting(views: readonly { x: number; z: number; yaw: number }[]
       }
     }
     const got = [...runs.values()].sort((p, q) => q.long - p.long)[0];
-    if (!got || got.long < 10 || (plot.living !== 'city' && !plot.old && !got.of.some((q) => (q.s ?? 0) > 0.2) && !busy.some((c) => Math.hypot(c.at[0] - v.x - ux * 30, c.at[1] - v.z - uz * 30) < 60))) continue; // (among gardens the street may be empty)
+    if (!got || got.long < 10 || (plot.living !== 'city' && !plot.old && !strolled && !got.of.some((q) => (q.s ?? 0) > 0.2) && !busy.some((c) => Math.hypot(c.at[0] - v.x - ux * 30, c.at[1] - v.z - uz * 30) < 60))) continue; // (among gardens the street may be empty)
     const { a, b } = got, s = got.of[0], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     for (const q of got.of) if (!q.f && q.c !== 'pedestrian') q.s = Math.max(q.s ?? 0, bustle ? 0.85 : 0.65);
     // and somebody drives there, however small a street the map takes it for

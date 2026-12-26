@@ -72,20 +72,21 @@ function five(g: Plant, s: Seat, rad: number, c: C3, rank: number, r: R, column:
 }
 
 /** A round head of small flowers, `rad` metres from its middle to its edge, facing `dir`: a hydrangea's, a geranium's. `c` as petals wear it. */
-export function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: number, c: C3, sky: number, rank: number, r: R, n = 15): void {
+export function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: number, c: C3, sky: number, rank: number, r: R, n = 15, core = rank * 0.2, squat = 1): void { // `squat`: how high it is for its width
+
   const x = new V(1, 0, 0).cross(dir).normalize(), z = dir.clone().cross(x), spin = r() * 6.283, d = new V();
   // its inside, seen between the clusters, and all of it from far off
   for (const [see, y] of [[x.clone().multiplyScalar(Math.cos(spin)).addScaledVector(z, Math.sin(spin)), dir.clone()], [x.clone().multiplyScalar(-Math.sin(spin)).addScaledVector(z, Math.cos(spin)), dir.clone()], [dir.clone(), x.clone()]]) {
-    const k = rad * 0.92, w = y.clone().cross(see).multiplyScalar(k);
-    g.group(rank * 0.2, at);
-    g.card(at.clone().addScaledVector(y, -k), y.clone().multiplyScalar(2 * k), w, MOPHEAD, d.copy(dir).add(UP).normalize().clone(), scale(c, 0.66), 0.35 + 0.5 * sky, scale(c, 0.92), 0.7);
+    const k = rad * 0.92, w = y.clone().cross(see).multiplyScalar(k), up = see === dir || y.dot(dir) < 0.5 ? k : k * squat;
+    g.group(core, at);
+    g.card(at.clone().addScaledVector(y, -up), y.clone().multiplyScalar(2 * up), w, MOPHEAD, d.copy(dir).add(UP).normalize().clone(), scale(c, 0.80), 0.42 + 0.5 * sky, scale(c, 1.02), 0.8);
   }
   for (let i = 0; i < n; i++) {
     const v = 1 - (i + 0.35) * (1.42 / n), s = Math.sqrt(1 - v * v), a = i * GOLDEN + spin;
     d.set(0, 0, 0).addScaledVector(dir, v).addScaledVector(x, s * Math.cos(a)).addScaledVector(z, s * Math.sin(a)).normalize();
-    const face = d.clone().add(dirOn(r).multiplyScalar(0.22)).normalize(), mid = at.clone().addScaledVector(d, rad * (0.80 + r() * 0.16)), up = dirOn(r).cross(face).normalize(), half = rad * (0.60 + r() * 0.12), side = up.clone().cross(face).multiplyScalar(half);
+    const face = d.clone().add(dirOn(r).multiplyScalar(0.22)).normalize(), mid = at.clone().addScaledVector(d, rad * (0.80 + r() * 0.16)).addScaledVector(dir, (squat - 1) * 0.88 * rad * v), up = dirOn(r).cross(face).normalize(), half = rad * (0.60 + r() * 0.12), side = up.clone().cross(face).multiplyScalar(half);
     // the middle of a head opens last and fades last
-    const tone = r() < 0.08 ? mixed(c, [.36, .25, .13], 0.5 + r() * 0.3) : mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.12 + 0.07 * s)); // (and here and there one is brown)
+    const tone = r() < 0.10 ? mixed(c, [.36, .25, .13], 0.5 + r() * 0.3) : mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.12 + 0.07 * s)); // (and here and there one is brown)
     g.group(rank * (0.35 + 0.65 * ((i * 0.618) % 1)), at);
     g.card(mid.addScaledVector(up, -half), up.multiplyScalar(2 * half), side, FLORETS, face, scale(tone, 0.86 + r() * 0.24, (r() - 0.5) * 0.08), (0.42 + 0.58 * sky) * (0.72 + 0.28 * d.y), undefined, 1);
   }

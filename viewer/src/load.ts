@@ -6,7 +6,7 @@ import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
 import type { FarHousesDoc } from './far-houses';
 import type { StreetsDoc } from './outskirt-sums';
-import { ask, Missing } from './ask';
+import { ask, blob, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -66,7 +66,7 @@ export interface PlantsDoc {
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
+  bushes: { form: string; latin?: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   /** `top`: a cattail's brown head, or a plume */
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb; top?: 'head' | 'plume' } | null;
@@ -75,7 +75,9 @@ export interface PlantsDoc {
   year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
     months: { straw: number; sward?: number[][]; flowers?: PlantsDoc['flowers']; edge?: Rgb; bushes: ([string, Rgb, Rgb | null, string | null] | null)[] }[] };
   /** hedges and beds, each plant where it was put (photocopy/garden.py): `row` floats for each, its kind, x, z, height, turn, width, lightness and, since rows have eight, the height of the soil of a raised bed (or -1e9). `box`: how long and how broad a piece of hedge is, metres, how ragged, how long its leaves are and how they are set */
-  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: number[]; /** its clipped face out of the library, and how many metres that picture is across */ face?: { file: string; across: number }; brush?: import('./plant-bush').BrushDoc }[]; file: string; row?: number };
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; /** seen from no farther, metres */ reach?: number; box?: number[]; /** its clipped face out of the library, and how many metres that picture is across */ face?: { file: string; across: number }; brush?: import('./plant-bush').BrushDoc }[]; file: string; row?: number };
+  /** vineyards told by their parcels (draft/vineyards.ts), whose vines are planted where a visitor comes by: which of the garden's `kinds` they are, metres from row to row, along a row, and from a parcel's edge to its first one; of each parcel its outline and holes, which way its rows run, how light it is */
+  vines?: { kind?: number; /** only seen from afar (photocopy/vines.py): those near by stand in `garden` one by one */ far?: { leaf: number[]; tall: number; bare: boolean }; apart: number; along: number; edge: number; parcels: { p: number[][]; way: [number, number]; tone: number; /** made up where the map tells nothing: only where none of its own lies */ wild?: true }[] };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
@@ -85,7 +87,7 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
-export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** x, z and half the breadth of the great house it looks at, down a street or over a square: no lamp stands before that */ great?: [number, number, number]; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
 /** x, z of its foot, its middle `y` over the ground, the way it faces, its size in metres, its post's colour and breadth, and its face as a picture */
 export interface PostedDoc { x: number; z: number; y: number; yaw: number; w: number; h: number; out: 'rect' | 'disc' | 'up' | 'down'; post: string; broad: number; face: string }
 export interface CalledDoc { n: string; k: 'worship' | 'school' | 'civic'; x: number; z: number; /** the way its board looks */ yaw: number }
@@ -121,6 +123,8 @@ export interface WorldDoc {
   era?: number;
   /** a draft of a famous old center (photocopy/oldtowns.py) */
   old?: boolean;
+  /** a draft in a land where every sill is full of geraniums: Alsace, the Alps */
+  flowers?: boolean;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
@@ -154,7 +158,7 @@ export interface WorldDoc {
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
   /** `turned`: how far along autumn was, 0 to 1, in the woods a photo of this very season shows, and how many metres above the sea they stand */
-  trees?: { file: string; count: number; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
+  trees?: { file: string; count: number; /** what lies on the near ground, for trees that are put up before `rings` can tell */ on?: string; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
@@ -231,7 +235,10 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
 export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
-  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
+  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string };
+  /** the hour and the weather it will have, near enough: the sky and the lens are made with them while the maps are on their way (App.dawn) */ eve?: Eve }
+export type Eve = Pick<WorldDoc, 'anchor' | 'place' | 'weather' | 'time' | 'sun' | 'moon'> & { /** the kinds of its trees and bushes, by number: none that stands there is another */ grows: number[]; /** the squares its ground lies on, but for the innermost */ lies: { cx: number; cz: number; half: number }[];
+  /** how it is laid out, and what lies on it wherever nobody built (App.dawn) */ ground?: Pick<WorldDoc, 'rings' | 'cliffs' | 'floor' | 'plants'> };
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 /** The files of a draft, for a frame that was opened before they were made. */
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
@@ -269,6 +276,8 @@ export class Source {
     for (const n of Object.keys(files)) this.slot(n).tell();
     for (const [k, v] of Object.entries(doc)) this.slot(`its ${k}`).tell(v);
   }
+  /** whether a file is still on its way from whoever makes it (`lies`) */
+  missing(name: string): boolean { return this.awaited.has(name) && !packed[name]; }
   private async here(name: string): Promise<void> { if (this.awaited.has(name) && !packed[name]) await Promise.race([this.slot(name).is, this.rest]); }
   /** a part of the papers that a world came without */
   part<K extends keyof WorldDoc>(k: K): Promise<WorldDoc[K]> { return Promise.race([this.slot(`its ${k}`).is as Promise<WorldDoc[K]>, this.rest!.then((all) => all[k])]); }
@@ -310,7 +319,7 @@ export class Source {
   }
   private async get(name: string): Promise<Blob> {
     await this.here(name);
-    const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
+    const whole = async (r: Response): Promise<Blob> => { const b = await blob(r); this.bytes += b.size; return b; };
     try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
       const at = packed[name];
@@ -350,12 +359,17 @@ export class Source {
   }
   async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 
-  async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
-    const t = new THREE.Texture(await this.bitmap(name));
+  async texture(name: string, srgb: boolean, into?: THREE.Texture): Promise<THREE.Texture> { const { is, there } = this.blank(name, srgb, into); await there; return is; }
+  /** The same at once, with nothing on it yet: a material can be made with it, and its shader, but nobody may see it before it is `there`. */
+  blank(name: string, srgb: boolean, t = Source.empty(srgb)): { is: THREE.Texture; there: Promise<void> } {
+    return { is: t, there: this.bitmap(name).then((b) => { t.image = b; t.needsUpdate = true; }) };
+  }
+
+  static empty(srgb: boolean): THREE.Texture {
+    const t = new THREE.Texture();
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.flipY = false;
     t.anisotropy = 8;
-    t.needsUpdate = true;
     return t;
   }
 

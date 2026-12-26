@@ -7,6 +7,7 @@ import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
 import { housed } from './paper';
+import { linesOf, type Lines } from './lines';
 import { unpack, unpacked, type Parcel } from './parcel';
 import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
@@ -17,6 +18,7 @@ import { edgesOf } from './roads-kerbs';
 import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { second } from './second';
+import { trees, type Soil } from './trees';
 import { lidded, waterAfar, type Held } from './water';
 
 /** A plot without what can't be sent from one worker to another. */
@@ -76,7 +78,7 @@ const outer = (lat: number, lon: number, to: number): Promise<Shape[]> => {
 /** `had`: the houses put up in full, by their ids; `lands`: the ground past the near square. The rest as `afield` in afield.ts has it. */
 export interface AfieldAsk { lat: number; lon: number; lands: Plot['lands']; had: string[]; facts: Float32Array; stride: number; spans: Float32Array; tall: { x: number; z: number; r: number }[]; from: number; to: number }
 
-let standing: { made: ReturnType<typeof houses>; go: () => void; plot: Plot } | null = null;
+let standing: { made: ReturnType<typeof houses>; go: () => void; level: () => void; plot: Plot } | null = null;
 
 /** `mid`: the middle square's map and what the satellite saw of it; `held`: its water and the near square's. */
 export interface AfarAsk { plot: Sent; month: number; mid: Parcel; sat: Seen | null; held: Held; houses: Roofs }
@@ -86,10 +88,17 @@ export const JOBS = {
   picture,
   /** The houses in two goes: which of them stands where, while the streets are still being laid ... */
   stand: async (p: Sent): Promise<void> => {
-    let go!: () => void;
-    const plot = whole(p), made = houses(plot, new Promise<void>((f) => { go = f; }));
+    let go!: () => void, level!: () => void;
+    const plot = whole(p), made = houses(plot, new Promise<void>((f) => { go = f; }), new Promise<void>((f) => { level = f; }));
     made.catch(() => undefined);
-    standing = { made, go, plot };
+    standing = { made, go, level, plot };
+  },
+  /** (the ground has been leveled for the streets; what they do to it after that is little) */
+  leveled: async ({ h }: { h: Float32Array }): Promise<void> => {
+    if (!standing) return;
+    if (standing.plot.lands[0].h !== h) standing.plot.lands[0].h.set(h);
+    standing.level();
+    await new Promise((f) => setTimeout(f, 0));
   },
   /** ... and then the houses themselves, on the near square's ground as those have left it, with the garages that a car can come to: asked of whoever did the first (maker.ts) */
   raise: async ({ h, yards }: { h: Float32Array; yards: Plot['yards'] }): ReturnType<typeof houses> => {
@@ -98,7 +107,7 @@ export const JOBS = {
     standing = null;
     s.plot.yards = yards;
     if (s.plot.lands[0].h !== h) s.plot.lands[0].h.set(h);
-    s.go();
+    s.level(); s.go();
     return s.made;
   },
   heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number, close?: Close) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
@@ -129,10 +138,14 @@ export const JOBS = {
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
   /** the yards between the pavements and the houses; what the kerbs and the classes learn of them comes long before */
   yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
+  /** the map's streets and houses, set right beside each other (lines.ts) */
+  lines: async ({ plot }: { plot: Sent }): Promise<Lines> => linesOf(whole(plot), 512),
   /** the ground under the streets (roads-ground.ts) */
   level: levelOf,
   /** some of the lines along which it ends, as kerbs run on them (roads-kerbs.ts) */
   edges: edgesOf,
+  /** the trees (trees.ts); of the map it needs those that somebody drew and the streets */
+  trees: async ({ plot, on, sat, barred }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][] }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred),
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the houses of the paper model a visitor watches meanwhile (paper.ts) */

@@ -146,6 +146,8 @@ export interface Temporal {
   late: (from: PerspectiveCamera | null, steps?: number) => void;
   /** How far the camera is from where the picture shown was seen: metres, and the turn in radians. */
   away: (camera: PerspectiveCamera) => { metres: number; turn: number };
+  /** how far the window reaches out over the edge of the picture that is shown, seen from here, in halves of its width or height: 0 where all of it lies within */
+  over: (camera: PerspectiveCamera) => number;
   /** Metres off the eye within which all goes with the eye, as one's own hands on the bars do, 0 for none. */
   own: number;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
@@ -247,6 +249,8 @@ class TemporalPasses extends TempNode {
 /** How many places are looked at for what lies past the edge of the last picture. */
 const SOFT = 16;
 /** Where beside a thing to look for what is behind it, and how far off, of the way that things near by have gone. */
+/** corners and middles of a window's edges */
+const RIM = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] as const;
 const BESIDE = [0.25, 0.7, 1.5].map((r) => [[1, 0, r], [-1, 0, r], [0, 1, r], [0, -1, r]] as const);
 /** Where round a pixel to look for somebody who will have come to it, pixels. */
 const AROUND = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [9, 0], [-9, 0], [18, 0], [-18, 0]] as const;
@@ -795,13 +799,14 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // Whoever turns faster than worlds are drawn looks past the edge of the last. Its last row of pixels, drawn out to there, was bars across a fifth of the screen (Chicago on
       // GitHub's Mac beside other work, 2026-12-25). What lies as far within the edge stands there instead, the softer the farther out.
       const out: N = max(abs(past.x), abs(past.y)).toVar();
-      If(out.greaterThan(1e-3), () => {
+      // (from the first pixel on: mixed in little by little, the strips of a hundredth of the window that are let through still had bars in them, on the water at Skógafoss)
+      If(out.greaterThan(1e-4), () => {
         const sum: N = vec3(0).toVar(), wide: N = vec2(uOut.y.div(uOut.x), 1).mul(out.mul(0.45).min(0.12)).toVar(), turn: N = fract(fract(where.mul(uOut).floor().dot(vec2(0.06711056, 0.00583715))).mul(52.9829189)).mul(6.2832);
         for (let i = 0; i < SOFT; i++) {
           const a = turn.add(i * 2.39996), q: N = at.sub(past).add(vec2(cos(a), sin(a)).mul(wide).mul(Math.sqrt((i + 0.5) / SOFT))).toVar();
           sum.addAssign(squeeze(shown.sample(abs(float(1).sub(abs(float(1).sub(q)))).clamp(0, 1)).level(0).rgb));
         }
-        seen.assign(mix(seen, sum.div(SOFT), smoothstep(1e-3, 0.012, out)));
+        seen.assign(mix(seen, sum.div(SOFT), smoothstep(1e-4, 8e-4, out)));
       });
       return vec4(open(seen), 1);
     }) as N)();
@@ -957,6 +962,17 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     const a = camera.matrixWorld.elements, b = seenFrom.elements;
     return { metres: Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]), turn: Math.acos(Math.min(1, Math.max(-1, a[8] * b[8] + a[9] * b[9] + a[10] * b[10]))) };
   };
+  const spin = new Matrix4();
+  const over = (camera: PerspectiveCamera): number => {
+    const a = camera.projectionMatrix.elements, b = uThen.value, m = spin.multiplyMatrices(seenTo, camera.matrixWorld).elements;
+    let most = 0;
+    for (const [i, j] of RIM) {
+      const x = (i + a[8]) / a[0], y = (j + a[9]) / a[5], z = -(m[2] * x + m[6] * y - m[10]);
+      if (z < 0.05) return 9;
+      most = Math.max(most, Math.abs((b.x * (m[0] * x + m[4] * y - m[8])) / z - b.z) - 1, Math.abs((b.y * (m[1] * x + m[5] * y - m[9])) / z - b.w) - 1);
+    }
+    return most;
+  };
 
   return {
     picture,
@@ -979,6 +995,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     },
     late,
     away,
+    over,
     reset: () => {
       forget = true;
       count = 0;

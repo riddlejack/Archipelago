@@ -11,6 +11,9 @@ const finder = () => import('../../../viewer/src/lineup');
 /** Somebody has a photo in hand: the network is on its way by the time there is a place for it. */
 export function warm(): void { if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void finder().then((f) => f.warmUp(NET)).catch(() => undefined); }
 
+/** The lowest row of the sky in each column of a photo (read already, where a camera was looked for). */
+export const reads = (picture: HTMLImageElement, signal: AbortSignal): Promise<Float32Array | null> => finder().then((f) => f.readPhoto(picture, NET, signal)).then((r) => r.skyline, () => null);
+
 /** Nothing more is looked for: the network makes room for the copy. */
 export const cool = (): void => { void finder().then((f) => f.release()).catch(() => undefined); };
 

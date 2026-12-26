@@ -250,25 +250,31 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
   };
   /** A grapevine's leaf, its stalk's end at (x, y) and as long as `s`: five toothed lobes round the place where its veins part, open at the stalk. */
   const grape = (x: number, y: number, a: number, s: number, v: number, warm = 0.02) => {
-    const lobes = [[0, 1], [1.10, 0.90], [2.18, 0.66]], reach = (w: number) => { // how far its edge is that way, from the tip round
+    // five lobes, cut in to somewhat more than half between them, and a pointed tooth to every finger's breadth: the larger ones where a lobe's own veins end
+    const lobes = [[0, 1], [1.06, 0.90], [2.10, 0.66]], reach = (w: number) => { // how far its edge is that way, from the tip round
       const q = Math.abs(w);
       let far = 0;
-      for (const [at, l] of lobes) far = Math.max(far, l * Math.cos(Math.min(1.3, Math.abs(q - at) * 1.75)) ** 0.58);
-      return Math.max(0.16, far * (q > 2.62 ? 1 - (q - 2.62) * 1.75 : 1)) * (1 + 0.075 * (Math.abs(((q * 3.9) % 1) - 0.5) * 2 - 0.5));
+      for (const [at, l] of lobes) far = Math.max(far, l * Math.cos(Math.min(1.36, Math.abs(q - at) * 2.0)) ** 0.72);
+      const u = q * 6.6 + 0.5, saw = 1 - Math.abs((u % 1) - 0.5) * 2, big = Math.floor(u) % 3 ? 0.085 : 0.13;
+      return Math.max(0.16, far * (q > 2.55 ? 1 - (q - 2.55) * 1.6 : 1)) * (0.965 + big * (saw ** 1.4 - 0.4));
     };
     g.save(); g.translate(x, y); g.rotate(a); g.scale(s / 250, s / 250);
     const q = g.createLinearGradient(-118, 0, 118, 0);
     q.addColorStop(0, grey(v * 0.92, warm)); q.addColorStop(0.49, grey(v * 1.06, warm)); q.addColorStop(0.51, grey(v * 0.86, warm)); q.addColorStop(1, grey(v * 1.10, warm));
     g.fillStyle = q; g.beginPath();
-    for (let i = 0; i <= 96; i++) { const w = (i / 96 - 0.5) * 6.283, l = 146 * reach(w), px = Math.sin(w) * l * 0.92, py = -100 - Math.cos(w) * l; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+    for (let i = 0; i <= 332; i++) { const w = (i / 332 - 0.5) * 6.283, l = 146 * reach(w), px = Math.sin(w) * l * 0.92, py = -100 - Math.cos(w) * l; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
     g.fill();
     g.globalCompositeOperation = 'source-atop';
-    for (const w of [0, 1.10, -1.10, 2.18, -2.18]) { // a vein to each lobe, the leaf sunk along it, and side veins off that
+    for (const w of [0, 1.06, -1.06, 2.10, -2.10]) { // a vein to each lobe, the leaf sunk along it, and side veins off that
       const l = 140 * reach(w), ux = Math.sin(w) * 0.92, uy = -Math.cos(w);
-      g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 13; g.beginPath(); g.moveTo(0, -100); g.lineTo(ux * l * 0.85, -100 + uy * l * 0.85); g.stroke();
-      g.strokeStyle = 'rgba(255,255,215,0.34)'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(0, -100); g.lineTo(ux * l * 0.95, -100 + uy * l * 0.95); g.stroke();
-      g.lineWidth = 1.7;
-      for (let k = 1; k < 4; k++) for (const e of [-0.75, 0.75]) { const t = k * 0.24 * l, bx = Math.sin(w + e) * 0.92, by = -Math.cos(w + e); g.beginPath(); g.moveTo(ux * t, -100 + uy * t); g.lineTo(ux * t + bx * l * 0.30, -100 + uy * t + by * l * 0.30); g.stroke(); }
+      g.strokeStyle = 'rgba(0,0,0,0.10)'; g.lineWidth = 12; g.beginPath(); g.moveTo(0, -100); g.lineTo(ux * l * 0.85, -100 + uy * l * 0.85); g.stroke();
+      const vein = (x0: number, y0: number, x1: number, y1: number, wide: number, bow: number): void => { // (thick where it leaves the stalk, and nothing at the tooth it feeds)
+        const nx = y0 - y1, ny = x1 - x0, k = 1 / Math.hypot(nx, ny), mx = (x0 + x1) / 2 + nx * bow, my = (y0 + y1) / 2 + ny * bow;
+        g.beginPath(); g.moveTo(x0 + nx * k * wide, y0 + ny * k * wide); g.quadraticCurveTo(mx + nx * k * wide * 0.6, my + ny * k * wide * 0.6, x1, y1); g.quadraticCurveTo(mx - nx * k * wide * 0.6, my - ny * k * wide * 0.6, x0 - nx * k * wide, y0 - ny * k * wide); g.fill();
+      };
+      g.fillStyle = 'rgba(255,255,205,0.40)'; vein(0, -100, ux * l * 0.99, -100 + uy * l * 0.99, 2.3, 0);
+      g.fillStyle = 'rgba(255,255,205,0.27)';
+      for (let k = 1; k < 7; k++) for (const e of [-1, 1]) { const t = (k * 0.135 + (e > 0 ? 0.05 : 0)) * l, b = w + e * (0.86 - k * 0.05), far = l * (0.40 - 0.045 * k); vein(ux * t, -100 + uy * t, ux * t + Math.sin(b) * 0.92 * far, -100 + uy * t - Math.cos(b) * far, 1.15, e * 0.10); }
     }
     g.globalCompositeOperation = 'source-over';
     g.strokeStyle = grey(v * 0.98, 0.16); g.lineWidth = 6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -100); g.stroke();
@@ -343,11 +349,12 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     case PANICLE: // sagebrush in flower and after: a thin wand of tiny drooping heads
-      for (const [x0, a, L] of [[0, 0.03, 236], [-3, -0.16, 176], [4, 0.17, 150]]) {
-        twig(x0, 0, a, L, 2.6, 96, 0.06);
-        for (let t = 0.30; t < 1; t += 0.05) {
-          const s = r() < 0.5 ? -1 : 1, x = x0 + Math.sin(a) * L * t, y = -Math.cos(a) * L * t, l = (1.05 - t) * 34 + 7, b = a + s * (0.45 + r() * 0.3), [ex, ey] = twig(x, y, b, l, 1.6, 100, 0.06);
-          for (let q = 0; q < 1; q += 5 / l) { g.fillStyle = grey(90 + r() * 90, 0.03); g.beginPath(); g.ellipse(x + (ex - x) * q + (r() - 0.5) * 5, y + (ey - y) * q + (r() - 0.5) * 5, 1.7, 2.5, 0, 0, 7); g.fill(); }
+      // (each no wider than a finger: side twigs that stood off it by a third of its height made it a pale leaf as large as a hand)
+      for (const [x0, a, L] of [[-5, -0.20, 168], [6, 0.21, 176], [-2, -0.075, 214], [3, 0.07, 240]]) {
+        twig(x0, 0, a, L, 2.2, 84, 0.10);
+        for (let t = 0.34; t < 1; t += 0.034) {
+          const s = r() < 0.5 ? -1 : 1, x = x0 + Math.sin(a * (0.5 + t * 0.5)) * L * t, y = -Math.cos(a) * L * t, l = (1.02 - t) * 17 + 5, b = a + s * (0.26 + r() * 0.24), [ex, ey] = twig(x, y, b, l, 1.2, 92, 0.08);
+          for (let q = 0.1; q < 1.1; q += 4.2 / l) { g.fillStyle = grey(72 + r() * 104, 0.05); g.beginPath(); g.ellipse(x + (ex - x) * q + (r() - 0.5) * 4, y + (ey - y) * q + (r() - 0.5) * 3 + 1, 1.6, 2.3, 0, 0, 7); g.fill(); }
         }
       }
       break;
@@ -706,10 +713,14 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let i = 0; i < 5; i++) { g.fillStyle = grey(v * (0.8 + r() * 0.4), 0.03); g.beginPath(); g.ellipse(x + (r() - 0.5) * 11, y - r() * 9, 3.1, 5.4, (r() - 0.5), 0, 7); g.fill(); }
       }
       break;
-    case CANE: // bamboo: leaves like blades in fans of three to five at the end of thin twigs
-      for (const [x, y, a, L] of [[0, 0, 0.05, 130], [0, -20, -0.8, 92], [0, -34, 0.85, 92], [4, -90, -0.6, 70], [5, -100, 0.7, 66]] as [number, number, number, number][]) {
-        const [ex, ey] = twig(x, y, a, L, 2.4, 112);
-        for (let k = 0; k < 6; k++) { const b = a + (k - 2.5) * 0.42 + (r() - 0.5) * 0.25, l = 66 + r() * 38; over(ex + Math.sin(b) * l * 0.5, ey - Math.cos(b) * l * 0.5 + 5, 24, 0.3); leaf(ex, ey, b, l, 6.5 + r() * 2, 80 + r() * 90, (r() - 0.5) * 0.08, 0.35, 1.2); }
+    case CANE: // bamboo: one hair-thin twig and its leaves, by turns to one side and the other, each a drooping strap on a short stalk that points on along the twig
+      for (const [x, y, a, L, n] of [[0, 0, 0.10, 196, 11], [3, -58, -0.55, 96, 5], [8, -84, 0.62, 92, 5]] as [number, number, number, number, number][]) {
+        twig(x, y, a, L, 2.2, 112);
+        for (let k = 0; k < n; k++) {
+          const t = 0.14 + 0.86 * ((k + 0.6) / n), last = k === n - 1, s = k & 1 ? 1 : -1, b = last ? a : a + s * (0.36 + r() * 0.42), l = (last ? 60 : 66) + r() * 32, px = x + Math.sin(a * (0.5 + t / 2)) * L * t, py = y - Math.cos(a * (0.5 + t / 2)) * L * t;
+          over(px + Math.sin(b) * l * 0.4, py - Math.cos(b) * l * 0.4 + 4, 20, 0.28);
+          leaf(px, py, b, l, 7.0 + r() * 2.2, 78 + r() * 92, (r() - 0.5) * 0.08, 0.30, 1.2);
+        }
       }
       break;
     case ARROW: { // balsamroot: a long-stalked arrowhead, felted, with a pale rib
@@ -859,7 +870,7 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       g.fillStyle = 'rgb(176,182,138)'; g.beginPath(); g.moveTo(-7, -2); g.lineTo(7, -2); g.lineTo(1, -246); g.lineTo(-1, -246); g.fill();
       break;
     }
-    case LOBED: grape(0, 0, 0, 250, 122); break;
+    case LOBED: grape(0, 0, 0, 250, 136); break;
     case VINE: { // a shoot of the year: a leaf at every joint, to one side and the other, the largest near its foot, and thin green tips
       const arms: [number, number, number, number][] = [[0, 0, 0.05, 196], [0, -30, -0.80, 120], [0, -50, 0.80, 116]];
       for (const [x, y, a, L] of arms) twig(x, y, a, L, 4.4, 92, 0.12);
@@ -903,7 +914,9 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       break;
     case LITTER: // what lies under trees: dead leaves every way up, needles and bits of twig
       for (let k = 0; k < 90; k++) twig((r() - 0.5) * 236, -8 - r() * 236, r() * 6.283, 14 + r() * 34, 1.8 + r() * 1.6, 60 + r() * 80);
-      for (let k = 0; k < 75; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 104; leaf(Math.cos(a) * q, -126 + Math.sin(a) * q, r() * 6.283, 26 + r() * 24, 6 + r() * 6, 60 + r() * 130, 0.02 + r() * 0.16, 0.55); }
+      for (let k = 0; k < 105; k++) { // (each casts its shade on those below: all of one tone they ran together, and a heap of ovals was one great oak leaf)
+        const a = r() * 6.283, q = Math.sqrt(r()) * 104, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q; over(x, y, 24, 0.42); leaf(x, y, r() * 6.283, 22 + r() * 22, 6 + r() * 6, 70 + r() * 165, 0.02 + r() * 0.16, 0.55);
+      }
       break;
     case DUFF: // and under brush of dry country: leaves no longer than a fingernail is wide, gone grey, crumbs of bark and thin twigs, thinning out to all sides
       for (let k = 0; k < 46; k++) { const a = r() * 6.283, q = r() * 112; twig(Math.cos(a) * q, -128 + Math.sin(a) * q, r() * 6.283, 10 + r() * 30, 1.2 + r() * 0.9, 60 + r() * 100, 0.06); }

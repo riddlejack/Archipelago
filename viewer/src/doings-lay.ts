@@ -107,9 +107,9 @@ const cafe: Make = (c, cast, at, i, seed, most) => {
   const south = SOUTH.has(c.cc), cheap = PLASTIC.has(c.cc), house = cast.spot.n * 7 + (cast.spot.at?.[0] ?? 0), chair: GearName = cheap ? 'plastic' : south ? 'rush' : 'chair', table: GearName = south ? (hash(house, 620) < 0.55 ? 'cloth' : 'wood') : cheap ? 'wood' : 'bistro', half = table === 'bistro' ? 0.345 : 0.40;
   const m = (cast.spot.at?.length ?? 0) / 3, p = (() => {
     // tables in rows along the house front when there are more of them than points
-    if (!m || i < m) return at.get(i, 2, (x, z) => c.site.free(x, z, 0.7, 0.2));
+    if (!m || i < m) return at.get(i, 2, (x, z) => c.site.free(x, z, 0.7, 0.14));
     const o = (i % m) * 3, k = Math.floor(i / m), yaw = cast.spot.at![o + 2], side = (k % 5) - 2, back = Math.floor(k / 5), [u, v] = turnBy(yaw, side * 1.95 + (hash(i, 621) - 0.5) * 0.3, back * 2.0 + (hash(i, 622) - 0.5) * 0.3), x = cast.spot.at![o] + u, z = cast.spot.at![o + 1] + v;
-    return c.site.free(x, z, 0.7, 0.2) ? ([x, z, yaw] as XZY) : null;
+    return c.site.free(x, z, 0.7, 0.14) ? ([x, z, yaw] as XZY) : null;
   })();
   if (!p) return null;
   const [x, z, yaw] = p, y = c.site.height(x, z), l = cast.company(seed, Math.min(4, most), {}, 0.25), n = l.length, chairs = Math.max(2, n), a0 = yaw + Math.PI + (hash(seed, 623) - 0.5) * 0.5, R = half + 0.27;

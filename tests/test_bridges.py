@@ -433,3 +433,25 @@ def test_a_great_bridge_far_off_is_left_to_the_table_that_knows_it():
     river = Feature(shapely.LineString([great.mean(0), own.mean(0)]).buffer(300), {})
     w = SimpleNamespace(grids=[Grid(200, 400), Grid(4096, 400)], frame=f, data={"near": {"segment": []}, "mid": {"segment": lines, "water": [river]}})
     assert [q.props["id"] for q in bridges._afar(w)] == ["b"]
+
+
+def test_a_bridge_from_before_there_was_iron_is_of_stone_though_only_feet_cross_it():
+    b = laid(valley([road([(-60, 0), (60, 0)], "pedestrian", road_flags=BRIDGE)], half=80))[0]
+    b.tags.update({"bridge:structure": "arch", "wet": .9})
+    assert bridges._kind(b, "italy", {})[0] == "ribs"
+    for year in ("134", "1479", "C15", "~1650-05"):
+        assert bridges._kind(b, "italy", {}) and bridges.since({"start_date": year}) < 1780
+        b.tags["start_date"] = year
+        assert bridges._kind(b, "italy", {})[0] == "arch", year
+    b.tags["start_date"] = "1890"
+    assert bridges._kind(b, "italy", {})[0] == "ribs"
+
+
+@pytest.mark.parametrize("kind", ["residential", "footway"])
+def test_a_bridge_ends_on_the_street_it_comes_to_and_not_up_the_rock_behind(kind):
+    """The end of a deck looks for a bank a little way on. Across the street beyond the river stood a rock, and the deck went on over the street and up its face (Setenil, 17 metres in 28)."""
+    w = valley([road([(-60, 0), (-14, 0)], kind), road([(-14, 0), (14, 0)], kind, road_flags=BRIDGE), road([(14, 0), (17, 0)], kind), road([(17, -80), (17, 80)])], deep=5.0, half=12.0)
+    x, _ = w.grids[0].centres()
+    w.ground[0] = np.where(np.broadcast_to(x, w.ground[0].shape) > 21, 15, w.ground[0]).astype(np.float32)
+    b, = laid(w)
+    assert abs(b.y[0]) < .4 and abs(b.y[-1]) < .4 and b.c[:, 0].max() < 18

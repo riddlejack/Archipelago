@@ -1,6 +1,7 @@
 // Scooters as they are built: panels pressed or moulded over a frame, a seat that sits on them, lamps with a rim, a plate on its bracket.
 // Every model has its seat, bars and floor where people.ts puts whoever rides one.
 import * as THREE from 'three/webgpu';
+import { PLATE, PLATED } from './bike-plates';
 import { type Kit, type V3 } from './props';
 
 /** A corner that stays one: said twice, the curve through the points comes to a stop there. */
@@ -76,24 +77,11 @@ const guard = (k: Kit, y: number, z: number, r: number, w: number, a0: number, a
 }), s, 1);
 
 const DARK = 0x1a1b1d;
-/** Strokes of the letters on a plate, on a grid of three by five. */
-const LETTERS: Record<string, [number, number, number, number][]> = {
-  '1': [[1, 0, 1, 4]], '2': [[0, 4, 2, 4], [2, 2, 2, 4], [0, 2, 2, 2], [0, 0, 0, 2], [0, 0, 2, 0]], '4': [[0, 2, 0, 4], [0, 2, 2, 2], [2, 0, 2, 4]], '7': [[0, 4, 2, 4], [2, 0, 2, 4]], '9': [[0, 4, 2, 4], [0, 2, 0, 4], [0, 2, 2, 2], [2, 0, 2, 4]],
-  '5': [[0, 4, 2, 4], [0, 2, 0, 4], [0, 2, 2, 2], [2, 0, 2, 2], [0, 0, 2, 0]], H: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 2, 2, 2]], T: [[0, 4, 2, 4], [1, 0, 1, 4]], L: [[0, 0, 0, 4], [0, 0, 2, 0]], C: [[0, 0, 0, 4], [0, 0, 2, 0], [0, 4, 2, 4]],
-};
-
-const plate = (k: Kit, y: number, z: number, tilt: number, rows: string[]): void => {
-  const c = Math.cos(tilt), s = Math.sin(tilt), on = (v: number, out: number): [number, number] => [y + v * c + out * s, z + v * s - out * c];
-  k.paint(DARK, 0.6).box(0.186, 0.126, 0.006, 0, y, z, tilt).paint(0xe6e6e0, 0.45);
-  { const [Y, Z] = on(0, 0.004); k.box(0.176, 0.116, 0.004, 0, Y, Z, tilt); }
-  k.paint(0x17181a, 0.6);
-  rows.forEach((row, i) => [...row].forEach((ch, j) => {
-    const w = 0.0085, x0 = -(j - (row.length - 1) / 2) * 0.034, y0 = (rows.length > 1 ? 0.026 - i * 0.052 : 0) - 0.019; // (read from behind, so its left lies to the other side)
-    for (const [a, b, d, e] of LETTERS[ch] ?? []) {
-      const u = -((a + d) / 2 - 1) * w, v = ((b + e) / 2) * 0.0095, [Y, Z] = on(y0 + v, 0.0066);
-      k.box(Math.abs(d - a) * w + 0.005, Math.abs(e - b) * 0.0095 + 0.005, 0.0016, x0 + u, Y, Z, tilt);
-    }
-  }));
+/** The frame of the plate, and on it what bears the number (bike-plates.ts): it hangs from where its middle was with a plate of the common height. */
+const plate = (k: Kit, y: number, z: number, tilt: number, near: boolean): void => {
+  const c = Math.cos(tilt), s = Math.sin(tilt), { w, h } = PLATED, low = (0.126 - h) / 2 * 0.6, on = (out: number): V3 => [0, y + low * c + out * s, z + low * s - out * c];
+  if (near) k.paint(DARK, 0.6).box(w + 0.01, h + 0.01, 0.006, ...on(0), tilt);
+  k.paint(0xffffff, 0.42, 0, PLATE).pane(w, h, ...on(0.0045), tilt, Math.PI);
 };
 
 /** A wheel with its tyre, rim, spokes and brake. */
@@ -198,7 +186,7 @@ const modern = (k: Kit, { near, tint, lamp }: How): void => {
   tail(k, lamp, 0.735, -0.945, 0.075, near);
   k.paint(DARK, 0.75).loft([[0.67, -0.88, 0.05, 0.02], [0.56, -0.97, 0.045, 0.012], [0.43, -1.02, 0.05, 0.007]], near ? 10 : 4);
   shocks(k, near, [-0.115, 0.29, -0.66], [-0.125, 0.6, -0.55]);
-  if (near) plate(k, 0.53, -1.0, 0.3, ['27H', '4915']);
+  plate(k, 0.53, -1.0, 0.3, near);
 };
 
 /** One in pressed steel, as they have looked for eighty years: round flanks over the wheel, a flat shield with a bright hem, the lamp up by the bars. */
@@ -228,7 +216,7 @@ const classic = (k: Kit, { near, tint, lamp }: How): void => {
   if (near) { bright(); for (const x of [-1, 1]) k.bar([[x * 0.146, 0.728, -0.18], [x * 0.153, 0.731, -0.36], [x * 0.146, 0.727, -0.6], [x * 0.12, 0.708, -0.75]], 0.0035, 0.0035, 5).bar([[x * 0.1, 0.68, -0.8], [x * 0.115, 0.8, -0.95], [x * 0.07, 0.81, -1.0], [0, 0.81, -1.005]], 0.0085, 0.0085, 7); for (const x of [-0.035, 0.035]) k.bar([[x, 0.81, -1.0], [x, 0.79, -0.84]], 0.006, 0.006, 6); }
   if (near) for (const x of [-1, 1]) k.paint(0xc8741c, 0.2).ball(0.026, 0.026, 0.022, x * 0.185, 0.82, 0.318, 12).ball(0.024, 0.024, 0.022, x * 0.125, 0.585, -0.86, 12);
   tail(k, lamp, 0.62, -0.91, 0.055, near, false);
-  if (near) plate(k, 0.485, -0.965, 0.1, ['5C2', '917']);
+  plate(k, 0.485, -0.965, 0.1, near);
 };
 
 /** The light motorcycle most of Asia rides: large thin wheels, a low back between seat and bars, a shield for the legs, the engine lying under it. */
@@ -265,7 +253,7 @@ const cub = (k: Kit, { near, tint, lamp }: How): void => {
   for (const x of [-0.1, 0.1]) shocks(k, near, [x * 1.1, 0.3, -0.62], [x, 0.66, -0.5]);
   tail(k, lamp, 0.745, -0.955, 0.062, near);
   k.paint(DARK, 0.75).loft([[0.69, -0.9, 0.04, 0.02], [0.58, -0.98, 0.04, 0.01], [0.46, -1.03, 0.045, 0.006]], near ? 10 : 4);
-  if (near) plate(k, 0.55, -1.01, 0.3, ['29H1', '7442']);
+  plate(k, 0.55, -1.01, 0.3, near);
 };
 
 /** A plain motorcycle: the engine open under its tank, a long seat, a tail with the lamp in it. */
@@ -304,7 +292,7 @@ const moto = (k: Kit, { near, tint, lamp }: How): void => {
   for (const x of [-0.115, 0.115]) shocks(k, near, [x, 0.34, -0.6], [x * 0.95, 0.71, -0.44]);
   tail(k, lamp, 0.8, -0.965, 0.04, near, false);
   k.paint(DARK, 0.75).loft([[0.76, -0.9, 0.035, 0.02], [0.64, -1.0, 0.035, 0.01], [0.54, -1.04, 0.045, 0.006]], near ? 10 : 4);
-  if (near) plate(k, 0.61, -1.03, 0.3, ['47T', '2954']);
+  plate(k, 0.61, -1.03, 0.3, near);
 };
 
 const DRAW: Record<Model, (k: Kit, how: How) => void> = { scooter: modern, classic, cub, motorcycle: moto };
