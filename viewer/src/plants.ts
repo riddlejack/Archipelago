@@ -175,7 +175,7 @@ export class Plants {
   /** where on the shelf each library shrub's pictures are, by file */
   private readonly cells = new Map<string, number[]>();
   private doc: PlantsDoc | null = null;
-  private vines: (NonNullable<PlantsDoc['vines']> & { box: number[][] }) | null = null;
+  private vines: (NonNullable<PlantsDoc['vines']> & { kind: number; box: number[][] }) | null = null;
   private src!: Source;
   private sky!: Sky;
   private terrain!: Terrain;
@@ -253,7 +253,7 @@ export class Plants {
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
     await inSpells(p.raise(d));
-    if (d.vines) p.vines = { ...d.vines, box: d.vines.parcels.map(({ p: [r] }) => [0, 1].flatMap((a) => { const v = r.filter((_, i) => i % 2 === a); return [Math.min(...v), Math.max(...v)]; })) };
+    if (d.vines && d.vines.kind !== undefined) p.vines = { ...d.vines, kind: d.vines.kind, box: d.vines.parcels.map(({ p: [r] }) => [0, 1].flatMap((a) => { const v = r.filter((_, i) => i % 2 === a); return [Math.min(...v), Math.max(...v)]; })) };
     if (d.garden && garden) {
       const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
@@ -265,9 +265,9 @@ export class Plants {
       }
     }
     await breath();
-    if (p.vines && d.garden && d.vines!.parcels.length) {
-      const k = d.garden.kinds[p.vines.kind], near = terrain.rings[0].ring.half;
-      p.group.add(await vineRows(d.vines!, k.leaf, k.h[1], k.form === 'stock', { height: (x, z) => terrain.height(x, z), classAt: (x, z) => (p.ground.holds(x, z) ? (p.ground.built(x, z) ? -1 : p.ground.classAt(x, z)) : p.afield.classAt(x, z)) }, near, breath));
+    if (d.vines?.parcels.length) {
+      const k = p.vines ? d.garden!.kinds[p.vines.kind] : null, far = k ? { leaf: k.leaf, tall: k.h[1], bare: k.form === 'stock' } : d.vines.far!, near = k ? terrain.rings[0].ring.half : 0;
+      p.group.add(await vineRows(d.vines, far.leaf, far.tall, far.bare, { height: (x, z) => terrain.height(x, z), classAt: (x, z) => (p.ground.holds(x, z) ? (p.ground.built(x, z) ? -1 : p.ground.classAt(x, z)) : p.afield.classAt(x, z)) }, near, breath));
     }
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
