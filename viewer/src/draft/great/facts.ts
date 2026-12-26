@@ -452,10 +452,10 @@ export function fetchFacts(list: readonly Wanted[], o: { photos?: boolean; /** m
   if (fresh.length) { const all = gather(fresh, o.photos !== false, wait, o.see).catch(() => fresh.map(() => null)), at = Date.now(); fresh.forEach((q, i) => had.set(key(q), all.then((l) => { if (!l[i] && at < quiet) had.delete(key(q)); return l[i]; }))); }
   return Promise.all(list.map((q) => had.get(key(q)) ?? null));
 }
-/** Of an article's pictures up to four photographs that may show the building itself: open ones (they lie in the common store), named after it, no plans, arms, insides or details. */
-export function another(pages: readonly Page[], mine: readonly string[], not: string): Page[] {
-  const file = (u: string): string => decodeURIComponent(u).split('/').pop()!.replace(/^\d+px-/, ''), was = file(not), n = (p: Page): number => plain(p.title).filter((w) => mine.includes(w)).length;
-  return pages.filter((p) => { const q = p.imageinfo?.[0]; return p.imagerepository === 'shared' && q?.thumburl && q.mime === 'image/jpeg' && file(q.thumburl) !== was && n(p) > 0 && !/\b(interiors?|inside|innen\w*|interieur|intérieur|interno|altar\w*|organs?|orgel|orgue|crypt|nave|choir|windows?|vitra\w*|details?|plans?|map|portrait|bishop|tomb|statue|drawing|gravure|lithogra\w*|1[5-8]\d\d)\b/i.test(p.title); }).sort((a, b) => n(b) - n(a)).slice(0, 4);
+/** Of an article's pictures up to four photographs that may show the building itself: open ones (they lie in the common store), named after it, no plans, arms, insides or details. `own`: they lie in the store's own drawer for this building, so any name will do. */
+export function another(pages: readonly Page[], mine: readonly string[], not: string, own = false): Page[] {
+  const file = (u: string): string => decodeURIComponent(u.split('?')[0]).split('/').pop()!.replace(/^\d+px-/, ''), was = file(not), n = (p: Page): number => { const t = plain(p.title), all = t.join(''); return mine.filter((w) => t.includes(w) || (w.length > 5 && all.includes(w))).length; };
+  return pages.filter((p) => { const q = p.imageinfo?.[0]; return (own || p.imagerepository === 'shared') && q?.thumburl && q.mime === 'image/jpeg' && file(q.thumburl) !== was && (own || n(p) > 0) && !/\b(interiors?|inside|innen\w*|interieur|intérieur|interno|altar\w*|organs?|orgel|orgue|crypt|nave|choir|windows?|vitra\w*|details?|plans?|map|portrait|bishop|tomb|statue|drawing|gravure|lithogra\w*|1[5-8]\d\d)\b/i.test(p.title); }).sort((a, b) => n(b) - n(a)).slice(0, own ? 6 : 4);
 }
 async function gather(list: Wanted[], photos: boolean, wait: number, see?: See): Promise<(Found | null)[]> {
   const ids = list.map((q) => (/^Q\d+$/.test(q.id ?? '') ? q.id! : '')), out: (Found | null)[] = list.map(() => null), thumb: (string | undefined)[] = [], entity = new Map<string, Entity>();
@@ -493,11 +493,13 @@ async function gather(list: Wanted[], photos: boolean, wait: number, see?: See):
   };
   const jobs = every.filter((i) => thumb[i]), again: number[] = [], four = async (l: number[], of: (i: number) => Promise<void>): Promise<void> => { await Promise.all(Array.from({ length: 4 }, async () => { for (let i = l.shift(); i !== undefined; i = l.shift()) await of(i); })); };
   await four(jobs, async (i) => { if (!told(i, await look(thumb[i]!, list[i].kind ?? '', wait, out[i] ? see : undefined))) again.push(i); });
-  // then another of its article's pictures, the one that shows most of it from outside: of those that carry its name, for the rest are of its neighbors and its bishops
+  // then another picture of it, the one that shows most of it from outside: from the drawer the common store keeps for it, or else its article's, of those that carry its name, for the rest are of its neighbors and its bishops
   await four(again.slice(0, 6), async (i) => {
-    const at = /^https:\/\/(\w+\.wikipedia\.org)\/wiki\/(.+)$/.exec(out[i]?.page ?? ''), mine = plain(list[i].name ?? ''); if (!at || !see || !mine.length) return;
-    const r = await api<{ query?: { pages?: Page[] } }>(at[1], { action: 'query', generator: 'images', titles: decodeURIComponent(at[2]).replace(/_/g, ' '), gimlimit: '40', prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: '330' }, wait);
-    const l = another(r?.query?.pages ?? [], mine, thumb[i]!); let best: { c: Awaited<ReturnType<typeof look>>; p: Page; v: number } | null = null;
+    const of = { prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: '330' }, drawer = entity.get(ids[i])?.claims?.P373?.[0]?.mainsnak.datavalue?.value, at = /^https:\/\/(\w+\.wikipedia\.org)\/wiki\/(.+)$/.exec(out[i]?.page ?? ''), mine = plain(list[i].name ?? ''); if (!see) return;
+    let l: Page[] = [];
+    if (typeof drawer === 'string') l = another((await api<{ query?: { pages?: Page[] } }>('commons.wikimedia.org', { action: 'query', generator: 'categorymembers', gcmtitle: `Category:${drawer}`, gcmtype: 'file', gcmlimit: '40', ...of }, wait))?.query?.pages ?? [], mine, thumb[i]!, true);
+    if (!l.length && at && mine.length) l = another((await api<{ query?: { pages?: Page[] } }>(at[1], { action: 'query', generator: 'images', titles: decodeURIComponent(at[2]).replace(/_/g, ' '), gimlimit: '40', ...of }, wait))?.query?.pages ?? [], mine, thumb[i]!);
+    let best: { c: Awaited<ReturnType<typeof look>>; p: Page; v: number } | null = null;
     for (const p of l) { const c = await look(p.imageinfo![0].thumburl!, list[i].kind ?? '', wait, see), v = c.seen ? outside(c.seen) : -1; if (v > 0.01 && (!best || v > best.v)) best = { c, p, v }; }
     if (best) { told(i, best.c); out[i]!.photo = best.p.imageinfo![0].descriptionurl ?? out[i]!.photo; }
   });

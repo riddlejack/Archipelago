@@ -6,7 +6,8 @@ import type { Site } from './site';
 import type { Done } from './index';
 import { area, from, inside, near, read, to } from './shape';
 import { dome } from './domes';
-import { capOf, plan, type Plan, type PlanTower } from './plan';
+import { leaning } from './fronts';
+import { capOf, mapDome, plan, type Plan, type PlanTower } from './plan';
 import { hole, Mason, type Arch, type Tracery, type Win } from './gothic';
 
 interface Ways {
@@ -23,7 +24,7 @@ function ways(p: Plan, b: Brief, tuscan: boolean, turret = false): Ways {
     open: g ? (l === 'levante' ? 0.36 : l === 'italy' ? 0.3 : early ? 0.34 : northern ? 0.42 : l === 'iberia' ? 0.42 : p.aisles && rich > 0.5 ? 0.6 : 0.42) : r ? 0.26 : modern ? 0.45 : 0.32, tall: g ? (early ? 4.6 : northern ? 4.2 : 3.2) : r ? 2.5 : modern ? 4 : 2.3,
     buttress: (g || (r && l !== 'italy' && luck(52) < 0.7)) && !modern, head: g && rich > 0.55 && !brick && l !== 'levante' ? 'pinnacle' : g && rich > 0.35 && luck(53) < 0.35 ? 'gable' : 'slope',
     flyers: g && !brick && rich > 0.5 && p.aisles > 0 && p.high - p.low > 5.5 && !(l === 'italy') && (l !== 'england' || luck(54) < 0.5),
-    crown: g ? (l === 'england' ? (rich > 0.3 ? 'battle' : 'eave') : rich > 0.55 && !brick && l !== 'levante' && l !== 'italy' ? 'pierced' : l === 'levante' ? 'plain' : l === 'italy' ? 'frieze' : 'eave') : r ? 'frieze' : modern ? 'plain' : 'eave',
+    crown: g ? (l === 'england' ? (rich > 0.3 ? 'battle' : 'eave') : rich > 0.55 && !brick && l !== 'levante' && l !== 'italy' ? 'pierced' : l === 'levante' ? 'plain' : l === 'italy' ? 'frieze' : 'eave') : r ? 'frieze' : modern && !(p.rise > p.n * 0.2) ? 'plain' : 'eave',
     towerCrown: g ? (l === 'england' ? 'battle' : rich > 0.5 && !brick ? 'pierced' : l === 'levante' ? 'plain' : 'eave') : r ? 'frieze' : modern ? 'plain' : 'eave',
     rose: g ? !/england|baltic/.test(l) || luck(55) < 0.3 : r ? rich > 0.35 || l === 'italy' : plain && luck(55) < 0.5, saints: g && rich > 0.55 && !brick, strips: r || brick, spire: 'roof', corner: g && !brick && rich > 0.25 && l !== 'levante' ? 'pinnacle' : 'none',
     crest: g && rich > 0.7 && l === 'france', fleche: (turret || (g && /france|lowlands|germany/.test(l) && rich > 0.6)) && !p.towers.some((t) => t.kind === 'cross'), step: brick && northern && g && luck(56) < 0.75, timber: b.wall.of === WOOD, modern, clock: luck(57) < (b.again || /england|germany|alps|baltic|lowlands/.test(l) ? 0.5 : 0.18), saddle: !modern && !b.again && b.year < 1600 && (/DK|SE/.test(b.cc) ? rich < 0.6 && luck(59) < 0.8 : brick && /germany|baltic/.test(l) ? luck(59) < 0.35 : l === 'france' || l === 'alps' ? rich < 0.4 && luck(59) < 0.25 : false), screen: l === 'italy' || l === 'latin' || l === 'iberia', stripes: l === 'italy' && (g || r) && rich > 0.45 && p.f.L > 40 && b.year < 1500 && luck(58) < 0.75 && tuscan,
@@ -35,7 +36,7 @@ interface Run { F: Face; L: number; /** where on its edge it starts */ base: num
 
 class Church {
   readonly m: Mason; readonly y: Ways; readonly lean: number; readonly w: Work; readonly p: Plan; readonly b: Brief; readonly roof: Look; readonly k: number; readonly cap: ReturnType<typeof capOf>;
-  constructor(w: Work, p: Plan, b: Brief, tuscan: boolean, cap: ReturnType<typeof capOf> = null, turret = false) {
+  constructor(w: Work, p: Plan, b: Brief, tuscan: boolean, cap: ReturnType<typeof capOf> = null, turret = false, private domed = false, private porched: 'arches' | 'columns' | null = null) {
     this.cap = cap; this.w = w; this.p = p; this.b = b; this.y = ways(p, b, tuscan, turret); this.m = new Mason(w, b.wall, b.trim); this.roof = b.roof; this.k = clamp(p.n / 6, 0.55, 1.25);
     this.lean = p.aisles ? Math.min((p.half - p.n) * (p.rise < p.n * 0.3 ? 0.2 : 0.5), (p.high - p.low) * 0.4) : 0.3;
   }
@@ -110,7 +111,7 @@ class Church {
       if (door && role === 'west' && y.saints && rich > 0.72 && wide > 8 && top - y0 > 12) { const gh = clamp(tall * 0.085, 2, 3.6), n = Math.floor(wide / (gh * 0.62)), s = wide / n; y0 += 0.4; for (let i = 0; i < n; i++) { const u = see[0] + s * (i + 0.5); cut.push(m.window(F, u, y0, y0 + gh, s * 0.72, { kind: y.arch, lights: 1, tracery: 'none', hood: false, sill: false, deep: 0.45 })); w.use(shade(b.trim, 0.96)); if (w.fine === 2) m.saint(w, F, u, y0 + 0.28, -0.2, gh * 0.68, 7); } w.use(b.trim); w.string(F, 0, L, y0 + gh + 0.15, [[0, 0], [0.12, 0.05], [0.2, 0.22], [0, 0.36]], false); y0 += gh + 0.7; }
       const room = top + (flat ? 0 : rise * 0.25) - y0 - 0.5;
       if (room > 1.8) {
-        if (y.rose && !y.modern && wide > 3.4) { const r = Math.min(wide * (b.manner === 'gothic' ? 0.4 : 0.27), room * 0.46, 6.4); if (r > 0.6) { cut.push(m.rose(F, mid, y0 + room / 2, r, b.manner === 'gothic' ? undefined : r > 1.6 ? 12 : 8)); if (b.manner === 'gothic' && r > 2.4 && w.fine) { w.use(b.trim); const q = r * 1.16; w.sweep(F, [[mid - q, y0 + room / 2 - q], [mid - q, y0 + room / 2 + q], [mid + q, y0 + room / 2 + q], [mid + q, y0 + room / 2 - q]], [[0.12, 0], [0.12, 0.12], [-0.12, 0.12], [-0.12, 0]], true); } } }
+        if (y.rose && !y.modern && wide > 3.4) { const r = Math.min(wide * (b.manner !== 'gothic' ? 0.27 : p.towers.some((t) => t.kind === 'twin') ? 0.34 : 0.4), room * 0.46, 6.4); if (r > 0.6) { cut.push(m.rose(F, mid, y0 + room / 2, r, b.manner === 'gothic' ? undefined : r > 1.6 ? 12 : 8)); if (b.manner === 'gothic' && r > 2.4 && w.fine) { w.use(b.trim); const q = r * 1.16; w.sweep(F, [[mid - q, y0 + room / 2 - q], [mid - q, y0 + room / 2 + q], [mid + q, y0 + room / 2 + q], [mid + q, y0 + room / 2 - q]], [[0.12, 0], [0.12, 0.12], [-0.12, 0.12], [-0.12, 0]], true); } } }
         else if (y.modern) { const way = flat ? (b.luck(72) < 0.5 ? 'cross' : 'grid') : 'glass';
           if (way === 'glass') { const n = Math.max(3, Math.round(wide / 1.7)); for (let i = 0; i < n; i++) { const u = see[0] + (wide * (i + 0.5)) / n, up = rise * Math.max(0, 1 - (Math.abs(u - L / 2) + wide / n / 2) / (L / 2)); if (top + up - y0 > 1.4) cut.push(m.window(F, u, y0 + 0.2, top + up - 0.45, (wide / n) * 0.78, { kind: 'flat', tracery: 'bars', lights: 1, hood: false, sill: false, deep: 0.35 })); } }
           else if (way === 'cross') { const h = Math.min(room * 0.8, wide * 0.7), t = h * 0.075, yy = y0 + (room - h) * 0.55; w.use(look(METAL, '#5a5348')); w.block(F, mid - t / 2, mid + t / 2, yy, yy + h, 0.28, 0.08); w.block(F, mid - h * 0.27, mid + h * 0.27, yy + h * 0.62, yy + h * 0.62 + t, 0.28, 0.08); for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { const u = mid + e * (wide * 0.27 + i * wide * 0.075); cut.push(m.window(F, u, base + 0.4, top - 0.8, wide * 0.032, { kind: 'flat', tracery: 'none', lights: 1, hood: false, sill: false, deep: 0.4 })); } }
@@ -189,7 +190,8 @@ class Church {
     if (p.cross) for (const r of this.runs(p.cross, 'cross', p.high)) if (r.role !== 'side') this.long(r, p.high, 'high');
     // the ends: front, arms, a straight east wall
     const line = (s: number, n: number): [P2, P2] => [to(f, s, -n), to(f, s, n)], nw = p.n;
-    { const [a, c] = line(p.front, nw), e = ends(a, c), q = to(f, p.front - 0.7, 0); this.end(a, c, inside(p.body, q[0], q[1]) && p.front > 1 && !p.towers.some((t) => t.kind === 'west') ? Math.min(p.low, p.high * 0.5) : 0, p.high, p.rise, 'west', e[1] - e[0] > 1 ? e : [0, 0]); }
+    { const [a, c] = line(p.front, nw), e = ends(a, c), q = to(f, p.front - 0.7, 0); const before = this.runs(p.body, 'body', p.low).some((r) => { const A = from(f, r.a[0], r.a[1]), B = from(f, r.b[0], r.b[1]); return r.role === 'front' && (A[1] * B[1] < 0 || Math.min(Math.abs(A[1]), Math.abs(B[1])) < 0.3) && r.L > 2 && A[0] < p.front + 1; }); /* (a low wall before it that closes the front: `lower` makes it only then) */
+      this.end(a, c, before && inside(p.body, q[0], q[1]) && p.front > 1 && !p.towers.some((t) => t.kind === 'west') ? Math.min(p.low, p.high * 0.5) : 0, p.high, p.rise, 'west', e[1] - e[0] > 1 ? e : [0, 0]); }
     const last = p.choir?.n ?? nw, lastHigh = p.choir ? p.choirHigh : p.high, lr = p.rise * (last / nw);
     if (!p.apse) { const [c, a] = line(p.back, last), q = to(f, p.back + 0.8, 0); this.end(a, c, inside(p.all, q[0], q[1]) ? p.annex : 0, lastHigh, lr, 'east', [0, 2 * last]); }
     else if (!p.choir && p.apse.r < nw - 0.3) { const [c, a] = line(p.apse.s, nw), F = Face.of(a, c); w.use(b.wall); w.wall(F, [[0, 0], [2 * nw, 0], [2 * nw, p.high], [nw, p.high + p.rise + 0.35], [0, p.high]]); w.use(b.trim); w.sweep(F, [[-0.1, p.high - 0.1], [nw, p.high + p.rise + 0.35], [2 * nw + 0.1, p.high - 0.1]], [[0, -0.5], [0.3, -0.5], [0.3, 0.15], [0, 0.15]]); }
@@ -201,6 +203,14 @@ class Church {
     if (y.fleche && p.arm) { const c = to(f, (p.arm.s0 + p.arm.s1) / 2, 0), F = Face.of(to(f, 0, 0), to(f, 1, 0)), r = nw * 0.24, yy = p.high + p.rise * 0.72, h = nw * 1.1; w.use(look(METAL, '#6c7478')); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4 + Math.PI / 8; w.tube([[c[0] + Math.cos(a) * r, yy, c[1] + Math.sin(a) * r], [c[0] + Math.cos(a) * r, yy + h, c[1] + Math.sin(a) * r]], r * 0.13, 4); } w.lathe(c[0], yy, c[1], [[r * 1.15, 0], [r * 1.15, h * 0.3], [r * 0.8, h * 0.34]], 8); w.lathe(c[0], yy + h, c[1], [[r * 0.9, -0.3], [r * 1.25, 0], [r * 1.1, 0.4]], 8); this.m.spire(c[0], yy + h, c[1], F, r * 1.05, nw * 3.1, look(METAL, '#6c7478'), { broach: false, crockets: w.fine === 2 }); }
     this.lower(eave);
     for (const t of p.towers) this.tower(t);
+    if (w.fine && !y.modern && this.porched && !p.towers.some((t) => t.kind === 'west' || t.kind === 'twin') && p.half > 3) { // the porch that is told of or seen, unless the outline has one of its own
+      const jut = Math.min(...p.body.map((q) => from(f, q[0], q[1])).filter((q) => Math.abs(q[1]) < p.half * 0.9).map((q) => q[0])); const c = to(f, p.front, 0);
+      if (jut > p.front - 1.2) leaning(w, new Face(c[0], c[1], -f.az, f.ax), p.half * (p.aisles ? 0.98 : 0.9), 0.3, (p.aisles ? p.low : p.high) * 0.62, this.porched, { wall: b.wall, order: b.trim, trim: b.trim, roof: this.roof, cap: 'tuscan' });
+    }
+    if (this.domed && !y.modern && nw > 2.5 && !p.towers.some((t) => t.kind === 'cross')) { // a dome on a drum with eight sides over the crossing, or before the choir where there is none
+      const s = p.arm ? (p.arm.s0 + p.arm.s1) / 2 : p.nave.s1 - nw, c = to(f, s, 0), r = clamp(nw * 0.92, 1.8, 14), q = r * 1.06, sq = [to(f, s - q, -q), to(f, s - q, q), to(f, s + q, q), to(f, s + q, -q)], R = area(sq) > 0 ? sq.reverse() : sq, y0 = p.high + p.rise * 0.5, face = Math.atan2(f.az, f.ax), old = b.land === 'italy' || this.roof.of === TILE, cover = old ? this.roof : look(METAL, '#7f8a88');
+      w.use(b.wall).prism(R, p.high - 0.5, y0); dome(w, c[0], c[1], y0, { r, curve: old ? 'pointed' : 'half', sides: old ? 8 : 0, h: r * 1.02, cover: { look: cover, kind: 'ribs', n: 8, rib: old ? b.trim : shade(cover, 0.9) }, drum: { h: r * 0.62, wall: b.wall, trim: b.trim, sides: old ? 8 : 0, windows: 8, style: 'plain', wide: 0.3, tall: 0.6 }, lantern: { r: r * 0.16, h: r * 0.42, wall: b.trim, trim: b.trim }, finial: 'cross', tip: clamp(r * 0.32, 0.9, 3), face, eave: r * 0.04 });
+    }
     if (y.screen && !p.towers.some((t) => t.kind === 'twin' || t.kind === 'west') && b.land === 'latin') { /* a wall for bells over the front */ const a = to(f, p.front, -nw * 0.5), c = to(f, p.front, nw * 0.5), F = Face.of(a, c), L = nw, y0 = p.high + 0.4, h = L * 0.9, hs = [-1, 1].map((e) => hole('round', L / 2 + e * L * 0.2 - L * 0.11, L / 2 + e * L * 0.2 + L * 0.11, y0 + h * 0.2, y0 + h * 0.66)); w.use(b.wall); for (const o of [0.05, -0.75]) w.wall(F, [[0, y0], [L, y0], [L, y0 + h * 0.75], [L / 2, y0 + h * 1.15], [0, y0 + h * 0.75]], hs, o); for (const g of hs) w.reveal(F, g, 0.05, -0.75, 0, true); w.use(b.trim); w.sweep(F, [[0, y0], [0, y0 + h * 0.75], [L / 2, y0 + h * 1.15], [L, y0 + h * 0.75], [L, y0]], [[0.12, -0.8], [0.12, 0.15], [-0.1, 0.15], [-0.1, 0]]); }
     const d: [number, number] = [...to(f, p.towers.find((t) => t.kind === 'west' && t.s - t.r < p.front - 0.5) ? 0 : p.front, 0)];
     return { front: (Math.atan2(f.ax, -f.az) * 180) / Math.PI, door: d };
@@ -216,11 +226,12 @@ class Church {
   lower(eave: number): void {
     const { w, p, b, y } = this, f = p.f, big = Math.abs(area(p.all)) > Math.abs(area(p.body)) * 1.04;
     let any = 0; for (const r of this.runs(p.body, 'body', p.low)) { const A = from(f, r.a[0], r.a[1]), B = from(f, r.b[0], r.b[1]); any += r.L;
-      if (r.role === 'front' && p.aisles && r.L > 1.2 && A[1] * B[1] > 0 && Math.abs(A[0] - p.front) < 6) { // an aisle's own front, under half a gable; it goes on to the nave's wall
+      const midst = A[1] * B[1] < 0 || Math.min(Math.abs(A[1]), Math.abs(B[1])) < 0.3; // (over the axis, or up to it)
+      if (r.role === 'front' && p.aisles && r.L > 1.2 && !midst && Math.abs(A[0] - p.front) < 6) { // an aisle's own front, under half a gable; it goes on to the nave's wall
         for (const [q, far, sign] of [[A, B, -1], [B, A, 1]] as const) if (Math.abs(q[1]) < p.n + 1.4 && Math.abs(q[1]) < Math.abs(far[1])) { const more = Math.abs(q[1]) - p.n + 0.15; if (sign < 0) r.F = r.F.move(-more); r.L += more; }
         const F = r.F, h0 = this.leanAt(A[1]), h1 = this.leanAt(B[1]), cut: P2[][] = [], q = this.win(r.L, r.base + p.low * 0.3, p.low - 0.4, 1.2); if (b.rank > 0.6 && r.L > 4.5 && !y.modern) cut.push(this.m.portal(F, r.L / 2, Math.min(r.L * 0.55, 4.5), Math.min(p.low * 0.72, r.L * 0.85), { kind: y.round ? 'round' : 'point', gable: !y.round, rich: true })); else if (q) cut.push(this.m.window(F, r.L / 2, q.a, q.b, q.W, q.o)); w.use(b.wall); w.wall(F, [[0, r.base], [r.L, r.base], [r.L, h1 + 0.4], [0, h0 + 0.4]], cut); this.foot(F, 0, r.L); w.use(y.timber ? look(WOOD, '#f0eee6') : b.trim); w.sweep(F, [[-0.05, h0 + 0.4], [r.L + 0.05, h1 + 0.4]], [[0, -0.6], [0.28, -0.6], [0.28, 0.16], [-0.12, 0.16], [-0.12, 0]]); if (y.buttress) { const bw = clamp(p.bay * 0.17, 0.5, 1.4), u = Math.abs(A[1]) > Math.abs(B[1]) ? bw / 2 : r.L - bw / 2; this.m.buttress(F, u, 0, p.low - 0.3, bw, clamp(p.low * 0.1, 0.5, 2), { head: y.head }); } continue; }
-      if (r.role === 'front' && A[1] * B[1] < 0 && r.L > 2 && A[0] < p.front + 1) { // a porch across the whole front: the door is in it
-        const F = r.F, u = (r.L * Math.abs(A[1])) / (Math.abs(A[1]) + Math.abs(B[1])), W = Math.min(clamp(r.L * 0.3, 1.3, 1.8 + b.rank * 5), p.low * 0.55), cut: P2[][] = [this.m.portal(F, u, W, Math.min(W * 1.5, p.low * 0.8), { kind: y.modern ? 'flat' : y.round ? 'round' : 'point', rich: b.rank > 0.3, gable: !y.round && b.rank > 0.45, saints: y.saints })]; for (const e of [-1, 1]) { const room = e < 0 ? u : r.L - u, q = this.win(room - W * 0.6, r.base + p.low * 0.28, p.low - 0.5); if (q && room > W + q.W) cut.push(this.m.window(F, u + e * (W * 0.55 + (room - W * 0.55) / 2), q.a, q.b, Math.min(q.W, 1.8), q.o)); }
+      if (r.role === 'front' && midst && r.L > 2 && A[0] < p.front + 1) { // a porch across the whole front: the door is in it
+        const F = r.F, W = Math.min(clamp(r.L * 0.3, 1.3, 1.8 + b.rank * 5), p.low * 0.55), u = clamp((r.L * Math.abs(A[1])) / (Math.abs(A[1]) + Math.abs(B[1])), W * 0.8, r.L - W * 0.8), cut: P2[][] = [this.m.portal(F, u, W, Math.min(W * 1.5, p.low * 0.8), { kind: y.modern ? 'flat' : y.round ? 'round' : 'point', rich: b.rank > 0.3, gable: !y.round && b.rank > 0.45, saints: y.saints })]; for (const e of [-1, 1]) { const room = e < 0 ? u : r.L - u, q = this.win(room - W * 0.6, r.base + p.low * 0.28, p.low - 0.5); if (q && room > W + q.W) cut.push(this.m.window(F, u + e * (W * 0.55 + (room - W * 0.55) / 2), q.a, q.b, Math.min(q.W, 1.8), q.o)); }
         w.use(b.wall); w.wall(F, [[0, r.base], [r.L, r.base], [r.L, p.low], [0, p.low]], cut); this.foot(F, 0, r.L); this.crown(F, 0, r.L, p.low, y.crown); continue; }
       this.long(r, p.low, p.aisles ? 'low' : r.L > 2.4 ? 'low' : 'plain'); }
     if (any > 1 || p.aisles) { w.use(this.roof.of === TILE ? this.roof : look(METAL, '#7b8082')); w.lid([p.body, ...p.holes.filter((h) => h.every((q) => inside(p.body, q[0], q[1])))], p.low - 0.05); }
@@ -237,6 +248,6 @@ class Church {
 const near2 = (r: readonly P2[], x: number, z: number): boolean => near(r, x, z) < 0.5;
 
 export function church(w: Work, site: Site, b: Brief): Done | null {
-  const S = read(site, 'east'), p = plan(site, S, b); return new Church(w, p, b, site.lat > 42.4 && site.lat < 44.2 && site.lon > 9.8 && site.lon < 12.6, capOf(site), (site.known?.says ?? []).includes('ridge turret')).build();
+  const S = read(site, 'east'), p = plan(site, S, b), told = (site.known?.says ?? []).join(' | '); return new Church(w, p, b, site.lat > 42.4 && site.lat < 44.2 && site.lon > 9.8 && site.lon < 12.6, capOf(site), (site.known?.says ?? []).includes('ridge turret'), (site.known?.domes ?? 0) > 0 || mapDome(site) > 0, /simple front/.test(told) ? null : /columned porch|portico|narthex/i.test(told) ? 'columns' : /arcaded porch/i.test(told) ? 'arches' : null).build();
 }
 void hex; void mix; void PLASTER;

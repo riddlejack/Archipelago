@@ -11,14 +11,14 @@ const WIDE = 512, YEARS = [1000, 1150, 1250, 1400, 1500, 1600, 1700, 1780, 1850,
 const HEADS = {
   outside: ['out', 'in', 'in', 'in', 'in'], ruin: ['ruin', 'whole'], towers: ['two', 'one', 'none', 'dome'], place: ['front', 'side', 'cross'], cap: ['spire', 'flat', 'dome'], sort: ['castle', 'palace'], modern: ['modern', 'old'], castle: ['battlements', 'pointed roofs', 'walls under roofs', 'roofless'],
   mid: ['portico', 'pediment', 'plain front', 'loggia'], roof: ['flat roof', 'steep roof', 'mansard roof'], top: ['plain', 'tower', 'corner', 'dome'], church: ['gothic', 'romanesque', 'baroque', 'classical', 'byzantine', 'modern'], civic: ['gothic', 'renaissance', 'baroque', 'classical', 'eclectic', 'modern'],
-  front: ['two-storey front', 'temple front', 'columned porch', 'arcaded porch', 'curved gable', 'simple front', 'tower'], paint: ['white tower', 'red tower', 'tower of natural stone', 'tower of natural brick', 'white tower with red bands', 'white tower with black bands'], shaft: ['round shaft', 'square shaft', 'frame'], wing: ['church', 'wing'], tint: ['white', 'gray', 'yellow', 'red', 'tan'],
+  front: ['two-storey front', 'temple front', 'columned porch', 'arcaded porch', 'curved gable', 'simple front', 'tower'], paint: ['white tower', 'red tower', 'tower of natural stone', 'tower of natural brick', 'white tower with red bands', 'white tower with black bands'], shaft: ['round shaft', 'square shaft', 'frame'], wing: ['church', 'wing'], tint: ['white', 'gray', 'yellow', 'red', 'tan'], over: ['dome', 'none'],
 } as const;
 type Head = keyof typeof HEADS;
 /** The two that also weigh the land and the year. */
 const SIDE = LANDS_OF.length + YEARS.length + 2, sided = (h: Head): boolean => h === 'church' || h === 'civic';
 const FROM = ((): Record<Head, number> => { let n = 0; const o = {} as Record<Head, number>; for (const h of Object.keys(HEADS) as Head[]) { o[h] = n; n += HEADS[h].length * (WIDE + 1 + (sided(h) ? SIDE : 0)); } return o; })();
 /** How many numbers the table has. */
-export const LENGTH = FROM.tint + HEADS.tint.length * (WIDE + 1);
+export const LENGTH = FROM.over + HEADS.over.length * (WIDE + 1);
 /** What was seen, of length 1, and the table that reads it. */
 export interface Seen { e: Float32Array; table: Float32Array }
 
@@ -50,6 +50,8 @@ export function readings(s: Site, seen: Seen): Partial<Known> {
   if (o[0] - Math.max(...o.slice(1)) < -0.005) return out;
   // of an abbey one mostly sees the long house, not the church
   if (b.kind === 'church' && /abbey|monastery|priory|convent|friary/i.test(`${k?.kind ?? ''}`) && answer(seen, 'wing').is === 'wing' && answer(seen, 'wing').p > 0.65 && sums(seen, 'ruin')[0] - sums(seen, 'ruin')[1] < 0.032) return { kind: 'palace', towers: 0, domes: 0, says: ['convent', 'plain front', 'steep roof'] };
+  // (the same look tells a great dome over a palace or a hall; nothing modern, whose round roofs are something else)
+  if (/^(palace|townhall|parliament|museum|theatre)$/.test(b.kind) && k?.domes === undefined && b.manner !== 'modern' && b.year < 1930) { const q = answer(seen, 'over'); if (q.is === 'dome' && q.p > 0.7) { out.domes = 1; says.push('dome'); } }
   let kind: Kind = b.kind; const church = kind === 'church'; if (!church && !/^(castle|palace|townhall|theatre|museum|parliament)$/.test(kind)) return out;
   if (!church) { const q = answer(seen, 'sort'); const r = answer(seen, 'roof'), c = answer(seen, 'castle');
     // (a castle with high roofs and round towers is no palace, one with a flat roof is)
@@ -64,8 +66,11 @@ export function readings(s: Site, seen: Seen): Partial<Known> {
   const said = (k?.says ?? []).join(' ').toLowerCase(), modern = !church && kind !== 'castle' && answer(seen, 'modern').is === 'modern';
   if (church) {
     const u = sums(seen, 'ruin'); if (u[0] - u[1] > 0.032 && (y ?? 1300) < 1900) says.push('roofless');
-    const t = answer(seen, 'towers'), pair = k?.rises && k.rises.sure > 0.7 && k.rises.many === 2 && t.is !== 'two' && t.p < 0.7, n = k?.towers ?? (pair ? 2 : t.p > 0.45 ? { two: 2, one: 1, none: 0, dome: undefined }[t.is] : undefined); /* (two alike against the sky are two) */ if (n !== undefined && k?.towers === undefined) { out.towers = n; if (n === 2) says.push('twin towers'); } if (t.is === 'dome' && t.p > 0.5 && k?.towers === undefined && k?.domes === undefined) { out.domes = 1; says.push('crossing dome'); }
+    const t = answer(seen, 'towers'), pair = k?.rises && k.rises.sure > 0.7 && k.rises.many === 2 && t.is !== 'two' && t.p < 0.7, n = k?.towers ?? (pair ? 2 : t.p > 0.45 ? { two: 2, one: 1, none: 0, dome: undefined }[t.is] : undefined); /* (two alike against the sky are two) */ if (n !== undefined && k?.towers === undefined) { out.towers = n; if (n === 2) says.push('twin towers'); } const spired = /(crossing|central) tower/.test(said); /* (a tower told of there leaves no room for a dome) */ if (t.is === 'dome' && t.p > 0.5 && !spired && k?.towers === undefined && k?.domes === undefined) { out.domes = 1; says.push('crossing dome'); }
+    if (out.domes === undefined && !spired && k?.domes === undefined && !/orthodox|byzantine/.test(b.manner)) { const q = answer(seen, 'over'); if (q.is === 'dome' && q.p > 0.65) { out.domes = 1; says.push('dome'); } }
     { const f = answer(seen, 'front'), now = brief({ ...s, known: { ...(k ?? { kind: s.kind, styles: [] }), ...out } }).manner; if (/renaissance|baroque|classical/.test(now) && !/portico|bell gable|front/.test(said) && f.p > ({ 'two-storey front': 0.6, 'columned porch': 0.5, 'simple front': 0.45 } as Record<string, number>)[f.is]) says.push(f.is); }
+    // (older churches: only whether a porch stands before the front, or none where some portico is told of)
+    if (/gothic|romanesque|vernacular|eclectic/.test(b.manner)) { const f = answer(seen, 'front'); if (/porch$/.test(f.is) && f.p > 0.65 && !/portico|porch/.test(said)) says.push(f.is); else if (f.is === 'simple front' && f.p > 0.7) says.push(f.is); }
     if (n === 1 && !/(front|side|crossing|central|ridge) t|campanile/.test(said)) { const q = answer(seen, 'place'); if (q.p > 0.55) says.push(`${{ front: 'front', side: 'side', cross: 'crossing' }[q.is]} tower`); }
     if (n && !/spires|topped|domed towers/.test(said)) { const q = answer(seen, 'cap'), helm = k?.rises && k.rises.sure > 0.7 && k.rises.cap > 0.45; /* (what narrows against the sky is not flat, whatever it looks like) */ if (q.p > 0.5 && !(helm && q.is === 'flat')) says.push({ spire: 'pointed spires', flat: 'flat-topped towers', dome: 'domed towers' }[q.is]); }
   } else if (kind === 'castle') { const q = answer(seen, 'castle'); if (q.p > (q.is === 'battlements' ? 0.75 : 0.5)) says.push(q.is, ...(q.is === 'roofless' ? [] : ['whole'])); }
