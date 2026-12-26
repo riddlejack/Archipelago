@@ -1,0 +1,422 @@
+[
+ {
+  "name": "times-square",
+  "query": "&pieces=2&pixels=1.2",
+  "what": "film far-high",
+  "engine": "chrome",
+  "shots": [
+   "times-square-far-high-00.jpg",
+   "times-square-far-high-01.jpg",
+   "times-square-far-high-02.jpg",
+   "times-square-far-high-03.jpg",
+   "times-square-far-high-04.jpg",
+   "times-square-far-high-05.jpg",
+   "times-square-far-high-06.jpg",
+   "times-square-far-high-07.jpg",
+   "times-square-far-high-08.jpg",
+   "times-square-far-high-09.jpg",
+   "times-square-far-high-10.jpg",
+   "times-square-far-high-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-far-high-00.jpg",
+    [
+     1766.24,
+     257.86,
+     717.42
+    ],
+    13
+   ],
+   [
+    "times-square-far-high-01.jpg",
+    [
+     1771.11,
+     257.86,
+     714.61
+    ],
+    14
+   ],
+   [
+    "times-square-far-high-02.jpg",
+    [
+     1775.97,
+     257.86,
+     711.8
+    ],
+    14
+   ],
+   [
+    "times-square-far-high-03.jpg",
+    [
+     1780.84,
+     257.86,
+     708.99
+    ],
+    14
+   ],
+   [
+    "times-square-far-high-04.jpg",
+    [
+     1785.71,
+     257.86,
+     706.18
+    ],
+    15
+   ],
+   [
+    "times-square-far-high-05.jpg",
+    [
+     1790.57,
+     257.86,
+     703.37
+    ],
+    15
+   ],
+   [
+    "times-square-far-high-06.jpg",
+    [
+     1795.44,
+     257.86,
+     700.56
+    ],
+    16
+   ],
+   [
+    "times-square-far-high-07.jpg",
+    [
+     1800.31,
+     257.86,
+     697.75
+    ],
+    16
+   ],
+   [
+    "times-square-far-high-08.jpg",
+    [
+     1805.18,
+     257.86,
+     694.94
+    ],
+    17
+   ],
+   [
+    "times-square-far-high-09.jpg",
+    [
+     1810.05,
+     257.86,
+     692.12
+    ],
+    17
+   ],
+   [
+    "times-square-far-high-10.jpg",
+    [
+     1814.93,
+     257.86,
+     689.31
+    ],
+    18
+   ],
+   [
+    "times-square-far-high-11.jpg",
+    [
+     1819.8,
+     257.86,
+     686.5
+    ],
+    18
+   ]
+  ],
+  "card": {
+   "textures": 863,
+   "buffers": 440,
+   "most": 1430,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film town-high",
+  "engine": "chrome",
+  "shots": [
+   "times-square-town-high-00.jpg",
+   "times-square-town-high-01.jpg",
+   "times-square-town-high-02.jpg",
+   "times-square-town-high-03.jpg",
+   "times-square-town-high-04.jpg",
+   "times-square-town-high-05.jpg",
+   "times-square-town-high-06.jpg",
+   "times-square-town-high-07.jpg",
+   "times-square-town-high-08.jpg",
+   "times-square-town-high-09.jpg",
+   "times-square-town-high-10.jpg",
+   "times-square-town-high-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-town-high-00.jpg",
+    [
+     -83.13,
+     420.02,
+     149.98
+    ],
+    18
+   ],
+   [
+    "times-square-town-high-01.jpg",
+    [
+     -84.18,
+     420.02,
+     151.87
+    ],
+    19
+   ],
+   [
+    "times-square-town-high-02.jpg",
+    [
+     -85.23,
+     420.02,
+     153.76
+    ],
+    19
+   ],
+   [
+    "times-square-town-high-03.jpg",
+    [
+     -86.28,
+     420.02,
+     155.66
+    ],
+    20
+   ],
+   [
+    "times-square-town-high-04.jpg",
+    [
+     -87.33,
+     420.02,
+     157.55
+    ],
+    20
+   ],
+   [
+    "times-square-town-high-05.jpg",
+    [
+     -88.38,
+     420.02,
+     159.44
+    ],
+    21
+   ],
+   [
+    "times-square-town-high-06.jpg",
+    [
+     -89.43,
+     420.02,
+     161.34
+    ],
+    21
+   ],
+   [
+    "times-square-town-high-07.jpg",
+    [
+     -90.48,
+     420.02,
+     163.23
+    ],
+    22
+   ],
+   [
+    "times-square-town-high-08.jpg",
+    [
+     -91.53,
+     420.02,
+     165.13
+    ],
+    22
+   ],
+   [
+    "times-square-town-high-09.jpg",
+    [
+     -92.58,
+     420.02,
+     167.02
+    ],
+    23
+   ],
+   [
+    "times-square-town-high-10.jpg",
+    [
+     -93.63,
+     420.02,
+     168.91
+    ],
+    23
+   ],
+   [
+    "times-square-town-high-11.jpg",
+    [
+     -94.68,
+     420.02,
+     170.81
+    ],
+    24
+   ]
+  ],
+  "card": {
+   "textures": 863,
+   "buffers": 464,
+   "most": 1359,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film look-quick",
+  "engine": "chrome",
+  "shots": [
+   "times-square-look-quick-00.jpg",
+   "times-square-look-quick-01.jpg",
+   "times-square-look-quick-02.jpg",
+   "times-square-look-quick-03.jpg",
+   "times-square-look-quick-04.jpg",
+   "times-square-look-quick-05.jpg",
+   "times-square-look-quick-06.jpg",
+   "times-square-look-quick-07.jpg",
+   "times-square-look-quick-08.jpg",
+   "times-square-look-quick-09.jpg",
+   "times-square-look-quick-10.jpg",
+   "times-square-look-quick-11.jpg"
+  ],
+  "says": [
+   [
+    "times-square-look-quick-00.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-01.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-02.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-03.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-04.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-05.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-06.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-07.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-08.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-09.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-10.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ],
+   [
+    "times-square-look-quick-11.jpg",
+    [
+     18,
+     1.76,
+     -6
+    ],
+    4
+   ]
+  ],
+  "card": {
+   "textures": 867,
+   "buffers": 496,
+   "most": 1363,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
