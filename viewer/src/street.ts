@@ -605,6 +605,8 @@ export class Street {
     this.stale = true;
   }
 
+  /** a great storm has shut the streets: nobody drives, though the cars go on in secret, and are back when it is cleared */
+  shut = false;
   /** How hard it rains or snows now, 0 to 1 (rain.ts). */
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
@@ -642,7 +644,7 @@ export class Street {
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => !this.shut && c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         this.between(c, o, a);
         o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
         this.settle(o, aloft(c), c.y);
@@ -685,7 +687,7 @@ export class Street {
     if (!this.mounts) return;
     const e = camera.position, a = 1 - this.back(time, 1), few = !Street.goes(this.life); // (where people stand, riders are nearly all there is to do in a frame)
     this.mounts.begin(camera);
-    this.nearest(this.traffic.riders.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 0.7 : 2)), e.x, e.z, few ? FEW_REACH : RIDE_REACH, few ? FEW : RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
+    this.nearest(this.traffic.riders.filter((c) => !this.shut && c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 0.7 : 2)), e.x, e.z, few ? FEW_REACH : RIDE_REACH, few ? FEW : RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
       this.between(c, o, a);
       o.kind = c.kind as CarKind;
       this.settle(o, aloft(c), c.y);

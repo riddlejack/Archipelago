@@ -294,7 +294,7 @@ export class Furniture {
       else if (k === 'bollard') this.stock('bollard', () => P.bollard(cc)).add(at.x, y, at.z, at.yaw);
       else if (k === 'post') this.stock('post', () => P.letters(cc)).add(at.x, y, at.z, at.yaw);
       else if (k === 'pole') this.stock('pole 0', () => pole(this.side, 0)).add(at.x, y, at.z, at.yaw);
-      else if (k === 'racks') this.rack(at, y, i);
+      else if (k === 'racks') this.rack(at, i);
       else return;
       this.count.mapped++;
       this.take(at.x, at.z, k === 'racks' ? 1.1 : k === 'bench' ? 0.8 : 0.3);
@@ -305,7 +305,10 @@ export class Furniture {
   private plated: THREE.DataTexture | null = null;
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint, road) => {
+    const stood: [number, number][] = [], put: Put = (kind, x0, z0, yaw, tint, road) => {
+      const at = this.freed({ x: x0, z: z0, yaw }, kind === 'bicycle' ? 0.87 : 1.02, 0, road);
+      if (!at) return false;
+      const { x, z } = at;
       // what stands on two wheels and a prop is not left on a slope
       // (the step of a kerb beside it is no slope: on two sides of every street none ever stood for that)
       let y = this.ground.height(x, z);
@@ -317,7 +320,7 @@ export class Furniture {
       }
       const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
-      if (this.before(x, z) || this.walled(x, z, yaw)) return false;
+      if (this.before(x, z)) return false;
       this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
       return true;
@@ -333,11 +336,22 @@ export class Furniture {
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }
 
-  /** Whether either wheel of what stands there would be in a wall. */
-  private walled(x: number, z: number, yaw: number): boolean { const s = Math.sin(yaw) * 0.85, c = Math.cos(yaw) * 0.85; return this.built.solid(x + s, z + c) || this.built.solid(x - s, z - c); }
-
+  /** What is ridden, and as long as that: brought forward or back until half a metre is left between its wheels and any wall, or nowhere. `wide`: how far others like it reach
+   *  to both sides, `road`: it stands on one. */
+  private freed(at: Spot, half: number, wide = 0, road = false): Spot | null {
+    const s = Math.sin(at.yaw), c = Math.cos(at.yaw), clear = (d: number): boolean => [-1, 1].every((e) => [half + 0.5, half + 0.2, half * 0.6].every((v) => (wide ? [-wide, 0, wide] : [-0.15, 0.15]).every((u) => !this.built.solid(at.x + s * (d + e * v) + c * u, at.z + c * (d + e * v) - s * u))));
+    for (let k = 0; k < 13; k++) {
+      const d = Math.ceil(k / 2) * 0.2 * (k % 2 ? 1 : -1), x = at.x + s * d, z = at.z + c * d;
+      if (clear(d) && (!k || road || this.open(x, z))) return { x, z, yaw: at.yaw };
+    }
+    return null;
+  }
   /** Hoops, and whichever bicycles are locked to them. */
-  private rack(at: Spot, y: number, i: number): void {
+  private rack(from: Spot, i: number): void {
+    // (a rack is mapped to a metre or two, and by a wall: at Troyes the back wheels of all of them stood in the house)
+    const at = this.freed(from, 1, 0.9);
+    if (!at) return;
+    const y = this.ground.height(at.x, at.z);
     if (this.doc.views?.some((v) => Math.hypot(at.x - v.x, at.z - v.z) < 4.2)) return; // (half a wheel in the corner of the first picture)
     this.stock('racks', P.racks).add(at.x, y, at.z, at.yaw);
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw), town = Math.min(1, this.built.density(at.x, at.z) / 0.3);
@@ -345,7 +359,6 @@ export class Furniture {
     for (let j = 0; j < 6; j++) {
       if (hash(i * 7 + j, 62) > 0.25 + town * 0.35) continue;
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
-      if (this.walled(x, z, at.yaw)) continue;
       this.stock('bicycle', P.bicycle).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
     }
   }
@@ -968,6 +981,13 @@ export class Furniture {
       this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: facing(-dz, dx) + (grate ? 0 : (hash(seed, 76) - 0.5) * 0.16), /* whoever cut round it cut along the street */ nx: dz * over - dx * up, nz: -dx * over - dz * up, kind, seed: hash(seed, 77) });
       this.count.covers++;
     };
+    const d = this.doc.paving?.drains ?? [], h = (x: number, z: number): number => this.ground.height(x, z);
+    for (let i = 0; i < d.length; i += 4) {
+      const [x, z, ox, oz] = d.slice(i, i + 4), over = (h(x + ox * 0.4, z + oz * 0.4) - h(x - ox * 0.4, z - oz * 0.4)) / 0.8, on = (h(x - oz * 0.4, z + ox * 0.4) - h(x + oz * 0.4, z - ox * 0.4)) / 0.8;
+      if (this.built.solid(x, z) || Math.abs(over) > 0.2) continue;
+      this.covers.push({ x, y: h(x, z) + 0.022, z, yaw: facing(ox, oz), nx: -ox * over + oz * on, nz: -oz * over - ox * on, kind: Lid.sump, seed: hash(i, 77) });
+      this.count.covers++;
+    }
     // where mains cross there is a lid for each of them, and a small one over every valve
     for (const q of this.roads.nodes) {
       const near = q.arms.filter((a) => a.road.rank >= 1 && !a.road.deck), dense = this.built.density(q.x, q.z);
