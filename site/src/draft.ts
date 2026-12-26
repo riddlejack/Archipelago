@@ -28,10 +28,11 @@ function tally(most: number): void {
   try { localStorage.setItem('copies', JSON.stringify([...l, Date.now()])); } catch { /* as above */ }
 }
 
-export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
+export async function draft(lat: number, lon: number, { trial, ...o }: Omit<Ask, 'data'> & { /** only its paper is wanted, to hold a photo against */ trial?: boolean }): Promise<Record<string, string>> {
   const { drafts, hourly } = await from;
   if (drafts === 'resting') throw new Rest(0);
-  tally(hourly ?? HOURLY);
+  // (one photo may look at five places before it is made into a copy, and is counted once, with the copy)
+  if (!trial) tally(hourly ?? HOURLY);
   const load = Object.values(real)[0], ask = { ...o, data: DATA, half: lean() };
   if (load && !new URLSearchParams(location.search).has('stub')) return (await load()).draft(lat, lon, ask);
   return stub(ask);
