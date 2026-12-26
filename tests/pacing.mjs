@@ -66,7 +66,8 @@ is('it does not get soft for nothing', e.ratio > 0.9, e);
 e = live('a card with too many things to draw', { page: 30, own: 20, fixed: 110, each: 8, last: 3, noise: 0.35, seconds: 70 });
 is('it is no blur where that brings nothing', e.ratio > 0.6, e);
 e = live('the same, the whole world in every frame', { page: 30, own: 20, fixed: 70, each: 6, last: 3, noise: 0.35, most: 1, seconds: 70 });
-is('nor while riding', e.ratio > 0.6, e);
+// (0.65 until 2026-12-26: a rule of its own, by which a ride with pieces and one without could not be compared. Now both are Whole's, which goes down to 0.5)
+is('a ride has as many as without pieces, and no fewer', e.ratio >= 0.5, e);
 // who walks a while, stands a while: six seconds each
 e = live('MacBook, 120 Hz, now walking, now standing', { hz: 120, page: 6, fixed: 8, each: 16, seconds: 68, goes: (t) => t % 12 < 6 });
 is('walking and standing are each as sharp as they were the last time, at once', e.fps > 72 && e.ratio > 0.9 && e.steps < 16, e);
