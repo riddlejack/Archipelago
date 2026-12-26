@@ -14,7 +14,7 @@ interface Ways {
   buttress: boolean; head: 'slope' | 'gable' | 'pinnacle'; flyers: boolean; crown: 'pierced' | 'battle' | 'plain' | 'eave' | 'frieze'; towerCrown: 'pierced' | 'battle' | 'plain' | 'eave' | 'frieze';
   rose: boolean; saints: boolean; strips: boolean; spire: 'stone' | 'roof' | 'pyramid' | 'none'; corner: 'pinnacle' | 'none'; crest: boolean; fleche: boolean; step: boolean; /** boards on a frame */ timber: boolean; modern: boolean; clock: boolean; screen: boolean; stripes: boolean; /** a tower under a gabled roof of its own */ saddle: boolean;
 }
-function ways(p: Plan, b: Brief, tuscan: boolean): Ways {
+function ways(p: Plan, b: Brief, tuscan: boolean, turret = false): Ways {
   const g = b.manner === 'gothic', r = b.manner === 'romanesque', rich = b.rank, l = b.land, luck = b.luck, early = g && b.year < 1230 && !b.again, late = g && !b.again && b.year > 1370, modern = b.manner === 'modern', plain = !g && !r;
   const brick = b.wall.of === BRICK, northern = /germany|baltic|lowlands|alps/.test(l);
   return {
@@ -26,7 +26,7 @@ function ways(p: Plan, b: Brief, tuscan: boolean): Ways {
     crown: g ? (l === 'england' ? (rich > 0.3 ? 'battle' : 'eave') : rich > 0.55 && !brick && l !== 'levante' && l !== 'italy' ? 'pierced' : l === 'levante' ? 'plain' : l === 'italy' ? 'frieze' : 'eave') : r ? 'frieze' : modern ? 'plain' : 'eave',
     towerCrown: g ? (l === 'england' ? 'battle' : rich > 0.5 && !brick ? 'pierced' : l === 'levante' ? 'plain' : 'eave') : r ? 'frieze' : modern ? 'plain' : 'eave',
     rose: g ? !/england|baltic/.test(l) || luck(55) < 0.3 : r ? rich > 0.35 || l === 'italy' : plain && luck(55) < 0.5, saints: g && rich > 0.55 && !brick, strips: r || brick, spire: 'roof', corner: g && !brick && rich > 0.25 && l !== 'levante' ? 'pinnacle' : 'none',
-    crest: g && rich > 0.7 && l === 'france', fleche: g && /france|lowlands|germany/.test(l) && rich > 0.6 && !p.towers.some((t) => t.kind === 'cross'), step: brick && northern && g && luck(56) < 0.75, timber: b.wall.of === WOOD, modern, clock: luck(57) < (b.again || /england|germany|alps|baltic|lowlands/.test(l) ? 0.5 : 0.18), saddle: !modern && !b.again && b.year < 1600 && (/DK|SE/.test(b.cc) ? rich < 0.6 && luck(59) < 0.8 : brick && /germany|baltic/.test(l) ? luck(59) < 0.35 : l === 'france' || l === 'alps' ? rich < 0.4 && luck(59) < 0.25 : false), screen: l === 'italy' || l === 'latin' || l === 'iberia', stripes: l === 'italy' && (g || r) && rich > 0.45 && p.f.L > 40 && b.year < 1500 && luck(58) < 0.75 && tuscan,
+    crest: g && rich > 0.7 && l === 'france', fleche: (turret || (g && /france|lowlands|germany/.test(l) && rich > 0.6)) && !p.towers.some((t) => t.kind === 'cross'), step: brick && northern && g && luck(56) < 0.75, timber: b.wall.of === WOOD, modern, clock: luck(57) < (b.again || /england|germany|alps|baltic|lowlands/.test(l) ? 0.5 : 0.18), saddle: !modern && !b.again && b.year < 1600 && (/DK|SE/.test(b.cc) ? rich < 0.6 && luck(59) < 0.8 : brick && /germany|baltic/.test(l) ? luck(59) < 0.35 : l === 'france' || l === 'alps' ? rich < 0.4 && luck(59) < 0.25 : false), screen: l === 'italy' || l === 'latin' || l === 'iberia', stripes: l === 'italy' && (g || r) && rich > 0.45 && p.f.L > 40 && b.year < 1500 && luck(58) < 0.75 && tuscan,
   };
 }
 
@@ -35,8 +35,8 @@ interface Run { F: Face; L: number; /** where on its edge it starts */ base: num
 
 class Church {
   readonly m: Mason; readonly y: Ways; readonly lean: number; readonly w: Work; readonly p: Plan; readonly b: Brief; readonly roof: Look; readonly k: number; readonly cap: ReturnType<typeof capOf>;
-  constructor(w: Work, p: Plan, b: Brief, tuscan: boolean, cap: ReturnType<typeof capOf> = null) {
-    this.cap = cap; this.w = w; this.p = p; this.b = b; this.y = ways(p, b, tuscan); this.m = new Mason(w, b.wall, b.trim); this.roof = b.roof; this.k = clamp(p.n / 6, 0.55, 1.25);
+  constructor(w: Work, p: Plan, b: Brief, tuscan: boolean, cap: ReturnType<typeof capOf> = null, turret = false) {
+    this.cap = cap; this.w = w; this.p = p; this.b = b; this.y = ways(p, b, tuscan, turret); this.m = new Mason(w, b.wall, b.trim); this.roof = b.roof; this.k = clamp(p.n / 6, 0.55, 1.25);
     this.lean = p.aisles ? Math.min((p.half - p.n) * (p.rise < p.n * 0.3 ? 0.2 : 0.5), (p.high - p.low) * 0.4) : 0.3;
   }
   /** how high the aisle's roof lies at t */
@@ -237,6 +237,6 @@ class Church {
 const near2 = (r: readonly P2[], x: number, z: number): boolean => near(r, x, z) < 0.5;
 
 export function church(w: Work, site: Site, b: Brief): Done | null {
-  const S = read(site, 'east'), p = plan(site, S, b); return new Church(w, p, b, site.lat > 42.4 && site.lat < 44.2 && site.lon > 9.8 && site.lon < 12.6, capOf(site)).build();
+  const S = read(site, 'east'), p = plan(site, S, b); return new Church(w, p, b, site.lat > 42.4 && site.lat < 44.2 && site.lon > 9.8 && site.lon < 12.6, capOf(site), (site.known?.says ?? []).includes('ridge turret')).build();
 }
 void hex; void mix; void PLASTER;
