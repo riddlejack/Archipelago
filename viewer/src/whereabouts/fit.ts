@@ -9,7 +9,8 @@ export interface Relief { /** points of the whole Earth's width at this zoom */ 
 /** An area that is searched: its reliefs from fine and near to coarse and wide. */
 export interface Ground { lat: number; lon: number; reliefs: Relief[] }
 /** The photo's outline: where across (`x`), how high (`y`), and what each point counts. */
-export interface Outline { x: Float32Array; y: Float32Array; /** 0 to 1: how sure the land's own edge is here, and not a tree's or a roof's */ w: Float32Array; /** one pixel of the photo in the same measure */ px: number }
+export interface Outline { x: Float32Array; y: Float32Array; /** 0 to 1: how sure the land's own edge is here, and not a tree's or a roof's */ w: Float32Array; /** one pixel of the photo in the same measure */ px: number;
+  /** the focal length somebody guessed who looked at the photo, in halves of its long side */ guess?: number }
 export interface Fit { lat: number; lon: number; /** eye above the sea */ eye: number; bearing: number; /** half the long side over the focal length's inverse: focal length in halves of the long side */ focal: number;
   /** where the level line runs in the photo, in halves of its long side */ level: number; /** leaning of the photo */ roll: number;
   /** the misfit, in halves of the long side */ miss: number; /** log-likelihood beside a photo that fits nothing */ score: number; /** how far off the outline's land lies, metres (middle one) */ far: number }
@@ -54,14 +55,27 @@ export function upAt(r: Relief, x: number, y: number): number {
   return (a[o] * (1 - s) + a[o + 1] * s) * (1 - t) + (a[o + r.w] * (1 - s) + a[o + r.w + 1] * s) * t;
 }
 
+/** how many parts a step between two distances is cut into for a second look */
+export const SLIT = 5;
 /** The land's outline from one spot: the steepest look up (as a tangent) for each bearing, and how far off that land is. */
 export function horizon(g: Ground, R: Rays, x: number, y: number, eye: number, out: Float32Array, far?: Float32Array): void {
   const { n, d, dx, dy, of } = R, m = d.length;
   for (let i = 0, o = 0; i < n; i++) {
-    let best = -1, at = 0;
+    let best = -1, at = 0, top = 0;
     for (let k = 0; k < m; k++, o++) {
       const r = g.reliefs[of[k]], q = d[k];
       let u = ((x + dx[o]) * r.round - r.x0) | 0, v = ((y + dy[o]) * r.round - r.y0) | 0;
+      if (u < 0) u = 0; else if (u >= r.w) u = r.w - 1;
+      if (v < 0) v = 0; else if (v >= r.h) v = r.h - 1;
+      const e = (r.up[v * r.w + u] - eye) / q - q * BEND;
+      if (e > best) { best = e; at = q; top = k; }
+    }
+    // far off, a step is wider than a crest: once more between the steps on both sides of the best one
+    const b = i * m + top, lo = top ? -SLIT : 1, hi = top < m - 1 ? SLIT : 0;
+    for (let s = lo; s < hi; s++) {
+      const c = s < 0 ? b - 1 : b, t = (s < 0 ? s + SLIT : s) / SLIT; if (t === 0) continue;
+      const kk = c - i * m, r = g.reliefs[of[top]], q = d[kk] + (d[kk + 1] - d[kk]) * t;
+      let u = ((x + dx[c] + (dx[c + 1] - dx[c]) * t) * r.round - r.x0) | 0, v = ((y + dy[c] + (dy[c + 1] - dy[c]) * t) * r.round - r.y0) | 0;
       if (u < 0) u = 0; else if (u >= r.w) u = r.w - 1;
       if (v < 0) v = 0; else if (v >= r.h) v = r.h - 1;
       const e = (r.up[v * r.w + u] - eye) / q - q * BEND;
@@ -73,12 +87,23 @@ export function horizon(g: Ground, R: Rays, x: number, y: number, eye: number, o
 }
 /** The same, exactly between the points: for a spot that is looked at closely. */
 export function horizonFine(g: Ground, R: Rays, x: number, y: number, eye: number, out: Float32Array, far: Float32Array): void {
-  const { n, d, dx, dy, of } = R, m = d.length;
-  for (let i = 0, o = 0; i < n; i++) {
+  const { n, d, dx, dy, of } = R, m = d.length, E = new Float32Array(m);
+  for (let i = 0; i < n; i++) {
+    const o = i * m;
     let best = -1, at = 0;
-    for (let k = 0; k < m; k++, o++) {
-      const e = (upAt(g.reliefs[of[k]], x + dx[o], y + dy[o]) - eye) / d[k] - d[k] * BEND;
+    for (let k = 0; k < m; k++) {
+      const e = E[k] = (upAt(g.reliefs[of[k]], x + dx[o + k], y + dy[o + k]) - eye) / d[k] - d[k] * BEND;
       if (e > best) { best = e; at = d[k]; }
+    }
+    // and between any two steps where a crest could rise above that (land climbs by no more than its own steps' width)
+    for (let k = 0; k < m - 1; k++) {
+      const wide = d[k + 1] - d[k];
+      if (wide < 60 || Math.max(E[k], E[k + 1]) + (0.6 * wide) / d[k] / 2 < best) continue;
+      const cut = Math.min(12, Math.ceil(wide / 40)), r = g.reliefs[of[k]], c = o + k;
+      for (let s = 1; s < cut; s++) {
+        const t = s / cut, q = d[k] + wide * t, e = (upAt(r, x + dx[c] + (dx[c + 1] - dx[c]) * t, y + dy[c] + (dy[c + 1] - dy[c]) * t) - eye) / q - q * BEND;
+        if (e > best) { best = e; at = q; }
+      }
     }
     out[i] = best; far[i] = at;
   }
@@ -91,8 +116,11 @@ const doubt = (far: number): number => (TREES / far) ** 2 + HAZE * HAZE;
 /** a leaning of 1.5 degrees and a level line 12 degrees off the middle are nothing out of the way */
 const LEVEL = 0.35, LEAN = 0.03;
 /** where nothing is said of the lens: most look some 60 degrees wide, half or twice that is no surprise */
-export const USUAL = 1.75, SPREAD = 0.55;
-const usual = (f: number): number => 0.5 * (Math.log(f / USUAL) / SPREAD) ** 2;
+const USUAL = 1.75, SPREAD = 0.55;
+/** and what a guess of it may be off: a third more or less */
+const GUESS = 0.32;
+export const lensOf = (o: Outline): [number, number] => (o.guess ? [o.guess, GUESS] : [USUAL, SPREAD]);
+const usual = (f: number, [like, spread]: [number, number]): number => 0.5 * (Math.log(f / like) / spread) ** 2;
 /** bearings at a spot that get a second look */
 export const DIPS = 8;
 /** so few lenses are tried only where the photo's file names one */
@@ -102,7 +130,8 @@ const V = new Float32Array(1024);
 export interface Rough { g: number; x: number; y: number; bearing: number; focal: number; score: number }
 /** What a sweep works out once for all its spots; the graphics card (card.ts) goes by the same. */
 export function sweepPlan(g: Ground, o: Outline, focals: number[]) {
-  const N = 720, step = (2 * Math.PI) / N, R = rays(g, g.lat, 0, step, N, 250, 60000, 1.045);
+  // (a long lens sees a peak move by much in half a degree)
+  const like = lensOf(o), N = o.guess && o.guess > 3 ? 1440 : 720, step = (2 * Math.PI) / N, R = rays(g, g.lat, 0, step, N, 250, 60000, 1.045);
   // the outline thinned to 48 points, each the mean of its stretch; every other one of them for the first look
   const n = Math.min(48, o.x.length), [X, Y, W] = thin(o, n), e2 = (EDGE * o.px) ** 2;
   let all = 0, all2 = 0;
@@ -110,15 +139,15 @@ export function sweepPlan(g: Ground, o: Outline, focals: number[]) {
   const lenses = focals.map((f) => {
     const at = new Int32Array(n), k = new Float32Array(n);
     for (let b = 0; b < n; b++) { const a = Math.atan(X[b] / f); at[b] = Math.round(a / step) + N; k[b] = f / Math.cos(a); }
-    return { f, at, k, odd: focals.length > FEW ? usual(f) : 0 };
+    return { f, at, k, odd: focals.length > FEW ? usual(f, like) : 0 };
   });
-  return { N, step, R, n, X, Y, W, all, all2, e2, lean: (n / 80) * (e2 / (LEAN * LEAN)), lenses, trees: TREES, haze: HAZE, bend: BEND, level: LEVEL, tilt: LEAN };
+  return { N, step, R, like, n, X, Y, W, all, all2, e2, lean: (n / 80) * (e2 / (LEAN * LEAN)), lenses, trees: TREES, haze: HAZE, bend: BEND, level: LEVEL, tilt: LEAN };
 }
 /** the eight ways round of the third look */
 export const ASIDE = [1, -1, 0, 0, 1, -1, 1, -1], LONGER = [0, 0, 1, -1, 1, -1, -1, 1];
 /** Every spot of a grid, every bearing, every lens: the likeliest `keep`. */
 export function sweep(g: Ground, gi: number, spots: Float64Array, o: Outline, focals: number[], keep: number, grid: number, eye = 3): Rough[] {
-  const { N, step, R, n, X, Y, W: Wt, all, all2, e2, lean, lenses } = sweepPlan(g, o, focals), E = new Float32Array(N * 3), move = grid * 0.25;
+  const { N, step, R, like, n, X, Y, W: Wt, all, all2, e2, lean, lenses } = sweepPlan(g, o, focals), E = new Float32Array(N * 3), move = grid * 0.25;
   const P = lenses.map(({ f, at, k, odd }) => ({ f, at, k, odd, w: new Float32Array(3 * N), l: new Float32Array(3 * N) }));
   const top: Rough[] = [];
   let worst = -Infinity;
@@ -180,7 +209,7 @@ export function sweep(g: Ground, gi: number, spots: Float64Array, o: Outline, fo
       }
       let c = 0;
       for (let b = 0; b < n; b++) { const d = eb[b] - m - r * X[b], q = (d * d * wb[b]) / (2 * e2); c += Wt[b] * (q / (0.8 + q * (d < 0 ? 0.33 : 0.2)) + lb[b]); }
-      const v = (-c / all) * 40 - 0.5 * (m / f2 / LEVEL) ** 2 - 0.5 * (r / LEAN) ** 2 - (open ? usual(f2) : 0);
+      const v = (-c / all) * 40 - 0.5 * (m / f2 / LEVEL) ** 2 - 0.5 * (r / LEAN) ** 2 - (open ? usual(f2, like) : 0);
       if (v > best) { best = v; ga = a2; gf = f2; }
     }
     if (best > worst) {
@@ -238,12 +267,12 @@ function weighed(H: Float32Array, D: Float32Array, from: number, step: number, N
   }
   ds.sort((p, q) => p - q);
   // neighbours in the outline err together: some 40 of them speak for themselves
-  return { b, r, miss: Math.sqrt(m / W), score: (l / W) * 40 - 0.5 * (b / f / LEVEL) ** 2 - 0.5 * (r / LEAN) ** 2 - (lens ? 0.5 * (Math.log(f / lens) / 0.03) ** 2 : usual(f)), far: ds[ds.length >> 1] };
+  return { b, r, miss: Math.sqrt(m / W), score: (l / W) * 40 - 0.5 * (b / f / LEVEL) ** 2 - 0.5 * (r / LEAN) ** 2 - (lens ? 0.5 * (Math.log(f / lens) / 0.03) ** 2 : usual(f, lensOf(o))), far: ds[ds.length >> 1] };
 }
 
 /** Every bearing and lens at one spot, each weighed with patience for trees and roofs: the likeliest few that differ. */
 export function turnabout(g: Ground, x: number, y: number, whole: Outline, focals: number[], keep = 3, lens?: number, eye = 3): Rough[] {
-  const N = 720, step = (2 * Math.PI) / N, [X, Y, W] = thin(whole, 48), o = { x: X, y: Y, w: W, px: whole.px }, R = rays(g, latOf(y), 0, step, N, 150, 60000, 1.045);
+  const N = whole.guess && whole.guess > 3 ? 2880 : 720, step = (2 * Math.PI) / N, [X, Y, W] = thin(whole, 48), o = { ...whole, x: X, y: Y, w: W }, R = rays(g, latOf(y), 0, step, N, 150, 60000, 1.045);
   const h = new Float32Array(N), d = new Float32Array(N), H = new Float32Array(3 * N), D = new Float32Array(3 * N), e = new Float32Array(48), fars = new Float32Array(48);
   horizon(g, R, x, y, Math.max(0, upAt(g.reliefs[0], x, y)) + eye, h, d);
   for (let k = 0; k < 3; k++) { H.set(h, k * N); D.set(d, k * N); }
@@ -257,9 +286,9 @@ export function turnabout(g: Ground, x: number, y: number, whole: Outline, focal
 
 /** Walks from a rough fit to the best one near by: place, bearing and lens by turns, each step half as long once nothing gets better. */
 export function settle(g: Ground, s: Rough, whole: Outline, spacing: number, lens?: number, quick = false): Fit {
-  const o = quick ? (([x, y, w]) => ({ x, y, w, px: whole.px }))(thin(whole, 64)) : whole;
+  const o = quick ? (([x, y, w]) => ({ ...whole, x, y, w }))(thin(whole, 64)) : whole;
   const lat = latOf(s.y), per = ROUND * Math.cos(lat * RAD), n = o.x.length;
-  const half = Math.atan(1 / Math.max(0.5, s.focal * 0.8)) + 0.12, step = Math.max(0.0012, (2 * half) / (quick ? 180 : 420)), N = Math.ceil((2 * half) / step);
+  const half = Math.atan(1 / Math.max(0.5, s.focal * 0.8)) + 0.12, step = Math.max(0.0003, (2 * half) / (quick ? 180 : 420)), N = Math.ceil((2 * half) / step);
   const R = rays(g, lat, s.bearing - half, step, N, quick ? 150 : 90, quick ? 60000 : 70000, quick ? 1.05 : 1.03), H = new Float32Array(N), D = new Float32Array(N), e = new Float32Array(n), fars = new Float32Array(n);
   const look = (x: number, y: number, eye: number): void => (quick ? horizon : horizonFine)(g, R, x, y, eye, H, D);
   const weigh = (a: number, f: number): Weighed => weighed(H, D, R.from, step, N, o, a, f, lens, e, fars);
