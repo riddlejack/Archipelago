@@ -1,6 +1,7 @@
 // Whether the camera keeps the screen's pace and the world is as sharp as there is time for (viewer/src/pacing.ts), on imitated computers.
 //   node --experimental-strip-types tests/pacing.mjs [show]
 import assert from 'node:assert/strict';
+import { Skyline } from '../viewer/src/skyline.ts';
 import { Pacer, Tardy, Whole, due, strain } from '../viewer/src/pacing.ts';
 
 const PX = 1440 * 810, show = process.argv.includes('show');
@@ -163,5 +164,14 @@ is('and flies on it high above the town', strain(130, 0, 300, 250) < 0.6, 'high'
   g.among(true); go(3);
   is('the time to the next world is the one it takes', apart > 0 && apart < 60, [apart, said]);
   is('and is not forgotten where every frame has the whole world', g.every === 1 && g.apiece === apart, [g.apiece, apart]);
+}
+// How near things are to whoever flies outside the middle of a town, by the block
+{
+  const sky = new Skyline();
+  sky.take(2000, 2000, 2030, 2030, 200); sky.take(-3000, 0, -2990, 10, 15);
+  is('a tower far below is as far as it is below', Math.abs(sky.clear(2010, 500, 2010, 1000) - 300) < 1, sky.clear(2010, 500, 2010, 1000));
+  is('beside it one is no farther from it than one is', sky.clear(2130, 100, 2010, 1000) <= 100 && sky.clear(2130, 100, 2010, 1000) > 0, sky.clear(2130, 100, 2010, 1000));
+  is('over open country nothing is near', sky.clear(3000, 100, -3000, 240) === 240, sky.clear(3000, 100, -3000, 240));
+  is('and off the map nobody knows', sky.clear(9000, 100, 0, 240) === 0, sky.clear(9000, 100, 0, 240));
 }
 console.log(`pacing: ${good} of ${all}`);

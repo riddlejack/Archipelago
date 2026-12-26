@@ -96,6 +96,8 @@ const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
 const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
 /** metres to what is near, under which one goes among things; and metres a second from which on one goes */
 const AMONG = 8, GOES = 0.12;
+/** `?skyline=off`: whoever flies farther out than a kilometre is thought to be among the highest towers of the town. */
+const SKYLINE = new URLSearchParams(location.search).get('skyline') !== 'off';
 /** Whoever turns has the camera at its own pace too: what is far off only slides, and each world has a margin for its sides. `?turns=whole`: the whole world in every frame of a turn. */
 const TURNS = new URLSearchParams(location.search).get('turns') !== 'whole';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
@@ -457,6 +459,8 @@ export class App {
       this.up.done('life');
       await breath();
       this.far = await FarHouses.load(this.src, doc.far_houses);
+      for (let i = 0, S = this.buildings.spans ?? []; i + 7 < S.length; i += 8) this.far.skyline.take(S[i + 2], S[i + 4], S[i + 5], S[i + 7], S[i + 6]);
+      for (const { geometry: { boundingBox: b } } of this.bridges.parts) if (b) this.far.skyline.take(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
       add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer, this.plants?.planted);
@@ -872,7 +876,7 @@ export class App {
     if (roofs) for (const t of [0, 0.15, 0.3]) {
       const x = e.x + v.x * t, y = e.y + v.y * t, z = e.z + v.z * t;
       if (roofs.most < y - near * 2) continue;
-      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(15, y - roofs.most) * 0.5); continue; } // (nobody has looked how high they are out there)
+      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(SKYLINE ? this.far?.skyline.clear(x, y, z, near * 2) ?? 0 : 0, 15, y - roofs.most) * 0.5); continue; } // (known by the block out there, and off the map not at all)
       near = Math.min(near, Math.max(0, y - roofs.at(x, z)) * 0.5);
       for (const d of [6, 12, 20, 32, 50, 75]) {
         if (d * 0.5 >= near) break;
