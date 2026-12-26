@@ -40,7 +40,7 @@ export function venetian(all: House[], owner: readonly Lot[], lat: number, lon: 
     else if (u > -34 && u < 62 && v > 30 && v < 124 && (h.area > 700 || /palazzo ducale/i.test(name.get(h)!))) { if (h.area > 700) h.venice = { is: 'palace', x: X, z: Z }; else gone.add(h); } // (its four wings)
     else if (!h.hung && h.edges.some((e) => walked(e, X, Z))) { h.venice = { is: 'arcade', x: X, z: Z }; paint(h, [0.42, 0.4, 0.35], STONE, [0.55, 0.53, 0.47]); }
   }
-  if (church) { church.venice = { is: 'basilica', x: X, z: Z }; paint(church, [0.43, 0.39, 0.335], STONE, [0.6, 0.575, 0.51], [0.3, 0.32, 0.335]); church.facts[7] = 21; church.facts[15] = 4; }
+  if (church) { church.venice = { is: 'basilica', x: X, z: Z }; paint(church, [0.47, 0.44, 0.385], 18, [0.6, 0.575, 0.51], [0.3, 0.32, 0.335]); church.facts[7] = 21; church.facts[15] = 0; }
   if (tower) { const c = tower; c.venice = { is: 'tower', x: X - 82.5 * E[0] - 34.7 * E[1], z: Z - 82.5 * E[1] + 34.7 * E[0] }; paint(c, [0.36, 0.165, 0.105], BRICK, [0.62, 0.6, 0.54], [0.17, 0.3, 0.25]); c.facts[15] = 3; }
   for (const h of all) if (h.venice?.is === 'palace') paint(h, [0.56, 0.435, 0.37], STONE, [0.6, 0.58, 0.52], [0.3, 0.13, 0.08]);
   if (gone.size) all.splice(0, all.length, ...all.filter((h) => !gone.has(h)));

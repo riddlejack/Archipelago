@@ -6,6 +6,7 @@ import { FRAMED, PORCH, SKIRT, crowned, fronton, gable, jetty, orders, outline, 
 import { beside, churchfront, westward, aisle, bays as aisles } from './houses-church';
 import { porticoed, rotunda, type Capitol } from './capitols';
 import { beacon, type Light } from './lighthouse';
+import { raiseCross, spain, type Cross, type Spain } from './spain';
 import { arcades as walks, venice, type Venice } from './venice';
 import { embattled, headOf, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
@@ -65,6 +66,10 @@ export interface House {
   light?: Light;
   /** of Saint Mark's square (venice.ts) */
   venice?: Venice;
+  /** a cathedral of Spain, or a wing of one (spain.ts) */
+  spain?: Spain;
+  /** the front of its transept, before lower pieces */
+  cross?: Cross;
   /** its dome is of tiles */
   clay?: boolean;
   /** no walls: a roof on posts */
@@ -152,6 +157,7 @@ export function raise(M: Mesh, h: House): boolean {
   if (h.front) { f[33] = raiseFront(M, h, h.front); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
   if (h.twin) { f[33] = raiseTwin(M, h, h.twin); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
   if (h.capitol?.is === 'dome') { f[33] = rotunda(M, h, h.capitol); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
+  if (h.spain) { const tip = spain(M, h, h.spain); f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); }
   if (h.venice) { const tip = venice(M, h, h.venice); if (tip !== null) { f[33] = tip; f[37] = 1; f[28] = 0; return M.end(f, h.base, tip); } }
   if (h.light?.alone) { f[33] = beacon(M, h, h.light, h.foot); f[37] = 1; f[28] = 0; return M.end(f, h.base, f[33]); }
   if (h.belfry) { steeple(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
@@ -220,6 +226,7 @@ export function raise(M: Mesh, h: House): boolean {
     edges.forEach((e, i) => { if (open[i] && roll(h.seed, 73 + i) < (-e.dx > 0.5 ? 0.75 : 0.25)) terraces.add(i); });
   }
   if (near && h.west) raiseWest(M, h.west);
+  if (near && h.cross) raiseCross(M, h.cross, h);
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
     if (e.L < 0.03) continue;

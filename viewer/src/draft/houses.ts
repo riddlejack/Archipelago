@@ -17,6 +17,7 @@ import { POINTED } from './houses-church';
 import { capitols, hued, stately, type Capitol } from './capitols';
 import { lights, whitened, type Light } from './lighthouse';
 import { venetian } from './venice';
+import { spanish } from './spain';
 import { bodied, castled, shaft, towered, untold, type Fort } from './palaces';
 import { hides } from './moots';
 import { looks, turned } from './moots-heads';
@@ -627,7 +628,7 @@ const STACKS: [RegExp, [number, number, number]][] = [[/^(US|CA|AU|NZ)$/, [0, 0.
 const lucarnes = (cc: string, family: string): { dormers?: [number, boolean] } => (cc === 'FR' && /^(half timbered|(french|burgundian) town house|old french town|breton granite|harled house)$/.test(family) ? { dormers: [0.58, true] } : /^(DE|FR)$/.test(cc) && /^(half timbered|franconian|alsatian)/.test(family) ? { dormers: [0.45, false] } : {});
 const PLAIN_STACK = /^(alsatian|franconian|half timbered|german house|alpine)|chalet/;
 /** Where every parish church has a dome of glazed tiles, green and yellow round Naples and in Sicily, blue on Valencia's coast, over walls washed white or cream. */
-const glazedDomes = (cc: string, lat: number, lon: number): number[] | null => (cc === 'IT' && lat < 41.35 && lon > 12 && !(lon > 15.9 && lat > 39.9) ? [0.2, 0.25, 0.085] : cc === 'ES' && lat > 37.8 && lat < 40.4 && lon > -1 ? [0.05, 0.11, 0.24] : null);
+const glazedDomes = (cc: string, lat: number, lon: number): number[] | null => (cc === 'IT' && lat < 41.35 && lon > 12 && !(lon > 15.9 && lat > 39.9) ? [0.2, 0.25, 0.085] : cc === 'ES' && lat > 37.8 && lat < 40.4 && lon > -1 && lon < 1 ? [0.05, 0.11, 0.24] : null);
 /** Where big churches have a dome over the middle, and of what sort. */
 function domed(cc: string, area: number, u: number, glazed: boolean): House['dome'] {
   if (glazed) return area > 170 ? 'dome' : '';
@@ -1057,6 +1058,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   if (kit.cc === 'IT') venetian(made, owner, plot.frame.lat, plot.frame.lon);
   belfries(made, kit.cc, plot.frame.lat, plot.frame.lon);
   marbled(made, plot.frame.lat, plot.frame.lon);
+  spanish(made, kit.cc, plot.frame.lat, plot.frame.lon);
   for (const h of made) raise(M, h);
   const first = M.rows.n / ROW, R = M.rows;
   for (let r = 0; r < first; r++) if (R.a[r * ROW + 11] > 0) R.a[r * ROW + 11] += first - 1;

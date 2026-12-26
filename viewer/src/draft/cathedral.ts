@@ -12,10 +12,11 @@ import type { Edge, House } from './houses-raise';
 export interface Gothic { /** for each wall, at places evenly along it */ bare: number[][]; pier: boolean; /** which wall holds the great rose, and which have the portals */ rose?: number; door?: number; /** where the portals of the west front stand, before which no buttress may (westfront.ts) */ shun?: { x: number; z: number; dx: number; dz: number; r: number }[]; /** its roof is laid with colored tiles in zigzags */ tiled?: boolean }
 
 /** Great churches in one piece, or with flat towers, in countries where the rule does not look for them: latitude, longitude, metres round it. */
-const BODIES: readonly (readonly [number, number, number])[] = [[40.95, -4.1253, 75], [42.5994, -5.5669, 70], [42.3407, -3.7044, 75], [40.9606, -5.6665, 80], [37.386, -5.9926, 90], [39.8572, -4.0237, 85], [39.5675, 2.6483, 75], [41.3839, 2.1764, 65],
+const BODIES: readonly (readonly [number, number, number])[] = [[40.95, -4.1253, 75], [42.5994, -5.5669, 70], [42.3407, -3.7044, 75], [40.9606, -5.6665, 80], [37.3858, -5.9932, 85], [39.8572, -4.0237, 85], [39.5675, 2.6483, 75], [41.3839, 2.1764, 65],
   [48.2085, 16.3731, 75]];
 /** Of what stone, where the map's color is wrong or missing. */
-const STONES: readonly (readonly [number, number, number, readonly [number, number, number]])[] = [[48.5818, 7.7511, 80, [0.46, 0.29, 0.2]], [40.95, -4.1253, 80, [0.5, 0.385, 0.235]], [48.2085, 16.3731, 75, [0.3, 0.275, 0.225]], [48.853, 2.35, 95, [0.49, 0.452, 0.378]]];
+const STONES: readonly (readonly [number, number, number, readonly [number, number, number]])[] = [[48.5818, 7.7511, 80, [0.46, 0.29, 0.2]], [40.95, -4.1253, 80, [0.5, 0.385, 0.235]], [48.2085, 16.3731, 75, [0.3, 0.275, 0.225]], [48.853, 2.35, 95, [0.49, 0.452, 0.378]],
+  [37.3858, -5.9932, 95, [0.54, 0.44, 0.3]], [40.9606, -5.6665, 85, [0.53, 0.38, 0.22]], [42.3407, -3.7044, 85, [0.5, 0.47, 0.41]], [42.5994, -5.5669, 75, [0.5, 0.42, 0.31]], [39.8572, -4.0237, 90, [0.46, 0.4, 0.32]], [41.3839, 2.1764, 70, [0.36, 0.335, 0.29]]];
 
 /** Roofs of colored tiles that everybody knows: Vienna's in zigzags of black, white, yellow and green. */
 const TILED: readonly (readonly [number, number, number])[] = [[48.2085, 16.3731, 60]];
@@ -41,6 +42,25 @@ function fronted(mine: House[], roses: boolean): void {
   const doors = walls.filter((w) => w.foot), mid = best(doors.filter((w) => Math.abs(w.side) < 5)), eye = best(walls.filter((w) => Math.abs(w.side) < 5 && w.L > 6 && w.top - w.low > 14));
   if (mid) { mid.h.gothic!.door = mid.i; for (const t of [-1, 1]) { const o = best(doors.filter((w) => w.side * t > 6 && w.side * t < 27 && Math.abs(w.far - mid.far) < 9)); if (o && o.h !== mid.h) o.h.gothic!.door = o.i; } }
   if (eye && roses) eye.h.gothic!.rose = eye.i;
+}
+/** The ends of its transept: on either side of the nave the highest wall that comes down to the street. It has a portal and a wheel of its own, and no row of windows. */
+function crossed(mine: House[]): void {
+  const some = mine.filter((h) => h.gothic && !h.belfry), all = some.reduce((s, h) => s + h.area, 0), high = Math.max(...some.filter((h) => h.area > 300).map(top));
+  if (some.length < 6 || all < 2500 || some.some((h) => h.west)) return;
+  const x = some.reduce((s, h) => s + h.x * h.area, 0) / all, z = some.reduce((s, h) => s + h.z * h.area, 0) / all, sum = (f: (e: Edge) => number): number => some.reduce((s, h) => s + h.edges.reduce((q, e) => q + f(e), 0), 0);
+  let a = 0.5 * Math.atan2(sum((e) => 2 * e.dx * e.dz * e.L), sum((e) => (e.dx * e.dx - e.dz * e.dz) * e.L)); // (most of its walls run along the nave)
+  if (Math.abs(Math.cos(a)) < 0.6) a += Math.PI / 2; // (and that lies east and west)
+  const ax = Math.cos(a), az = Math.sin(a);
+  for (const s of [-1, 1]) {
+    const w = some.flatMap((h) => h.edges.map((e, i) => { const mx = e.x + (e.dx * e.L) / 2 - x, mz = e.z + (e.dz * e.L) / 2 - z; return { h, i, L: e.L, face: s * (e.dz * az + e.dx * ax), far: s * (-mx * az + mz * ax), at: mx * ax + mz * az, along: Math.abs(mx * ax + mz * az), low: Math.min(...h.gothic!.bare[i]) - Math.max(e.ga, e.gb), top: top(h) }; }))
+      .filter((o) => o.face > 0.9 && o.L > 8 && o.L < 24 && !o.h.hung && o.top - o.h.ground > 0.6 * (high - o.h.ground) && o.far > 12 && o.along < 45 && o.h.gothic!.door === undefined).sort((p, q) => q.top + q.far * 0.4 - (p.top + p.far * 0.4))[0];
+    if (!w) continue;
+    if (w.low < 1.5) { w.h.gothic!.door = w.i; w.h.gothic!.rose = w.i; continue; }
+    // (where lower pieces stand before it: its front goes up from the street as one, before all of them)
+    const far = Math.max(...some.flatMap((h) => (h.hung ? [] : h.edges.map((e, i) => { const mx = e.x + (e.dx * e.L) / 2 - x, mz = e.z + (e.dz * e.L) / 2 - z; return s * (e.dz * az + e.dx * ax) > 0.9 && Math.abs(mx * ax + mz * az - w.at) < e.L / 2 - 2 && Math.min(...h.gothic!.bare[i]) - Math.max(e.ga, e.gb) < 1.5 ? s * (-mx * az + mz * ax) : 0; }))), 0);
+    if (far < w.far - 6 || far > w.far + 16) continue;
+    const m = Math.max(far, w.far) + 0.4; w.h.cross = { x: x + ax * w.at - az * m * s, z: z + az * w.at + ax * m * s, nx: -az * s, nz: ax * s, half: Math.min(9.5, w.L / 2), top: w.top, deep: Math.abs(far - w.far) + 1 };
+  }
 }
 /** Does one of its walls run through here? */
 const flush = (h: House, x: number, z: number): boolean => h.edges.some((e) => { const u = (x - e.x) * e.dx + (z - e.z) * e.dz; return u > -0.3 && u < e.L + 0.3 && Math.abs((x - e.x) * e.dz - (z - e.z) * e.dx) < 0.35; });
@@ -112,6 +132,7 @@ export function gothic(all: House[], great: House[], lat: number, lon: number, r
   const left = new Set(great), sets: House[][] = [];
   for (const t of great) if (left.delete(t)) { const g = [t]; for (let i = 0; i < g.length; i++) for (const o of left) if (Math.hypot(o.x - g[i].x, o.z - g[i].z) < 75) { left.delete(o); g.push(o); } sets.push(g); }
   const told = fronts(lat, lon);
+  crossed(mine.filter((h) => at(h, BODIES) && all.includes(h)));
   for (const g of sets) { const near = mine.filter((h) => all.includes(h) && g.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 110)); if (near.length && !westfront(all, near, g, roses, told)) fronted(near, roses); }
 }
 
