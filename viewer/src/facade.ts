@@ -220,13 +220,15 @@ export class Walls {
   private readonly written = uniform(1) as N;
   /** is this one of the old centers (WorldDoc.old)? */
   private readonly old = uniform(0) as N;
+  /** do windows there open like doors, in two leaves (CASEMENTS)? */
+  private readonly leaves = uniform(0) as N;
   /** `fronts`, each added to those before it: an old center has other shares than its country, and that must not cost it another shader */
   private readonly shares = uniform(new THREE.Vector4()) as N;
   constructor(layers: Layers, sky: Sky, lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean) {
     this.as = Walls.as(lent, doc, stocked);
     this.sheet = stocked ? texture(shelved(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1))) : null;
     const [, , ...kept] = rollers(doc as WorldDoc);
-    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, this.written, ...kept, this.eye], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.sheet);
+    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, this.written, ...kept, this.eye], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.leaves, this.sheet);
   }
   /** What the shader itself hangs on. */
   static as(lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean): string { return JSON.stringify([lent?.id ?? null, rollers(doc as WorldDoc).slice(2), fronts({ place: doc.place } as WorldDoc), stocked]); }
@@ -244,14 +246,16 @@ export class Walls {
     return out;
   }
   fit(facts: THREE.DataTexture, rows: THREE.DataTexture, doc: WorldDoc, goods: Goods | null): void {
-    this.facts.value = facts; this.rows.value = rows; [this.rolled.value, this.written.value] = rollers(doc).map((q) => 1 - q); this.old.value = doc.old ? 1 : 0; this.eye.value.set(...greeted(doc));
+    this.facts.value = facts; this.rows.value = rows; [this.rolled.value, this.written.value] = rollers(doc).map((q) => 1 - q); this.old.value = doc.old ? 1 : 0; this.eye.value.set(...greeted(doc)); this.leaves.value = CASEMENTS.test(String((doc.place as { cc?: string } | undefined)?.cc ?? '')) ? 1 : 0;
     const [open, walled, small, sliding] = fronts(doc);
     this.shares.value.set(open, open + walled, open + walled + small, open + walled + small + sliding);
     if (this.sheet && goods) this.sheet.value = goods.sheet;
   }
 }
 
-function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, written, shutAt, nights, stood]: [N, N, number, number, N], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, store: N | null): THREE.MeshStandardNodeMaterial {
+/** Where a window's two leaves swing inward; the British, the Dutch and those who learned from them slide a sash. */
+const CASEMENTS = /^(FR|ES|PT|IT|DE|AT|CH|LU|MC|AD|SI|HR|CZ|SK|PL|HU|RO|BG|GR|RS|BA|ME|AL|MK|EE|LV|LT|MA|TN|DZ|MX|GT|CO|EC|PE|BO|CL|AR|UY|CU|BR)$/;
+function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, written, shutAt, nights, stood]: [N, N, number, number, N], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, leaves: N, store: N | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide })); // the sun's map holds the far walls, so the near ones never streak themselves
   const wallA = varying(attribute('wall', 'vec4')) as N, nkV = varying(attribute('nk', 'vec4')) as N;
   const pN = property('vec3', 'bN'), pR = property('float', 'bR'), pM = property('float', 'bM'), pE = property('vec3', 'bE'), pA = property('float', 'bA'), pS = property('float', 'bS'), pW = property('vec4', 'bW'), pZ = property('float', 'bZ');
@@ -594,8 +598,13 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
           // over two floors high it is no paint but the stone that an old tower's foot is cased in, in blocks (oldtowers.py)
           const bed = yg.div(0.58).toVar(), lay = u.div(1.24).add(floor(bed).mul(0.5)).toVar(), joint = max(line(fract(bed).sub(0.5).abs().sub(0.5), 0.022, fwidth(yg).div(0.58).max(1e-4)), line(fract(lay).sub(0.5).abs().sub(0.5), 0.010, fwidth(u).div(1.24).max(1e-4)));
           const stone = trimC.mul(mix(float(0.84), float(1.04), grime)).mul(mix(float(1), h2(floor(bed).add(floor(lay).mul(17)), seed.mul(13)).mul(0.16).add(0.92).mul(oneMinus(joint.mul(near).mul(0.45))), cased)).toVar(), clad = oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone)).toVar();
-          col.assign(mix(col, stone, clad));
-          N0.assign(normalize(mix(N0, n, clad.mul(cased).mul(0.85))));
+          // (and where the trim is of dark stone, not of paint, it is a wall older than the house: big blocks without mortar, each cushioned, no two beds alike. Cusco)
+          const lumT = trimC.dot(vec3(0.21, 0.72, 0.07)), hewn = oneMinus(cased).mul(step(0.85, dado)).mul(step(lumT, 0.26)).mul(step(trimC.b.mul(1.15), trimC.r)).mul(step(trimC.r, trimC.b.mul(2.6))).toVar();
+          const rowH = yg.div(0.43).toVar(), rowN = floor(rowH), longH = h2(rowN, seed.mul(31)).mul(0.3).add(0.5).toVar(), colH = u.div(longH).add(h2(rowN.add(9), seed.mul(17))).toVar();
+          const inB = vec2(fract(colH).sub(0.5), fract(rowH).sub(0.5)).toVar(), edgeB = max(abs(inB.x).sub(0.5).mul(longH), abs(inB.y).sub(0.5).mul(0.43)).negate().toVar(), seam = smoothstep(0.05, 0.004, edgeB).mul(near);
+          const block = trimC.mul(h2(rowN.add(floor(colH).mul(13)), seed.mul(19)).mul(0.42).add(0.78)).mul(mix(float(0.86), float(1.06), grime)).mul(oneMinus(seam.mul(0.6)));
+          col.assign(mix(col, mix(stone, block, hewn), clad));
+          N0.assign(normalize(mix(N0, n, clad.mul(max(cased, hewn.mul(0.4))).mul(0.85)).add(T.mul(inB.x.mul(abs(inB.x)).mul(2.2)).add(vec3(0, inB.y.mul(abs(inB.y)).mul(2.2), 0)).mul(clad.mul(hewn).mul(near)))));
         });
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
@@ -697,6 +706,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const gx = qx.sub(x0).div(ww).mul(cols), gy = qy.sub(v0).div(wh).mul(rowsN);
             // (the bars between small panes are as thin as a thumb; one down the middle of a window is the edge of two sashes)
             const thin = mix(float(0.022), float(0.014), step(3.5, max(cols, rowsN))), bar = max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), thin, du), line(abs(fract(gy).sub(0.5)).sub(0.5).mul(wh.div(rowsN)), thin, dv)).toVar();
+            // (where windows open like doors the edges of the two leaves meet in the middle, three times as broad as the bars across them: without that a French window was a British sash. Dijon)
+            bar.assign(max(bar, leaves.mul(step(abs(cols.sub(2)), 0.5)).mul(step(1.5, rowsN)).mul(step(ww, 1.38)).mul(oneMinus(curtain)).mul(line(gx.sub(1).mul(ww.mul(0.5)), float(0.05), du))));
             // a broad opening of many small panes holds two sashes side by side, a post between them and a rail where the halves of each meet
             const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
             const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
@@ -961,6 +972,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             // (nor has one without a name a front of painted boards, and a blank one over it: its window is in the wall. A draft says so by a quarter over its trade's number)
             const nameless = step(0.2, fract(sort.add(0.05))).mul(oneMinus(lobby)).toVar(), broad = step(0.5, shares.y.sub(shares.x)).mul(step(7.2, w_)).mul(oneMinus(lobby)).max(nameless).toVar();
             walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
+            // (and no bank or hotel is a stall with its shutter up. Arequipa)
+            const clerks = openF.mul(step(7.5, sort)).toVar(); openF.subAssign(clerks); walledF.assign(max(walledF, clerks));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
             const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), mix(pw.mul(0.16).clamp(0.2, 0.55), pw.mul(0.13).clamp(0.2, 0.5), old), w_.sub(mix(float(2.9), float(3.1), old)).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
             headY.assign(mix(headY, min(headY, 2.95), walledF.mul(old))); // (the openings of an old house end where a mason can reach. Siena)

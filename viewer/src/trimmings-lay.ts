@@ -272,7 +272,7 @@ export class Layout {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
-        if (front && w.storey < 3.55 && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (this.doc.flowers ? 0.7 : FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.07 : 0) && this.r(i + 60, k) < (this.doc.flowers ? (k ? 0.62 : 0.92) : FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > (this.doc.flowers ? 0.12 : 0.35)) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
+        if (front && w.storey < 3.55 && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (this.doc.flowers ? 0.7 : /^(BE|NL)$/.test(this.cc) ? 0.13 : this.cc === 'FR' ? 0.3 : FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.07 : 0) && this.r(i + 60, k) < (this.doc.flowers ? (k ? 0.62 : 0.92) : FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > (this.doc.flowers ? 0.12 : 0.35)) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
     }
     if (iron) this.ironFront();
@@ -923,7 +923,9 @@ export class Layout {
       this.put('box', u, y - 0.07, 0, W, 0.07, deep, dim(paint, 0.8), SKIN.timber, R);
       this.put('box', u, y - 0.17, deep - 0.05, W, 0.13, 0.055, paint, SKIN.timber, R);
       const n = Math.max(2, Math.round(W / 0.8));
-      for (let i = 0; i <= n; i++) this.put('bracket', a + 0.08 + ((W - 0.16) * i) / n, y - 0.43, 0, 0.085, 0.36, deep * 0.78, dim(paint, 0.75), SKIN.timber, 90); // (carved and slim: square blocks under it looked as if it hung on boxes. Quito)
+      for (let i = 0; i <= n; i++) this.put('bracket', a + 0.08 + ((W - 0.16) * i) / n, y - 0.41, 0, 0.12, 0.34, deep * 0.78, dim(paint, 0.75), SKIN.timber, 90); // (carved and slim: square blocks under it looked as if it hung on boxes. Quito)
+      // (somebody steps out on it: under each window behind it the wall is a door's lower half)
+      if (f.sill > 0.12) for (let i = 0; i < pair; i++) { const v = (c + i + 0.5) * w.bw, ww = Math.min(f.ww, w.bw - 0.3); this.put('box', v, y, 0, ww, f.sill, 0.03, f.sash as Rgb, SKIN.timber, R); this.put('box', v, y + 0.08, 0.028, ww * 0.74, Math.max(0.1, f.sill - 0.18), 0.012, dim(f.sash as Rgb, 0.7), SKIN.timber, 60); }
       this.cut(CUT.spindles, u, y + 0.03, deep - 0.09, W - 0.1, 0.93, paint, R);
       for (const v of [a + 0.05, b - 0.05]) { this.cut(CUT.spindles, v, y + 0.03, deep / 2 - 0.04, deep - 0.08, 0.93, paint, R, { side: true }); this.put('ledge', v, y + 0.95, 0, 0.08, 0.055, deep - 0.06, paint, SKIN.timber, 90); this.put('post', v, y, deep - 0.09, 0.08, roofed ? H : 1.02, 0.08, paint, SKIN.timber, R); }
       this.put('box', u, y + 0.95, deep - 0.135, W, 0.055, 0.09, paint, SKIN.timber, 110);
@@ -986,7 +988,7 @@ export class Layout {
   private shops(): void {
     const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = Math.min(w.first - w.ground, SHOP_HIGH), over = w.ground + zone, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
     if (zone < 2.2) return;
-    const lip0 = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 && f.band < 2 ? 0.24 : w.mask ? 0.32 : 0.09, lip = w.balcony && w.floors > 0 && over > w.first - 0.4 ? Math.max(lip0, 0.42) : lip0 /* (what stands out over a board keeps clear of its letters: Brussels) */, y0 = over - 0.95 + 0.09, y1 = over - lip;
+    const lip0 = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 && f.band < 2 ? 0.24 : w.mask ? 0.32 : 0.09, lip = w.balcony && w.floors > 0 && over > w.first - 0.4 ? Math.max(lip0, 0.42) : lip0 /* (what stands out over a board keeps clear of its letters: Brussels) */, aloft = Math.round(w.door) === -2 /* (over a covered walk) */, y0 = aloft ? w.first - 0.26 : over - 0.95 + 0.09, y1 = aloft ? y0 + 0.36 : over - lip;
     const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) || (this.desert && this.house(86) < 0.6) ? this.canopy(y0) : null;
     for (let i = 0; i < many; i++) {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
@@ -996,16 +998,18 @@ export class Layout {
       let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
       if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
       if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }
-      const depth = how === SIGN.lit ? 0.17 : 0.07;
+      const depth = how === SIGN.lit && !this.doc.old ? 0.17 : 0.07;
       // a shop as wide as two or three has one board from end to end, not its name over every window
       const again = i > 0 && !!it.n && list[shop - 1]?.n === it.n;
       let along = 1;
       while (it.n && i + along < many && list[shop + along]?.n === it.n) along++;
       if (it.n && !again) {
         // (in an old center a board is no higher than 60 cm and ends soon after its name: right over the eye a longer one is a black plank with no word on it)
-        const old = !!this.doc.old, high = old ? Math.min(tall, 0.48) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
+        const old = !!this.doc.old, high = old ? Math.min(tall, 0.45) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
         // (and none is over the head of whoever arrives: its word would stand outside the picture)
         if (old && this.lens(mid, 1.6 + long / 2)) continue;
+        // (nothing hangs across an arch: the name is on the wall over it, or, where balconies are, only on the board that stands out from a pier)
+        if (aloft && w.balcony) continue;
         this.put('board', mid, y0 + (tall - high) / 2, 0, Math.max(1, long), high, depth, [pack(back), pack(ink), how], 0, 150, { code: size, extra: shop });
         // at its ends, in smaller letters, what else it has to say, where the name leaves room for it
         const free = (long - Math.min(long, shown(it.n).length * Math.min(tall * 0.94, 0.72) * 0.62)) / 2 - 0.5;
@@ -1023,9 +1027,9 @@ export class Layout {
         }
       }
       // the top of an old shopfront is a cornice of its own
-      if (it.n && lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
+      if (it.n && !aloft && lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
       const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.05 : 1);
-      if (!roof && r(8) < awn && under > 2.68 && it.t !== 'home' && !/museum|gallery|church|hotel|bank/i.test(`${it.n ?? ''} ${it.t ?? ''}`) && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
+      if (!roof && !aloft && r(8) < awn && under > 2.68 && it.t !== 'home' && !/museum|gallery|church|hotel|bank/i.test(`${it.n ?? ''} ${it.t ?? ''}`) && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
         // (cloth on a frame with cheeks belongs to America and the far East; elsewhere it is rolled out on arms, flatter and farther, and is open at the sides)
         const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(0.85, under - 2.16) /* (a flatter one is a sliver to whoever stands on the pavement) */, c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
         const old = !!this.doc.old, reach = (cheeks ? 0.95 : 1.05) * (old ? 0.75 : 1) + r(10) * (old ? 0.2 : 0.4), long = old ? Math.min(W - 0.9, 3.6) : W - 0.5;

@@ -13,6 +13,7 @@ import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, type Hint } from './hills';
 import { vouched } from './proof';
+import { UP } from './tops';
 import { Plan } from './plan';
 import { prune } from './leaves';
 import { cardless, Sheet, type Look } from './sheet';
@@ -347,7 +348,7 @@ export class Reveal {
       this.seeking = 'done';
       this.loose = f.sure === 'yes' && f.loose > 25 ? Math.round(f.loose / 10) * 10 : 0;
       this.unsure = f.sure === 'no';
-      const [ox, oz] = this.unsure ? this.outside(x, z) : [x, z];
+      const [ox, oz] = this.unsure && f.eye < UP ? this.outside(x, z) : [x, z]; // (somebody at a window stands in a house, and that one ends under their feet)
       await this.found({ x: ox, z: oz, y: this.ground(ox, oz) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, this.unsure ? 'maybe' : f.sure);
       if (f.sure === 'yes') cool();
       return;
@@ -379,6 +380,7 @@ export class Reveal {
       // in 18 of 19 photos of Chicago)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
+      if (!this.unsure) this.sheet?.bend(this.parts.bent(r.houses));
       // (hills or a street told where it was, and nothing fits near it: then that holds, and the best that was found is only the next guess)
       const keep = this.unsure && !this.placed && this.room > 0 && this.start !== null;
       if (keep) this.others.unshift(camera(r.pose));
@@ -408,6 +410,7 @@ export class Reveal {
       this.seeking = 'done';
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
+      if (!this.unsure) this.sheet?.bend(this.parts.bent(r.houses));
       await this.glide(camera(r.pose), true);
       if (stop.aborted) return;
       this.maybe = 1 + this.others.length;
@@ -462,8 +465,8 @@ export class Reveal {
       this.says('Folding it out of paper first');
     } else if (d === 'line') {
       const { seeking, maybe } = this;
-      this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? (this.unsure ? 'This is as close as it came' : 'Is this the spot?') : 'Make the lines meet';
-      this.says(seeking === 'now' ? (this.wider ? 'Nothing fits well right there. Looking farther round.' : 'Your photo is being compared with the drawing. It never leaves your browser.') : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
+      this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? (this.unsure ? (this.sited ? 'You stood about here' : 'This is as close as it came') : 'Is this the spot?') : 'Make the lines meet';
+      this.says(seeking === 'now' ? (this.wider ? 'Nothing fits well right there. Looking farther round.' : 'Your photo is being compared with the drawing. It never leaves your browser.') : maybe && this.unsure && this.sited ? `The lines don\u2019t lie on your photo yet. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until they do.` : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old || this.ask.shot.eyed?.high ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess, or' : ' If not,'} ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
@@ -730,7 +733,7 @@ export class Reveal {
   private fits(): void {
     if (this.seeking === 'now') { this.gliding++; this.hand.abort(); }
     this.lined = true;
-    this.prune();
+    this.clear();
     this.does('slide');
     this.range.focus({ preventScroll: true });
     this.sweep({ split: 0.5, over: 0, lamp: 1 }, 1100);
@@ -767,7 +770,7 @@ export class Reveal {
     this.app = app;
     this.place(app);
     this.exactly();
-    if (this.lined) this.prune();
+    this.clear();
     this.follow();
     if (!this.sheet) { uncover(); return this.end(); } // (nothing to draw a photo with)
     const done = new Promise<void>((f) => { this.stepIn = f; this.stop.signal.addEventListener('abort', () => f(), { once: true }); });
@@ -781,10 +784,15 @@ export class Reveal {
     if (this.doing === 'slide') this.does('slide');
     return done;
   }
-  /** Trees of a rough copy that hide what the photo shows go. (A finished place has its trees from people who looked.) */
-  private prune(): void {
-    if (!this.app?.trees || !this.image || this.ask.finished()) return;
-    const n = prune(this.app.trees, this.image, this.there(this.camera));
+  /** Whether the spot itself is known well, though the lines may not lie on the photo yet: read off a map, by an AI that named the very corner. */
+  private get sited(): boolean { const on = this.hint?.spots[Math.max(0, this.guess)], said = this.ask.shot.guesses?.[0]; return this.hint?.by === 'lines' && !this.guess && !!on && !!said && said.radius <= 0.03; }
+  /** Nothing stands before the lens that wasn't there: no traffic, and of a rough copy's trees those go that hide what the photo shows. (A finished place has its trees from people who looked.) */
+  private clear(): void {
+    if (!this.app || !this.image) return;
+    const c = this.there(this.camera);
+    this.app.street?.photographed(c.x, c.z);
+    if (!this.app.trees || this.ask.finished() || !(this.lined || this.sited)) return;
+    const n = prune(this.app.trees, this.image, c);
     if (n) console.debug('trees:', n, 'that the photo does not have');
   }
   /** Where the camera is known beforehand. */
