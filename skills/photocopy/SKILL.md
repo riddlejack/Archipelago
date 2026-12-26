@@ -37,6 +37,11 @@ Run `make PHOTO`. If the photo carries a location, that is settled. If it stops 
        node tools/spot/map.mjs --at 47.5626,13.6493 --km 0.5 --out map.png
 
    Which street, quay or path sees the things in the photo in that order from left to right? Draw it once more with `--km 0.2 --mark LAT,LON,BEARING,WIDTH`: what stands in the cone must be what the photo shows. Move the mark until it does. Then ask what in the photo would look different from the next street or the next cape: only that makes you sure. Three to six maps are enough, and take a first guess from some hundred metres to about twenty. Aim for the spot the camera stood, not the thing it looks at. If the first guess cannot be right, try your next one. If you are not sure of the new spot and it lies outside the radius you began with, keep the first one. Then `make PHOTO --at LAT,LON --accuracy 30 --bearing DEGREES`, with a wider `--accuracy` if you are less sure.
+   On coasts, at lookouts and in the hills, let the spot be worked out. Pair four to eight points of the photo with the map, near and far, left and right: the ends of capes and islands, rocks in the sea, a lighthouse, peaks with their heights, a bend of the path. ACROSS,DOWN are shares of the photo's width and height; without DOWN only the direction counts.
+
+       node tools/spot/stand.mjs PHOTO --near 48.040,-4.735,0.6 --about 67 --pin "cape:.35=48.0391,-4.7401" --pin "rock:.62,.41=48.0402,-4.7455,0" --pin "peak:.27,.34=48.1021,-4.6012,164"
+
+   Open the picture it draws. A point far from its place was taken for something else: find out what it is, or drop it, and run it again closer in with nearer points. Two to four runs take a first guess from half a kilometre to about thirty metres. `--try LAT,LON`, given more than once, weighs spots you have in mind against each other.
 3. If you know only the area and there are hills, islands or a coast against the sky, let the land say where: name up to five places it may be, each with an honest radius in kilometres and a chance, and trace the far land's edge by eye (shares of the photo's width and height).
 
        node tools/spot/spot.mjs PHOTO --place 47.1,12.7,15,60 --place 46.6,8.0,30,20 --about 67 --line "0,.31 .06,.29 .1,.33; .6,.30 .7,.27"
