@@ -400,8 +400,8 @@ class Checks {
       });
       let was: [number, number] | null = null;
       for (let i = 1; i + 1 < L.length; i += 2) {
-        const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
-        if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0) { was = null; continue; }
+        const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, f = L[Math.max(0, i - 6)], t = L[Math.min(L.length - 1, i + 6)], nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
+        if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0 || (m.x - f.x) * (t.x - m.x) + (m.z - f.z) * (t.z - m.z) < 0.8 * Math.hypot(m.x - f.x, m.z - f.z) * Math.hypot(t.x - m.x, t.z - m.z)) { was = null; continue; } // (and in the corner of a sharp bend its breadth is not measured across)
         // (grass grows between the wheels' tracks)
         const edge = (g: number): number => { let last = 0; for (let u = 0; u < reach + 1.5 && u - last < (/track|path|bridleway/.test(s.c) ? 1.3 : 0.3); u += 0.25) if (LAID.has(a.terrain.classAt(m.x + nx * u * g, m.z + nz * u * g))) last = u; return last; }, now: [number, number] = [edge(1), edge(-1)];
         if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25 && !meets(m.x, m.z, m.s)) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);

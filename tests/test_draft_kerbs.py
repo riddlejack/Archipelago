@@ -88,3 +88,29 @@ console.log(JSON.stringify([
 def test_an_old_town_is_laid_with_what_most_of_its_walked_streets_are():
     out = subprocess.run(["node", "--input-type=module", "-e", TRODDEN, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [3, 6, 3, 0]
+
+
+CORNER = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/corner-');
+buildSync({ stdin: { contents: "export { waysOf, knotsOf } from './draft/roads-net'; export { Field } from './draft/roads-field';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
+const { waysOf, knotsOf, Field } = await import(dir + '/b.mjs');
+const out = {};
+for (const deg of [30, 40, 50, 60, 75, 90]) {
+  const a = (deg * Math.PI) / 180, road = (p, w, name, i) => ({ cls: 'residential', w, p, name, joins: [], said: new Set(), kerbed: true, seed: i / 7 });
+  const ways = waysOf([road([-90, 0, 90, 0], 8, 'a', 1), road([0, 0, 80 * Math.cos(a), 80 * Math.sin(a)], 5.2, 'b', 2)], () => null), f = new Field(ways, knotsOf(ways, 512));
+  const near = (x, z) => Math.max(-0.2, f.read(x, z)); // (how deep inside the tar is all one)
+  let jump = 0;
+  // over the paving in the tip: how much the way to the tar changes in a step of 0.2 m, which can be no more than the step
+  for (let x = 2; x < 40; x += 0.2) for (let z = 3; z < 20; z += 0.2) { const v = near(x, z), e = near(x + 0.2, z), s = near(x, z + 0.2); if (Math.min(v, e, s) < 1.5) jump = Math.max(jump, Math.abs(v - e), Math.abs(v - s)); }
+  out[deg] = jump;
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_the_kerb_between_two_streets_has_no_jump_at_any_angle():
+    out = json.loads(subprocess.run(["node", "--input-type=module", "-e", CORNER, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout)
+    assert max(out.values()) < .5, out

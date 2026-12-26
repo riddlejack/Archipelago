@@ -206,6 +206,28 @@ export function orders(M: Mesh, e: Edge, /** the part of it no neighbor hides, w
     face(M, [p(r0, t0, h0), p(r0, t1, h0), p(r1, t1, h1), p(r1, t0, h1)], [Math.cos(t) * flat_, up, Math.sin(t) * flat_], rich ? GILT : TRIM);
   }
 }
+/** What a whole row under one roof has over its middle instead of gables: the arc of a great pediment on a low attic, and vases along the cornice (the Dukes of Brabant, Brussels). */
+export function fronton(M: Mesh, e: Edge, top: number, seed: number): void {
+  const nx = -e.dz, nz = e.dx, c = e.L / 2, w = Math.min(9, e.L * 0.17), foot = top + 0.06, attic = foot + 1.1, rise = w * 0.42, N = 12, OUT = 0.1, BACK_ = -1.1, dir: V3 = [e.dx, 0, e.dz];
+  const at = (s: number, y: number, o: number): V3 => [e.x + e.dx * s + nx * o, y, e.z + e.dz * s + nz * o], flat = (s: number, o: number): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o];
+  const R = (w * w + rise * rise) / (2 * rise), high = (s: number): number => attic + Math.sqrt(Math.max(0, R * R - (s - c) * (s - c))) - (R - rise);
+  for (let i = 0; i < N; i++) {
+    const s0 = c - w + (2 * w * i) / N, s1 = c - w + (2 * w * (i + 1)) / N, y0 = high(s0), y1 = high(s1), a = flat(s0, OUT), b = flat(s1, OUT), p = flat(s1, BACK_), q = flat(s0, BACK_), k = Math.hypot(s1 - s0, y1 - y0), up: V3 = [(e.dx * (y0 - y1)) / k, (s1 - s0) / k, (e.dz * (y0 - y1)) / k];
+    M.upright(a[0], a[1], b[0], b[1], foot, y0, y1, BLANK);
+    M.upright(p[0], p[1], q[0], q[1], foot, y1, y0, BLANK);
+    for (const [lo, hi, o] of [[-0.02, 0.2, 0.42], [-0.3, -0.02, 0.24]]) { // (the cornice bends over it in two steps)
+      face(M, [at(s0, y0 + lo, o), at(s1, y1 + lo, o), at(s1, y1 + hi, o), at(s0, y0 + hi, o)], [nx, 0, nz], TRIM);
+      face(M, [at(s0, y0 + hi, o), at(s1, y1 + hi, o), at(s1, y1 + hi, BACK_ - 0.05), at(s0, y0 + hi, BACK_ - 0.05)], up, TRIM);
+      face(M, [at(s0, y0 + lo, OUT), at(s1, y1 + lo, OUT), at(s1, y1 + lo, o), at(s0, y0 + lo, o)], [-up[0], -up[1], -up[2]], TRIM);
+    }
+  }
+  for (const s of [-1, 1]) { const a = flat(c + s * w, s > 0 ? OUT : BACK_), b = flat(c + s * w, s > 0 ? BACK_ : OUT); M.upright(a[0], a[1], b[0], b[1], foot, attic + 0.2, attic + 0.2, BLANK); }
+  M.ledge(flat(c - w - 0.1, OUT), flat(c + w + 0.1, OUT), attic - 0.12, attic + 0.08, 0.2);
+  // a shield in the middle of it, and the vases
+  const boss = (rad: number, o: number): void => { const y = attic + rise * 0.48; face(M, Array.from({ length: 14 }, (_, k): V3 => at(c + Math.cos((k * Math.PI) / 7) * rad * 0.8, y + Math.sin((k * Math.PI) / 7) * rad, o)), [nx, 0, nz], roll(seed, 153) < 0.7 && rad < 0.8 ? GILT : TRIM); };
+  boss(rise * 0.34, OUT + 0.04); boss(rise * 0.24, OUT + 0.09);
+  for (let s = 1.2; s < e.L - 0.8; s += 4.4) if (Math.abs(s - c) > w + 0.8) { const [x, z] = flat(s, 0); M.box(x, z, dir[0], dir[2], 0.24, 0.24, foot - 0.02, foot + 0.55, TRIM); M.box(x, z, dir[0], dir[2], 0.17, 0.17, foot + 0.55, foot + 1.0, TRIM); M.box(x, z, dir[0], dir[2], 0.08, 0.08, foot + 1.0, foot + 1.3, TRIM); }
+}
 /** Along a square no guild built what its neighbor had: they take turns. */
 const TURNS: Ends[] = ['tier', 'step', 'neck', 'tier', 'bell', 'step'];
 /** What the gable of this front ends in, or nothing. `nth`: which house of its row it is. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */
