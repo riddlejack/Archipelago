@@ -749,7 +749,10 @@ export class Furniture {
     const bright = this.doc.screens ?? [], hung = !us && side.wires >= 0.8;
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
-      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z); let way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1;
+      const rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
+      // (nor does anybody plant them between the halves of a divided road: in Mesa they stood among the rails of its tram)
+      if (r.oneway) { const inner = (w: 1 | -1): boolean => [2, 6, 10].some((d) => { const k = this.kerb(r, r.line.len / 2, w, d), o = this.roads.beside(k.x, k.z, 14); return !!o && o.road !== r && !!o.road.oneway && !this.built.solid(k.x, k.z); }); if (inner(way)) way = -way as 1 | -1; if (inner(way)) continue; }
       if (hung && STRUNG.has(this.cc) && !r.deck && !r.buried && town > 0.12) this.strands(r);
       if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < (east || hung ? 1.9 : 2.6) || rural && r.rank < 2) continue; // (the lanes of Tokyo have theirs against the walls)
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east

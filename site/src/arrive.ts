@@ -74,7 +74,9 @@ const LANDS: Record<string, string> = {
     'Honshu|Kyoto|35.0116|135.7681;Kyūshū|Nagasaki|32.7502|129.8781;Mont-Saint-Michel|the causeway|48.6315|-1.5085;',
   archipelago: 'Hawaiian Islands|Waikiki|21.2793|-157.8294;Lofoten|Reine|67.9325|13.0888;Madeira|Funchal|32.6497|-16.9087;Galápagos Islands|Puerto Ayora|-0.7472|-90.3134;' +
     'Canary Islands|Las Palmas|28.1289|-15.4349;',
-  city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;',
+  city: 'Rome|the Colosseum|41.8902|12.4922;Mumbai|Colaba|18.9227|72.8331;Vancouver|Gastown|49.2838|-123.1085;' +
+    'New York|Times Square|40.7577|-73.9857;San Francisco|Lombard Street|37.8021|-122.4187;Chicago|the river|41.8885|-87.6249;Sydney|the Opera House|-33.8568|151.2153;' +
+    'Budapest|Batthyány tér|47.5066|19.04;Copenhagen|Nyhavn|55.6799|12.5885;Agra|the Taj Mahal|27.1735|78.0422;Miami|Ocean Drive|25.7806|-80.1303;Tokyo|Shibuya Crossing|35.6595|139.7005;',
   // a park, a peak, a lake: where people stand who look at it
   'national park': 'Yosemite National Park|Tunnel View|37.7156|-119.677;Yellowstone National Park|Artist Point|44.7202|-110.48;Grand Canyon National Park|Mather Point|36.0618|-112.108;' +
     'Zion National Park|Canyon Overlook|37.2134|-112.941;Arches National Park|Park Avenue|38.6243|-109.6;Bryce Canyon National Park|Inspiration Point|37.6155|-112.171;' +
@@ -141,4 +143,17 @@ const UNNAMED = ('Dolomites|Italy|46.6435|11.7152;Big Sur|California, United Sta
   const [name, where, lat, lon] = row.split('|');
   return { name, where, kind: 'area', lat: +lat, lon: +lon, score: 60 };
 });
-export const unnamed = (text: string): Place[] => { const t = text.trim().toLowerCase(); return t.length < 4 ? [] : UNNAMED.filter((p) => p.name.toLowerCase().replace(/^the /, '').startsWith(t.replace(/^the /, ''))); };
+/** And what is called so by everybody, but by the map otherwise or not at all: only for whoever has typed nearly all of it, for South Beach may not stand before South Africa. */
+const CALLED = ('MIT|Cambridge, Massachusetts, United States|42.35945|-71.0935;UCLA|Los Angeles, California, United States|34.07215|-118.4412;NYU|New York, United States|40.7308|-73.9973;' +
+    'Navy Pier|Chicago, United States|41.8917|-87.6085;Rodeo Drive|Beverly Hills, California, United States|34.0687|-118.4017;Las Ramblas|Barcelona, Spain|41.3809|2.1733;' +
+    'South Beach|Miami Beach, Florida, United States|25.7806|-80.1303;Route 66|Seligman, Arizona, United States|35.3258|-112.8746;Mall of America|Bloomington, Minnesota, United States|44.8549|-93.2422;' +
+    'Disney World|Orlando, Florida, United States|28.4164|-81.5812;Universal Studios|Orlando, Florida, United States|28.4749|-81.4665;Red Rocks|Morrison, Colorado, United States|39.6655|-105.2055;' +
+    'The Strip|Las Vegas, United States|36.1147|-115.1728;The Bean|Chicago, United States|41.8827|-87.6233;Moai|Easter Island, Chile|-27.1261|-109.2771').split(';').map((row): Place => {
+  const [name, where, lat, lon] = row.split('|');
+  return { name, where, kind: 'area', lat: +lat, lon: +lon, score: 60 };
+});
+export const unnamed = (text: string): Place[] => {
+  const t = text.trim().toLowerCase(), bare = t.replace(/^the /, '');
+  const called = t.length < 3 ? [] : CALLED.filter((p) => { const n = p.name.toLowerCase(); return (n.startsWith(t) && t.length > n.length - (n.length > 6 ? 3 : 1)) || (n === `the ${t}` && t.length > 4); });
+  return [...called, ...(t.length < 4 ? [] : UNNAMED.filter((p) => p.name.toLowerCase().replace(/^the /, '').startsWith(bare)))];
+};

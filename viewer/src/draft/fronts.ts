@@ -116,6 +116,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** Half of a Balinese split gate: tiers of brick between courses of tuff, each a step farther back, but sheer on the side one goes in by. (dx, dz): the way its wall runs off. */
   const candi = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    // (it stands free, clear of the eaves: in Ubud two were pushed up under a shop's)
+    for (let k = 0; k < 8; k++) if (solid(x + 0.5 * dx + 1.9 * Math.cos((k * Math.PI) / 4), z + 0.5 * dz + 1.9 * Math.sin((k * Math.PI) / 4))) return;
     const y = plot.ground(x, z), tuff = tone('#77736a');
     let y0 = -0.3, out = 0.95, deep = 0.42;
     const tier = (y1: number, by: number, stuff: number, c: number[]): void => {

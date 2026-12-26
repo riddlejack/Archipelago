@@ -121,6 +121,8 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [34.12850, -118.32620, 34, 6], // Lake Hollywood Park to Hollywood Sign (chosen by eye)
   [43.94670, 4.53710, 293, 8], // The river bank to Pont du Gard (chosen by eye)
   [39.92330, 116.39050, 179, -6], // Jingshan Hill to Forbidden City (chosen by eye)
+  [47.50660, 19.04000, 82, 5], // Over the Danube to the Parliament, Budapest (chosen by eye)
+  [55.67990, 12.58850, 115, 3], // Down Nyhavn, Copenhagen (chosen by eye)
   [46.69023, 7.86192, 148, 6], // Over the Aare to the Jungfrau, Interlaken (chosen by eye)
   [46.60948, 7.92275, 166, 6], // Over the village to the Jungfrau and down the valley, Wengen (chosen by eye)
   [46.01926, 7.75182, 238, 8], // Over the roofs to the Matterhorn, Zermatt (chosen by eye)
@@ -132,6 +134,11 @@ export const pinned = (frame: Frame): { x: number; z: number; yaw: number; name?
 
 /** The lookout by eye there is within the middle of a draft: over houses and out to the peaks a rule finds the nearest slope as good as the famous one. */
 export function lookout(frame: Frame): { x: number; z: number; yaw: number; pitch: number; lens?: number } | null {
-  for (const [la, lo, yaw, pitch, lens] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch, ...(lens ? { lens } : {}) }; }
-  return null;
+  let best: { x: number; z: number; yaw: number; pitch: number; lens?: number } | null = null, near = Infinity;
+  for (const [la, lo, yaw, pitch, lens] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) {
+    const [x, z] = frame.plan(la, lo), d = Math.hypot(x, z);
+    // (the nearest of them: whoever asked for the Ponte Vecchio stood in the square of the Signoria)
+    if (Math.max(Math.abs(x), Math.abs(z)) < 500 && d < near) { near = d; best = { x, z, yaw, pitch, ...(lens ? { lens } : {}) }; }
+  }
+  return best;
 }
