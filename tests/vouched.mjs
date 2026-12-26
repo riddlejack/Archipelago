@@ -8,4 +8,7 @@ is('the lines alone', vouched({ by: 'lines', sure: 'yes', spots: [{ ...at, error
 is('photos of the same street', vouched({ by: 'lines', sure: 'maybe', spots: [{ ...at, error: 15 }, street] }, at), true);
 is('photos of a street farther off', vouched({ by: 'lines', sure: 'maybe', spots: [{ ...at, error: 15 }, { ...street, lat: 41.878 }] }, at), false);
 is('a famous sight', vouched({ by: 'sight', sure: 'yes', spots: [{ ...at, error: 5 }] }, at), true);
+const ai = { ...at, error: 10, from: 'map' };
+is('a corner two looks agree on', vouched({ by: 'lines', sure: 'yes', spots: [{ ...at, error: 15 }, ai] }, at), true);
+is('a corner only one of two was sure of', vouched({ by: 'lines', sure: 'yes', spots: [{ ...at, error: 15 }, { ...ai, once: true }] }, at), false);
 process.exit(bad ? 1 : 0);

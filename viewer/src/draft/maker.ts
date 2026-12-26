@@ -10,7 +10,7 @@ import type { Paper } from './paper';
 import { release } from './plot';
 
 /** How high a house stands over its foot, meters, as a photo of it shows: told by the first corner of its outline and the ground it covers. */
-export interface Top { lat: number; lon: number; area: number; high: number; /** and so many meters farther east and south than the map has it */ move?: [number, number] }
+export interface Top { lat: number; lon: number; area: number; high: number; /** and so many meters farther east and south than the map has it */ move?: [number, number]; /** how high it was thought to be, foot to roof: parts of a tower stand one over the other on the same outline */ was?: number }
 export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over piece by piece, each as soon as it is there */ lies?: boolean; /** whether to hand over a paper model of it as well, long before it is there */ paper?: boolean; /** heights that were read off a photo */ tops?: Top[]; /** those are still being read: a `Shown` says them, and the houses wait for it */ later?: boolean };
 /** What a photo showed of the houses, once a draft that was begun before that is wanted. */
 export interface Shown { shown: Top[] }
