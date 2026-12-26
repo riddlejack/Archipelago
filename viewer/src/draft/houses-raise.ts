@@ -7,6 +7,7 @@ import { beside, churchfront, westward } from './houses-church';
 import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { inlaid, leaned, type Marble } from './marble';
+import { dressed, type Gothic } from './cathedral';
 import { HOOD, belfry as steeple, type Belfry } from './belfries';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
@@ -32,6 +33,8 @@ export interface House {
   span?: { of: Span; body: boolean; first: boolean };
   /** a tower of a Gothic church (belfries.ts) */
   belfry?: Belfry;
+  /** a piece of a great Gothic church (cathedral.ts) */
+  gothic?: Gothic;
   /** its tower, where the map draws none, wears a curved hood of slate */
   hooded?: boolean;
   /** faced with marble, white and dark (marble.ts) */
@@ -229,7 +232,8 @@ export function raise(M: Mesh, h: House): boolean {
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     if (i === west) n = beside(e);
-    if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || (h.marble.how === 'arcaded' && edges.length > 9))) n = 0;
+    if (h.marble && (shape === 'dome' || (h.marble.how === 'striped' && i !== west) || h.marble.how === 'arcaded')) n = 0;
+    if (h.gothic && near) n = 0;
     if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
@@ -255,7 +259,7 @@ export function raise(M: Mesh, h: House): boolean {
         M.box(cx, cz, e.dx, e.dz, e.L / 2 - 0.03, out / 2, g.first - 0.04, g.first + 0.1, TRIM, TRIM, true);
       } else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
     } else if (street && !garaged) dress = 0;
-    const lift = peak ? peak[1] - wallTop : 0;
+    const lift = peak && !nave ? peak[1] - wallTop : 0; // (a church has no attic, with little windows in its gable)
     if (garaged) {
       // the garage is a wall of its own, with a door as wide as it and no other; the rest of the front goes on beside it
       const a = gu + G!.a < 1.2 ? 0 : gu + G!.a, b = gu + G!.b > e.L - 1.2 ? e.L : gu + G!.b, part = (u0: number, u1: number, own_: number, door_: number): void => {
@@ -301,6 +305,7 @@ export function raise(M: Mesh, h: House): boolean {
     }
     if (!near) continue;
     // ---- what stands out from it
+    if (h.gothic) dressed(M, h, i, wallTop, rim(peak, wallTop, e.L), i === west);
     if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
     if (street && n && k.family === 'guild house' && !h.hung && g.floors > 0) orders(M, e, g, n, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' ? 0.6 : 0.42)] : null, h.seed);
