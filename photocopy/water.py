@@ -578,10 +578,11 @@ def _under(w, g: Grid) -> np.ndarray | None:
     return surface.rasterize(decks, g, all_touched=True) > 0 if decks else None
 
 
-def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray | None = None, kept=()) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank.
-    `under` a bridge the laser met no ground either: water is there where the map has it, and does not run on along the road."""
+    `under` a bridge the laser met no ground either: water is there where the map has it, and does not run on along the road.
+    `kept`: the numbers of small pools, which stay where the map has them. A house is a hole too: a pool of 78 m2 on a roof by Lombard Street became 5,400 m2 of water, the block and the streets round it."""
     hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
     if under is not None:
         hole = np.where(under, lab > 0, hole)
@@ -609,6 +610,7 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray |
     if not dark.any():
         return lab, G
     who = _spread(lab, lab > 0)
+    dark[[i for i in kept if i < len(dark)]] = False
     out = np.where(dark[lab], 0, lab)
     out = np.where(reach & dark[who], who, out)
     out = np.where(off, lab, out)
@@ -1059,7 +1061,7 @@ def fill(w) -> None:
             lab = np.where(lab == 0, surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(out) if q["kind"] in RUNS], g, np.int32, all_touched=True), lab)
         if scan is not None and lab.any():
             mapped, open_ = lab, G
-            lab, G = _dark(scan, lab, G, g.cell, _under(w, g))
+            lab, G = _dark(scan, lab, G, g.cell, _under(w, g), [i + 1 for i, q in enumerate(out) if _keeps(q, town) and not q.get("hot")])
             river = [i + 1 for i, q in enumerate(out) if q["kind"] in RUNS]
             still, stands = _held(w, r, np.isin(mapped, river))
             if town and held is None and not still.any():
