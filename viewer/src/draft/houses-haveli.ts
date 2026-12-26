@@ -65,7 +65,8 @@ export function haveli(M: Mesh, e: Edge, from: number, span: number, g: Grid, n:
     const a = at(u - h, 0), b = at(u - h, deep), c = at(u + h, deep), d = at(u + h, 0);
     wallAt(a, b, 0); wallAt(b, c, w > 1.7 ? 2 : 1); wallAt(c, d, 0);
     M.level([[...a, ...b, ...c, ...d]], y - 0.05, TRIM, false);
-    block(u, h * 0.86, deep * 0.78, y - 0.24, y - 0.05, TRIM, true); block(u, h * 0.66, deep * 0.5, y - 0.42, y - 0.24, TRIM, true); block(u, h * 0.4, deep * 0.24, y - 0.6, y - 0.42, TRIM, true);
+    // (over a shop its corbels are flat, or they hang before the name)
+    const d9 = shops ? 0.07 : 0.18; block(u, h * 0.86, deep * 0.78, y - 0.05 - d9, y - 0.05, TRIM, true); block(u, h * 0.66, deep * 0.5, y - 0.05 - 2 * d9, y - 0.05 - d9, TRIM, true); block(u, h * 0.4, deep * 0.24, y - 0.05 - 3 * d9, y - 0.05 - 2 * d9, TRIM, true);
     block(u, h + 0.05, deep + 0.05, y - 0.05, y + 0.06, TRIM, true);
     block(u, h + 0.03, 0.035, y + sill - 0.12, y + sill - 0.04, TRIM, true, deep);
     for (const s of w > 1.7 ? [-1, 0, 1] : [-1, 1]) block(u + s * (h - 0.05), 0.05, 0.05, y + 0.06, y + H, TRIM, false, deep);

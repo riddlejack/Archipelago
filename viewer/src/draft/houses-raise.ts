@@ -3,7 +3,7 @@
 import { Mesh, ACCENT, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { HAVELI, haveli } from './houses-haveli';
-import { FRAMED, PORCH, SKIRT, crowned, fronton, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
+import { FRAMED, PORCH, SKIRT, balustrade, crowned, fronton, gable, jetty, orders, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { beside, churchfront, westward, aisle, bays as aisles } from './houses-church';
 import { porticoed, rotunda, type Capitol } from './capitols';
 import { embattled, headOf, vault, type Fort } from './palaces';
@@ -344,6 +344,8 @@ export function raise(M: Mesh, h: House): boolean {
     const sloped = low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask && !walk && !jut[i], whole_ = sloped ? lift > 2.3 && g.floors > 0 && seenL === e.L : !!(walk || jut[i] || line || mask), across = sloped && !whole_ ? units * Math.max(1, Math.round(n / units)) : n;
     if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0) orders(M, e, whole_ ? 0 : seen0, whole_ ? e.L : seenL, g, across, f[20], wallTop, line ? [peak![0], Math.max(...line.map((q) => q[1])) + (ends === 'neck' || ends === 'tier' ? 0.6 : 0.42)] : null, h.seed, [f[22], f[21]]);
     if (street && n && /^guild house/.test(k.family) && !h.hung && g.floors > 0 && !line && !lift && e.L > 24) fronton(M, e, wallTop, h.seed);
+    // (two old houses of three there end in a balustrade, not in a bare edge. Buenos Aires)
+    if (street && n && k.family === 'river plate house' && !peak && !h.hung && !h.span && e.beside < wallTop + 0.3 && e.L > 3.5 && off < 260 && g.floors < 4 && roll(h.seed, 210) < 0.66) balustrade(M, e, 0, e.L, n, wallTop, h.seed, off < 85);
     if (street && n && HAVELI.test(k.family) && !h.hung && !e.wet && !walk && e.L > 2.2 && off < 420) haveli(M, e, seen0, seenL, g, n, f[20], f[21], f[22], wallTop, low === 1, e.gap > 6 ? Math.max(e.room, 1.05) : e.room, h.seed, off);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
