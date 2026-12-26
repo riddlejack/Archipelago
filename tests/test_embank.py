@@ -1292,3 +1292,11 @@ def test_the_low_quay_under_a_street_is_not_dug_out_with_the_wall_behind_it(monk
         return sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, top, foot, under, way in w.data["embanked"] if line[0, 0] > 0 and on(float(np.median(line[:, 0])), float(np.median(top)), under))
     assert metres(lambda x, top, under: under and x < 31.5 and top < -3) > 300  # one wall in the water,
     assert metres(lambda x, top, under: not under and x > 32 and top > 2) > 300  # and one that stands on the quay
+
+
+def test_the_walls_up_to_a_stone_bridge_are_of_its_stone():
+    b = lambda **k: SimpleNamespace(outline=shapely.box(0, 0, 30, 10), more=k)
+    w = SimpleNamespace(data={"bridges": [b(), b(stone="#aaa292")]})
+    assert embank.up_to_a_bridge(w, shapely.LineString([(40, 0), (70, 0)])) == {"stone": "#aaa292", "dressed": True}
+    assert not embank.up_to_a_bridge(w, shapely.LineString([(400, 0), (430, 0)]))
+    assert not embank.up_to_a_bridge(SimpleNamespace(data={}), shapely.LineString([(0, 0), (9, 0)]))
