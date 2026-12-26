@@ -212,7 +212,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   const mapped = new Uint8Array(N * N), cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   // (a fence of boards closes a garden; out on the headland by the Golden Gate one hid the view that people climb up for)
   const roofs = new Filed<[number, number]>(32);
-  for (const s of plot.map.building ?? []) if (s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < REACH + 100) roofs.put([s.p[0][0], s.p[0][1]], s.p[0][0], s.p[0][1]);
+  // (a hall as great as an opera house keeps no garden: a board fence stood before Sydney's)
+  for (const s of plot.map.building ?? []) if (s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < REACH + 100 && Math.abs(turn(s.p[0])) / 2 < 1500) roofs.put([s.p[0][0], s.p[0][1]], s.p[0][0], s.p[0][1]);
   const homely = (x: number, z: number): boolean => roofs.near(x, z, 32).some(([a, b]) => Math.hypot(a - x, b - z) < 32);
   for (const s of plot.map.infrastructure ?? []) {
     const w = String(s.props.class ?? '');
