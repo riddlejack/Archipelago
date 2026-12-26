@@ -5,7 +5,8 @@ import type { WorldDoc } from '../load';
 import type { Files } from './plot';
 import { within, type Plot } from './plot';
 import { boats } from './boats';
-import { quays, type Quad } from './quays';
+import { arched, CLIMB, masoned, rails, vaults } from './roads-arches';
+import { facing, quays, type Quad } from './quays';
 import type { Field } from './roads-field';
 import { BIG, CARRIAGE, Files as Filed, Line, type Road, type Way } from './roads-net';
 
@@ -214,13 +215,14 @@ export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet
       return { line: a.line, side: a.side, open: a.open, road: a.road, way: a.way, wet: true, deck: (s) => h(s) + d0 * Math.max(0, 1 - s / k) + d1 * Math.max(0, 1 - (L - s) / k) };
     }
     let bump = 0;
+    const mason = !!a.way && L < 60 && masoned(plot, a.road);
     for (let s = 2; s < L - 2; s += 2) {
       const [x, z] = a.line.at(s), u = s / L, g = plot.ground(x, z), w = wet(x, z), under = ground.some((q) => BIG.has(q.cls) && q.line.near(x, z).d < q.half);
       a.wet ||= w;
       if (!under && !w && (u < 0.12 || u > 0.88)) continue; // the bank itself
-      bump = Math.max(bump, (g + (under ? 5.2 : w ? 1.6 : 0.15) - (y0 + (y1 - y0) * u)) / (4 * u * (1 - u)));
+      bump = Math.max(bump, ((mason && w ? Math.max(g + 1.6, (over(plot, x, z)?.top ?? g) + CLIMB) : g + (under ? 5.2 : w ? 1.6 : 0.15)) - (y0 + (y1 - y0) * u)) / (4 * u * (1 - u)));
     }
-    bump = Math.min(Math.max(bump, 0.004 * L), Math.max(0.5, 0.025 * L)); // nobody drives over a hump
+    bump = Math.min(Math.max(bump, 0.004 * L), Math.max(mason ? Math.min(0.7, 0.035 * L) : 0, 0.5, 0.025 * L)); // nobody drives over a hump
     return { line: a.line, side: a.side, open: a.open, road: a.road, way: a.way, wet: a.wet, deck: (s) => { const u = Math.min(1, Math.max(0, s / L)); return y0 + (y1 - y0) * u + bump * 4 * u * (1 - u); } };
   });
   all.forEach((a, i) => { if (a.with >= 0) { const o = got[a.with], l = got[i].line; got[i].deck = (s) => o.deck(o.line.near(...l.at(s)).s) + (a.way ? 0 : 0.13); } });
@@ -248,17 +250,25 @@ export function decks(all: Span[], plot: Plot, field: Field, more?: (draw: Quad)
     for (const [k, q] of p.entries()) { P.push(...q); N.push(...(nor?.[k] ?? m.map((e) => e / l)).map((e) => Math.round(e * 127))); C.push(...tone); W.push(water); S_.push(stuff); Z.push(size); }
     T.push([o, o + 1, o + 2], [o, o + 2, o + 3]);
   };
+  const roofed = (plot.map.building ?? []).filter((q) => q.kind === 3 && q.p[0]?.length >= 8 && q.props.is_underground !== true).map((q) => { const r = q.p[0]; let a = Infinity, c = -Infinity, e = Infinity, f = -Infinity; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); e = Math.min(e, r[i + 1]); f = Math.max(f, r[i + 1]); } return { r, a, c, e, f }; });
+  const inside = (b: Span): boolean => [0.1, 0.3, 0.5, 0.7, 0.9].filter((f) => { const [x, z] = b.line.at(b.line.length * f); return roofed.some((q) => x > q.a && x < q.c && z > q.e && z < q.f && within([q.r], x, z)); }).length > 2;
   for (const b of all) {
     if (!b.side[0]) continue; // the pavement of a road that has it
-    const L = b.line.length, n = Math.max(1, Math.ceil(L / 6)), S = [...Array.from({ length: n + 1 }, (_, i) => (L * i) / n), ...b.line.s.subarray(1, b.line.n - 1)].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 0.2), [hl, hr] = b.side, thick = b.way ? Math.min(1.5, Math.max(0.55, L / 26)) : 0.35, foot = -1e4, road = b.way?.half ?? 0, lip = b.way ? 0.13 : 0.01, rail = b.way ? 0.95 : 1.05, wide = b.way ? 0.22 : 0.08, mid = (hr - hl) / 2, half = (hl + hr) / 2;
+    if (!b.way && b.wet && inside(b)) continue; // (the ways over a bridge that is a building, houses-spans.ts: they ran through the Rialto's arch at the height of the water)
+    const L = b.line.length, n = Math.max(1, Math.ceil(L / 6)), S = [...Array.from({ length: n + 1 }, (_, i) => (L * i) / n), ...b.line.s.subarray(1, b.line.n - 1)].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 0.2), [hl, hr] = b.side, thick = b.way ? Math.min(1.5, Math.max(0.55, L / 26)) : 0.35, foot = -1e4, road = b.way?.half ?? 0, lip = 0.13, rail = 0.95, wide = 0.22, vault = vaults(b, plot), mid = (hr - hl) / 2, half = (hl + hr) / 2;
     // across it, from the left hand to the right: the outer face of one parapet and so on, and home along its underside; each a face from one corner to the next
-    const edge = (h: number, open: boolean): [number, number][] => (open ? [[h, -thick], [h, 0]] : [[h, -thick], [h, rail], [h - wide, rail], [h - wide, lip], ...(b.way && h - road > 0.7 ? [[road, lip], [road, 0]] as [number, number][] : [[h - wide, 0]] as [number, number][])]);
+    // (a bridge of brick or stone has a body of its own, roads-arches.ts: here only what one goes on, between its parapets)
+    const edge = (h: number, open: boolean): [number, number][] => (vault ? [[h, 0], ...(open ? [] : [[h - 0.3, 0], [h - 0.3, lip], ...(h - road > 0.7 ? [[road, lip], [road, 0]] : [[h - 0.3, 0]])] as [number, number][])] : open || !b.way ? [[h, -thick], [h, 0]] : [[h, -thick], [h, rail], [h - wide, rail], [h - wide, lip], ...(b.way && h - road > 0.7 ? [[road, lip], [road, 0]] as [number, number][] : [[h - wide, 0]] as [number, number][])]);
     const ring: [number, number][] = [...edge(hl, b.open[0]).map(([t, y]): [number, number] => [-t, y]), ...edge(hr, b.open[1]).reverse(), [mid + half * 0.55, -thick - 0.25], [mid - half * 0.55, -thick - 0.25]];
     const at = (s: number, [t, y]: [number, number]): number[] => { const p = b.line.at(s, t); return [p[0], b.deck(s) + y, p[1]]; };
-    for (let i = 0; i + 1 < S.length; i++) ring.forEach((a, j) => { const c = ring[(j + 1) % ring.length]; quad([at(S[i], a), at(S[i], c), at(S[i + 1], c), at(S[i + 1], a)], foot); });
-    for (const [s, turn] of [[0, 1], [L, -1]] as const) { const f = [[-hl, 0], [hr, 0], [hr, -thick], [-hl, -thick]].map((q) => at(s, q as [number, number])); quad(turn > 0 ? f : f.reverse(), foot); }
+    const rim = vault ? ring.length - 3 : ring.length, own: [number?, number[]?, number?] = vault ? [1, grey.map((v) => Math.round(v * 0.9)), 20] : [];
+    for (let i = 0; i + 1 < S.length; i++) ring.forEach((a, j) => { if (j >= rim) return; const c = ring[(j + 1) % ring.length]; quad([at(S[i], a), at(S[i], c), at(S[i + 1], c), at(S[i + 1], a)], foot, ...own); });
+    // (over a path there is no wall of concrete but a rail)
+    if (!b.way && L > 1) for (const [i, t] of [-hl + 0.06, hr - 0.06].entries()) if (!b.open[i]) rails(b, t, facing(quad), 0);
+    if (vault) arched(b, vault, plot, quad);
+    else for (const [s, turn] of [[0, 1], [L, -1]] as const) { const f = [[-hl, 0], [hr, 0], [hr, -thick], [-hl, -thick]].map((q) => at(s, q as [number, number])); quad(turn > 0 ? f : f.reverse(), foot); }
     // legs, where nobody drives
-    const k = Math.floor(L / 27);
+    const k = vault ? 0 : Math.floor(L / 27);
     for (let i = 1; i <= k; i++) {
       let s = (L * i) / (k + 1);
       const free = (v: number): boolean => { const p = b.line.at(v); return field.read(p[0], p[1]) > 1.2; };
@@ -274,7 +284,7 @@ export function decks(all: Span[], plot: Plot, field: Field, more?: (draw: Quad)
   }
   more?.(quad);
   const bridged = (x: number, z: number): boolean => all.some((b) => b.line.near(x, z).d < Math.max(...b.side) + 0.6);
-  quays(plot, quad, bridged);
+  quays(plot, quad, bridged, (x, z) => field.read(x, z) < 0.6);
   const moored = boats(plot, quad, bridged);
   if (!P.length) return { doc: {}, files: {}, boats: 0 };
   // drawn in squares of the plan

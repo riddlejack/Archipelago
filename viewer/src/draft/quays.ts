@@ -1,7 +1,7 @@
 // QUAYS: where a town comes down to the water there is a wall, not a beach. Between houses and streets on one hand and water on the other the
 // ground is carried level up to the bank, the bed is cut away at its foot, and a wall of the country's stone with a coping stands on the line
 // (photocopy/embank.py has the same from surveys; here only the map says where).
-import type { Plot, Quay } from './plot';
+import { dice, type Plot, type Quay } from './plot';
 import { blur, distance } from './raster';
 import { fill } from './roads-field';
 
@@ -103,6 +103,7 @@ export function embank(plot: Plot): void {
     }
     const m = p.length;
     if (m < 6) continue;
+    eased(p);
     const way: [number, number][] = [], good = new Uint8Array(m);
     let turned = 0;
     for (let i = 0; i < m; i++) {
@@ -143,6 +144,8 @@ export function embank(plot: Plot): void {
     }
   }
   if (!S.walls.length) return;
+  // (a wall laid round where the map drew strokes has a few squares of the other kind on either side: a tooth of the bank stood out before it)
+  for (const w of S.walls) for (const [o, { d, low }] of beside(w)) if (d < 0 && !wet[o]) { wet[o] = 1; level[o] = low; } else if (d > 0 && wet[o]) wet[o] = 0;
   // ---- the ground behind them is brought up, and no bank is left in the water before them
   const near = new Float32Array(N * N).fill(99), firm = (S.firm = new Uint8Array(N * N)), up = new Float32Array(N * N);
   for (const w of S.walls) w.p.forEach(([x, z], i) => {
@@ -159,6 +162,57 @@ export function embank(plot: Plot): void {
   }
 }
 
+/** The map draws a bend of a bank in a few straight strokes, a mason builds it round. Corners stay corners; nothing moves by more than half a metre. */
+export function eased(p: [number, number][]): void {
+  const m = p.length, was = p.map((q) => [...q]);
+  // (how much it turns within two steps to either side: at a corner of a dock, or beside one, nothing is touched)
+  const bend = p.map((_, i) => { const a = p[(i + m - 2) % m], b = p[i], c = p[(i + 2) % m], e = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1; return ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / (e * f); });
+  for (let round = 0; round < 5; round++) {
+    const now = p.map((q) => [...q]);
+    for (let i = 0; i < m; i++) {
+      if (Math.min(bend[i], bend[(i + 1) % m], bend[(i + m - 1) % m]) < 0.8) continue;
+      const a = now[(i + m - 1) % m], b = now[i], c = now[(i + 1) % m];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 * STEP || Math.hypot(c[0] - b[0], c[1] - b[1]) > 2 * STEP) continue; // (where it was cut off at the edge of the square)
+      const x = b[0] * 0.5 + (a[0] + c[0]) * 0.25 - was[i][0], z = b[1] * 0.5 + (a[1] + c[1]) * 0.25 - was[i][1], k = Math.min(1, 0.5 / (Math.hypot(x, z) || 1));
+      p[i] = [was[i][0] + x * k, was[i][1] + z * k];
+    }
+  }
+}
+
+/** The squares a wall runs through: how far behind it the middle of each lies, or before it (less than nothing), and how high the water stands there. */
+function beside(w: Quay): Map<number, { far: number; d: number; low: number }> {
+  const out = new Map<number, { far: number; d: number; low: number }>();
+  for (let i = 0; i + 1 < w.p.length; i++) {
+    const [ax, az] = w.p[i], [bx, bz] = w.p[i + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 0.05 || L > 3 * STEP) continue;
+    for (let c = Math.floor(Math.min(ax, bx) - 1.5); c <= Math.max(ax, bx) + 1.5; c++) for (let j = Math.floor(Math.min(az, bz) - 1.5); j <= Math.max(az, bz) + 1.5; j++) {
+      if (c < -HALF || j < -HALF || c >= HALF || j >= HALF) continue;
+      const px = c + 0.5 - ax, pz = j + 0.5 - az, f = Math.min(1, Math.max(0, (px * dx + pz * dz) / (L * L))), far = Math.hypot(px - dx * f, pz - dz * f), o = (j + HALF) * N + c + HALF;
+      if (far > 0.75 /* (nothing moved farther) */ || far >= (out.get(o)?.far ?? 9) || ((f === 0 && !i) || (f === 1 && i + 2 === w.p.length))) continue; // (past its ends it says nothing)
+      const u = w.n[i][0] + (w.n[i + 1][0] - w.n[i][0]) * f, v = w.n[i][1] + (w.n[i + 1][1] - w.n[i][1]) * f;
+      out.set(o, { far, d: far * ((px - dx * f) * u + (pz - dz * f) * v < 0 ? -1 : 1), low: w.low[i] });
+    }
+  }
+  return out;
+}
+
+/** The same wall in shorter pieces where it bends, on a curve through all its points. */
+function finer(w: Quay): Quay {
+  const m = w.p.length, out: Quay = { ...w, p: [], n: [], low: [], top: [], ...(w.up ? { up: [] } : {}), ...(w.to ? { to: [] } : {}) };
+  for (let i = 0; i < m; i++) {
+    const a = w.p[Math.max(0, i - 1)], b = w.p[i], c = w.p[Math.min(m - 1, i + 1)], d = w.p[Math.min(m - 1, i + 2)], turn = (q: number[], o: number[], e: number[]): number => { const x = o[0] - q[0], z = o[1] - q[1], u = e[0] - o[0], v = e[1] - o[1], l = Math.hypot(x, z) * Math.hypot(u, v); return l < 1e-6 ? 1 : (x * u + z * v) / l; };
+    const t0 = turn(a, b, c), t1 = turn(b, c, d), many = i + 1 < m && Math.min(t0, t1) < 0.9992 && Math.min(t0, t1) > 0.8 ? 3 : 1;
+    for (let k = 0; k < many; k++) {
+      const t = k / many, mix = (q: number[] | undefined): number => (q ? q[i] + ((q[i + 1] ?? q[i]) - q[i]) * t : 0), j = Math.min(m - 1, i + 1);
+      const curve = (e: 0 | 1): number => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t);
+      out.p.push(k ? [curve(0), curve(1)] : b); out.low.push(mix(w.low)); out.top.push(mix(w.top));
+      out.n.push([w.n[i][0] + (w.n[j][0] - w.n[i][0]) * t, w.n[i][1] + (w.n[j][1] - w.n[i][1]) * t]);
+      out.up?.push(mix(w.up)); out.to?.push(k && !(w.to![i] && w.to![j]) ? 0 : mix(w.to));
+    }
+  }
+  return out;
+}
+
 /** Along which of it people are kept from falling in: nobody builds ten steps of parapet and leaves the next ten open. */
 function railed(high: number[]): boolean[] {
   const out = high.map((_, i) => { const l = high.slice(Math.max(0, i - 8), i + 9).sort((a, b) => a - b); return l[l.length >> 1] > 2.3; });
@@ -169,14 +223,36 @@ function railed(high: number[]): boolean[] {
 /** What colour such a rail has, where they are common. */
 const PIPES: Record<string, number[]> = { JP: [104, 82, 66], KR: [196, 198, 196], TW: [190, 194, 196] };
 
-/** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there. */
-export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean): void {
+/** What a boat is tied to: a post of iron or oak behind the edge stone, so many metres apart. */
+const POSTS: [RegExp, number][] = [[/^(NL|BE)$/, 10], [/^(FR|MC|DE|AT|CH|DK|SE|NO|FI|EE|LV|LT|PL|GB|IE|IT|MT|ES|PT|GR|CY|HR|SI|ME)$/, 20]];
+/** How far from the middle its edge is laid stone by stone. */
+const LAID = 300, PLAIN = 255;
+/** How broad the edge stone is where there is no parapet: from 8 cm before the wall's face. */
+const EDGE = 0.05;
+
+/** One such post, eight-sided: `stout` as they are along a Dutch canal, else a horned one's plain cousin, thick below its head. */
+function post(draw: Quad, [x, y, z]: number[], stout: boolean): void {
+  const S = stout ? [[0.1, -0.1], [0.095, 0.38], [0.125, 0.41], [0.125, 0.5], [0.07, 0.55]] : [[0.17, -0.1], [0.16, 0.03], [0.1, 0.08], [0.09, 0.26], [0.15, 0.33], [0.14, 0.4], [0.06, 0.44]], n = 8, hue = [58, 60, 60];
+  const c = Array.from({ length: n + 1 }, (_, i): [number, number] => [Math.cos((i / n) * 2 * Math.PI), Math.sin((i / n) * 2 * Math.PI)]);
+  for (let k = 0; k + 1 < S.length; k++) for (let i = 0; i < n; i++) {
+    const [r, a] = S[k], [q, b] = S[k + 1], [u, v] = c[i], [s, t] = c[i + 1], up = (r - q) / Math.hypot(b - a, r - q), side = Math.sqrt(Math.max(0, 1 - up * up));
+    draw([[x + u * r, y + a, z + v * r], [x + u * q, y + b, z + v * q], [x + s * q, y + b, z + t * q], [x + s * r, y + a, z + t * r]], -99, METAL, hue, 0, [[u, v], [u, v], [s, t], [s, t]].map(([e, f]) => [e * side, up, f * side]));
+  }
+  const [r, h] = S[S.length - 1];
+  for (let i = 0; i + 2 < n; i += 2) draw([0, i + 1, i + 2, i + 3].map((j) => [x + c[Math.min(j, n)][0] * r, y + h, z + c[Math.min(j, n)][1] * r]).reverse(), -99, METAL, hue, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
+}
+
+/** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there, `tarred`: a street lies there. */
+export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean, tarred: (x: number, z: number) => boolean = () => false): void {
   const S = plot.shore;
   if (!S?.walls.length) return;
   const { h } = plot.lands[0], { face, cap, stuff, course } = builtOf(plot.kit.cc ?? ''), turned = facing(draw);
+  // what lies between the edge stone and the street: clinkers in Holland and Flanders, elsewhere flags of the wall's own stone, duller than its edge
+  const cc = plot.kit.cc ?? '', behind: [number, number[], number] = stuff === BRICK ? [BRICK, tone('#6a655f'), 4] : stuff === STONE ? [STONE, cap.map((c) => Math.round(c * 0.9)), 22] : [CONCRETE, cap, 0], posts = plot.living === 'city' || plot.old ? POSTS.find(([r]) => r.test(cc))?.[1] ?? 0 : 0;
   // (a street along the bank has smoothed the ground out over the water again)
   for (const w of S.walls) w.p.forEach(([x, z], i) => { for (let j = Math.max(0, Math.floor(z + HALF - 5)); j <= Math.min(N - 1, z + HALF + 5); j++) for (let c = Math.max(0, Math.floor(x + HALF - 5)); c <= Math.min(N - 1, x + HALF + 5); c++) if (S.wet[j * N + c]) h[j * N + c] = Math.min(h[j * N + c], w.low[i] - 1.7); });
-  for (const w of S.walls) {
+  for (const [index, w0] of S.walls.entries()) {
+    const w = finer(w0);
     // (which way a bank runs round its water is not said, so each face is told which way it looks)
     let look = [0, 1, 0];
     const quad = (p: number[][], ...as: [number, number, number[], number]): void => turned(look, p, ...as);
@@ -185,6 +261,7 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -5; k <= 5; k++) if (raw[i + k] !== undefined) { const f = 6 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
     const lift = w.up?.map((_, i, all) => { let q = 0, c = 0; for (let k = -2; k <= 2; k++) if (all[i + k] !== undefined) { q += all[i + k]; c++; } return q / c; }) ?? top.map(() => 0);
     const over = w.p.map(([x, z]) => bridged(x, z)), rail = railed(top.map((y, i) => y - w.low[i]));
+    for (const [o, { d, low }] of beside(w)) if (d < 0 && !S.wet[o] && !tarred((o % N) + 0.5 - HALF, Math.floor(o / N) + 0.5 - HALF)) { S.wet[o] = 1; S.level[o] = low; h[o] = Math.min(h[o], low - 1.7); }
     // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
     for (let i = 0; i < m; i++) for (let k = 0; k < 4 && (i + 1 < m || !k); k++) for (let t = 0.3; t < 3.4; t += 0.5) {
       const a = at(i, t, top[i]), b = i + 1 < m ? at(i + 1, t, top[i + 1]) : a, f = k / 4, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, z = a[2] + (b[2] - a[2]) * f, o = Math.floor(z + HALF) * N + Math.floor(x + HALF);
@@ -197,24 +274,40 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
       look = [-w.n[i][0], 0, -w.n[i][1]];
       quad([at(i, sill[i], deep), at(i, -0.35, a - 0.2), at(j, -0.35, b - 0.2), at(j, sill[j], deep)], foot, stuff, face, course);
       // a coping that stands out a hand's breadth; as broad as a step where there is no parapet
-      const back = fence ? 0.12 : 0.55;
-      quad([at(i, -0.43, a - 0.2), at(i, -0.43, a + 0.03), at(j, -0.43, b + 0.03), at(j, -0.43, b - 0.2)], foot, STONE, cap, 0);
+      const back = fence ? 0.12 : EDGE, near = Math.max(Math.abs(w.p[i][0]), Math.abs(w.p[i][1])) < LAID;
+      // each stone a metre long, its upper edge worn round, and a joint as wide as a finger to the next; farther off one long piece
+      const span = Math.hypot(w.p[j][0] - w.p[i][0], w.p[j][1] - w.p[i][1]), many = near ? Math.max(1, Math.round(span / 1.1)) : 1, gap = near ? 0.006 / (span / many || 1) : 0, mid = (f: number, t: number, y: number): number[] => { const p = at(i, t, a + y), q = at(j, t, b + y); return p.map((e, k) => e + (q[k] - e) * f); };
+      for (let k = 0; k < many; k++) {
+        const p = (k + gap) / many, q = (k + 1 - gap) / many, shade = near ? 0.93 + 0.13 * dice(index, i, `cap${k}`) : 1, hue = near ? cap.map((c) => Math.round(Math.min(255, c * shade))) : cap;
+        look = [-w.n[i][0], 0, -w.n[i][1]];
+        quad([mid(p, -0.43, -0.2), mid(p, -0.43, 0.005), mid(q, -0.43, 0.005), mid(q, -0.43, -0.2)], foot, STONE, hue, PLAIN);
+        look = [-w.n[i][0], 1, -w.n[i][1]];
+        quad([mid(p, -0.43, 0.005), mid(p, -0.405, 0.03), mid(q, -0.405, 0.03), mid(q, -0.43, 0.005)], foot, STONE, hue, PLAIN);
+        look = [0, 1, 0];
+        quad([mid(p, -0.405, 0.03), mid(p, back, 0.03), mid(q, back, 0.03), mid(q, -0.405, 0.03)], foot, STONE, hue, PLAIN);
+      }
+      if (near) { look = [0, 1, 0]; quad([mid(0, -0.42, 0.012), mid(0, back, 0.012), mid(1, back, 0.012), mid(1, -0.42, 0.012)], foot, STONE, cap.map((c) => Math.round(c * 0.55)), PLAIN); }
       look = [0, -1, 0];
       quad([at(i, -0.35, a - 0.2), at(i, -0.43, a - 0.2), at(j, -0.43, b - 0.2), at(j, -0.35, b - 0.2)], foot, STONE, cap, 0);
       look = [0, 1, 0];
-      quad([at(i, -0.43, a + 0.03), at(i, back, a + 0.03), at(j, back, b + 0.03), at(j, -0.43, b + 0.03)], foot, STONE, cap, 0);
       if (fence) { look = [w.n[i][0], 0, w.n[i][1]]; quad([at(i, back, a + 0.03), at(i, back, top[i] - 0.3), at(j, back, top[j] - 0.3), at(j, back, b + 0.03)], foot, stuff, face, course); look = [0, 1, 0]; }
       // where there is a pavement the stones run on to it, level. (Nothing else may lie so near the edge: there the ground slopes to the bed already.)
       if (lift[i] > 0.05 && lift[j] > 0.05) {
         const e = [i, j].map((k) => { const t = w.to?.[k] ? w.to[k] + 0.12 : 1.7, g = at(k, t, 0); return at(k, t, Math.max(plot.ground(g[0], g[2]), top[k] - 0.25) + lift[k] - 0.012); });
-        quad([at(i, back, top[i] + lift[i] + 0.03), e[0], e[1], at(j, back, top[j] + lift[j] + 0.03)], foot, STONE, cap, 0);
+        quad([at(i, back, top[i] + lift[i] + 0.03), e[0], e[1], at(j, back, top[j] + lift[j] + 0.03)], foot, ...behind);
         continue;
       }
       // else they end in a line of their own, a finger above whatever lies behind them: two sheets that run through each other meet in waves
       const in_ = [i, j].map((k) => { const g = at(k, 1.5, 0), y = plot.ground(g[0], g[2]); return at(k, 1.5, Math.min(Math.max(top[k] + lift[k] + 0.03, y + 0.075), y + 0.16)); });
-      quad([at(i, back, top[i] + lift[i] + 0.03), in_[0], in_[1], at(j, back, top[j] + lift[j] + 0.03)], foot, CONCRETE, cap, 0);
+      quad([at(i, back, top[i] + lift[i] + 0.03), in_[0], in_[1], at(j, back, top[j] + lift[j] + 0.03)], foot, ...behind);
       look = [w.n[i][0], 0, w.n[i][1]];
-      quad([in_[0], [in_[0][0], in_[0][1] - 0.3, in_[0][2]], [in_[1][0], in_[1][1] - 0.3, in_[1][2]], in_[1]], foot, CONCRETE, cap, 0);
+      quad([in_[0], [in_[0][0], in_[0][1] - 0.3, in_[0][2]], [in_[1][0], in_[1][1] - 0.3, in_[1][2]], in_[1]], foot, ...behind);
+    }
+    for (let i = 1, since = posts * 0.6; posts && i + 1 < m; i++) {
+      since += Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1]);
+      if (since < posts || rail[i] || over[i] || over[i - 1] || over[i + 1] || Math.max(Math.abs(w.p[i][0]), Math.abs(w.p[i][1])) > LAID || top[i] - w.low[i] < 0.5) continue;
+      since = 0;
+      post(draw, at(i, EDGE + 0.24, top[i] + lift[i] + 0.02), posts === 10);
     }
     // in the towns of East Asia a pipe rail keeps cyclists out of a ditch that nobody would wall off elsewhere
     if (PIPES[plot.kit.cc ?? ''] && plot.living !== 'country') {
