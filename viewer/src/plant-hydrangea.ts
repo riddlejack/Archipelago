@@ -54,7 +54,7 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
       blade(g, foot.addScaledVector(way, blooms ? 0.02 : 0), way, len, aged(scale(young ? mixed(leaf, [leaf[0] * 1.4, leaf[1] * 1.2, leaf[2]], 0.45) : leaf, tone * (0.74 + r() * 0.34), (r() - 0.5) * 0.10)), 0.10 + 0.90 * sky * [1, 0.86, 0.68][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, r, true);
     }
     if (!own || !flower) return;
-    const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
+    const age = r(), hue = age < 0.06 ? mixed(flower, YOUNG, 0.5) : mixed(flower, FADED, age < 0.93 ? r() * 0.10 : 0.35 + r() * 0.35);
     head(g, own.at.clone(), t.way.clone().addScaledVector(UP, 0.35).normalize(), own.big, petal(hue), sky, 0.04 + r() * 0.62, r, 15, 0.003 + r() * 0.02, 0.60 + r() * 0.16);
   });
   // its lowest leaves hang to the ground all round: from below on a slope they are what is seen

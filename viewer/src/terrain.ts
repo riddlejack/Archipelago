@@ -1,7 +1,7 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, pow, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import { Source, type Ring, type WorldDoc } from './load';
@@ -588,15 +588,19 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (lying && g.index === 0) {
       const fleece = same(float(1)).mul(smoothstep(75, 30, dist)).mul(smoothstep(0.03, 0.10, dot(ray, n).negate())).mul(smoothstep(0.35, 0.62, n.y)).mul(ABOVE).toVar();
       If(fleece.greaterThan(0.01), () => {
-        const slant = ray.xz.div(max(abs(ray.y), 0.05)).mul(FLEECE).toVar(), left = float(1).toVar(), lit = float(0).toVar(), steps = 6;
+        // its grain is two or three dots wide however far off it lies, and as high as it is wide: coarser for every doubling of the way, one size going over into the next (one size for all of it was a smear across the slope from ten steps on)
+        const away = log2(max(min(length(dx), length(dy)).mul(90), 0.5)).toVar(), fine = floor(away).toVar(), over = smoothstep(0.15, 0.85, away.sub(fine)).toVar(), wide = pow(float(2), fine).toVar();
+        const flat = length(ray.xz).max(0.02), lie = ray.xz.div(flat).mul(min(flat.div(max(abs(ray.y), 0.05)).mul(FLEECE), 0.17)).mul(wide.mul(over.add(1))).toVar(), left = float(1).toVar(), lit = float(0).toVar(), steps = 6;
         for (let i = 0; i < steps; i++) {
-          const h = 1 - (i + 0.5) / steps, q = p.xz.sub(slant.mul(h)).toVar();
-          const tip = texture(noiseTexture(), q.div(5.1)).grad(dx.xz.div(5.1), dy.xz.div(5.1)).a.mul(0.72).add(texture(noiseTexture(), q.div(2.9).add(0.37)).grad(dx.xz.div(2.9), dy.xz.div(2.9)).g.mul(0.42)).sub(0.07);
-          const hit = smoothstep(h - 0.10, h + 0.10, tip).mul(left).toVar();
+          const h = 1 - (i + 0.5) / steps, q = p.xz.sub(lie.mul(h)).toVar();
+          const tip = mix(texture(noiseTexture(), q.div(wide)).level(1).b, texture(noiseTexture(), q.div(wide.mul(2))).level(1).b, over).sub(0.5).mul(1.9).add(0.52);
+          const hit = smoothstep(h - 0.12, h + 0.12, tip).mul(left).toVar();
           lit.addAssign(hit.mul(0.40 + 1.15 * h)); left.subAssign(hit);
         }
-        const clump = texture(noiseTexture(), p.xz.div(3.7).add(0.61)).r.sub(0.5).mul(0.36).add(texture(noiseTexture(), p.xz.div(1.3)).b.sub(0.5).mul(0.45)).add(1);
-        col.mulAssign(mix(float(1), lit.add(left.mul(0.34)).div(0.98).mul(clump), fleece));
+        const tuft = texture(noiseTexture(), p.xz.div(2.3).add(0.61)).rg.toVar(), clump = tuft.g.sub(0.5).mul(0.26).add(texture(noiseTexture(), p.xz.div(3.7).add(0.61)).r.sub(0.5).mul(0.30)).add(1);
+        // a hand's breadth or two of it is yellower than the next, and some blades are straw
+        col.mulAssign(mix(vec3(1), mix(vec3(0.96, 1.01, 0.97), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.75, tuft.r)), fleece));
+        col.mulAssign(mix(float(1), lit.add(left.mul(0.34)).div(0.95).mul(clump), fleece));
       });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
