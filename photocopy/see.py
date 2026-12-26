@@ -119,16 +119,21 @@ def world(f: Path, out: Path, say) -> Path:
     return full
 
 
-def spots(f: Path, out: Path, there: Path, seen: list) -> list[str]:
-    """Where to look from when nobody says: the place's own view, and what is new since the last time."""
-    from . import referee
+def spots(f: Path, out: Path, there: Path, only: list[int]) -> tuple[list[str], list[str], list[Path | None]]:
+    """Where to look from when nobody says: a visitor's round (visit.py). Each view, what to say of it, and the photos of what is seen there."""
+    from . import referee, visit
     from .__main__ import load
-    q = json.loads(f.read_bytes())
     w = load(next(p for p in (there, out / "after", out / "before") if (p / "build.pkl").is_file()))
-    new = [t for t in q["touches"] if t not in seen] or q["touches"]
-    views, _, _ = referee.stands(w, new, q.get("view"), most=4)
-    h = hour(q)
-    return [referee.line(v) + (f" hour={h:g}" if h is not None else "") for v in views[:4]]
+    views, known = visit.round_(w, out)
+    h, lines, words, photos = hour(json.loads(f.read_bytes())), [], [], []
+    for i, v in enumerate(views, 1):
+        if only and i not in only:
+            continue
+        lines.append(referee.line(v) + (f" hour={h:g}" if h is not None else ""))
+        n, also = visit.hidden(w, v, known), [known[k]["name"] for k in v["of"] if known[k]["name"] != v["what"]]
+        words.append(f"{i}. {v['what']}" + (f", with {' and '.join(also[:3])}" if also else "") + (f"; {n} tree{'s stand' if n > 1 else ' stands'} before it: do they in the photos? (`clear`)" if n else ""))
+        photos.append(visit.photos(out, v, known))
+    return lines, words, photos
 
 
 # ------------------------------------------------------------------------------------------------ the program that stays
@@ -138,7 +143,7 @@ def stay(f: Path, out: Path, soft: bool) -> None:
     from . import sketch, still
     say = lambda line: print(line, flush=True)
     ask, done = out / "see.json", out / "see.done"
-    studio, shown, seen, last = None, None, [], time.monotonic()
+    studio, shown, last = None, None, time.monotonic()
     size, samples = (SIZE, SAMPLES) if soft else FINE
     try:
         while time.monotonic() - last < IDLE:
@@ -155,8 +160,7 @@ def stay(f: Path, out: Path, soft: bool) -> None:
             going = lambda: json.loads(ask.read_text())["id"] == job["id"]
             there = world(f, out, say)
             (out / "see.at").unlink(missing_ok=True)
-            views = job["views"] or spots(f, out, there, seen)
-            seen = json.loads(f.read_bytes())["touches"]
+            views, told, beside = (job["views"], [], []) if job["views"] else spots(f, out, there, job.get("only") or [])
             fresh = studio is None
             if fresh:
                 studio = still.Studio(there, size, samples, soft)
@@ -164,18 +168,22 @@ def stay(f: Path, out: Path, soft: bool) -> None:
                 studio.show(there)
             shown = there, (there / "of.txt").read_text()
             say(f"drawing {len(views)} view{'s' if len(views) > 1 else ''}" + (", the first some minutes, because the place is opened for it" if soft and fresh else ""))
-            files, words = [], []
+            files, words, shown_of = [], [], []
             for i, (v, got) in enumerate(zip(views, studio.take(views, going=going)), 1):
                 if isinstance(got, bytes):
                     files.append(out / f"see-{i}.jpg")
                     files[-1].write_bytes(got)
-                    words.append(f"  {i}. {v}")
+                    words.append(f"  {told[i - 1]}\n     {v}" if told else f"  {i}. {v}")
+                    shown_of.append(beside[i - 1] if told else None)
                     say(f"view {i} is drawn")
                 else:
                     words.append(f"  {i}. {v}: {got}")
             if not going():
                 continue
-            if files:
+            if files and told:  # three to a sheet: ours, and the photos of it
+                sheets = [sketch.sheet([[p, *([q] if q else [])] for p, q in list(zip(files, shown_of))[i:i + 3]], out / f"see{'' if not i else '-more'}.jpg", 480, 1500) for i in range(0, len(files), 3)]
+                words.insert(0, f"{' and '.join(map(str, sheets))}: what a visitor sees who makes the round, ours to the left and photos of it to the right. Name the greatest difference in each row, and put those right first.")
+            elif files:
                 side = 1 if len(files) == 1 else 2
                 sheet = sketch.sheet([files[i:i + side] for i in range(0, len(files), side)], out / "see.jpg", 500, 1500)
                 words.insert(0, f"{sheet}: {len(files)} finished picture{'s' if side > 1 else ''} of the place with your file{', in rows of 2' if side > 1 else ''}")
@@ -199,18 +207,20 @@ def asked(a, out: Path, frame) -> None:
         return stay(a.file, out, a.soft)
     q = json.loads(a.file.read_bytes())
     views = lines(frame(*q["at"]), a.stand, a.at, hour(q))
+    if views and a.only:
+        sys.exit("--only picks from the round, and --from and --at look from elsewhere: one or the other")
     if len(views) > MOST:
         sys.exit(f"at most {MOST} spots at a time")
     out.mkdir(parents=True, exist_ok=True)
     mark = hashlib.sha256(a.file.read_bytes() + look.code().encode()).hexdigest()
-    ident = hashlib.sha256((mark + json.dumps(views)).encode()).hexdigest()[:16]
+    ident = hashlib.sha256((mark + json.dumps([views, a.only])).encode()).hexdigest()[:16]
     if look.at_work(out / "try.pid"):
         sys.exit("a `place try` is at work here, and this machine draws one thing at a time: ask that one again, or end it with --stop")
     if look.at_work(pid) and (out / "see.at").is_file() and (out / "see.at").read_text() != mark:
         look.end(pid)  # it is building an older state of the file
         while look.at_work(pid):
             time.sleep(.2)
-    (out / "see.new").write_text(json.dumps(dict(id=ident, mark=mark, views=views)))
+    (out / "see.new").write_text(json.dumps(dict(id=ident, mark=mark, views=views, only=a.only)))
     (out / "see.new").replace(out / "see.json")
     done = lambda: (out / "see.done").is_file() and (out / "see.done").read_text() == ident
     if not done() and not look.at_work(pid):

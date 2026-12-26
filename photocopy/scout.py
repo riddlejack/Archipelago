@@ -14,6 +14,7 @@ import re
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -191,11 +192,14 @@ TOWER = re.compile(r"\b(tower|turm|tour|torre|toren|torn|t[åa]rn|torni|v[eě]ž
 CLOSE = re.compile(r"interior|inside|innen|intérieur|altar|organ|nave|choir|crypt|ceiling|detail|door|portal|sign\b|plaque|window|vitrail|statue|bust|tomb|relief|night|nacht|noche|plan\b|map|drawing|engraving|18\d\d|19[0-7]\d", re.I)  # a picture of less than the whole, or not as it is by day
 
 
-YEARS = range(2006, 2018)
-WORDS = ("castle", "tower", "square", "view", "river")
+OTHER = re.compile(r"\b(hyundai|suv|cars?|trains?|locomotives?|railroad|railway|bnsf|food|lunch|dinner|breakfast|portrait|selfie|wedding|concert|cats?|dogs?|birds?|macro|toys?|miniatures?|scale model|legos?|doll|airport|aircraft)\b", re.I)  # tagged with a town's name, and no picture of the town: Santa Fe is a car too
 
 
-@functools.lru_cache(maxsize=64)
+YEARS = range(2005, date.today().year + 1)
+WORDS = ("castle", "tower", "square", "view", "river", "plaza", "street", "downtown", "oldtown", "architecture", "church", "cathedral", "bridge", "museum", "panorama", "aerial", "houses", "market", "summer", "spring", "unesco", "travel")
+
+
+@functools.lru_cache(maxsize=256)
 def _of_year(place: str, year: int | str) -> tuple:
     """The open photos of a town that carry a year's number: asked for once, for all its landmarks."""
     from .sources import flickr
@@ -205,16 +209,24 @@ def _of_year(place: str, year: int | str) -> tuple:
         return ()
 
 
+def _all_of(w) -> list:
+    """Every open photo that the feeds give for the town: a feed has only the newest twenty of some tags, so it is asked for the town with each year and with each of a
+    few common words, once and all together."""
+    place = _tag(w)
+    last = words(str(w.place.get("locality") or w.place.get("village") or w.place.get("localadmin") or ""))[-1:]
+    tags_ = list(dict.fromkeys([place, *(t for t in last if len(t) > 5)])) if place else []  # the last word of a long name is a tag of its own ("krumlov")
+    with ThreadPoolExecutor(6) as ex:
+        got = [p for some in ex.map(lambda q: _of_year(*q), [(t, y) for t in tags_ for y in (*YEARS, *WORDS)]) for p in some]
+    there = ["".join(words(str(w.place.get(k) or ""))) for k in ("region", "country", "county")]
+    here = lambda p: any(t and t in "".join(words(p.title + " " + p.tags)) for t in there)  # (Santa Fe is a railway too, and a town in Argentina)
+    once = [p for p in {p.page: p for p in got}.values() if not OTHER.search(p.title + " " + p.tags)]
+    return sorted(once, key=lambda p: not here(p))
+
+
 def round_town(w, known: set, most: int = 20) -> list:
     """What came in while the landmarks were looked for and is of none of them: the streets, for the colours and what stands in them."""
     from .sources import flickr
-    place = _tag(w)
-    last = words(str(w.place.get("locality") or w.place.get("village") or w.place.get("localadmin") or ""))[-1:]
-    tags_ = list(dict.fromkeys([place, *(t for t in last if len(t) > 5)]))
-    if place and _of_year.cache_info().currsize:
-        with ThreadPoolExecutor(4) as ex:  # the last word of a long name is a tag of its own ("krumlov")
-            list(ex.map(lambda q: _of_year(*q), [(t, y) for t in tags_ for y in (*YEARS, *WORDS)]))
-    pool = [p for t in tags_ for y in (*YEARS, *WORDS) for p in _of_year(t, y) if p.page not in known and not CLOSE.search(p.title)] if place and _of_year.cache_info().currsize else []
+    pool = [p for p in _all_of(w) if p.page not in known and not CLOSE.search(p.title)]
     out, by = [], {}
     for p in pool:
         if len(out) < most and by.get(p.by, 0) < 5:
@@ -268,10 +280,10 @@ def listed(w, q: dict, shut: set, most: int) -> list:
                 except (net.Unavailable, OSError, ValueError, SyntaxError):
                     shut.add("flickr")
                     return out[:most + 3]
-                add([p for p in some if speaks_of(words(p.title + " " + p.tags), n, town)], flickr.glance, "flickr")
-        if len(out) < most and place:  # a feed has only the newest: with a year beside the town it has those of that year
-            for some in map(lambda y: _of_year(place, y), YEARS):
-                add([p for p in some if any(speaks_of(words(p.title + " " + p.tags), n, town) for n in q["also"][:3])], flickr.glance, "flickr")
+                add([p for p in some if speaks_of(words(p.title + " " + p.tags), n, town) and not OTHER.search(p.title + " " + p.tags)], flickr.glance, "flickr")
+        if len(out) < most and place:
+            some = [p for p in _all_of(w) if any(speaks_of(words(p.title + " " + p.tags), n, town) for n in q["also"][:3])]
+            add(sorted(some, key=lambda p: bool(CLOSE.search(p.title))), flickr.glance, "flickr")
     return out[:most + 3]
 
 
@@ -365,6 +377,7 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
     into.mkdir(parents=True, exist_ok=True)
     roads = [f.geom for f in near.get("segment", []) if f.geom.geom_type == "LineString"]
     was = into / "sources.json"
+    kept = []
     L, sources = [], json.loads(was.read_text(encoding="utf-8")) if only and was.is_file() else {}
     shots = pictures(w, top, shut, wait=wait) if photos else [[] for _ in top]
     for i, q in enumerate(top, 1):
@@ -378,6 +391,7 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
         high = f"{p['height']:.0f} m" if p.get("height") else f"{p['num_floors']} floors" if p.get("num_floors") else "height unknown"
         size = f", {wide:.0f} x {deep:.0f} m, turn {turn:g}, {high}" + (f", {len(p['parts'])} parts" if p.get("parts") else "") if g is not None else ""
         L.append(f"{i}. {q['name']} ({q['what']}) at {spot}{size}")
+        kept.append(dict(name=q["name"], slug=slug, what=q["what"], photos=len(shots[i - 1]), at=[float(la), float(lo)], tall=float(p.get("height") or (p.get("num_floors") or 0) * 3.3 or 0), poly=[[round(float(v), 7) for v in w.frame.latlon(*c)] for c in shapely.get_coordinates(g.exterior)[:, :2]] if g is not None else None))
         if g is not None:
             (into / f"{slug}.json").write_text(_one_line_a_part(draft(q["name"], p, g, spot, turn, mid)), encoding="utf-8")
         if some := shots[i - 1]:
@@ -388,16 +402,38 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
         sheet(streets, into / "town.jpg")
         sources["town"] = [{"url": o.page, "for": "the streets", "title": o.title, "credit": f"{o.by}, Flickr, {o.licence}"} for o, _ in streets]
         L.append(f"{len(streets)} open photos of the town itself, some of them from farther off: {into / 'town.jpg'}")
+    if not only:  # what `place see` goes by when it chooses where to stand (visit.py)
+        stood = []
+        if photos and "commons" not in shut:
+            try:
+                stood = commons.cameras(*at, reach)
+            except (net.Unavailable, OSError, ValueError):
+                pass
+        (into / "known.json").write_text(json.dumps(dict(known=kept, cameras=stood)), encoding="utf-8")
     (into / "sources.json").write_text(json.dumps(sources, ensure_ascii=False, indent=1), encoding="utf-8")
     quiet = [n for n in ("commons", "flickr") if n in shut]
     text = ["Best known here, by the map and by what people photograph:", *L]
     if quiet:
-        text.append(f"({' and '.join({'commons': 'Wikimedia Commons', 'flickr': 'Flickr'}[n] for n in quiet)} had no time for us: run this again later, or find photos yourself.)")
+        text.append(f"({' and '.join({'commons': 'Wikimedia Commons', 'flickr': 'Flickr'}[n] for n in quiet)} had no time for us just now. After `start` it is asked again for a quarter of an hour, and what comes is put on these sheets: look at them again later.)")
     text.append(f"Each one's outline in its own axes, as a first draft in parts: {into}/NAME.json. Whose photos they are: {into}/sources.json")
     if not only:
         text += ["", dossier.brief(w)]
     (into / "scout.md").write_text("\n".join(text) + "\n", encoding="utf-8")
     return "\n".join(text)
+
+
+def more(at: tuple[float, float], when, into: Path, wait: float = 900) -> None:
+    """Go on asking for the photos that a busy host had no time for, and put them on the sheets, while whoever began the place is at something else."""
+    from .sources import commons
+    commons.patient, until, last = True, time.monotonic() + wait, None
+    while True:
+        look(at, when, into, wait=min(300.0, max(until - time.monotonic(), 30.0)))
+        q = json.loads((into / "known.json").read_text(encoding="utf-8"))
+        n = [k["photos"] for k in q["known"]]
+        if min(n, default=9) >= 4 or (n, len(q["cameras"])) == last and q["cameras"] or time.monotonic() + 45 > until:
+            return
+        last = n, len(q["cameras"])
+        time.sleep(45)  # as a guest who was told that the kitchen is busy
 
 
 def _one_line_a_part(t: dict) -> str:
