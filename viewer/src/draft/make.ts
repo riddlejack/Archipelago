@@ -193,15 +193,16 @@ function uncounted(all: Shape[]): void {
 
 /** What a photo shows of a house stands before all that is told of it. */
 function seenIn(tops: Top[], all: Shape[], frame: Frame): void {
+  const foot = (s: Shape): number => Number(s.props.min_height) || 3.1 * (Number(s.props.min_floor) || 0); // (as houses.ts has it)
   for (const t of tops) {
     const [x, z] = frame.plan(t.lat, t.lon);
     let best: Shape | null = null, off = 0.8;
     for (const s of all) {
       if (s.kind !== 3 || !s.p[0] || Math.abs(s.p[0][0] - x) > 1 || Math.abs(s.p[0][1] - z) > 1) continue;
-      const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1) + (t.was ? 0.2 * Math.min(1, Math.abs((Number(s.props.height) || 3.3 * (Number(s.props.num_floors) || 0)) - (Number(s.props.min_height) || 0) - t.was) / t.was) : 0);
+      const d = Math.hypot(s.p[0][0] - x, s.p[0][1] - z) + Math.abs(Math.abs(turn(s.p[0])) / 2 / t.area - 1) + (t.was ? 0.2 * Math.min(1, Math.abs((Number(s.props.height) || 3.3 * (Number(s.props.num_floors) || 0)) - foot(s) - t.was) / t.was) : 0);
       if (d < off) { off = d; best = s; }
     }
-    if (best) { const low = Number(best.props.min_height) || 0; best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
+    if (best) { const low = foot(best); best.props.height = t.high + low; best.props.num_floors = Math.max(1, Math.round(t.high / 3.3)); if (t.move && !best.props.has_parts) { const [e, s] = t.move; best.p = best.p.map((r) => r.map((v, i) => v + (i % 2 ? s : e))); } }
   }
 }
 
