@@ -70,7 +70,7 @@ export function mountains(plot: Plot, on: Grounds, trees: number[][], up: number
 /** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands; `walls`: how badly what stands near by spoils a view. */
 export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>, lookout?: boolean) => number, rocks: ReturnType<typeof mountains> = null): { view: ViewDoc; sea: number } | null {
   const known = lookout(plot.frame);
-  if (known) return { sea: 0, view: { name: `Looking ${NAMES[Math.round(known.yaw / 45) % 8]}`, x: +known.x.toFixed(2), z: +known.z.toFixed(2), y: +(plot.ground(known.x, known.z) + EYE).toFixed(2), yaw: known.yaw, pitch: known.pitch, score: 30 } };
+  if (known) return { sea: 0, view: { name: `Looking ${NAMES[Math.round(known.yaw / 45) % 8]}`, x: +known.x.toFixed(2), z: +known.z.toFixed(2), y: +(plot.ground(known.x, known.z) + EYE).toFixed(2), yaw: known.yaw, pitch: known.pitch, score: 30, ...(known.lens ? { lens: known.lens } : {}) } };
   // (the kit's own kind is that of its region: what stands here says how much of a town this is)
   const kind = on.built > 0.2 ? 'city' : on.built > 0.07 ? 'town' : on.built > 0.008 ? 'country' : 'wild', H = RINGS[0].half, M = RINGS[1].half, reach = Math.max(rocks ? 480 : 0 /* (a few minutes up the slope the great mountain stands over the roofs) */, { wild: 500, country: 450, town: 260, city: 160 }[kind]);
   const n0 = Math.round(Math.sqrt(on.classes[0].length)), n1 = Math.round(Math.sqrt(on.classes[1].length)), tall = kind === 'city' ? 15 : 8;

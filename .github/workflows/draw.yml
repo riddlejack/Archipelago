@@ -106,6 +106,9 @@ jobs:
               return subprocess.run([sys.executable, "-m", "photocopy.kits", "bake", "--out", "site/dist/data", f"--at={d['at']}", "--kind", d.get("kind", "city")]).returncode
           # "kits" names the site's own kits for those spots, which is what a visitor gets; without it each spot has one baked from itself
           asked = json.loads(os.environ["REQUEST"])
+          # "made" names the landmarks people built by hand that those spots see (viewer/tools/made.py)
+          if asked.get("made"):
+              subprocess.run([sys.executable, "viewer/tools/made.py", "site/dist/data", *asked["made"]])
           if asked.get("kits"):
               bad = subprocess.run([sys.executable, "-m", "photocopy.kits", "all", "--only", ",".join(asked["kits"]) + ",", "--jobs", "4", "--out", "site/dist/data"]).returncode
               sys.exit(bad)

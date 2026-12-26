@@ -17,5 +17,5 @@ check(Math.abs((got.get(2) ?? 14) - 9.5) < 0.3, 'one told too high');
 check(!got.has(3) || got.get(3) <= 15, 'one behind them is not raised');
 check(roofs(line, w, h, c, b, () => true).size === 0, 'nothing is read off trees');
 const feet = under(b, [{ x: 0, y: 16, z: -50 }]), street = under(b, [{ x: 0, y: 1.6, z: -36 }]);
-check(Math.abs((feet.get(1) ?? 0) - 14.3) < 0.01 && !feet.has(3) && !street.size, 'a house ends under the feet of whoever stands on its balcony');
+check(Math.abs((feet.get(1) ?? 0) - 3) < 0.01 && !feet.has(3) && !street.size, 'a house ends under the feet of whoever stands on its balcony');
 process.exit(bad ? 1 : 0);

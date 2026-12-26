@@ -24,7 +24,7 @@ import { Makers } from './makers';
 import { ahead, rest } from '../../viewer/src/ahead';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
-import { byDay, lens, print, shot, stand, type Shot } from './photo';
+import { lens, light, print, shot, stand, type Shot } from './photo';
 import { Plate } from './plate';
 import { norm } from './search';
 import { strips, wordmark } from './sheet';
@@ -301,7 +301,8 @@ function waits(s: Shot | null): void {
 /** Nobody remembers where: the visitor's own AI is asked. The page only hands over the question; the photo goes there by the visitor's hand or not at all. */
 function asks(s: Shot, /** the place it named before, to be held against a map of it */ named?: Guess): void {
   const back = () => waits(s), aside = el('p', { class: 'aside', role: 'status' }), map = el('button', { type: 'button', class: 'main', disabled: true }, 'Drawing the map');
-  let asked = question(new URL('spot/', location.href).href);
+  // (behind the preview's door nobody's AI could fetch them: the same files from the repository then)
+  let asked = question(/\.workers\.dev$/.test(location.hostname) ? 'https://raw.githubusercontent.com/riddlejack/Archipelago/main/tools/spot/' : new URL('spot/', location.href).href);
   if (named) void closer(named, s.eyed, AbortSignal.timeout(30000)).then(({ picture, words }) => {
     asked = onMap(words);
     // (a drawn map can also be dragged into the chat, or saved)
@@ -504,7 +505,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
     // (many a camera's clock was never set, or stands on another continent's time: what is bright was not taken at night, and gets the noon of that day)
-    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await byDay(photo.url).catch(() => false))) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
+    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await light(photo.url).catch(() => 90)) > 125) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
+    // (and what is dark was not taken at noon)
+    if (photo && !photo.ms && !me.when && !photo.old && (await light(photo.url).catch(() => 90)) < 40) a.show.hour(21.5);
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {

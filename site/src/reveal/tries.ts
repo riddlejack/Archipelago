@@ -3,12 +3,15 @@
 import { Frame } from '../../../viewer/src/draft/frame';
 import type { Top } from '../../../viewer/src/draft/maker';
 import type { Paper } from '../../../viewer/src/draft/paper';
+import type { Placed } from '../../../viewer/src/lineup';
 import { draft } from '../draft';
 import { camera, Known, look, reads } from './auto';
 import { spans } from './bridges';
 import type { Guessed } from './hills';
 import { told, tops, under } from './tops';
 
+/** Where less than this share of the photo's lines lies on the houses' and it isn't sure, a spot read off a map is trusted more (Belgrade: 4 m off, and 20 where the lines led). */
+const THIN = 0.3;
 /** So many places are tried, one after the other: for each the maps of a square mile are fetched. */
 const MOST = 5;
 /** Whoever is farther off than this, meters, can't be helped by looking round the spot. */
@@ -22,7 +25,7 @@ export function groups(all: Guessed[]): Group[] {
   const out: Group[] = [];
   for (const { lat, lon, error, from, bearing, within = 180 } of all) {
     if (error > FAR) continue;
-    const r = Math.min(WIDE, error <= 100 && from !== 'street' ? error + 15 : Math.max(from ? 100 : LEAST, (from ? 1.3 : INNER) * error)), of = (g: Group) => { const [x, z] = new Frame(g.lat, g.lon).plan(lat, lon); return { x, z, error: r }; };
+    const r = Math.min(WIDE, error <= 100 && from !== 'street' ? error + 15 /* (a guess good to 25 m is looked for within 40, and quickly: the finder follows half as many cameras there) */ : Math.max(from ? 100 : LEAST, (from ? 1.3 : INNER) * error)), of = (g: Group) => { const [x, z] = new Frame(g.lat, g.lon).plan(lat, lon); return { x, z, error: r }; };
     const g = out.find((g) => { const { x, z } = of(g); return Math.hypot(x, z) < WIDE; });
     // (one whose whole round lies in that of another is no new spot)
     if (!g) { if (out.length < MOST) out.push({ lat, lon, spots: [{ x: 0, z: 0, error: r }], bearing: bearing !== undefined && within <= 90 ? bearing : null, within }); } else { const s = of(g); if (!g.spots.some((o) => Math.hypot(o.x - s.x, o.z - s.z) + r <= o.error * 1.15)) g.spots.push(s); }
@@ -31,8 +34,8 @@ export function groups(all: Guessed[]): Group[] {
 }
 
 /** The camera that fits at one of them (`eye`: meters over the ground there; `loose`: so far off it may be though it fits), and how surely. */
-export interface Fit extends Guessed { bearing: number; pitch: number; roll: number; vfov: number; eye: number; loose: number; sure: 'yes' | 'maybe' | 'no'; score: number; /** what share of its lines lies on the photo's */ match: number; /** how much of what fitted well looked the same way */ agree: number; /** how high it shows the houses to be */ tops: Top[]; /** of these, the house it was taken from */ own: Top[]; /** meters: it was told by other photos of a sight and not by our buildings, which are looked at that far round it */ near?: number }
-async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, bearing: number | null, high: number | null, signal: AbortSignal): Promise<Fit | null> {
+export interface Fit extends Guessed { /** nothing fits, but from the very spot that was named the lines lie best like this */ turn?: Placed | null; bearing: number; pitch: number; roll: number; vfov: number; eye: number; loose: number; sure: 'yes' | 'maybe' | 'no'; score: number; /** what share of its lines lies on the photo's */ match: number; /** how much of what fitted well looked the same way */ agree: number; /** how high it shows the houses to be */ tops: Top[]; /** of these, the house it was taken from */ own: Top[]; /** meters: it was told by other photos of a sight and not by our buildings, which are looked at that far round it */ near?: number }
+async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, bearing: number | null, across: number | null, high: number | null, signal: AbortSignal): Promise<Fit | null> {
   const known = new Known(), enough = new AbortController(), stop = AbortSignal.any([signal, enough.signal]);
   let land: Paper['ground'], houses: Paper['houses'], streets: NonNullable<Paper['marks']>[number] | undefined, span: ((x: number, z: number) => number) | null = null, whole!: () => void;
   const there = new Promise<void>((f) => { whole = f; });
@@ -56,9 +59,13 @@ async function at(picture: HTMLImageElement, g: Group, lens: number[] | null, be
   if (signal.aborted || !known.ready) return null;
   const [first, ...also] = g.spots, start = { x: first.x, y: height(first.x, first.z) + (high ?? 0), z: first.z };
   if (high) known.high = start;
-  const r = await look(picture, known, { ...first, also, bearing: bearing ?? g.bearing, bearingError: bearing === null && g.bearing !== null ? Math.max(15, g.within) : undefined, vfov: lens, eye: high ?? undefined }, signal, () => undefined), { position: [x, y, z], yaw, pitch, roll, vfov } = r.pose, deck = (span as ((x: number, z: number) => number) | null)?.(x, z) ?? NaN;
+  const r = await look(picture, known, { ...first, also, bearing: bearing ?? g.bearing, bearingError: bearing === null && g.bearing !== null ? Math.max(15, g.within) : undefined, vfov: lens, across: lens ? null : across, eye: high ?? undefined }, signal, () => undefined), { position: [x, y, z], yaw, pitch, roll, vfov } = r.pose, deck = (span as ((x: number, z: number) => number) | null)?.(x, z) ?? NaN;
+  // (nothing fits round about, or only a few of the photo's lines do, but the spot was read off a map: it is nearer than what they would make of it. Which way the camera looked from there, and through which lens, the lines tell better than somebody's eye)
+  if (r.sure === 'maybe' && r.match < THIN && first.error <= 60) r.sure = 'no';
+  const turn = r.sure === 'no' && first.error <= 60 ? await look(picture, known, { x: first.x, z: first.z, error: 3, bearing: bearing ?? g.bearing, bearingError: g.bearing === null ? undefined : Math.max(15, g.within), vfov: lens, across: lens ? null : across, eye: high ?? undefined }, signal, () => undefined) : null;
+  if (turn) console.debug('turned there:', turn.sure, turn.match.toFixed(2), turn.shape.toFixed(2), JSON.stringify(turn.pose));
   const frame = new Frame(g.lat, g.lon), place = (x: number, z: number): { lat: number; lon: number } => { const [lat, lon] = frame.spot(x, z); return { lat, lon }; }, { lat, lon } = place(x, z), own = high && houses ? told(under(houses, [start, { x, y, z }]), houses, place) : [], bent = r.sure === 'no' ? [] : shown(known, r.houses, place), line = r.sure === 'yes' && houses ? await reads(picture, signal) : null;
-  return { lat, lon, own, tops: [...own, ...(bent.length ? bent.filter((t) => !own.some((o) => Math.hypot(o.lat - t.lat, o.lon - t.lon) < 1e-6)) : line ? tops(picture, line, camera(r.pose), houses!, place) : [])], error: Math.max(15, r.loose), bearing: ((yaw % 360) + 360) % 360, pitch, roll, vfov, eye: y - (deck === deck ? deck : height(x, z)), loose: r.loose, sure: r.sure, score: r.match + r.shape, match: r.match, agree: r.agree };
+  return { lat, lon, own, tops: [...own, ...(bent.length ? bent.filter((t) => !own.some((o) => Math.hypot(o.lat - t.lat, o.lon - t.lon) < 1e-6)) : line ? tops(picture, line, camera(r.pose), houses!, place) : [])], error: Math.max(15, r.loose), bearing: ((yaw % 360) + 360) % 360, pitch, roll, vfov, eye: y - (deck === deck ? deck : height(x, z)), loose: r.loose, sure: r.sure, score: r.match + r.shape, match: r.match, agree: r.agree, turn: turn && turn.match > 0.1 ? turn.pose : null };
 }
 
 /** The houses as the finder bent them to the photo: maps are a meter off here and there, and roofs more. */
@@ -81,14 +88,16 @@ export async function tries(picture: HTMLImageElement, all: Guessed[], lens: num
   for (const [i, g] of places.entries()) {
     if (signal.aborted) return null;
     on(g, i, places.length);
-    const t0 = performance.now(), f = await at(picture, g, lens, bearing, eyed?.high ?? null, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
+    const t0 = performance.now(), f = await at(picture, g, lens, bearing, eyed?.across ?? null, eyed?.high ?? null, signal).catch((e: unknown) => { if (!signal.aborted) console.warn('not tried', e); return null; });
     console.debug('tried:', i + 1, 'of', places.length, f?.sure ?? 'nothing', f?.score.toFixed(2), Math.round(performance.now() - t0), JSON.stringify(f && [f.lat, f.lon, f.bearing, f.vfov]));
-    // (a lens half as long and a few steps back draw nearly the same picture: whoever knows the spot to some meters knows the lens better than the lines do; where they fit well it may be further off, for an AI misjudges a lens by a third now and then)
-    if (f && wide && all[0].error <= 100 && Math.abs(Math.log(Math.tan((f.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) > (f.sure === 'no' ? 0.35 : 0.5)) { f.sure = 'no'; f.match = 0; }
+    // (a lens half as long and a few steps back draw nearly the same picture: whoever knows the spot to some meters knows the lens better than lines that fit nowhere well)
+    if (f?.sure === 'no' && wide && all[0].error <= 100 && Math.abs(Math.log(Math.tan((f.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) > 0.35) f.match = 0;
     if (f?.sure === 'yes' && (!i || vouched(f))) return f;
     if (f && !i) {
       bar = f.score + CLEARLY;
       held = { ...f, lat: g.lat, lon: g.lon, bearing: bearing ?? g.bearing ?? f.bearing, pitch: Math.abs(f.pitch) < 12 ? f.pitch : 0, roll: 0, vfov: wide ?? f.vfov, eye: eyed?.high ?? 1.6, loose: 0, sure: 'no', score: 0, tops: f.own, error: all[0].error };
+      const { turn } = f, by = turn && g.bearing !== null ? Math.abs(((turn.yaw - g.bearing + 540) % 360) - 180) : Infinity;
+      if (turn && by <= Math.max(15, g.within) && Math.abs(turn.pitch) < 35 && (!wide || Math.abs(Math.log(Math.tan((turn.vfov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360))) < 0.35)) held = { ...held, bearing: ((turn.yaw % 360) + 360) % 360, pitch: turn.pitch, roll: turn.roll, vfov: turn.vfov };
       // (from a spot read off a map it is steps to the right camera: what lies well on the photo there is nearer to it than the spot itself, also where one house alone
       // is too little to be sure of)
       const turned = g.bearing === null ? 0 : Math.abs(((f.bearing - g.bearing + 540) % 360) - 180);

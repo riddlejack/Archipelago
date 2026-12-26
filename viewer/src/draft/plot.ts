@@ -79,6 +79,8 @@ export interface Plot {
   quayed?: Uint8Array;
   /** metres of the sea's level in this frame, at the spot */
   sea: number;
+  /** how high the road of a great bridge lies at a spot of it (made.ts) */
+  roadway?: ((x: number, z: number) => number | null) | null;
   /** the open land here is vineyards: what the coarse cover calls scrub or crops past the near map is more of them (vineyards.ts) */
   wine?: boolean;
   /** by layer: building, building_part, segment, water, land, land_use, land_cover, infrastructure, place */
