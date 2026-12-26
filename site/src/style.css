@@ -126,7 +126,7 @@ body[data-photo] .ask .say, body[data-near] :is(.lying, .photo) { display: none;
 /* the tear-off strips along its foot, one place on each */
 .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tabs); display: flex; pointer-events: auto; background: var(--ink); }
 .tabs li { flex: 1 1 0; min-width: 0; position: relative; }
-.tabs li + li { margin-left: 1px; }
+.tabs li + li::before { content: ''; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 1px; background: var(--ink); pointer-events: none; } /* (as gaps between them some lines fell away on a screen of one pixel a point) */
 .tabs button { position: absolute; inset: 0; width: 100%; background: var(--paper); display: grid; place-items: end center; padding: 0 0 14px; transform-origin: 50% 0; transition: transform .16s ease-out; will-change: transform; }
 .tabs span { writing-mode: vertical-rl; rotate: 180deg; font-weight: 650; font-size: clamp(15px, 1.22vw, 18px); line-height: 1.12; max-height: calc(var(--tabs) - 28px); text-align: left; text-wrap: balance; width: max-content; }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1.15) {
