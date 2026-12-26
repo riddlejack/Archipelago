@@ -114,7 +114,7 @@ export async function landing(p: Pick<Place, 'lat' | 'lon'> & { name?: string; w
   const land = where.split(', ').pop()!, spot = spots.get(`${kind}:${name}${kind === 'region' && land ? `, ${land}` : ''}`);
   const over = [...new Set([name, ...where.split(', ')])].filter(Boolean).join(', ');
   // (another place may bear a famous one's name: Vancouver in Washington)
-  if (spot && (/^(country|region|desert|mountains)$/.test(kind) || Math.hypot(spot.lat - p.lat, (spot.lon - p.lon) * Math.cos((p.lat * Math.PI) / 180)) < 6)) return { ...spot, where: over === spot.name ? '' : over };
+  if (spot && (/^(country|region|desert|mountains)$/.test(kind) || Math.hypot(spot.lat - p.lat, (spot.lon - p.lon) * Math.cos((p.lat * Math.PI) / 180)) < 6)) return { ...spot, where: over === spot.name ? '' : /^(desert|mountains)$/.test(kind) ? name : over };
   if (kind !== 'country' && kind !== 'region') return null;
   const town = (await famous()).find((q) => /^(city|town)$/.test(q.kind) && (q.where === over || q.where.endsWith(`, ${over}`)));
   return town ? { lat: town.lat, lon: town.lon, name: town.name, where: town.where } : null;
