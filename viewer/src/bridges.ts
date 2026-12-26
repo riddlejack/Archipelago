@@ -325,6 +325,11 @@ function ropeShape(sides = 10): THREE.BufferGeometry {
     p.push(c / 2, s / 2, z); n.push(c, s, 0);
   }
   for (let i = 0; i < sides; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  for (const z of [0, 1]) { // and its two ends: the roof beams of an adobe house stick out of its wall, and were seen to be hollow
+    const at = p.length / 3;
+    for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; p.push(Math.cos(a) / 2, Math.sin(a) / 2, z); n.push(0, 0, z * 2 - 1); }
+    for (let i = 1; i < sides - 1; i++) idx.push(at, z ? at + i : at + i + 1, z ? at + i + 1 : at + i);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(idx);
   return mirrored(g);

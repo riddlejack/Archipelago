@@ -223,10 +223,12 @@ export class Furniture {
   before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
+      // (nor is one of them cut in half by the edge of a broad picture)
+      if (this.squat && d * ahead > 1 && d * ahead < 11 && Math.abs(d * Math.sqrt(Math.max(0, 1 - ahead * ahead)) - 0.925 * d * ahead) < 1.1) return true;
       // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
       // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
-      if (this.small && d * ahead > this.small && d * d * (1 - ahead * ahead) > 0.8) continue;
+      if (this.small && d * ahead > this.small && d * d * (1 - ahead * ahead) > Math.max(0.8, (0.12 * d * ahead) ** 2)) continue;
       // (a bicycle right beside one shows half a wheel in the corner of the picture)
       if (d < (this.squat ? 3.2 : 1.2) || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }

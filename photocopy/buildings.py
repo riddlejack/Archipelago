@@ -1694,7 +1694,6 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
         elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway", "untoothed") if p.get(k)}}
             sub = _carried(_one_roof(_body(poly, sub)))
-            sub = landmarks.under_the_bell(p, sub, (getattr(w, "place", None) or {}).get("cc") or "")
             made = [q["facade_material"] for q, _ in sub if q.get("facade_material")]
             if len(made) > 2 and len(set(made)) == 1:  # what somebody says of all the storeys goes for the towers beside them, of which nobody said a thing
                 sub = [(q if q.get("facade_material") or q.get("facade_color") or q.get("roof_shape") == "flat" and (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9) else {**q, "facade_material": made[0]}, g) for q, g in sub]
@@ -1970,7 +1969,7 @@ def _bridges_own(w) -> list:
 def _stands_on(w, poly, decks) -> float | None:
     """How high the deck lies that a small house stands on out over the water, such as the towers of Boston's Longfellow Bridge: their ground is the river's bed."""
     wet = (w.data.get("wet") or {}).get(0)
-    if wet is None or poly.area > 250:
+    if wet is None or poly.area > 250 or not decks:
         return None
     c = poly.centroid
     if not float(w.grids[0].sample(wet.astype(np.float32), np.array([c.x]), np.array([c.y]))[0]) > .5:
@@ -2043,6 +2042,7 @@ def raise_all(w, log) -> None:
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
+    steps = getattr(w, "fact", lambda name: None)("house.stoops")
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None), where)
@@ -2051,6 +2051,8 @@ def raise_all(w, log) -> None:
     said, year = fronts.merge(w), era(w)
     towers = _bridges_own(w)
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
+    spans = shapely.STRtree([b.outline for b in decks])
+    crossing = lambda poly: [decks[i] for i in np.sort(spans.query(poly))]  # (Stockholm: seven hundred bridges for each of twenty thousand houses)
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
     found = told_of.placed(found, said)
@@ -2084,7 +2086,7 @@ def raise_all(w, log) -> None:
             continue
         if any(poly.intersection(b).area > .6 * poly.area for b in towers):
             continue
-        poly = _beside_decks(poly, decks)
+        poly = _beside_decks(poly, crossing(poly))
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
     raw = [q for q in raw if not (q[2] and _on_a_hump(w, *q[:2]))]
@@ -2141,7 +2143,7 @@ def raise_all(w, log) -> None:
         lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
-        if (deck := _stands_on(w, poly, decks)) is not None:
+        if (deck := _stands_on(w, poly, crossing(poly))) is not None:
             g = np.maximum(g, deck)
         key = p["id"]
         seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
@@ -2181,7 +2183,7 @@ def raise_all(w, log) -> None:
             row = [raw[i][1] for i in tree.query(poly, predicate="dwithin", distance=1.5) if raw[i][0] is not p and raw[i][0].get("what") != "canopy" and raw[i][1].area > 25]
             if row and shapely.buffer(shapely.union_all(row), 1.5).intersection(poly.exterior).length > .28 * poly.length:
                 p = {**p, "leans": True}
-        over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
+        over = next((b for b in crossing(poly) if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
             if clear > 7 and laser is not None and np.percentile(laser[2], 98) - mean > .55 * clear > height:  # over one end of it: Fort Point under the Golden Gate had a tower as high as the deck
@@ -2266,6 +2268,7 @@ def raise_all(w, log) -> None:
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
+            fam = fam if steps is None else replace(fam, stoop=float(steps.value))
             read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
             fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)

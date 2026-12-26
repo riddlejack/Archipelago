@@ -1674,7 +1674,7 @@ def stone(where: str, plain, p: dict | None = None):
     from . import facades as fa
     walls, skin, trim = {
         "france": (("#b3ab9c", "#a9a192", "#bcb4a6"), fa.ASHLAR, ("#c2bbad", "#b7b0a2")), "italy": (("#a5937a", "#9b8b76", "#b09f86"), fa.ASHLAR, ("#c3b8a4",)), "iberia": (("#b3a58a", "#a99d88"), fa.ASHLAR, ("#c4baa6",)),
-        "britain": (("#8d8a83", "#97928a", "#7f7b74"), fa.ASHLAR, ("#a9a59c",)), "low": (("#7a4b3c", "#84574a", "#6f4538"), fa.BRICK, ("#a7a39a", "#8f8b83")), "north": (("#8b8985", "#96918b", "#7d7a77"), fa.ASHLAR, ("#a5a29c",)),
+        "britain": (("#8d8a83", "#97928a", "#7f7b74"), fa.ASHLAR, ("#a9a59c",)), "low": (("#7a4b3c", "#84574a", "#6f4538"), fa.BRICK, ("#878680", "#7b7a75")), "north": (("#8b8985", "#96918b", "#7d7a77"), fa.ASHLAR, ("#a5a29c",)),
         "germany": (("#9a9184", "#a3988a", "#8d8477"), fa.ASHLAR, ("#b1aaa0",)), "alps": (("#918b80", "#9d978c"), fa.ASHLAR, ("#aaa59b",)), "east_europe": (("#978e80", "#a1998b"), fa.ASHLAR, ("#b1aa9e",)), "balkans": (("#b3a88f", "#a79c85"), fa.ASHLAR, ("#c2b9a5",)),
         "greece": (("#b9ae98", "#ada38f"), fa.ASHLAR, ("#cbc3b2",)), "levant": (("#c2ae88", "#b7a480"), fa.ASHLAR, ("#cdbd9c",)), "caucasus": (("#94897a", "#8a8073"), fa.ASHLAR, ("#aca497",)),
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))

@@ -653,7 +653,8 @@ export class App {
       this.drops(true);
       if (doc.water) this.water.blow(doc.water.wind);
       if (doc.folk) this.street.weather({ air: doc.folk.air, day: doc.folk.day, out: doc.folk.out, sit: doc.folk.sit }, true);
-      this.plants.group.position.y = 0;
+      this.plants.group.position.y = this.paving.group.position.y = 0;
+      this.street.shut = false;
       await this.grow(Date.parse(doc.time.utc));
       this.street.offset = doc.time.offset_h;
       const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3600000);
@@ -690,6 +691,8 @@ export class App {
     this.drops(now);
     const anew = this.snow.set(h, now), was = this.wears;
     this.plants.group.position.y = -h.deep; // what is lower than the snow is deep is under it
+    this.paving.group.position.y = h.lost * 0.24; // and nobody clears the streets of a great storm: wheels and feet stand in it
+    this.street.shut = h.lost > 0.5;
     if (this.doc.water) this.water.blow(h.record.wind_speed_10m);
     if (now || !was || Math.abs(was.folk.feels - h.folk.feels) > 2.5 || was.folk.snow !== h.folk.snow || Math.abs(was.ms - ms) > 20 * 3600000) {
       this.wears = h;

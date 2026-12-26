@@ -15,12 +15,15 @@ const OPEN: readonly (readonly [number, number, 'iron' | 'stone'])[] = [[49.4402
 /** The slate country from the Eifel and the Mosel to the Sauerland and Hesse, whose church towers wear curved hoods. */
 const HOODS = (lat: number, lon: number): boolean => lat > 49.4 && lat < 51.7 && lon > 5.9 && lon < 9.6;
 
+/** Stone that a railway and a century of coal have blackened, how much of its light is left. */
+const SOOTY: readonly (readonly [number, number, number])[] = [[50.9413, 6.9583, 0.42], [48.2085, 16.3731, 0.6], [50.0909, 14.4005, 0.6]];
+const soot = (la: number, lo: number): number => SOOTY.find(([a, b]) => Math.abs(a - la) < 0.0009 && Math.abs(b - lo) < 0.0014)?.[2] ?? 1;
 /** The outline of such a hood: how broad, how high. */
 export const HOOD: readonly Pt[] = [[1.06, 0], [0.86, 0.1], [0.74, 0.24], [0.66, 0.4], [0.5, 0.55], [0.26, 0.68], [0.15, 0.78], [0.05, 0.95], [0, 1]];
 /** Tells every church tower among the houses what it is. `at` gives latitude and longitude of the middle. */
 export function belfries(all: House[], cc: string, lat: number, lon: number): void {
   if (!LANDS.test(cc)) return;
-  const some = all.filter((h) => h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 330 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < 25 && compact(h)), k = 111195 * Math.cos((lat * Math.PI) / 180);
+  const some = all.filter((h) => h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 620 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < (h.area > 200 ? 64 : 25) && compact(h)), k = 111195 * Math.cos((lat * Math.PI) / 180);
   // the same tower told twice: once as it is, and once more as a plain shaft up to its tip or as slices of its spire (Cologne). Only the first is raised
   const twice = new Set<House>();
   for (const o of some) if (o.hung && o.roof === 'pyramidal' && o.rise > 2 * Math.sqrt(o.area)) for (const h of all) {
@@ -32,8 +35,12 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
   if (twice.size) all.splice(0, all.length, ...all.filter((h) => !twice.has(h)));
   const towers: House[] = [];
   for (const h of some) {
+    if (twice.has(h)) continue;
     const body = h.ground + h.eave - h.foot, across = Math.sqrt(h.area);
-    if (h.hung ? h.foot - h.ground < 9 || (body < 3 && h.rise < 2.6 * across) : body + h.rise < 16 || body < 1.7 * across) continue;
+    // (the foot of a great tower is a stage of it, however low, if others stand on it)
+    const bears = h.area > 150 && some.some((o) => o !== h && o.hung && !twice.has(o) && o.area > 0.3 * h.area && Math.abs(o.foot - (h.ground + h.eave)) < 3 && Math.hypot(o.x - h.x, o.z - h.z) < 3);
+    if (!bears && h.area > 330 && !(h.hung && h.foot > h.ground + 9)) continue;
+    if (!bears && (h.hung ? h.foot - h.ground < 9 || (body < 3 && h.rise < 2.6 * across) : body + h.rise < 16 || body < 1.7 * across)) continue;
     if (!/^(flat|hipped|pyramidal|gabled)$/.test(h.roof)) continue;
     let borne = 0;
     for (const o of some) if (o !== h && o.hung && Math.abs(o.foot - (h.ground + h.eave)) < 2.6 && Math.hypot(o.x - h.x, o.z - h.z) < across * 0.45) borne = Math.max(borne, o.area / h.area);
@@ -53,17 +60,22 @@ export function belfries(all: House[], cc: string, lat: number, lon: number): vo
   }
   // limestone that has stood six hundred years in the rain is gray: cream is what a plastered parish church is painted, and white is no cathedral at all
   const great = towers.filter((t) => t.ground + t.eave + t.rise - t.base > 55);
+  // its porches and the piers beside its doors are of its stone, and no little houses of their own
+  for (const h of all) if (!h.belfry && h.area < 130 && (h.use === 'church' || h.area < 40)) {
+    const t = great.find((o) => o.area > 60 && Math.hypot(o.x - h.x, o.z - h.z) < 0.5 * Math.sqrt(o.area) + (h.use === 'church' ? 26 : 5));
+    if (t) { for (const i of [0, 1, 2, 3, 8, 9, 10]) h.facts[i] = t.facts[i]; h.facts[15] = 3; h.use = 'church'; h.towered = true; }
+  }
   for (const h of all) if (h.use === 'church' && towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 110)) {
     const f = h.facts, lum = (o: number): number => 0.3 * f[o] + 0.59 * f[o + 1] + 0.11 * f[o + 2];
     if (f[3] !== STONE && PLASTER.has(f[3]) && lum(0) > 0.5 && great.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 110)) f[3] = STONE;
     if (f[3] === STONE) for (const o of [0, 8]) {
-      const v = lum(o), cream = f[o] / Math.max(f[o + 2], 0.01), w = Math.min(v * 0.8, o ? 0.46 : 0.4);
+      const v = lum(o), cream = f[o] / Math.max(f[o + 2], 0.01), w = Math.min(v * 0.8, o ? 0.46 : 0.4) * soot(lat - h.z / 111195, lon + h.x / k);
       if (cream > 2.3 || v < 0.25) continue; // (red sandstone stays red)
       [1.03, 0.995, 0.9].forEach((q, i) => { f[o + i] = f[o + i] * 0.25 * (w / v) + w * q * 0.75; });
     }
   }
   for (const h of all) if (h.use === 'church' && !h.belfry && h.far < 2) {
-    if (towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 70 && t.ground + t.eave + t.rise > h.ground + h.eave)) h.towered = true;
+    if (towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 70 && t.ground + t.eave + t.rise > h.ground + h.eave)) { h.towered = true; if (h.facts[23] > 1.5 && great.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < 110)) h.facts[23] = 3; } // (and its windows are pointed like those of its towers)
     else h.hooded = HOODS(lat - h.z / 111195, lon + h.x / k);
   }
 }
@@ -80,7 +92,7 @@ function compact(h: House): boolean {
 }
 
 /** A pointed opening on a wall: dark behind, boards in it, a moulding round it that stands out. `p` gives the place `u` along the wall and `o` before it. */
-function lancet(M: Mesh, p: (u: number, o: number) => Pt, mid: number, half: number, y0: number, y1: number, boards: boolean, fine: boolean): void {
+export function lancet(M: Mesh, p: (u: number, o: number) => Pt, mid: number, half: number, y0: number, y1: number, boards: boolean, fine: boolean): void {
   const spring = y1 - 1.73 * half, n = fine ? 6 : 4, arch = (s: number, w: number): number => spring + Math.sqrt(Math.max(0, 4 * w * w - (w + Math.abs(s)) ** 2)), rim = Math.min(0.3, half * 0.32), w = half + rim;
   const strip = (a: number, b: number, lo: [number, number], hi: [number, number], o: number, kind: number): void => { const A = p(mid + a, o), B = p(mid + b, o); M.upright(A[0], A[1], B[0], B[1], lo[0], hi[0], hi[1], kind, 0, 0, lo[1]); };
   for (let i = 0; i < n; i++) {
@@ -118,7 +130,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
       if (fine) M.ledge(a, b, y1 - 0.58, y1 - 0.42, 0.1);
       const q = square ? Math.min(1.1, across * 0.075) + 0.2 : 0.1, clear = L - 2 * q, last = s + 1 === stages, low = !h.hung && s === 0, lights = clear > 4.6 ? 2 : clear > 1.1 ? 1 : 0;
       if (!lights || tall < 3.2 || (low && y1 - h.ground < 7)) continue;
-      const half = Math.min(1.25, (clear / lights) * (turret ? 0.3 : 0.29)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = Math.max(y + Math.max(1, tall * (last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9);
+      const solid = !h.hung && stages > 2 && s < stages * 0.4, half = Math.min(1.25, (clear / lights) * (turret ? 0.3 : solid ? 0.1 : 0.22)), y2 = y1 - Math.max(0.9, tall * 0.1), y0 = Math.max(y + Math.max(1, tall * (solid ? 0.5 : last ? 0.16 : 0.24)), low ? h.ground + 5 : -1e9); // (its foot is nearly solid, with slits for the stair)
       if (y2 - y0 < 3.4 * half) continue;
       for (let c = 0; c < lights; c++) lancet(M, at, q + (clear * (c + 0.5)) / lights, half, y0, y2, true, fine);
       if (last && lights > 1 && fine) for (const u of [0, 0.5, 1]) { const c = at(q + clear * u, 0.1); M.box(c[0], c[1], dx, dz, 0.13, 0.16, y0 - 0.3, y1 - 0.4, TRIM); } // thin shafts between them
@@ -148,7 +160,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
       const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, posts = Math.max(1, Math.round(L / (fine ? 0.62 : 1.5)));
       M.box(cx, cz, dx, dz, L / 2, 0.13, top, top + 0.22, TRIM); M.box(cx, cz, dx, dz, L / 2, 0.13, top + tall - 0.2, top + tall, TRIM);
       for (let k = 0; k < posts; k++) { const u = (L * (k + 0.5)) / posts; M.box(a[0] + dx * u, a[1] + dz * u, dx, dz, 0.11, 0.1, top + 0.2, top + tall - 0.18, TRIM); }
-      if (square && L > 6 && told.borne === 0) pinnacle(M, cx, cz, dx, dz, 0.26, top + tall * 0.4, across * 0.24);
+      if (square && L > 6 && told.borne === 0) pinnacle(M, cx, cz, dx, dz, 0.3, top + tall * 0.4, across * 0.32);
     }
     peak = top + tall;
   }
@@ -158,7 +170,7 @@ export function belfry(M: Mesh, h: House, told: Belfry): number {
     pinnacle(M, h.x + (ring[i * 2] - h.x) * k, h.z + (ring[i * 2 + 1] - h.z) * k, (ring[j * 2] - ring[i * 2]) / L, (ring[j * 2 + 1] - ring[i * 2 + 1]) / L, q, top, tall);
     peak = Math.max(peak, top + tall);
   }
-  if (h.rise > 0.5 && h.roof === 'pyramidal') peak = Math.max(peak, spire(M, h, told, offset(h.rings[0], () => core - (turret || told.bell ? -0.15 : Math.min(0.9, across * 0.09))), top));
+  if (h.rise > 0.5 && h.roof === 'pyramidal') peak = Math.max(peak, spire(M, h, told, offset(h.rings[0], () => core - (turret || told.bell ? -0.15 : told.open ? Math.min(0.9, across * 0.09) : 0.35)), top));
   return peak;
 }
 

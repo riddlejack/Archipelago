@@ -90,7 +90,7 @@ def locate_names(frame: geo.Frame) -> dict:
     la, lo = frame.lat, frame.lon
     cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_in.json"
     if cache.is_file():
-        return json.loads(cache.read_text())
+        return _seated(json.loads(cache.read_text()))
     d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division_area", filesystem=overture._fs(), format="parquet")
     f = (pc.field("bbox", "xmin") <= lo) & (pc.field("bbox", "xmax") >= lo) & (pc.field("bbox", "ymin") <= la) & (pc.field("bbox", "ymax") >= la)
     t = d.to_table(columns=["names", "subtype", "country", "region", "division_id", "geometry"], filter=f)
@@ -106,7 +106,16 @@ def locate_names(frame: geo.Frame) -> dict:
         out[kind] = _own(some, _sorts(idx, some) if len({q for q, _ in some.values()}) > 1 else {})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
-    return out
+    return _seated(out)
+
+
+def _seated(names: dict) -> dict:
+    """The names of a place, with its city among them where the map has none: the old town of Stockholm lies in "Stockholm Municipality", and was called after its county."""
+    if not (names.get("locality") or names.get("village")) and (names.get("macrohood") or names.get("neighborhood")):
+        for k in ("localadmin", "county"):
+            if m := re.fullmatch(r"(.+?)(?: Municipality| [Kk]ommune?| Urban Municipality)", names.get(k) or ""):
+                return names | {"locality": m[1]}
+    return names
 
 
 def _sorts(idx: dict, some: dict) -> dict:
@@ -1317,6 +1326,8 @@ def _trees(w: World):
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
         off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
         P, i = np.delete(P, off, 0), np.delete(i, off)
+    in_it = _in_the_stream(w, P)  # those that were moved off a road, down its bank
+    P, i = P[~in_it], i[~in_it]
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]) + embank.sunk(w, P[:, 0].astype(float), P[:, 1].astype(float))
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
