@@ -259,6 +259,8 @@ const MOVED_BY = 16;
 const farOf = (a: N): N => a.lessThan(-15).select(a.negate().sub(MOVED_BY), a);
 /** The memory keeps the steps of what moves too: pixels, finer the shorter, 50 at the most, times `reach` (motion.ts). */
 const SAID = FOLLOWED;
+/** What somebody going by has just uncovered is a mean of what lies behind them. `?trail=off`: a copy of what is next to it */
+const TRAIL = typeof location === 'undefined' || new URLSearchParams(location.search).get('trail') !== 'off';
 const FAR_STEP = 50;
 const inBytes = (step: N): N => sqrt(abs(step).div(reach.now.mul(FAR_STEP)).min(1)).mul(step.sign()).mul(127 / 255).add(128 / 255);
 const ofBytes = (two: N): N => {
@@ -687,10 +689,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   }) as N)());
   const quads = [litQ, resolveQ, ...(goesQ ? [goesQ, comesQ!] : [])];
   /** where in the picture that there is, 0..1 from the top left, to look for what is to be seen at `at` */
-  const found = (at: N): { u: N; past: N } => {
+  const found = (at: N): { u: N; past: N; trail: N; mine: N } => {
     const u: N = vec2(at).toVar();
     /** how far past the edge of that picture it lies, 0 within it */
     const past: N = vec2(0).toVar();
+    /** where a mover has left: the way it came by, in the picture, and its step */
+    const trail: N = vec2(0).toVar(), mine: N = vec2(0).toVar();
     If(uLate.greaterThan(0.5), () => {
       const said = (p: N): N => shownDeep.load((ivec2(p.mul(uDeep) as N) as N).clamp(ivec2(0), (ivec2(uDeep) as N).sub(1))).a;
       const metres = (a: N): N => exp2(farOf(a).min(20));
@@ -798,7 +802,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         // what goes by itself: whoever will have come here by now, the nearest of them; and where they have left, what lies behind them
         const best: N = float(1e9).toVar();
         const there: N = u.toVar();
-        const mine: N = ofBytes(shownNote.sample(u).zw).toVar();
+        mine.assign(ofBytes(shownNote.sample(u).zw));
         for (const by of [...AROUND, null]) {
           const s: N = (!by ? texture(comers!.texture).load(ivec2(u.mul(uOut).div(TILE)) as N).xy : by[0] || by[1] ? ofBytes(shownNote.sample(u.add(vec2(by[0], by[1]).div(uOut))).zw) : mine).toVar();
           If(max(abs(s.x), abs(s.y)).greaterThan(0.1), () => {
@@ -816,19 +820,19 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           // (not if that is somebody who stands before it: of a car that goes by behind them nobody knows what came out, and it was they themselves, so that everybody at the kerb stood there twice, and
           // the lamp post with them. The car as it was here will do. GitHub's Mac, Times Square, 2026-12-26)
           const c: N = u.sub(mine.mul(uSteps).div(uOut)).clamp(0, 1).toVar();
-          If(metres(said(c)).greaterThan(metres(said(u)).mul(0.93)), () => { u.assign(c); });
+          If(metres(said(c)).greaterThan(metres(said(u)).mul(0.93)), () => { trail.assign(c.sub(u)); u.assign(c); });
         });
       }
       // (nor is a piece of one's own hands to be seen where they are not)
       If(uOwn.greaterThan(0).and(min(metres(said(at)), metres(said(u))).lessThan(uOwn)), () => { u.assign(at); });
       u.assign(u.clamp(0, 1));
     });
-    return { u, past };
+    return { u, past, trail, mine };
   };
   const picture = (where: N): N =>
     (Fn(() => {
       const go: N = ran.toVar();
-      const { u: at, past } = found(where);
+      const { u: at, past, trail, mine } = found(where);
       const px: N = vec2(1).div(uOut).toVar();
       const mid: N = squeeze(shown.sample(at).rgb).toVar();
       const round: N[] = ([[0, -1], [-1, 0], [1, 0], [0, 1]] as const).map(([x, y]) => squeeze(shown.sample(at.add(px.mul(vec2(x, y)))).rgb).toVar());
@@ -849,6 +853,16 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           sum.addAssign(squeeze(shown.sample(abs(float(1).sub(abs(float(1).sub(q)))).clamp(0, 1)).level(0).rgb));
         }
         seen.assign(mix(seen, sum.div(SOFT), smoothstep(1e-4, 8e-4, out)));
+      });
+      // Behind a cyclist going by, what comes out was not seen by anybody, and taken from beside it were the passers-by beyond, who stood there twice, and a second wheel (Times Square on GitHub's
+      // Mac, 2026-12-26). So it is a mean along the way the cyclist came, without the cyclist: soft for as long as a world takes, and nobody's likeness.
+      if (TRAIL) If(length(trail.mul(uOut)).greaterThan(3), () => {
+        const sum: N = vec4(0).toVar(), turn: N = fract(fract(where.mul(uOut).floor().dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
+        for (let i = 0; i < SOFT; i++) {
+          const q: N = at.add(trail.mul(turn.add(i).div(SOFT).mul(1.4))).toVar(), t: N = ofBytes(shownNote.sample(q).zw).sub(mine).toVar();
+          If(dot(t, t).greaterThan(dot(mine, mine).mul(0.12).add(0.05)).and(q.x.greaterThan(0)).and(q.x.lessThan(1)), () => { sum.addAssign(vec4(squeeze(shown.sample(q).level(0).rgb), 1)); });
+        }
+        If(sum.w.greaterThan(0.5), () => { seen.assign(mix(seen, sum.rgb.div(sum.w), smoothstep(3, 8, length(trail.mul(uOut))))); });
       });
       return vec4(open(seen), 1);
     }) as N)();

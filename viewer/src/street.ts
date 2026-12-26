@@ -607,6 +607,16 @@ export class Street {
 
   /** a great storm has shut the streets: nobody drives, though the cars go on in secret, and are back when it is cleared */
   shut = false;
+  /** How fast the quickest of those who drive or cycle by goes across the view of who stands at `e` and looks along `d`, radians a second at the most: nearer and faster is more. */
+  goesBy(e: THREE.Vector3, d: THREE.Vector3): number {
+    let most = 0;
+    if (!this.shut) for (const all of [this.traffic.cars, this.traffic.riders]) for (const c of all) {
+      if (c.v < 0.5 || c.s <= -1e5) continue;
+      const x = c.x - e.x, z = c.z - e.z, off = Math.hypot(x, z), near = Math.max(1, Math.hypot(off, c.y - e.y) - c.len / 2);
+      if (c.v / near > most && x * d.x + z * d.z > off * 0.3 - c.len / 2) most = c.v / near;
+    }
+    return most;
+  }
   /** How hard it rains or snows now, 0 to 1 (rain.ts). */
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */

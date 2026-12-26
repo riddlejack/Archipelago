@@ -309,6 +309,9 @@ export class Whole {
  *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.)
  *  A fifteenth of the way to what is near is as far as its edge can go without being seen to fray, and `clear` is half that way: 0.13 (0.35 and 0.2 until films of 2026-12-26). */
 export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.13, ((turn * takes) / 2000) / 0.045); }
+/** The same for who goes by, `across` radians a second, before somebody who may stand still: what they uncover nobody has seen, and a street's breadth of it between two worlds was shreds beside a
+ *  cyclist (Times Square on GitHub's Mac, a world every eighth of a second, 2026-12-26). At 1 it is a seventeenth of a radian: a car at 25 km/h five metres off, where a world takes 40 ms. */
+export function bustle(across: number, takes: number): number { return (across * takes) / 1000 / 0.06; }
 
 /** How much larger a picture has to be, each way, to be shown turned by so much (radians, sideways and upward; `kx`, `ky`: the lens, one over the tangent of half its angle) with nothing missing,
  *  and how far it may be turned then: a sixth more is the most. It is more than the angle on the side one turns to; and as everything there is nearer to the plane of the lens, it is farther from the

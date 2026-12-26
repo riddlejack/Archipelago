@@ -67,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { cardTime, due, type Look, margin, Pacer, strain, Tardy, Tenth, Whole } from './pacing';
+import { cardTime, due, type Look, margin, Pacer, bustle, strain, Tardy, Tenth, Whole } from './pacing';
 import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
@@ -100,6 +100,8 @@ const AMONG = 8, GOES = 0.12;
 const FEW = new URLSearchParams(location.search).get('few') !== 'off';
 /** `?skyline=off`: whoever flies farther out than a kilometre is thought to be among the highest towers of the town. */
 const SKYLINE = new URLSearchParams(location.search).get('skyline') !== 'off';
+/** The world whole in each frame while somebody drives or cycles by close enough to uncover much between two worlds (pacing.ts, bustle). `?bustle=off` */
+const BUSTLE = new URLSearchParams(location.search).get('bustle') !== 'off';
 /** Whoever turns has the camera at its own pace too: what is far off only slides, and each world has a margin for its sides. `?turns=whole`: the whole world in every frame of a turn. */
 const TURNS = new URLSearchParams(location.search).get('turns') !== 'whole';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
@@ -870,6 +872,7 @@ export class App {
   private fewAt = -1e9;
   /** when a picture was last found to be of no use from where the camera had come to */
   private apartAt = -1e9;
+  private readonly ahead_ = new THREE.Vector3();
   /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
    *  as they end: behind an edge is what the last picture did not see. The street goes on.) */
   private clear(e: THREE.Vector3): number {
@@ -907,9 +910,9 @@ export class App {
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
     const p = this.pacer, own = this.pieces!, takes = Math.max(p?.apiece ?? 80, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
-    const free = this.clear(c.position), speed = g.v.length(), how = !RIDES && free < AMONG && speed > GOES ? 9 : strain(speed, TURNS ? turning * 0.5 : turning, takes, free), most = 1;
+    const free = this.clear(c.position), speed = g.v.length(), past = BUSTLE && this.moves ? bustle(this.street.goesBy(c.position, c.getWorldDirection(this.ahead_)), takes) : 0, how = !RIDES && free < AMONG && speed > GOES ? 9 : Math.max(past, strain(speed, TURNS ? turning * 0.5 : turning, takes, free)), most = 1;
     // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
-    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
+    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > (past > most * 0.3 ? 1500 : 250)) this.fast = false;
     // Between the two: a flight too fast for pictures that are shown for 45 ms, and not for those that are for 25. On a screen of 120 a second that is three frames to a world, forty worlds a second as
     // sharp as the sixty whole ones, and twice the frames. Never near anything (AMONG). `?few=off`
     const set = Number(PIECES), n = !FEW ? 9 : set || (p ? Math.max(p.beat < 12 ? 3 : 2, Math.ceil(own.busy / 5.5)) : 9), brisk = n * (p?.beat ?? 17), few = strain(speed, TURNS ? turning * 0.5 : turning, Math.max(brisk, this.few && own.every > 1 ? own.expected * g.beat * 1000 : 0), free);
