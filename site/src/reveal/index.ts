@@ -12,6 +12,7 @@ import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hint, type Hint } from './hills';
+import { vouched } from './proof';
 import { Plan } from './plan';
 import { prune } from './leaves';
 import { cardless, Sheet, type Look } from './sheet';
@@ -57,6 +58,8 @@ export interface Ask {
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
   elsewhere?: () => void;
+  /** the visitor's AI only named the place: it is shown a map of it, and asked for the very spot */
+  closer?: () => void;
   /** the place is only looked at from here, not walked in: the button asks for a photo of the visitor's own instead */
   own?: () => void;
 }
@@ -165,6 +168,8 @@ export class Reveal {
   private lenses: number[] | null = null;
   /** so far off the spot may be, meters, where the hills or other photos told it */
   private room = 0;
+  /** a person said where it was, or the photo did: then the lines only have to say how the camera stood */
+  private placed = true;
   /** the camera, where the buildings of several places were tried and those here fit */
   private fit: Fit | null = null;
   /** how high the photo shows the houses to be: the place is to be made with that */
@@ -204,7 +209,7 @@ export class Reveal {
       if (h.sure !== 'yes') {
         const f = await this.tried(image, h, stop);
         if (f === undefined || stop.aborted || this.doing !== 'spot') return this.doing === 'spot' ? this.does('spot') : undefined;
-        if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' ? 'yes' : 'maybe', spots: [f, ...h.spots] };
+        if (f) this.hint = { by: 'lines', sure: f.sure === 'yes' && vouched(h, f) ? 'yes' : 'maybe', spots: [f, ...h.spots] };
         else if (h.by === 'hills') return this.does('spot');
       }
       this.show(0);
@@ -224,7 +229,7 @@ export class Reveal {
     if (!patient && cardless()) return null;
     const { globe, shot } = this.ask, hand = this.watched(signal), stop = AbortSignal.any([signal, hand.signal]);
     try {
-      const f = await tries(image, h.spots, this.lenses, shot.bearing, stop, (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
+      const f = await tries(image, h.spots, this.lenses, shot.bearing, shot.eyed, stop, (f) => vouched(h, f), (g, i, of) => { this.trial = [i, of]; globe.glide(g); this.does('spot'); });
       return hand.signal.aborted ? undefined : f;
     } finally { this.trial = null; hand.abort(); }
   }
@@ -248,6 +253,7 @@ export class Reveal {
     this.hand = new AbortController();
     // (as it was found, or nearly: then its lens holds as well, and how far off it may be)
     if (s && Math.hypot(lat - s.lat, (lon - s.lon) * Math.cos(lat * D)) * 111195 < Math.max(200, s.error)) { this.room = Math.max(30, Math.min(150, s.error)); if (!this.ask.shot.fov && s.vfov) { this.camera.vfov = s.vfov; this.trust.lens = 0.12; } }
+    this.placed = !at && !this.room && (c.turned || Math.abs(lat - this.ask.spot.lat) + Math.abs(lon - this.ask.spot.lon) > 1e-4);
     // (its buildings were found to fit there: the camera is known, and nothing is looked for a second time)
     this.fit = this.room && (this.hint?.by === 'lines' || this.hint?.by === 'sight') && !this.guess && Math.abs(c.yaw - s!.bearing!) < 0.01 ? s as Fit : null;
     globe.pin(false);
@@ -330,7 +336,7 @@ export class Reveal {
         const at = { x, z, y: this.ground(x, z) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov };
         void this.glide(at);
         const late = AbortSignal.any([this.stop.signal, this.hand.signal, AbortSignal.timeout(PATIENCE)]);
-        const r = this.sheet?.slow && !patient ? null : await look(this.image!, this.parts, { x, z, error: Math.max(8, 1.5 * f.near), bearing: f.bearing, bearingError: 4, vfov: f.vfov, eye: f.eye }, late, () => undefined).catch(() => null);
+        const r = this.sheet?.slow && !patient ? null : await look(this.image!, this.parts, { x, z, error: Math.max(8, 1.5 * f.near), bearing: f.bearing, bearingError: 6, vfov: [1, 0.88, 0.94, 1.07, 1.15].map((k) => k * f.vfov), eye: f.eye }, late, () => undefined).catch(() => null);
         if (this.touched || this.stop.signal.aborted) { this.seeking = 'done'; return; }
         const c = r && r.sure === 'yes' ? camera(r.pose) : null;
         this.seeking = 'done';
@@ -339,7 +345,9 @@ export class Reveal {
       }
       this.seeking = 'done';
       this.loose = f.sure === 'yes' && f.loose > 25 ? Math.round(f.loose / 10) * 10 : 0;
-      await this.found({ x, z, y: this.ground(x, z) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, f.sure);
+      this.unsure = f.sure === 'no';
+      const [ox, oz] = this.unsure ? this.outside(x, z) : [x, z];
+      await this.found({ x: ox, z: oz, y: this.ground(ox, oz) + f.eye, yaw: f.bearing, pitch: f.pitch, roll: f.roll, vfov: f.vfov }, this.unsure ? 'maybe' : f.sure);
       if (f.sure === 'yes') cool();
       return;
     }
@@ -356,7 +364,7 @@ export class Reveal {
     try {
       const image = this.image, at = (error: number, onGuess: (c: Camera) => void) => look(image, this.parts, { x: 0, z: 0, error, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, onGuess);
       let r = await at(this.room || round(shot), (g) => { best = g; void this.glide(g); });
-      if (r.sure !== 'yes' && (!this.room || this.hint?.by === 'street' || this.hint?.by === 'ai') && wide(shot)) {
+      if (r.sure !== 'yes' && !this.room && wide(shot)) { // (whoever named the spot knows better than lines farther off)
         best = camera(r.pose);
         this.wider = true;
         this.does('line');
@@ -370,8 +378,11 @@ export class Reveal {
       // in 18 of 19 photos of Chicago)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
+      // (hills or a street told where it was, and nothing fits near it: then that holds, and the best that was found is only the next guess)
+      const keep = this.unsure && !this.placed && this.room > 0 && this.start !== null;
+      if (keep) this.others.unshift(camera(r.pose));
       this.loose = r.sure === 'yes' && r.loose > 25 ? Math.round(r.loose / 10) * 10 : 0;
-      await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
+      await this.found(keep ? { ...this.start! } : camera(r.pose), this.unsure ? 'maybe' : r.sure);
       // (the network and its place on the graphics card are given back while the copy is made; whoever wants to look once more waits a second longer)
       if (r.sure === 'yes') cool();
     } catch (e) {
@@ -441,6 +452,7 @@ export class Reveal {
       this.says(trial ? `Your photo is being held against the buildings at ${trial[1] > 1 ? `${trial[1]} places. This is number ${trial[0] + 1}` : 'this place'}. If you know better, move the map.` : famous ? 'Many people have photographed it, and from their open photos the page knows where you stood.' : lines ? 'Your photo\u2019s lines were compared with the buildings here. If you know better, move the map and turn the cone.' : told ? `Your AI thinks it was here${on.error < 500 ? '' : `, give or take ${on.error < 1500 ? 'a kilometer' : `${Math.round(on.error / 1000)} km`}`}. Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.` : guess < 0 ? 'Move the map until the green dot is where the camera was, and turn the cone the way it looked. Close is good enough.' + (this.looking ? ' Meanwhile it looks for the spot by itself.' : '') : hill ? 'The line of hills in your photo was compared with the land around here. If you know better, move the map and turn the cone.' : 'Other people\u2019s photos of this town show the same things as yours. If you know better, move the map. Turn the cone if you remember which way you looked.');
       if (trial) this.more.append(); else if (far && guess < 0) this.more.append(word(hill ? 'Show me where the hills fit' : 'Show me a street like it', () => this.show(0)));
       else if (more > 1) this.more.append(word('Next guess', () => this.show((this.guess + 1) % more)));
+      if (!trial && this.ask.closer) this.more.append(word('Show my AI a map', this.ask.closer));
       if (by) this.more.append(el('span', { class: 'like' }, 'Like ', /^https:\/\//.test(by.page) ? el('a', { class: 'word', href: by.page, target: '_blank', rel: 'noopener' }, `a photo by ${by.author}`) : `a photo by ${by.author}`, `, ${by.license}`));
       this.go.textContent = 'Look from here';
       this.go.onclick = () => this.chosen();
@@ -454,6 +466,7 @@ export class Reveal {
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
+      if (maybe && this.ask.closer) this.more.append(word('Show my AI a map', this.ask.closer));
       if (maybe && this.unsure && this.start) this.more.append(word('Start from the map', () => this.restart()));
       const high = word('I was up high', () => this.climb());
       if (seeking === 'done' && !maybe && this.touched && this.back.length && this.parts.ready && (patient || !this.sheet?.slow)) this.more.append(word('Find it from here', () => void this.snap()));
@@ -683,6 +696,7 @@ export class Reveal {
   private maybe = 0;
   /** A camera was found: the view goes there, unless a hand has been at it since. */
   private async found(c: Camera, sure: 'yes' | 'maybe' | 'no'): Promise<void> {
+    if (sure === 'yes' && !this.placed) { const [lat, lon] = new Frame(this.ask.spot.lat, this.ask.spot.lon).spot(c.x, c.z); if (!vouched(this.hint, { lat, lon })) sure = 'maybe'; }
     if (this.touched || this.stop.signal.aborted || (this.doing !== 'line' && this.doing !== 'wait')) return;
     this.maybe = sure === 'maybe' ? 1 + this.others.length : 0;
     if (sure !== 'no') this.faced = true;
@@ -802,7 +816,10 @@ export class Reveal {
     const x = c.x + this.off[0], z = c.z + this.off[2], span = this.span(c.x, c.z), up = c.y - span;
     // (a bridge lies a little higher or lower in the copy, and one stands on it, not in it)
     const y = c.y + this.off[1], deck = up > 0 && up < 4 ? deckAt(app?.doc.decks, x, z, y - up) : NaN;
-    return { ...c, x, y: Math.abs(deck - (y - up)) < 5 ? deck + up : y, z };
+    if (Math.abs(deck - (y - up)) < 5) return { ...c, x, y: deck + up, z };
+    // (nor under the copy's ground, where that lies higher than the paper's)
+    const floor = app?.terrain.height(x, z) ?? NaN;
+    return { ...c, x, y: up > 0 && y < floor + Math.min(up, 1.2) ? floor + up : y, z };
   }
   /** The copy is seen from where the photo is. */
   private follow(): void { this.app?.show?.rig.set(posed(this.there(this.camera), this.rect, innerWidth, innerHeight), 'stand'); }

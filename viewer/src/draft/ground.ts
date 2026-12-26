@@ -213,6 +213,20 @@ function walked(plot: Plot, half: number): Uint8Array {
   return on;
 }
 
+/** Pieces of one kind of ground (`soft`) of fewer than `most` cells, with paving along more than `share` of their edge, are paved too. */
+export function scraps(k: Uint8Array, n: number, soft: (o: number) => boolean, most: number, share: number, done: (o: number) => void): void {
+  const seen = new Uint8Array(n * n), heap: number[] = [];
+  for (let o = n + 1; o < n * (n - 1) - 1; o++) if (!seen[o] && soft(o)) {
+    heap.length = 0; heap.push(o); seen[o] = 1;
+    let rim = 0, hard = 0;
+    for (let i = 0; i < heap.length; i++) for (const q of [heap[i] - 1, heap[i] + 1, heap[i] - n, heap[i] + n]) {
+      if (q < 0 || q >= n * n || seen[q]) continue;
+      if (soft(q)) { seen[q] = 1; heap.push(q); } else { rim++; if (k[q] === PAVING || k[q] === COBBLE) hard++; }
+    }
+    if (heap.length < most && hard > share * rim) for (const q of heap) { k[q] = PAVING; done(q); }
+  }
+}
+
 /** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). `begun_`: the near one as far as it goes without streets, if somebody has made that. */
 export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number, begun_: Early | null = null): Grounds & { asides: { name: string; ask: Aside }[] } {
   const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), red = iron(plot.frame.lat, plot.frame.lon), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = begun_?.low ?? new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
@@ -304,16 +318,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     }
     // a scrap of green between pavement and wall, smaller than a room, is nobody's garden: it is a hole in the paving (and in an old town without lawns so is a plot in the middle of a square: Marrakech)
     if (r === 0 && city) {
-      const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && (!told[o] || (earthen && plot.old && k[o] === SOIL)), heap: number[] = [];
-      for (let o = n + 1; o < n * (n - 1) - 1; o++) if (!seen[o] && soft(o)) {
-        heap.length = 0; heap.push(o); seen[o] = 1;
-        let rim = 0, hard = 0;
-        for (let i = 0; i < heap.length; i++) for (const q of [heap[i] - 1, heap[i] + 1, heap[i] - n, heap[i] + n]) {
-          if (q < 0 || q >= n * n || seen[q]) continue;
-          if (soft(q)) { seen[q] = 1; heap.push(q); } else { rim++; if (k[q] === PAVING || k[q] === COBBLE) hard++; }
-        }
-        if (heap.length < (earthen ? (plot.old ? 3600 : 260) : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
-      }
+      const most = earthen ? (plot.old ? 3600 : 260) : 140;
+      scraps(k, n, (o) => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && (!told[o] || (earthen && plot.old && k[o] === SOIL)), most, earthen ? 0.75 : 0.6, (q) => { low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; });
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it (but a walk that is in the map goes on over it: it broke off there, or lost a side)
     const trod = r === 0 && laid ? walked(plot, l.half) : null;
@@ -330,6 +336,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
     const vast = r === 1 && plot.wine; // (from space vines are shrubs or crops, and the map of a whole district leaves out all but its largest vineyards)
     if (vast) for (let o = 0; o < k.length; o++) if (!told[o] && (k[o] === SCRUB || k[o] === FIELD)) k[o] = SOIL;
+    // (nor does tar lie by itself among the stones: the few steps of a drive between two paved places were a black patch no street led to)
+    if (r === 0) scraps(k, n, (o) => k[o] === ASPHALT, 160, 0.85, () => {});
     classes[r] = k;
     files[`class${r}.gzb`] = r === 0 ? floored(k, roof) : k;
   }

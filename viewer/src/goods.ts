@@ -23,7 +23,7 @@ const QUICKLY = /\bfrit|\bfries|\bchips\b|burger|pizz|\btacos?\b|taquer|burrito|
 
 /** Words in a shop's name, or in what the map calls it, that say what it sells: English, then as it is painted over doors elsewhere. */
 const SELLS: [string, RegExp][] = [
-  ['', /\b(bank|atm|post.?office|laundr|dry.?clean|cleaners|travel|real.?estate|agency|checks? cashed|gallery|museum|insurance|dentist|doctor|clinic|optic)/],
+  ['', /\b(bank|atm|post.?office|laundr|dry.?clean|cleaners|travel|real.?estate|agency|checks? cashed|gallery|museum|insurance|dentist|doctor|clinic|optic|barber|hair|solicitors?\b|lawyers?\b|attorney|avocat|avvocat|abogad|notai?r|studio legale|rechtsanw|veterinar|v[ée]t[ée]rinair)|coiff|friseur|fris[öo]r|parrucch|peluquer|barbier[ei]|\bkapper|cabelei?r|fryzjer|парикмах|美容|理容/],
   ['jewels', /jewel|diamond|\bgems?\b|\bgold\b|watch|\bpearls?\b|goldsmith|bijou|horlog|gioiell|orolog|orefic|joyer|relojer|juwel|uhrmacher|\buhren|ourives|joalher|ювелир|宝石|珠宝|時計|钟表/],
   ['luggage', /luggage|suitcase|handbag|\bbags?\b|valise|maroquinerie|pelletteria|marroquiner|koffer|leather/],
   ['shoes', /shoe|\bboots?\b|sneaker|footwear|cobbler|chaussur|calzatur|scarpe|zapat|calzado|schuh|sapat|обув|靴|鞋/],

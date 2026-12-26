@@ -12,6 +12,9 @@
 // comes out as it did for the one before. Such a thing needs no list of numbers of its own on the card either. It is drawn with the other's
 // (`twin`), and the card is told nothing but its shape: of 685 things a frame in a draft of Soho some 480.
 //
+// The sun's maps are five passes a frame over the whole world, and what throws no shadow (tufts, paint, paving, whatever lies in the shade of a hill) was looked for in the sun's view, put in a
+// list, sorted, and only then passed over: of 1750 things looked at in each at Dumbo some forty were drawn. Now it is passed over at once (`?throws=all`: as before).
+//
 // Switches: ?follow=off, ?twins=off
 import { flat } from './flat';
 import * as THREE from 'three/webgpu';
@@ -52,12 +55,20 @@ export function followers(renderer: THREE.WebGPURenderer): Follows {
   /** in this pass: the material that each shader was last led with */
   let led = new Map<object, unknown>();
 
+  let casting = false;
+  const project = r._projectObject, skips = !!project && new URLSearchParams(location.search).get('throws') !== 'all';
+  if (skips) r._projectObject = function (o: N, ...rest: N[]) {
+    if (casting && o.isMesh && !o.castShadow && !o.children.length) return;
+    project.call(this, o, ...rest);
+  };
+
   r._renderScene = function (...a: N[]) {
     led = new Map();
-    const over = a[0]?.overrideMaterial;
-    if (over?.isShadowPassMaterial) flat(over);
+    const over = a[0]?.overrideMaterial, was = casting;
+    casting = !!over?.isShadowPassMaterial;
+    if (casting) flat(over);
     // (one pass may ask for another in the middle, a mirror or the shadows; after it everybody is led anew)
-    try { return scene.apply(this, a); } finally { led = new Map(); }
+    try { return scene.apply(this, a); } finally { led = new Map(); casting = was; }
   };
 
   const read = (state: N): Shader => ({

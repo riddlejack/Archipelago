@@ -23,6 +23,8 @@ class Pile<T extends Float32Array | Uint32Array | Uint16Array | Uint8Array | Int
 export type Pt = readonly [number, number];
 
 export class Mesh {
+  /** what stands in a church's openings: glass that mirrors the sky, or in stone black with soot plain darkness */
+  glass: number = IRON;
   readonly P = new Pile(Float32Array, 3e6);
   readonly U = new Pile(Float32Array, 2e6);
   readonly N = new Pile(Int8Array, 3e6);
