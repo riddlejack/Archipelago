@@ -1112,10 +1112,11 @@ export class Layout {
       if (r(2) < 0.3) this.planter(v, g + 1.0, 0.16, 0.8);
     }
     // the number of the house, a bell, a lamp, a meter with its pipe, and the wire that feeds them all
-    const side = pane === null ? 1 : Math.sign(pane - at) || 1, x = u + side * (half + 0.42);
-    this.put('ledge', x, g + 1.95, 0, 0.2, 0.15, 0.012, pick([[0.02, 0.07, 0.24], [0.62, 0.60, 0.55], [0.03, 0.12, 0.07]] as Rgb[], this.house(74)), SKIN.plain, 40);
-    this.put('ledge', x, g + 1.99, 0.012, 0.1, 0.07, 0.003, light(f.wall as Rgb) > 0 && this.house(74) >= 0.33 && this.house(74) < 0.67 ? [0.04, 0.04, 0.05] : [0.75, 0.74, 0.7], SKIN.plain, 26);
-    this.put('ledge', x, g + 1.35, 0, 0.07, 0.12, 0.02, [0.42, 0.40, 0.36], SKIN.plain, 24);
+    const side = pane === null ? 1 : Math.sign(pane - at) || 1, beside = pane === null || Math.abs(pane - at) > half + 1.15, x = u + side * (half + 0.42);
+    // (none where the window is so near that they would hang before its bars)
+    if (beside) this.put('ledge', x, g + 1.95, 0, 0.2, 0.15, 0.012, pick([[0.02, 0.07, 0.24], [0.62, 0.60, 0.55], [0.03, 0.12, 0.07]] as Rgb[], this.house(74)), SKIN.plain, 40);
+    if (beside) this.put('ledge', x, g + 1.99, 0.012, 0.1, 0.07, 0.003, light(f.wall as Rgb) > 0 && this.house(74) >= 0.33 && this.house(74) < 0.67 ? [0.04, 0.04, 0.05] : [0.75, 0.74, 0.7], SKIN.plain, 26);
+    if (beside) this.put('ledge', x, g + 1.35, 0, 0.07, 0.12, 0.02, [0.42, 0.40, 0.36], SKIN.plain, 24);
     if (gate && r(3) < 0.6) { const v = u - side * (half + 0.45); if (v > base + 0.12 && v < base + W - 0.12) this.put('lantern', v, g + 2.1, 0, 1, 1, 1, IRON, SKIN.iron, 60); }
     const m = pane === null ? base + W - 0.3 : pane < at ? base + 0.26 : base + W - 0.26;
     if (r(4) < 0.55 && Math.abs(m - (pane === null ? u : base + pane)) > 0.85 && this.drain() === null) {
