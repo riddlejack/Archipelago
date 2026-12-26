@@ -183,7 +183,7 @@ export function raise(M: Mesh, h: House): boolean {
   // the town halls of Siena stand on a foot of another stone (moots.ts)
   const footed = h.fort?.is === 'body' && h.fort.way === 'siena' && near && !h.hung && h.eave > 9.6;
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
-  const terraces = new Set<number>(), west = near && !(h.marble && edges.length > 9) ? westward(h, roof?.peak) : -1;
+  const terraces = new Set<number>(), west = near && !(h.marble && edges.length > 9) ? (h.gothic ? h.gothic.door ?? -1 : westward(h, roof?.peak)) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
     let valley = -1, least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
     const open = edges.map((e) => e.L > 5 && e.gap > 4 && e.beside < h.ground);
@@ -311,7 +311,7 @@ export function raise(M: Mesh, h: House): boolean {
     if (!near) continue;
     // ---- what stands out from it
     if (h.gothic) dressed(M, h, i, wallTop, rim(peak, wallTop, e.L), i === west);
-    if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
+    if (i === west) for (const u of h.gothic && e.L > 26 ? [0.18, 0.5, 0.82] : [0.5]) churchfront(M, h, i, rim(peak, wallTop, e.L), u);
     if (line) crowned(M, e, ends!, line, peak!, wallTop, off < 200 && ((k.family === 'canal house' && style[5] < 0.85) || (k.family === 'dutch town house' && style[5] < 0.1)));
     // (where a Dutch front has no gable it ends in a white frieze and a deep wooden cornice with the gutter in it)
     if (street && !line && !peak && !h.hung && GABLED.test(k.family) && e.L > 2.4 && off < 260) {
