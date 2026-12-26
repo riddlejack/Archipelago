@@ -74,16 +74,16 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
     const enough = tells.skyline > 0.015 || tells.inside > 1.5;
     const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 && enough && clears[a] > 0.2 && clear > CLEAR && loose < VAGUE ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
     // The last step: the houses get the roofs that the photo shows, and the lines are laid on its own.
-    let pose = placed(views[a]), houses: Lined['houses'] = [], bend = 0, off: Lined['off'] = null;
+    let pose = placed(views[a]), houses: Lined['houses'] = [], bend = 0, off: Lined['off'] = null, lies: Lined['lies'] = null;
     if (sure !== 'no' && read.shows && by.settle !== false) {
       const s = new Settler(draw, photo, read), moved = new Map<number, Moved>(), eight = (v: View, b = 0) => { const c = Float64Array.from([...v, b]); c[6] *= s.k; return c; }, from = views[a], first = s.roofs(eight(from), moved), plain = s.roofs(eight(from), new Map(moved), 1); await rest();
       const o = s.settle(from, { spot: 0.8, roof: 1 }, moved), after = new Map(o.moved.map((m) => [m.part, m])); s.roofs(eight(o.view, o.bend), after, 2); const last = s.roofs(eight(o.view, o.bend), new Map(after), 1);
       // it may not run away, and has to be better than what it began with
       const good = o.lies[2] > o.lies[0] && !(last > plain + 3) && Math.hypot(o.view[0] - from[0], o.view[2] - from[2]) < Math.max(4, 0.4 * loose), keep = good ? after : moved;
       if (good) { pose = placed(o.view); bend = o.bend; } houses = [...keep.values()].filter((m) => Math.abs(m.roof) > 0.3 || Math.hypot(m.x, m.z) > 0.1).map(({ part, x, z, roof }) => ({ part: part % 1e7, x, z, roof }));
-      off = Number.isNaN(first) ? null : [first, good ? last : plain]; draw.bend(new Map()); tick('settle');
+      const end = good ? last : plain; off = Number.isNaN(first) || Number.isNaN(end) ? null : [first, end]; lies = [o.lies[0], good ? o.lies[2] : o.lies[0]]; draw.bend(new Map()); tick('settle');
     }
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
-    return { pose, bend, houses, off, sure, match: line[a], shape: shape[a], told: clears[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
+    return { pose, bend, houses, off, lies, sure, match: line[a], shape: shape[a], told: clears[a], clear, agree, loose, others: top.slice(1, 4).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
 }

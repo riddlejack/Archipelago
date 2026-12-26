@@ -38,6 +38,8 @@ export interface Lined {
   houses: { part: number; x: number; z: number; roof: number }[];
   /** how far the houses' skyline is from the photo's in the middle, in thousandths of its longer side: as the map has them, and at the end. null where no roof stands against the sky */
   off: [before: number, after: number] | null;
+  /** what share of the world's outlines has a line of the photo within 1.5 pixels, the photo taken as 1024 long: before the last step, and at the end. null where that step was left out */
+  lies: [before: number, after: number] | null;
   /** 'yes': the page may say that it fits. 'maybe': show it and let the person decide. 'no': it is only the best of nothing. */
   sure: 'yes' | 'maybe' | 'no';
   /** how well the edges of photo and world lie on each other, 0 to 1 */
@@ -66,7 +68,7 @@ export interface Reading {
   /** 1 where there is sky */
   sky: Uint8Array;
   /** what every pixel shows, on its own grid: how likely it is KINDS in turn (they need not add up to 1: people, cars and the like are none of them); null without that network */
-  shows?: { w: number; h: number; map: Float32Array } | null;
+  shows?: { w: number; h: number; map: Float32Array; /** how much of that to believe, 1 if not said */ trust?: number } | null;
   /** the horizon as the near ground tells it, with the network */
   level?: { share: number; row: number; slope: number } | null;
   /** the lowest row of the open sky in each column of the photo's own pixels, NaN where there is none */
