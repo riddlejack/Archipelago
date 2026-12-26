@@ -197,4 +197,23 @@ is('and flies on it high above the town', strain(130, 0, 140, 250) < 0.6, 'high'
   is('over open country nothing is near', sky.clear(3000, 100, -3000, 240) === 240, sky.clear(3000, 100, -3000, 240));
   is('and off the map nobody knows', sky.clear(9000, 100, 0, 240) === 0, sky.clear(9000, 100, 0, 240));
 }
+// Arriving: a second in which things are still made, five of flight, then one stands. The card says a quarter more than a frame takes, and a little on top, as Jack's MacBook does.
+for (const [name, fixed, each, least] of [['Tower Bridge', 7.4, 0.9, 1], ['Dumbo', 5.5, 1.2, 1]]) {
+  let low = 0, soon = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    let r = seed * 7919, t = 0, owed = 0, busy = 1, lowest = 9, hit = 0;
+    const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Whole(1.37, 0.4, 2), slot = 1000 / 120;
+    while (t < 30) {
+      const open = t < 1.2, fly = t < 6, card = ((fixed * (fly ? 1.15 : 1) + each * 2.358 * g.ratio ** 2 * (fly ? 1.2 : 1)) * (0.88 + rand() * 0.24) + (open && rand() < 0.5 ? rand() * 14 : 0)) / (1 - 0.25 * (1 - busy));
+      g.card(card * 1.25 + 1 + (open ? rand() * 8 : 0));
+      let ms = Math.max(card, open ? 6 + rand() * 14 : 5) + (rand() < 0.01 ? 25 : 0);
+      owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * 0.3); busy += (Math.min(1, card / ms) - busy) * 0.1; t += ms / 1000;
+      if (t < 7) lowest = Math.min(lowest, g.ratio);
+      if (!hit && t > 6 && g.ratio >= 1.15) hit = t - 6;
+      g.frame(ms / 1000, open ? 6 + rand() * 10 : 5);
+    }
+    low += lowest / 20; soon += (hit || 24) / 20;
+  }
+  is(`arriving at ${name} it is not soft first`, low > least && soon < 7, { low, soon });
+}
 console.log(`pacing: ${good} of ${all}`);

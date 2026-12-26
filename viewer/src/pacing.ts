@@ -256,6 +256,12 @@ export class Whole {
   private brisk = 0;
   private brisks = 0;
   private truly = 1;
+  /** how often that was asked. (The first answer counts whole: what the card said while a place opened was believed for ten seconds, and arriving at Tower Bridge on Jack's MacBook the picture went
+   *  from 1.37 pixels a side down to 0.76 and up again by an eighth every two seconds, though eighty and more frames a second came all along. 2026-12-26) */
+  private told = 0;
+  /** the last step up: from how many pixels, and what a frame cost with them */
+  private rose: { ratio: number; cost: number } | null = null;
+  private still = FIXED;
   /** `sharp`: thirty frames a second will do. `smooth`: any number of pixels will. Else not so few that all is a blur, for the little that the last of them cost */
   look: Look | 'auto' = 'auto';
   private readonly lo: number;
@@ -285,18 +291,25 @@ export class Whole {
     // Nor can the card be longer at a frame than there is from one to the next. On a quicker screen that says what it truly took. (Jack's MacBook had eighty a second where sixty
     // would do, 2026-12-25: a fifth more pixels to be had.)
     const said = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
-    if (each) this.truly += (Math.max(0.6, Math.min(1, each / said)) - this.truly) * 0.15;
+    if (each) this.truly += (Math.max(0.6, Math.min(1, each / said)) - this.truly) * Math.max(0.15, 1 / ++this.told);
     const cost = said * this.truly;
     this.cost += (cost - this.cost) * (this.cost ? 0.5 : 1);
+    if (this.rose) {
+      // (what does not go with the pixels, by what the last step up truly cost)
+      const { ratio: r0, cost: c0 } = this.rose, by = (cost - c0) / (this.ratio ** 2 - r0 ** 2);
+      this.still += (Math.max(FIXED, Math.min(0.7, 1 - (by * this.ratio ** 2) / cost)) - this.still) * 0.6;
+      this.rose = null; this.cost = cost;
+    }
     // late though the card had time: it hands its frames over later than it says. (Not where it is the page that takes so long)
     if (late > SOME && page < 11 && this.cost < 17 * beats) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
-    const { ratio, hi } = this, lo = this.look === 'smooth' ? this.lo : Math.max(this.lo, Math.min(this.hi, LEAST)), room = (1000 / 60) * beats * FULL / this.care, most = (budget: number): number => { const k = (budget / this.cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
+    const { ratio, hi } = this, lo = this.look === 'smooth' ? this.lo : Math.max(this.lo, Math.min(this.hi, LEAST)), room = (1000 / 60) * beats * FULL / this.care, most = (budget: number): number => { const of = budget > this.cost ? this.still : FIXED, k = (budget / this.cost - of) / (1 - of); return k > 0 ? ratio * Math.sqrt(k) : 0; };
     let r = most(room);
     // (where sixty a second are out of reach they are not worth every last pixel)
     if (r < SOFT) r = Math.min(SOFT, Math.max(r, most(room * 2)));
     r = Math.max(lo, Math.min(hi, r));
     if (Math.abs(r / ratio - 1) < 0.1 && !(r === hi && ratio !== hi)) return false;
     this.ratio = Math.max(ratio * 0.65, Math.min(r, ratio * 1.4));
+    this.rose = this.ratio > ratio * 1.05 ? { ratio, cost: this.cost } : null;
     this.cost *= FIXED + (1 - FIXED) * (this.ratio / ratio) ** 2;
     this.skip = 1;
     return true;
