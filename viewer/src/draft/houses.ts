@@ -167,7 +167,7 @@ function lots(plot: Plot): Lot[] {
   };
   for (const s of plot.map.building ?? []) {
     const cls = String(s.props.class ?? '');
-    if (cls === 'bridge_structure' || n0(s.props.level) < 0) continue;
+    if (cls === 'bridge_structure' || n0(s.props.level) < 0 || s.props.made /* (somebody built it by hand: made.ts) */) continue;
     const mine = parts.get(String(s.props.id ?? '')), whole = make(s, s, false);
     if (!whole) continue;
     if (mine?.length) {
