@@ -103,7 +103,18 @@ def test_a_church_is_read_off_its_outline(turn):
     P = np.array(gothic.raise_(S, False).P)
     assert np.isfinite(P).all() and 80 < P[:, 1].max() < 90
     bare = gothic.guess({}, g, [], 5.0, dict(front="gable", rose=0))
-    assert 22 <= bare.ridge < 32 and bare.fleche[1] > bare.ridge * 1.3 and bare.choir
+    assert 22 <= bare.ridge < 32 and bare.fleche is None and bare.choir, "a needle that nobody tells of is Notre-Dame's"
+
+
+def test_a_towns_church_by_the_north_sea_is_no_small_notre_dame():
+    g = shapely.union_all([outline(), shapely.box(-14, -8, 2, 8)])
+    parts = [(dict(height=24), shapely.box(-14, -8, 2, 8)), (dict(height=19, roof_height=7, roof_shape="gabled"), shapely.box(2, -5, 60, 5))]
+    S = gothic.guess({}, g, parts, 0.0, dict(front="gable", rose=0, sober=True, wheel=False, kings=-1))
+    tower = S.style["bell"]
+    assert not S.towers and 1.2 < tower.top / S.ridge < 1.32, "its tower as much higher than the nave as the map says"
+    assert S.ridge - S.eave > 1.8 * S.half and S.fleche[1] - S.ridge < 2 * S.half, "steep roofs, and a short turret"
+    P = np.array(gothic.raise_(S, False).P)
+    assert np.isfinite(P).all() and P[:, 1].max() < tower.top + 4
 
 
 def test_a_plain_hall_is_no_great_church():

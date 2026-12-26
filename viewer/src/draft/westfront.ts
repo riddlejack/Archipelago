@@ -4,6 +4,8 @@
 import { ACCENT, BLANK, TRIM, type Mesh, type Pt } from './houses-mesh';
 import { lancet, pinnacle } from './belfries';
 import { cross, top, traceried, wheel } from './cathedral';
+import { ringed } from './twins';
+import { fronts } from './harmonic';
 import type { House } from './houses-raise';
 
 /** Where it stands: a point of its axis on the ground, the way along it (left to right as one looks at it), and how far out from that point each part of it lies. */
@@ -16,13 +18,15 @@ export interface West {
 }
 
 /** Finds the front of the church among its pieces, and gives it to the largest of them to be raised. False if the map tells of no pair of towers. */
-export function westfront(all: House[], mine: House[], great: House[], roses: boolean, turned = false): boolean {
+export function westfront(all: House[], mine: House[], great: House[], roses: boolean, told: ReturnType<typeof fronts>, turned = false): boolean {
   const long = (h: House): number => h.area * (h.roof === 'gabled' ? 3 : 1) * (top(h) + h.rise - h.base) ** 1.5, nave = mine.filter((h) => h.gothic && h.area > 250 && h.edges.length >= 4).sort((p, q) => long(q) - long(p))[0];
   if (!nave) return false;
   const e = nave.edges.reduce((a, b) => (b.L > a.L ? b : a)), s = (e.dx > 0.25 || (Math.abs(e.dx) <= 0.25 && e.dz < 0) ? -1 : 1) * (turned ? -1 : 1), ax = e.dx * s, az = e.dz * s, dx = az, dz = -ax; // (out of the front, and along it)
   const far = (x: number, z: number): number => (x - nave.x) * ax + (z - nave.z) * az, side = (x: number, z: number): number => (x - nave.x) * dx + (z - nave.z) * dz;
   // the two towers that flank it: alike in height, one on each side, and nothing further west
-  const own = great.filter((t) => !t.hung && t.area > 45 && Math.hypot(t.x - nave.x, t.z - nave.z) < 105 && far(t.x, t.z) > 8);
+  // (where only its spire was found, the tower is what bears that: Burgos)
+  const bears = (t: House): House => (t.hung ? all.filter((o) => !o.hung && o.use === 'church' && o.area > 45 && o.area < 500 && Math.hypot(o.x - t.x, o.z - t.z) < 3.5 && top(o) > t.foot - 3).sort((p, q) => top(q) - top(p))[0] ?? t : t);
+  const own = [...new Set(great.map(bears))].filter((t) => !t.hung && t.area > 45 && Math.hypot(t.x - nave.x, t.z - nave.z) < 105 && far(t.x, t.z) > 8);
   let pair: [House, House] | null = null, best = 0;
   for (const a of own) for (const b of own) {
     const u = side(a.x, a.z), v = side(b.x, b.z);
@@ -38,7 +42,7 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
     base = Math.min(A.base, B.base); low = Math.min(...[A, B].map((t) => Math.max(...great.filter((o) => Math.hypot(o.x - t.x, o.z - t.z) < 5).map(top)))); flank = [side(A.x, A.z) - mid, side(B.x, B.z) - mid]; front = A;
   } else { // the towers and what is between them drawn as one block across the end of the nave (Strasbourg)
     const block = mine.filter((h) => h.area > 300 && h.far < 2 && far(h.x, h.z) > 8).map((h) => ({ h, a: span(h, side), b: span(h, far) })).filter(({ a, b }) => a[0] < -11 && a[1] > 11 && Math.abs(a[0] + a[1]) < 9 && a[1] - a[0] > 1.7 * (b[1] - b[0])).sort((p, q) => q.b[1] - p.b[1] || q.h.area - p.h.area);
-    if (!block.length || turned) return !turned && Math.abs(ax) < 0.7 && westfront(all, mine, great, roses, true); // (a church that lies north and south may have its towers at either end)
+    if (!block.length || turned) return !turned && Math.abs(ax) < 0.7 && westfront(all, mine, great, roses, told, true); // (a church that lies north and south may have its towers at either end)
     const over = (k: number): number => Math.max(0, ...great.filter((t) => side(t.x, t.z) * k > 4 && Math.abs(side(t.x, t.z)) < 32 && far(t.x, t.z) > block[0].b[0] - 4).map(top)); // (how high the towers go that stand on it)
     const { h, a, b } = block[0], same = block.filter((o) => Math.abs(o.b[1] - b[1]) < 4);
     mid = (a[0] + a[1]) / 2; outer = (a[1] - a[0]) / 2; half = outer / 3; inner = half * 0.94; at = b[1] - half; base = Math.min(...same.map((o) => o.h.base)); low = over(1) && over(-1) ? Math.min(over(1), over(-1)) : Math.max(...same.map((o) => top(o.h))) + 1; flank = [-outer * 0.66, outer * 0.66]; front = h;
@@ -68,6 +72,30 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
   for (const u of flank) { const r = Math.min(door * 0.72, half * 0.42); west.doors.push({ u, out: out(u - r * 1.6, u + r * 1.6, base + 9) + 0.15, half: r, peak: gable * 0.8 }); }
   for (const h of mine) if (h.gothic && Math.hypot(h.x - front.x, h.z - front.z) < 70) h.gothic.shun = west.doors.map((d) => ({ x: west.x + dx * d.u + ax * d.out, z: west.z + dz * d.u + az * d.out, dx, dz, r: d.half * 1.6 + 0.8 }));
   [nave.facts[16], nave.facts[17], nave.facts[18]] = [0.026, 0.017, 0.01]; // (doors of old oak)
+  const known = told.find((o) => Math.hypot(o.x - west.x - ax * at, o.z - west.z - az * at) < 40), gone0 = new Set<House>();
+  if (pair && known) { // the whole front is one drawing, with its towers
+    const [A, B] = pair, off = Math.abs(side(A.x, A.z) - side(B.x, B.z)) / 2, wide = off + half + 0.4;
+    for (const h of all) if (h !== A && h !== nave && h.use === 'church' && h.area < 900 && Math.abs(side(h.x, h.z) - mid) < wide && Math.abs(far(h.x, h.z) - at) < half * 1.4) gone0.add(h);
+    let needle = known.needle; // (where the map has it, that is where it stands)
+    if (needle) for (const h of all) if (h !== nave && h !== A && h !== B && h.area < 120 && Math.abs(side(h.x, h.z) - mid) < 7 && Math.abs(far(h.x, h.z) - at - half + needle[0]) < 16 && top(h) + h.rise > base + 48) { gone0.add(h); needle = [at + half - far(h.x, h.z), needle[1], needle[2]]; }
+    A.front = { x: west.x + ax * (at + half), z: west.z + az * (at + half), ax, az, off, half, base, tip: Math.max(top(A), top(B)), rows: known.rows, needle }; A.gothic = undefined; A.belfry = undefined;
+    all.splice(0, all.length, ...all.filter((h) => !gone0.has(h)));
+    return true;
+  }
+  // two towers that end in open spires are raised from one drawing, and whatever the map cut them into goes
+  const spired = [-1, 1].map((k) => great.filter((o) => o.belfry?.open === 'stone' && (side(o.x, o.z) - mid) * k > 4 && Math.abs(side(o.x, o.z) - mid) < 32 && Math.abs(far(o.x, o.z) - at) < 30)[0]);
+  if (spired[0] && spired[1]) {
+    const off = Math.abs(side(spired[0].x, spired[0].z) - side(spired[1].x, spired[1].z)) / 2, deep = (far(spired[0].x, spired[0].z) + far(spired[1].x, spired[1].z)) / 2, wide = Math.min(Math.sqrt(Math.max(...spired.flatMap((t) => all.filter((h) => h.use === 'church' && h.area < 900 && Math.hypot(h.x - t.x, h.z - t.z) < 4).map((h) => h.area)))) / 1.68, off - 3), tip = Math.max(...spired.map((t) => top(t) + t.rise)), gone = new Set<House>();
+    spired.forEach((t, i) => {
+      const k = (i ? 1 : -1) * off, x = west.x + dx * k + ax * deep, z = west.z + dz * k + az * deep;
+      for (const h of all) if (h !== t && h !== nave && Math.abs(side(h.x, h.z) - mid - k) < wide * 1.12 && Math.abs(far(h.x, h.z) - deep) < wide * 1.12 && h.area < 5 * wide * wide) gone.add(h);
+      t.twin = { x, z, ax, az, half: wide, base, tip, inner: i ? -1 : 1 }; t.gothic = undefined;
+    });
+    west.doors.forEach((d) => { if (d.u) { d.out = deep + wide * 0.84 + 0.15; d.u = Math.sign(d.u) * (off - wide * 0.34); d.half = Math.min(d.half, wide * 0.235); } });
+    west.gap!.out = Math.max(west.gap!.out, deep + wide * 0.84 - 1.5); if (front !== nave) gone.add(front);
+    for (const h of all) if (h.use === 'church' && !h.twin && h !== nave && top(h) < base + 30 && Math.abs(side(h.x, h.z) - mid) < off + wide && Math.abs(far(h.x, h.z) - deep) < 60 && span(h, far)[1] > deep + wide * 0.4) gone.add(h); // (porches and buttresses drawn in one piece round both)
+    all.splice(0, all.length, ...all.filter((h) => !gone.has(h)));
+  }
   nave.west = west;
   return true;
 }
@@ -75,11 +103,21 @@ export function westfront(all: House[], mine: House[], great: House[], roses: bo
 type P = (u: number, o: number) => Pt;
 const curve = (w: number, s: number): number => Math.sqrt(Math.max(0, 4 * w * w - (w + Math.abs(s)) ** 2)); // a pointed arch over an opening 2w wide
 
+/** The coping of a gable's edge from one point of a front to another, `u` growing: its face, its top, its underside, and leaves that curl up along it. */
+export function coping(M: Mesh, p: P, u0: number, y0: number, u1: number, y1: number, o: number, thick: number, leaves: number, deep = 0.6): void {
+  const [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1], l = Math.hypot(u1 - u0, y1 - y0) || 1, sx = -(y1 - y0) / l, sy = (u1 - u0) / l, g = (u: number, y: number, d: number): [number, number, number] => { const c = p(u, d); return [c[0], y, c[1]]; };
+  const lo = -thick * 0.7, hi = thick * 0.5;
+  M.flat4([g(u0, y0 + lo, o), g(u1, y1 + lo, o), g(u1, y1 + hi, o), g(u0, y0 + hi, o)], -uz, 0, ux, TRIM);
+  M.flat4([g(u0, y0 + hi, o), g(u1, y1 + hi, o), g(u1, y1 + hi, o - deep), g(u0, y0 + hi, o - deep)], ux * sx, sy, uz * sx, TRIM);
+  M.flat4([g(u0, y0 + lo, o - deep), g(u1, y1 + lo, o - deep), g(u1, y1 + lo, o), g(u0, y0 + lo, o)], -ux * sx, -sy, -uz * sx, TRIM);
+  for (let i = 0; i < leaves; i++) { const k = (i + 0.5) / leaves, y = y0 + (y1 - y0) * k + hi - 0.05, c = p(u0 + (u1 - u0) * k + sx * 0.12, o - 0.25); M.turned(c[0], c[1], [[0.1, y], [0.24, y + 0.3], [0.17, y + 0.5], [0, y + 0.56]], 5, TRIM); }
+}
+
 /** A deep portal: orders that step back one behind the other, a carved field over a pair of doors, a steep gable before it. */
-function portal(M: Mesh, p: P, u: number, half: number, ground: number, peak: number, fine: boolean): void {
-  const orders = 4, each = half * 0.15, inner = half, whole = half + orders * each + 0.45, spring = ground + half * 2.5, deep = Math.min(3, half * 1.3), n = fine ? 10 : 6, [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1];
+export function portal(M: Mesh, p: P, u: number, half: number, ground: number, peak: number, fine: boolean, level = 0): void {
+  const orders = 4, each = half * 0.15, inner = half, whole = level || half + orders * each + 0.45, spring = ground + half * 2.5, deep = Math.min(3, half * 1.3), n = fine ? 10 : 6, [a, b] = [p(0, 0), p(1, 0)], ux = b[0] - a[0], uz = b[1] - a[1];
   const strip = (s0: number, s1: number, y0: [number, number], y1: [number, number], o: number, kind: number): void => { const A = p(u + s0, o), B = p(u + s1, o); M.upright(A[0], A[1], B[0], B[1], y0[0], y1[0], y1[1], kind, 0, 0, y0[1]); };
-  const crown = (s: number): number => peak - ((peak - spring - half * 1.1) * Math.abs(s)) / whole; // the gable's two edges
+  const crown = (s: number): number => level ? peak : peak - ((peak - spring - half * 1.1) * Math.abs(s)) / whole; // the gable's two edges
   // its face, cut by the outermost arch
   const W = inner + orders * each;
   for (let i = 0; i < 2 * n; i++) { const s = -whole + (whole * i) / n, t = s + whole / n, foot = (v: number): number => (Math.abs(v) < W ? spring + curve(W, v) : ground); if (Math.abs((s + t) / 2) > W) strip(s, t, [ground - 0.6, ground - 0.6], [crown(s), crown(t)], deep, BLANK); else strip(s, t, [foot(s), foot(t)], [Math.max(crown(s), foot(s)), Math.max(crown(t), foot(t))], deep, BLANK); }
@@ -109,11 +147,13 @@ function portal(M: Mesh, p: P, u: number, half: number, ground: number, peak: nu
   const c = p(u, o + 0.2); M.box(c[0], c[1], ux, uz, 0.16, 0.2, ground - 0.2, head, TRIM);
   // steps before it
   for (let i = 0; i < 3; i++) { const c = p(u, deep / 2 + 0.3 + i * 0.18); M.box(c[0], c[1], ux, uz, whole * 0.94 - i * 0.1, deep / 2 + 0.75 - i * 0.36, ground - 1, ground - 0.42 + i * 0.16, TRIM); }
+  if (level) return; // (set into a front that goes straight up over it: Notre-Dame)
   // the gable: its coping, leaves up its edges, a wheel in it, a cross on it, a pinnacle at each end
-  const steps = Math.max(5, Math.round((peak - spring) / 1));
-  for (const k of [-1, 1]) for (let i = 0; i < steps; i++) { const s = k * whole * (1 - (i + 0.5) / steps), y = crown(s), c = p(u + s, deep - 0.05); M.box(c[0], c[1], ux, uz, (whole / steps) * 0.56, 0.24, y - 0.3, y + ((peak - spring) / steps) * 0.55, TRIM); if (fine) { const q = p(u + s, deep); M.turned(q[0], q[1], [[0, y + 0.3], [0.24, y + 0.75], [0, y + 1.1]], 4, TRIM); } }
+  const leaves = fine ? Math.max(4, Math.round((peak - crown(whole)) / 1.3)) : 0;
+  coping(M, p, u - whole, crown(whole), u, peak, deep + 0.12, 0.5, leaves); coping(M, p, u, peak, u + whole, crown(whole), deep + 0.12, 0.5, leaves);
   const eye = spring + curve(W, 0) + (peak - spring - curve(W, 0)) * 0.36, r = Math.min(half * 0.42, (peak - eye) * 0.36);
   if (r > 0.35) wheel(M, (x, d) => p(x, d + deep), u, eye, r, false);
+  if (fine && half > 1.4) { const f = crown(whole), g = (peak - f) * 0.86; coping(M, p, u - whole * 0.8, f + (peak - f) * 0.06, u, f + g, deep + 0.05, 0.2, 0, 0.1); coping(M, p, u, f + g, u + whole * 0.8, f + (peak - f) * 0.06, deep + 0.05, 0.2, 0, 0.1); }
   const t = p(u, deep - 0.2); cross(M, t[0], t[1], ux, uz, peak, Math.min(1.3, half * 0.34));
   for (const k of [-1, 1]) { const q = p(u + k * whole, deep - 0.35); M.box(q[0], q[1], ux, uz, 0.42, 0.42, ground - 0.5, spring + half * 0.7, BLANK, TRIM); pinnacle(M, q[0], q[1], ux, uz, 0.36, spring + half * 0.7, half * 1.5); }
 }
@@ -142,9 +182,13 @@ export function raiseWest(M: Mesh, w: West): void {
   } else { const r = Math.min(half * 0.66, (y1 - y) * 0.24); traceried(M, q, half, r, Math.max(y + 0.5, w.ground + w.doors[0].peak * 0.9), y1 - 1.6, w.fine); }
   ledge(y1);
   if (w.gap.gable < 2) return;
-  const t = w.gap.gable, m = p(0, 0), rim = (u: number): number => y1 + t * (1 - Math.abs(u) / half), n = Math.max(6, Math.round(t / 1.1));
+  const t = w.gap.gable, m = p(0, 0), n = Math.max(6, Math.round(t / 1.1));
   M.upright(a[0], a[1], m[0], m[1], y1, y1, y1 + t, BLANK); M.upright(m[0], m[1], b[0], b[1], y1, y1 + t, y1, BLANK);
-  for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const u = s * half * (1 - (i + 0.5) / n), c = p(u, 0.05); M.box(c[0], c[1], w.dx, w.dz, (half / n) * 0.56, 0.24, rim(u) - 0.3, rim(u) + 0.35 + (t / n) * 0.3, TRIM); if (w.fine) M.turned(c[0], c[1], [[0, rim(u) + 0.4], [0.28, rim(u) + 0.9], [0, rim(u) + 1.3]], 4, TRIM); }
-  wheel(M, q, half, y1 + t * 0.36, Math.min(half * 0.24, t * 0.2), false);
+  coping(M, p, -half, y1, 0, y1 + t, 0.22, 0.6, w.fine ? n : 0); coping(M, p, 0, y1 + t, half, y1, 0.22, 0.6, w.fine ? n : 0);
+  if (w.fine) { // blind tracery all over it: a smaller gable within the gable, circles, slender shafts at its foot
+    coping(M, p, -half * 0.72, y1 + 0.5, 0, y1 + t * 0.76, 0.1, 0.3, 0, 0.1); coping(M, p, 0, y1 + t * 0.76, half * 0.72, y1 + 0.5, 0.1, 0.3, 0, 0.1);
+    for (const [u, v, R] of [[0, 0.47, 0.14], [-0.3, 0.2, 0.1], [0.3, 0.2, 0.1]] as const) ringed(M, p, half * u, y1 + t * v, half * 1.4 * R, 0.12);
+  }
+  wheel(M, q, half, y1 + t * 0.2, Math.min(half * 0.2, t * 0.15), false);
   cross(M, p(0, -0.1)[0], p(0, -0.1)[1], w.dx, w.dz, y1 + t, 1.4);
 }

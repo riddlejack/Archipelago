@@ -11,7 +11,7 @@ const tone = (r: number, g: number, b: number): number[] => [r, g, b].map((v) =>
 /** wood that has stood in the rain for a hundred years, the same under a roof, barn red and white; shingles, tiles gone brown */
 const GREY = tone(0.17, 0.135, 0.1), DARK = tone(0.085, 0.06, 0.042), RED = tone(0.2, 0.035, 0.026), WHITE = tone(0.62, 0.6, 0.55), BARE = tone(0.24, 0.19, 0.14), SHINGLE = tone(0.1, 0.09, 0.08), TILES = tone(0.16, 0.085, 0.055);
 
-export interface Kind { as: 'covered' | 'arches' | 'timber'; /** from one pier to the next */ span: number; /** how broad the map says it is */ width: number | null; brick: boolean }
+export interface Kind { as: 'covered' | 'arches' | 'timber'; /** from one pier to the next */ span: number; /** how broad the map says it is */ width: number | null; brick: boolean; /** where its piers stand along it, if the map has them */ piers?: number[] }
 interface Told { s: Shape; tags: Record<string, string> }
 
 /** All that the map tells of bridges: their outlines, and the ways over them. */
@@ -67,7 +67,7 @@ export function since(t: Record<string, string>): number | null {
 /** What the tags say it is, or null where they don't. `road`: cars go over it. `old`: in an old town. */
 export function kindOf(t: Record<string, string>, b: { length: number; road: boolean; rail: boolean; wet: boolean; old: boolean; small: boolean }): Kind | null {
   const s = ['bridge:structure', 'structure', 'bridge', 'class'].map((k) => t[k] ?? '').join(' ').toLowerCase(), L = b.length, made = `${t.material ?? ''} ${t['bridge:material'] ?? ''}`.toLowerCase(), wood = /wood|timber/.test(`${t.surface ?? ''} ${made}`);
-  const width = Number.parseFloat(t.width ?? ''), steel = /steel|iron|metal|concrete/.test(`${made} ${t.surface === 'metal' ? 'metal' : ''}`), kind = (as: Kind['as'], span: number): Kind => ({ as, span, width: width > 1 && width < 30 ? width : null, brick: /brick/.test(made) });
+  const width = Number.parseFloat(t.width ?? ''), steel = /steel|iron|metal|concrete/.test(`${made} ${t.surface === 'metal' ? 'metal' : ''}`) || /eisern|\b(iron|steel|fer|ferro|hierro)\b/i.test(t.name ?? ''), kind = (as: Kind['as'], span: number): Kind => ({ as, span, width: width > 1 && width < 30 ? width : null, brick: /brick/.test(made) });
   if (b.rail || L < 4) return null;
   // (the roofed deck from a station over the street before it is of steel and glass)
   if (roofed(t) && !steel && L < 300 && (b.road || wood) && (wood || b.wet)) return kind('covered', b.road ? 30 : 8.5);
@@ -85,7 +85,7 @@ export function kindOf(t: Record<string, string>, b: { length: number; road: boo
 
 /** Of every span what it is. A pavement that lies on a road's bridge has none of its own. */
 export function kindsOf(all: readonly Span[], plot: Plot): (Kind | null)[] {
-  const known = toldOf(plot);
+  const known = toldOf(plot), stands = (plot.map.infrastructure ?? []).filter((s) => s.props.class === 'bridge_support' && s.p[0]?.length).map(({ p: [p] }) => { let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; } return [(2 * x) / p.length, (2 * z) / p.length]; });
   return all.map((b) => {
     if (!known.length || !b.side[0] || b.open[0] || b.open[1]) return null;
     const L = b.line.length, at = [0.25, 0.5, 0.75].map((f) => b.line.at(L * f)), [x, z] = at[1];
@@ -93,7 +93,12 @@ export function kindsOf(all: readonly Span[], plot: Plot): (Kind | null)[] {
     let tags: Record<string, string> = {};
     const mine = known.filter(({ s }) => (s.kind === 3 ? at.every(([p, q]) => within(s.p, p, q)) : at.every(([p, q]) => s.p.some((l) => off(l, p, q) < 1))));
     for (const m of [...mine.filter((q) => q.s.kind === 3), ...mine.filter((q) => q.s.kind !== 3)]) tags = { ...tags, ...Object.fromEntries(Object.entries(m.tags).filter(([, v]) => v !== '')), ...(tags['bridge:structure'] && !m.tags['bridge:structure'] ? { 'bridge:structure': tags['bridge:structure'] } : {}) };
-    return mine.length ? kindOf(tags, { length: L, road: !!b.way, rail: !!b.road.rail, wet: b.wet, old: plot.old, small: !/^(motorway|trunk|primary)/.test(b.road.cls) }) : null;
+    const kind = mine.length ? kindOf(tags, { length: L, road: !!b.way, rail: !!b.road.rail, wet: b.wet, old: plot.old, small: !/^(motorway|trunk|primary)/.test(b.road.cls) }) : null;
+    if (kind) {
+      const s = stands.map(([p, q]) => b.line.near(p, q)).filter((q) => q.d < Math.max(...b.side) + 1 && q.s > 3 && q.s < L - 3).map((q) => q.s).sort((p, q) => p - q);
+      kind.piers = s.filter((v, i) => !i || v - s[i - 1] > 3); // (a pier may be drawn as two posts side by side)
+    }
+    return kind;
   });
 }
 
@@ -103,7 +108,7 @@ type Under = (x: number, z: number) => { low: number; water: number | null };
 /** Builds it, and says how far it reaches to either side; or null, where it can't stand there as that. */
 export function raise(k: Kind, b: Span, plot: Plot, draw: Quad, under: Under): [number, number] | null {
   let [hl, hr] = b.side;
-  if (!b.way && k.width) hl = hr = Math.max(hl, Math.min(k.width / 2, 3));
+  if (!b.way && k.width) hl = hr = Math.max(hl, Math.min(k.width / 2, k.as === 'arches' ? 8 : 3));
   if (k.as === 'covered') hl = hr = Math.max(hl, hr, b.way ? 2.4 : 1.35);
   const done = k.as === 'arches' ? arches(k, b, plot, draw, under, hl, hr) : k.as === 'covered' ? covered(k, b, plot, draw, under, hl) : timber(b, draw, under, hl, hr);
   return done ? [hl, hr] : null;
@@ -190,9 +195,9 @@ function covered(k: Kind, b: Span, plot: Plot, draw: Quad, under: Under, w: numb
   }
   if (!road) { piles(b, draw, under, W, k.span, thick, 4, GREY); return true; }
   // a road's one rests on stone: at its ends, and between them where it is long
-  const built = builtOf(plot.kit.cc), n = Math.floor(L / k.span);
-  for (let i = 0; i <= n + 1; i++) {
-    const s = i ? (i > n ? L - 0.5 : (L * i) / (n + 1)) : 0.5, { low, water } = under(...b.line.at(s)), top = b.deck(s) - thick;
+  const built = builtOf(plot.kit.cc), n = Math.floor(L / k.span), at = k.piers?.length ? k.piers : Array.from({ length: n }, (_, i) => (L * (i + 1)) / (n + 1));
+  for (const s of [0.5, ...at, L - 0.5]) {
+    const { low, water } = under(...b.line.at(s)), top = b.deck(s) - thick;
     if (top - low > 0.4) block(b, draw, s, 0.7, -W - 0.3, W + 0.3, low - 2, top, water ?? DRY, STONE, built.stuff === STONE ? built.face : tone(0.25, 0.235, 0.21), 19);
   }
   return true;
@@ -219,9 +224,11 @@ function arches(k: Kind, b: Span, plot: Plot, draw: Quad, under: Under, hl: numb
   while (i1 > i0 && room[i1] < 0.9) i1--;
   const a0 = Math.max(at(i0), 0.8), a1 = Math.min(at(i1), L - 0.8);
   if (a1 - a0 < 3) return false;
-  const n = Math.max(1, Math.round((a1 - a0) / k.span)), each = (a1 - a0) / n, pier = n > 1 ? Math.min(3.4, 0.9 + each * 0.1) : 0;
+  // (by the map's own piers where it has them all, else as many as such a bridge has as a rule)
+  const real = (k.piers ?? []).filter((s) => s > a0 + 2 && s < a1 - 2), gaps = [a0, ...real, a1].slice(1).map((v, i) => v - [a0, ...real][i]), sure = real.length > 0 && Math.min(...gaps) > (0.45 * (a1 - a0)) / gaps.length && Math.max(...gaps) < Math.min(45, 2.6 * ((a1 - a0) / gaps.length)), n = sure ? gaps.length : Math.max(1, Math.round((a1 - a0) / k.span)), each = (a1 - a0) / n, pier = n > 1 ? Math.min(3.4, 0.9 + each * 0.1) : 0;
+  const cut = sure ? [a0, ...real, a1] : Array.from({ length: n + 1 }, (_, i) => a0 + each * i);
   const bays = Array.from({ length: n }, (_, i) => {
-    const s0 = a0 + each * i + (i ? pier / 2 : 0), s1 = a0 + each * (i + 1) - (i + 1 < n ? pier / 2 : 0), mid = (s0 + s1) / 2, crown = b.deck(mid) - thick, foot = Math.min(...down.slice(Math.round((s0 / L) * m), Math.round((s1 / L) * m) + 1)), rise = Math.min((s1 - s0) / 2, Math.max(0.5, crown - foot - 0.15));
+    const s0 = cut[i] + (i ? pier / 2 : 0), s1 = cut[i + 1] - (i + 1 < n ? pier / 2 : 0), mid = (s0 + s1) / 2, crown = b.deck(mid) - thick, foot = Math.min(...down.slice(Math.round((s0 / L) * m), Math.round((s1 / L) * m) + 1)), rise = Math.min((s1 - s0) / 2, Math.max(0.5, crown - foot - 0.15));
     return { s0, s1, mid, spring: crown - rise, rise };
   });
   if (bays.every((q) => q.rise < 0.9)) return false;
@@ -245,7 +252,7 @@ function arches(k: Kind, b: Span, plot: Plot, draw: Quad, under: Under, hl: numb
   }
   // what stands between two arches, and the two banks' ends of them
   const foot = (s: number, r: number, top: number, nose: number): void => { const u = under(...b.line.at(s)); if (top > u.low) block(b, draw, s, r, -hl, hr, u.low - 2, top, u.water ?? DRY, stuff, col, size, nose); };
-  for (let i = 1; i < n; i++) foot(a0 + each * i, pier / 2, Math.max(bays[i - 1].spring, bays[i].spring) + 0.02, Math.min(hl + hr, pier) * 0.8);
+  for (let i = 1; i < n; i++) foot(cut[i], pier / 2, Math.max(bays[i - 1].spring, bays[i].spring) + 0.02, Math.min(hl + hr, pier) * 0.8);
   for (const [s, y] of [[bays[0].s0 - 0.3, bays[0].spring], [bays[n - 1].s1 + 0.3, bays[n - 1].spring]]) foot(s, 0.3, y + 0.02, 0);
   // the way over it, and its parapets with their coping
   const F = stations(b.line, 5), h = b.way ? 1.0 : 0.95, inner = 0.34;

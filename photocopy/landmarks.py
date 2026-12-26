@@ -242,6 +242,21 @@ def _of_hall(q: dict, g, parts: list) -> dict:
     return (dict(castle=True) if (q.get("height") or 0) > 20 else {}) | (dict(borne=True, roof_shape="flat") if borne and q.get("height") else {})
 
 
+def _with_turrets(parts: list) -> tuple | None:
+    """Of the parts of a town hall's block, the hall itself, if somebody drew it with the turrets at its corners (Leuven): its outline, and each turret as x, z and radius."""
+    small = [g for q, g in parts if g.area < 25 and q.get("roof_shape") in ("pyramidal", "cone")]
+    if len(small) < 2:
+        return None
+    best = max(((g, [t for t in small if t.distance(g) < .4]) for q, g in parts if 120 < g.area < 1500), key=lambda k: (len(k[1]), k[0].area), default=(None, []))
+    if len(best[1]) < 2:
+        return None
+    g = shapely.geometry.polygon.orient(best[0].buffer(1.2, join_style="mitre").buffer(-1.2, join_style="mitre").simplify(.35), 1.0)
+    # (the outline without the bays cut out for the turrets, which stand before its corners)
+    whole = shapely.union_all([g, *[t.buffer(.1) for t in best[1]]]).buffer(-1.7, join_style="mitre").buffer(1.7, join_style="mitre")
+    whole = max(getattr(whole, "geoms", [whole]), key=lambda h: h.area)
+    return whole, [(float(t.centroid.x), float(t.centroid.y), math.sqrt(t.area / math.pi)) for t in best[1]]
+
+
 def town_halls(w, raw) -> int:
     """A town hall that only its name gives away is one all the same: Bruges' was a brick house of seven floors. In the Low Countries one that stands by the old church is
     older than any brick house round it: a few tall floors of pale stone under a steep roof."""
@@ -259,13 +274,21 @@ def town_halls(w, raw) -> int:
             bare = beneath(p, None) if tower and not any(q.get("height") for q, _ in parts) else {}  # nothing else is drawn in height: the outline is the hall
             raw[i] = ({**p, **stone, **bare, "belfried": True, "parts": [({**_of_hall(q, h, p["parts"]), **stone, **{k: v for k, v in q.items() if v is not None}}, h) for q, h in parts]}, g, near, *rest)
             n += 1
-        if not near or cc in NEW or p.get("class") and not p.get("by_name") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
+        if not near or cc in NEW or p.get("cloth") or p.get("class") and not p.get("by_name") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
             continue
         q = {**p, "class": "townhall", "subtype": "civic"}
         if cc in ("BE", "NL") and g.area < 2600 and p.get("facade_material") in (None, "stone", "sandstone", "limestone") and any(g.distance(c) < 90 for c in holy):
-            q |= beneath({k: v for k, v in p.items() if k != "subtype"}, {}) | dict(facade_color=p.get("facade_color") or ("#b1a899" if cc == "BE" else "#c3b698"), facade_material=p.get("facade_material") or "stone")
+            q |= beneath({k: v for k, v in p.items() if k not in ("subtype", "class")}, {}) | dict(facade_color=p.get("facade_color") or ("#b1a899" if cc == "BE" else "#c3b698"), facade_material=p.get("facade_material") or "stone")
             if cc == "BE":  # clothhall.py
                 q |= {"cloth": True, "height": eaves(w, p.get("height"))}
+                q["eaves"] = q["height"]
+                if (own := _with_turrets(p.get("parts") or [])) is not None:  # the old hall is one house of the block that the town has its offices in now
+                    old, turrets = own
+                    raw.append(({**{k: v for k, v in q.items() if k not in ("parts", "has_parts")}, "id": f"{p.get('id')}/hall", "turrets": turrets}, old, near, *rest))
+                    left = max(getattr(r := g.difference(old.buffer(.05, join_style="mitre")), "geoms", [r]), key=lambda h: h.area)
+                    raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts", "by_name", "height")}, "class": None, "name": None, "names": None}, left, near, *rest)
+                    n += 1
+                    continue
         raw[i] = (q, g, near, *rest)
         n += 1
     return n
@@ -466,7 +489,7 @@ def know(w, raw) -> dict[int, dict]:
             k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not domed and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
-        if k == "palace" and c == "townhall" and cc not in NEW and spired(p):
+        if k == "palace" and c == "townhall" and cc not in NEW and (spired(p) or p.get("cloth")):
             k = None  # older than columns: a hall under a belfry is put up part by part
         if k == "palace" and p.get("facade_material") in fa.LATELY and OFFICES.search(p.get("name") or ""):
             k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
