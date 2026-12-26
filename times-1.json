@@ -1,0 +1,257 @@
+[
+ {
+  "name": "reine",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   30.2
+  ],
+  "pictures": [
+   104
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "emilion",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   22.3
+  ],
+  "pictures": [
+   87.4,
+   90.5,
+   97.7
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Riquewihr",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 32.2,
+  "there": 43.1,
+  "stops": [
+   {
+    "at": 2059,
+    "ms": 278,
+    "card": []
+   },
+   {
+    "at": 2870,
+    "ms": 501,
+    "card": []
+   },
+   {
+    "at": 3419,
+    "ms": 416,
+    "card": []
+   },
+   {
+    "at": 3958,
+    "ms": 278,
+    "card": []
+   },
+   {
+    "at": 4935,
+    "ms": 432,
+    "card": [
+     "createShaderModule 2 16"
+    ]
+   },
+   {
+    "at": 6184,
+    "ms": 306,
+    "card": []
+   },
+   {
+    "at": 6490,
+    "ms": 549,
+    "card": [
+     "submit 14 11"
+    ]
+   },
+   {
+    "at": 7038,
+    "ms": 456,
+    "card": []
+   },
+   {
+    "at": 7495,
+    "ms": 639,
+    "card": [
+     "writeTexture 42 259",
+     "submit 49 11"
+    ]
+   },
+   {
+    "at": 8134,
+    "ms": 1306,
+    "card": [
+     "writeTexture 26 740",
+     "submit 66 26"
+    ]
+   },
+   {
+    "at": 9440,
+    "ms": 1640,
+    "card": [
+     "submit 19 58"
+    ]
+   },
+   {
+    "at": 11080,
+    "ms": 573,
+    "card": []
+   },
+   {
+    "at": 11652,
+    "ms": 488,
+    "card": []
+   },
+   {
+    "at": 12767,
+    "ms": 366,
+    "card": []
+   },
+   {
+    "at": 13134,
+    "ms": 899,
+    "card": [
+     "submit 38 36"
+    ]
+   },
+   {
+    "at": 14032,
+    "ms": 560,
+    "card": [
+     "writeTexture 15 115",
+     "createBindGroup 163 91",
+     "createShaderModule 2 37"
+    ]
+   },
+   {
+    "at": 14592,
+    "ms": 943,
+    "card": [
+     "writeTexture 15 353",
+     "submit 49 35"
+    ]
+   },
+   {
+    "at": 17870,
+    "ms": 451,
+    "card": []
+   },
+   {
+    "at": 21186,
+    "ms": 267,
+    "card": []
+   },
+   {
+    "at": 21453,
+    "ms": 1017,
+    "card": []
+   },
+   {
+    "at": 25284,
+    "ms": 1005,
+    "card": [
+     "writeTexture 23 747",
+     "submit 64 17"
+    ]
+   },
+   {
+    "at": 26359,
+    "ms": 264,
+    "card": []
+   },
+   {
+    "at": 26664,
+    "ms": 336,
+    "card": []
+   },
+   {
+    "at": 27668,
+    "ms": 831,
+    "card": [
+     "writeTexture 18 81",
+     "copyExternalImageToTexture 5 23"
+    ]
+   },
+   {
+    "at": 28499,
+    "ms": 3187,
+    "card": [
+     "writeTexture 48 3098"
+    ]
+   }
+  ],
+  "profile": null,
+  "busy": {},
+  "webgpu": true,
+  "settled": 1.0596999999999535,
+  "still": {
+   "ms": 24.41222222222261,
+   "mid": 24,
+   "page": 9.131111111109687,
+   "pageMid": 8.099999999976717,
+   "slow": 32,
+   "triangles": 3827712,
+   "draws": 270,
+   "drawn": "1152x648"
+  },
+  "cost": {},
+  "without": {},
+  "tried": {},
+  "asks": {
+   "passes": 22.65,
+   "setPipeline": 138.65,
+   "setBindGroup": 269.85,
+   "setVertexBuffer": 871.2,
+   "drawIndexed": 283.15,
+   "draw": 14.5
+  },
+  "life": {
+   "people": 0,
+   "cars": 32,
+   "tenth": 0.09,
+   "cores": 3,
+   "sums": 221.19999999995343
+  },
+  "ride": {
+   "ms": 29.964000000000233,
+   "mid": 27.900000000023283,
+   "page": 25.155333333329764,
+   "pageMid": 23.400000000023283,
+   "slow": 46.59999999997672,
+   "triangles": 5177779,
+   "draws": 399,
+   "drawn": "1316x740"
+  },
+  "seen": {
+   "fps": 38.073595662400784,
+   "slow": 65.69999999999709,
+   "worst": 203.79999999998836,
+   "ratio": 0.40750269218932,
+   "drawn": "1173x660"
+  },
+  "faults": [],
+  "steps": [
+   "draft made, ms from the start: {\"called\":1129,\"kit\":1518,\"map\":2489,\"close\":4879,\"heights\":4894,\"places\":4945,\"rise\":4945,\"water\":5951,\"sat\":5958,\"roads\":17077,\"near\":19282,\"ground\":19420,\"houses\":20395,\"trees\":23902,\"views\":24809,\"afield\":24876,\"pictures\":24877,\"yards\":24877,\"all\":24881}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
