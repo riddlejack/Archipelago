@@ -535,6 +535,7 @@ export class Street {
       if (half) {
         this.traffic.step(t);
         if (this.trams && this.traffic.landed) { this.trams.aside(this.traffic.landed); this.traffic.landed = null; }
+        if (this.trams && this.took && Math.hypot(this.took.x - this.eye.x, this.took.z - this.eye.z) < 8) this.trams.aside(this.took);
         if (this.trams) { this.trams.step(t, this.traffic.cars, this.traffic.riders, this.traffic.feet, this.eye); this.track(); }
       }
       yield;
@@ -639,6 +640,16 @@ export class Street {
     if (cut) { this.stale = true; this.again = true; } else this.traffic.hush(now);
   }
   private again = false;
+  /** where somebody's own photo was taken, in a copy that didn't know of it */
+  private took: { x: number; z: number } | null = null;
+  /** Somebody's photo was taken there: the traffic keeps away as it does from a finished place's photos, and while the eye is there no tram drives over it. */
+  photographed(x: number, z: number): void {
+    if (this.took && Math.hypot(this.took.x - x, this.took.z - z) < 2) return;
+    this.quiets = [{ x, z, r: 26 }, ...this.quiets.filter((q) => q !== this.took)];
+    this.took = this.quiets[0];
+    this.quiet = null;
+    this.eye.x = NaN;
+  }
 
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     this.trains?.update(camera, time);

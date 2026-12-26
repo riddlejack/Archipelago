@@ -312,28 +312,34 @@ export function banked(P: Float32Array, C: number, first: number, count: number,
   }
 }
 
-/** And a lane that is paved from wall to wall ends at the brink where on one side there is no wall: from its middle out to where the ground falls off or climbs. */
+/** And a lane that is paved from wall to wall ends at the brink where on one side there is no wall: from its middle out to where the ground falls off or climbs. A strip whose middle lies on the bank already is measured from the side of it that does not. */
 export function brinks(P: Float32Array, C: number, first: number, count: number, ground: Ground): void {
-  const sides: [number[], number[]] = [[], []];
-  let cut = false;
+  const sides: [number[], number[]] = [[], []], high = (o: number, s: number): number => ground.height(P[o] + P[o + 2] * s, P[o + 1] + P[o + 3] * s);
+  let cut = false, from = 0.5, least = Infinity;
+  for (const f of [0.5, 0.3, 0.7, 0.12, 0.88]) {
+    let bad = 0;
+    for (let i = first; i < first + count; i++) { const o = i * C, s = P[o + 4] * f; if (Math.abs(high(o, s + 0.25) - high(o, s - 0.25)) > STEEP * 0.5) bad++; }
+    if (bad < least) { least = bad; from = f; }
+    if (!bad) break;
+  }
   for (let i = first; i < first + count; i++) {
-    const o = i * C, w = P[o + 4], mid = w / 2;
+    const o = i * C, w = P[o + 4], mid = w * from;
     for (const e of [0, 1]) {
-      const way = e ? 1 : -1, at = (s: number): number => ground.height(P[o] + P[o + 2] * (mid + way * s), P[o + 1] + P[o + 3] * (mid + way * s));
+      const way = e ? 1 : -1, room = e ? w - mid : mid, at = (s: number): number => high(o, mid + way * s);
       let last = at(0), s = 0.4;
-      for (; s < mid; s += 0.4) { const g = at(s); if (Math.abs(g - last) > STEEP * 0.4) break; last = g; }
-      if (s >= mid && Math.abs(at(mid) - last) > STEEP * 0.4) s = mid - 0.01;
-      sides[e].push(s < mid ? Math.max(0.4, s - 0.5) : mid);
-      cut ||= s < mid;
+      for (; s < room; s += 0.4) { const g = at(s); if (Math.abs(g - last) > STEEP * 0.4) break; last = g; }
+      if (s >= room && Math.abs(at(room) - last) > STEEP * 0.4) s = room - 0.01;
+      sides[e].push(s < room ? Math.min(room, Math.max(0.4, s - 0.5)) : room);
+      cut ||= s < room;
     }
   }
   if (!cut) return;
   const [left, right] = sides.map((side) => { // (its edge runs true, and does not follow every square of the ground)
-    const least = side.map((_, i) => Math.min(...side.slice(Math.max(0, i - 2), i + 3)));
-    return side.map((v, i) => { const near = least.slice(Math.max(0, i - 2), i + 3); return Math.min(v, near.reduce((a, q) => a + q, 0) / near.length); });
+    const low = side.map((_, i) => Math.min(...side.slice(Math.max(0, i - 2), i + 3)));
+    return side.map((v, i) => { const near = low.slice(Math.max(0, i - 2), i + 3); return Math.min(v, near.reduce((a, q) => a + q, 0) / near.length); });
   });
   for (let i = 0; i < count; i++) {
-    const o = (first + i) * C, mid = P[o + 4] / 2, a = mid - left[i], b = mid - right[i];
+    const o = (first + i) * C, mid = P[o + 4] * from, a = mid - left[i], b = P[o + 4] - mid - right[i];
     if (a > 0.05) { P[o] += P[o + 2] * a; P[o + 1] += P[o + 3] * a; P[o + 4] -= a; }
     if (b > 0.05) { P[o + 4] -= b; P[o + 7] = 0; }
   }
