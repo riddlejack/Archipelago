@@ -118,6 +118,8 @@ export function supposing(all: readonly House[]): (Supposed | null)[] {
 }
 /** How many houses of a known height near by weigh as much as what the map says of all such houses anywhere, and over how many metres one of them counts for half. */
 const HEARSAY = 3, BESIDE = 35, NEARBY = 120;
+/** How far, in logarithms, a house's height strays at the most from what is said of it. */
+const SPREAD = 0.45;
 /** How high each house stands to the top of its roof that nobody measured or counted: as high as such houses do, and higher or lower by as much as those are here whose height is known. 0 where it is known, or nothing is to be said. */
 export function standing(all: readonly (House & { told: number; floors: number })[]): number[] {
   const known = (l: { told: number; floors: number }): number => l.told || (l.floors ? 3.1 * l.floors + 1.2 : 0), said = (l: House): number => (l.odds?.length === SUPPOSED ? l.odds[HIGH] / 10 : 0);
@@ -128,7 +130,8 @@ export function standing(all: readonly (House & { told: number; floors: number }
     if (known(l) || !said(l)) return 0;
     let n = HEARSAY, by = HEARSAY * here;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of at.get(key(l.x + i * NEARBY, l.z + j * NEARBY)) ?? []) { const w = 1 / (1 + ((q.x - l.x) ** 2 + (q.z - l.z) ** 2) / BESIDE ** 2); n += w; by += w * q.by; }
-    return said(l) * Math.exp(by / n);
+    // (what is said is the middle one of such houses, and no street is all of middling ones: in towns that were left out heights spread half as wide again as what was said of them)
+    return said(l) * Math.exp(by / n + SPREAD * (roll(l.seed, 227) + roll(l.seed, 228) - 1));
   });
 }
 /** How badly each of the kit's houses suits what a house is supposed to be: nothing where it is just that, and a church, a tower or a shed not at all. */

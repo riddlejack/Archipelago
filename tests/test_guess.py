@@ -89,8 +89,8 @@ def test_houses_are_drawn_by_lot_and_what_is_known_wins(said):
 
 def test_a_house_nobody_measured_stands_as_high_as_such_houses_do(said):
     alone, among, unknown = said["high"]
-    assert alone == [6] * 9
-    assert among[1::2] == [0] * 4 and all(6.5 < h < 9 for h in among[::2])  # and higher where its neighbors do
+    assert all(3.8 < h < 9.5 for h in alone) and 5 < np.mean(alone) < 7 and np.ptp(alone) > 1  # some higher, some lower
+    assert among[1::2] == [0] * 4 and all(b > 1.05 * a for a, b in zip(alone[::2], among[::2]))  # and higher where its neighbors do
     assert unknown == [0]
 
 
