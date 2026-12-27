@@ -16,6 +16,9 @@ export function warm(): void { if (!(navigator as Navigator & { connection?: { s
 /** The lowest row of the sky in each column of a photo (read already, where a camera was looked for). */
 export const reads = (picture: HTMLImageElement, signal: AbortSignal): Promise<Float32Array | null> => finder().then((f) => f.readPhoto(picture, NET, signal)).then((r) => r.skyline, () => null);
 
+/** Have the photo read while the paper is still being cut: the networks take 2.8 s for it (an M5 Pro, 2026-12-26), and look only once at each photo (lineup/worker.ts), so whoever lines it up finds it read. */
+export function ahead(picture: HTMLImageElement, signal: AbortSignal): void { if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void reads(picture, signal); }
+
 /** Nothing more is looked for: the network makes room for the copy. */
 export const cool = (): void => { void finder().then((f) => f.release()).catch(() => undefined); };
 

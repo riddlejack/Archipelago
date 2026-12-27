@@ -17,6 +17,8 @@ function wake(from: string): Promise<{ eye: Eye; table: Float32Array }> {
   })();
   it.catch(() => open.delete(from)); open.set(from, it); return it;
 }
+/** The net fetched and awake, before there is a picture. */
+export const ready = async (from: string): Promise<void> => { await wake(from); };
 /** Whether it is worth the forty megabytes: not for those who save them. */
 export const willing = (): boolean => !(navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection?.saveData && !/2g|3g/.test((navigator as { connection?: { effectiveType?: string } }).connection?.effectiveType ?? '');
 /** A square picture made small the way the pictures were from which the table learned: every canvas has a way of its own, and its answers tip over where two are about as likely. */

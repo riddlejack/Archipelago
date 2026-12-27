@@ -140,3 +140,33 @@ console.log(JSON.stringify({ faces: sk.faces.length, top: Math.max(...[sk, four]
 def test_a_ridge_between_walls_nearly_in_line_stays_on_the_roof():
     got = json.loads(subprocess.run(["node", "--input-type=module", "-e", RIDGE, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout.splitlines()[-1])
     assert got["faces"] == 10 and 5 < got["top"] < 6.5
+
+
+EYES = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/great-');
+buildSync({ stdin: { contents: "export { eyes, room } from './draft/great/eyes'; export { lanes } from './draft/great/facts';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, external: ['*?url', 'onnxruntime-web'], format: 'esm', outfile: dir + '/m.mjs' });
+const { eyes, room, lanes } = await import(dir + '/m.mjs'), rest = (ms) => new Promise((f) => setTimeout(f, ms));
+// so many at a time, all of them, and one that fails holds up nobody
+let now = 0, most = 0; const lane = lanes(4), did = await Promise.allSettled(Array.from({ length: 11 }, (_, i) => lane(async () => { most = Math.max(most, ++now); await rest(5); now--; if (i === 2) throw new Error('no'); return i; })));
+// workers that say which of them looked
+const made = []; let dead = false;
+globalThis.fetch = async () => { throw new Error('no net here'); };
+globalThis.Worker = class { constructor() { this.n = made.push(this); this.over = false; if (dead) setTimeout(() => this.onerror?.({}), 1); } terminate() { this.over = true; } postMessage(q) { if (!dead) setTimeout(() => { if (!this.over) this.onmessage({ data: q.picture ? { id: q.id, seen: { by: this.n, of: q.picture.k } } : { id: q.id } }); }, 5); } };
+const E = eyes('x/', 4); await rest(40);
+const saw = await Promise.all(Array.from({ length: 8 }, (_, k) => E.see({ k }))); E.close();
+const over = made.every((w) => w.over), many = made.length;
+dead = true; const D = eyes('x/', 4); await rest(20); const alone = await D.see({ k: 0, width: 4, height: 4 }).then(() => 'saw', () => 'said no'); D.close();
+console.log(JSON.stringify({ most, did: did.map((d) => d.value ?? null), by: new Set(saw.map((s) => s.by)).size, of: saw.map((s) => s.of), over, many, alone, rooms: [room({ hardwareConcurrency: 4 }), room({ hardwareConcurrency: 8, deviceMemory: 4 }), room({ hardwareConcurrency: 18 })] }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_photographs_are_looked_at_side_by_side():
+    got = json.loads(subprocess.run(["node", "--input-type=module", "-e", EYES, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()[-1])
+    assert got["most"] == 4 and got["did"] == [0, 1, None, *range(3, 11)]
+    # each picture gets its own answer, from four of them, and none is left behind
+    assert got["of"] == list(range(8)) and got["by"] == got["many"] == 4 and got["over"]
+    # a worker that can't begin is no loss but of time, and a small computer has none
+    assert got["alone"] == "said no" and got["rooms"] == [0, 0, 4]
