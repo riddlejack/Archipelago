@@ -4,7 +4,7 @@ A draft (viewer/src/draft) guesses what the map leaves out. This asks everybody 
 that the draft reads before it guesses. Each fact says where it is from, and a better source wins over a worse one:
 
     a house's height and roof    laser survey  >  the map's own words  >  heights from space  >  the region's habit
-    where trees stand, how tall  laser survey  >  the world's canopy map  >  the satellite's green
+    where trees stand, how tall  laser survey  >  the world's canopy map  >  the satellite's green (and none where a newer picture shows bare paving)
     the color of a roof          picture from the air  >  the region's habit
     the color of a wall          photos of that wall  >  the map's own words  >  the town's photos  >  the region's habit
 
@@ -235,6 +235,12 @@ def gather(lat: float, lon: float, cc: str) -> dict:
         T.append(t[np.maximum(abs(t[:, 0]), abs(t[:, 1])) >= NEAR] if scan else t)
     if T:
         T = np.concatenate(T)
+        if air:  # (a street's old trees are felled and its laser survey is years old: where the picture shows bright bare paving, none stands now)
+            shown = ndimage.gaussian_filter(a.astype(np.float32).mean(-1), 2) / 255, ndimage.gaussian_filter((2. * a[..., 1] - a[..., 0] - a[..., 2]) / np.maximum(a.sum(-1, dtype=np.float32), 1), 2)
+            light, green = (g.sample(v, T[:, 0], T[:, 1]) for v in shown)
+            felled = (np.abs(T[:, :2]).max(1) < NEAR) & (light > .58) & (green < .012)
+            out["felled"] = int(felled.sum())
+            T = T[~felled]
         out["trees"] = [[round(float(v), 1) for v in t] for t in T]
         out["covers"] = WIDE if leaves is not None else NEAR
     mark("all")
