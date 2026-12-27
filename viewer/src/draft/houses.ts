@@ -91,7 +91,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-export interface Lot { /** a tower of the town's old wall (wardtowers.ts) */ ward?: Ward; /** a lighthouse (lighthouse.ts) */ light?: Light; /** a piece of a capitol (capitols.ts) */ capitol?: Capitol; rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** cut stone: a gate, a temple */ hewn?: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean }; /** an old palace with battlements, or its tower (palaces.ts) */ fort?: Fort; /** no windows: a column, or a temple of the ancients */ blind?: boolean }
+export interface Lot { /** a tower of the town's old wall (wardtowers.ts) */ ward?: Ward; /** a lighthouse (lighthouse.ts) */ light?: Light; /** a piece of a capitol (capitols.ts) */ capitol?: Capitol; rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** cut stone: a gate, a temple */ hewn?: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** the height told is that of the walls, not of the roof's top (`ofWalls`) */ walls?: boolean; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean }; /** an old palace with battlements, or its tower (palaces.ts) */ fort?: Fort; /** no windows: a column, or a temple of the ancients */ blind?: boolean }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -175,7 +175,7 @@ function lots(plot: Plot): Lot[] {
     let round = 0;
     for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) round += Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
     return {
-      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)), year: n0(whole.props['@year']), stuff: (whole.props['@stuff'] as Stuff | undefined) ?? '',
+      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, ...(!part && told > 1.5 && !pr['@measured'] && ofWalls(told, plot.kit.cc) ? { walls: true } : {}), floors: Math.min(120, n0(pr.num_floors)), year: n0(whole.props['@year']), stuff: (whole.props['@stuff'] as Stuff | undefined) ?? '',
       from, rise: n0(pr.roof_height), roof: SHAPES[String(pr.roof_shape ?? '')] ?? null, part, who: 0, group: part ? whole.id : s.id,
     };
   };
@@ -268,6 +268,12 @@ function lowered(all: Lot[], plot: Plot): void {
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 2500) l.told = 0;
 }
 
+/** Whether a height told is that of the walls, and not of the roof's top. Nearly all of the map's were read off pictures taken from above by a machine; the map doesn't say which,
+ *  but nobody types 12.714167594909668. Those lie 3 to 4 m under the ridge and within a metre of the eaves. Taken for the walls', against surveys of thirteen fresh towns in Bavaria
+ *  and Austria (820 houses with a pitched roof), 63 houses in 100 had as many floors as in truth, where 34 had: most had been a floor short. Elsewhere it did not hold: in the
+ *  villages of Norway, Scotland and Brittany low houses were read too high and got a second floor, and for those of the United States there is `twofold`. */
+export const ofWalls = (height: number, cc: string): boolean => /^(DE|AT|CH)$/.test(cc) && Math.abs(height * 100 - Math.round(height * 100)) > 1e-3;
+
 /** Heights of American houses were learnt from pictures taken from above, and come out alike: 4.5 to 5.5 m, whether they have one floor or two. Laser surveys of
  *  fourteen suburbs (700 houses, 2011 to 2022) say which have two: those of the Middle West and the northeast, over their cellars, far more often than those of the
  *  south and west; those on small ground; and those told as higher. Naperville: 57 of 58 in truth, and 5 by the map; Plano: 8 of 53. It is right three times in four. */
@@ -277,6 +283,7 @@ function twofold(all: Lot[], plot: Plot): void {
   for (const l of all) {
     if (l.part || l.floors || l.main || l.from || !l.told || l.told > 6.6 || l.told < 3.6 || l.area < 90 || l.area > 450 || !/^(house|)$/.test(l.use) || l.s.props['@name']) continue;
     const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (capes * (l.told < 4.9 && l.area < 190 ? 0.3 : 1)) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
+    l.walls = false; // (what follows is said of the roof's top)
     // (a tract was built from a few plans: neighbours are mostly alike)
     const tract = dice('tract', Math.floor(l.x / 130), Math.floor(l.z / 130)), own = dice(l.group, 'two');
     if ((dice(l.group, 'plan') < 0.6 ? tract : own) < share) l.told = 7.1 + 0.7 * dice(l.group, 'top');
@@ -929,8 +936,9 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     const kh = bodyOf(k), gh = k.facts[31] > 1 ? k.facts[31] : k.storey;
     let eave: number;
     if (l.told) {
-      eave = l.told - (l.part || l.far > 1 ? 0 : Math.min(ground - lo, 0.35 * l.told)); // (heights are given over the lowest ground at a wall)
-      if (roof !== 'flat') eave -= l.rise || (roof === 'dome' || roof === 'onion' || roof === 'pyramidal' ? Math.min(eave * 0.5, Math.sqrt(l.area / Math.PI) * (roof === 'onion' ? 1.8 : 0.9)) : roof === 'mansard' ? Math.min(2.8, eave * 0.25) : plot.old && k.pitch >= 0.9 ? Math.min(0.34 * Math.sqrt(l.area) * k.pitch, eave * 0.47) /* (the tall roofs of old carpenters' towns are half of what is told: Rothenburg stood four floors high and showed none) */ : Math.min(0.22 * Math.sqrt(l.area) * (k.pitch || 0.4), eave * 0.35));
+      eave = l.told - (l.part || l.far > 1 || l.walls ? 0 : Math.min(ground - lo, 0.35 * l.told)); // (heights are given over the lowest ground at a wall, but a machine's over the ground about the house)
+      if (l.walls) eave += roof === 'flat' ? 0.9 : 0; // (a flat roof lies most of a metre over what was read)
+      else if (roof !== 'flat') eave -= l.rise || (roof === 'dome' || roof === 'onion' || roof === 'pyramidal' ? Math.min(eave * 0.5, Math.sqrt(l.area / Math.PI) * (roof === 'onion' ? 1.8 : 0.9)) : roof === 'mansard' ? Math.min(2.8, eave * 0.25) : plot.old && k.pitch >= 0.9 ? Math.min(0.34 * Math.sqrt(l.area) * k.pitch, eave * 0.47) /* (the tall roofs of old carpenters' towns are half of what is told: Rothenburg stood four floors high and showed none) */ : Math.min(0.22 * Math.sqrt(l.area) * (k.pitch || 0.4), eave * 0.35));
       // (a palace is as high as its tower to whoever wrote it down: the dukes of Burgundy's in Dijon stood fourteen floors high over all its courts)
       if (plot.old && !l.fort && k.use === 'civic' && !l.floors && l.from < 1 && l.area > 1200 && eave > 20) eave = 15 + 3 * roll(l.seed, 79);
       eave = Math.max(eave, l.from + 0.3, 2.2);
