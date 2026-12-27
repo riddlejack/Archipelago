@@ -299,7 +299,7 @@ export class Throng {
     yield;
     for (const d of docs) { this.lay(d); yield; }
     this.bidden = this.size;
-    if (crush.some((c) => c.stand > 0)) this.mill(crush, walks);
+    if (crush.some((c) => c.stand > 0)) yield* this.mill(crush, walks);
     this.loose = this.size - this.bidden;
     yield;
     this.hour(hour);
@@ -489,9 +489,10 @@ export class Throng {
 
   /** Where there is always a crowd (photocopy/crush.py): people in ones, twos and small companies all over the open ground, talking, taking each
    *  other's picture, looking up, waiting for somebody; fewer where others are on their way. */
-  private mill(crush: CrushDoc[], walks: Walk[]): void {
+  private *mill(crush: CrushDoc[], walks: Walk[]): Generator<void, void> {
     const MOST_THERE = 0.8 + 1.8 + 0.8 * 0.6; // (what `p` below comes to at most, for an `n` of 1)
     const { site } = this, G = 1.3, ways = new Cells<{ x: number; z: number; r: number }>(4), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    yield;
     for (const w of walks) if (w.crush) for (let s = 0; s <= w.len; s += 0.8) { along(w, s, a); ways.add(a.x, a.z, { x: a.x, z: a.z, r: Math.min(1.5, Math.max(0.5, w.half * 0.6)) }); }
     const noise = (x: number, z: number, m: number): number => { const u = x / m, v = z / m, i = Math.floor(u), j = Math.floor(v), s = (t: number): number => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900 + m); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
     const level = (x: number, z: number): boolean => { const y = site.terrain.height(x, z); return Math.abs(site.terrain.height(x + 1, z) - y) < 0.35 && Math.abs(site.terrain.height(x, z + 1) - y) < 0.35; };
@@ -508,7 +509,8 @@ export class Throng {
       // of the others only those that reach into this one's square have a say in it
       const box = (d: CrushDoc, r: number): number[] => [Math.min(d.at[0], d.at[2] ?? d.at[0]) - r, Math.max(d.at[0], d.at[2] ?? d.at[0]) + r, Math.min(d.at[1], d.at[3] ?? d.at[1]) - r, Math.max(d.at[1], d.at[3] ?? d.at[1]) + r];
       const own = box(c, R + G * 2), near = crush.filter((d) => { const b = box(d, d.r + EDGE * 4); return b[0] <= own[1] && b[1] >= own[0] && b[2] <= own[3] && b[3] >= own[2]; });
-      for (let i = Math.floor((Math.min(...xs) - R) / G); i <= (Math.max(...xs) + R) / G; i++) for (let j = Math.floor((Math.min(...zs) - R) / G); j <= (Math.max(...zs) + R) / G; j++) {
+      for (let i = Math.floor((Math.min(...xs) - R) / G); i <= (Math.max(...xs) + R) / G; i++) for (let j = Math.floor((Math.min(...zs) - R) / G), from = j; j <= (Math.max(...zs) + R) / G; j++) {
+        if (((j - from) & 31) === 0) yield;
         const k = Math.abs(i * 7919 + j * 104729) % 9999991, x = (i + (hash(k, 14) - 0.5) * 0.8) * G, z = (j + (hash(k, 15) - 0.5) * 0.8) * G, own_ = c.stand * thick(c, x, z), much = own_ * knot(x, z);
         // (most of a square is ruled out by its number alone: there never are more than three times as many as `n` says)
         if (own_ < 0.004 || hash(k, 16) > ((much * MOST_THERE) / 2.5) * G * G || crushAt(near, x, z, 'stand')?.by !== c || done.has(`${i},${j}`) || !open(x, z)) continue;

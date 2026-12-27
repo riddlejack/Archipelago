@@ -463,16 +463,18 @@ export class App {
       this.up.done('life');
       await breath();
       this.far = await FarHouses.load(this.src, doc.far_houses);
+      await breath();
       for (let i = 0, S = this.buildings.spans ?? []; i + 7 < S.length; i += 8) this.far.skyline.take(S[i + 2], S[i + 4], S[i + 5], S[i + 7], S[i + 6]);
       for (const { geometry: { boundingBox: b } } of this.bridges.parts) if (b) this.far.skyline.take(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
       add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
+      await breath();
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer, this.plants?.planted);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
       street.awnings = (x, z, r, each) => this.trimmings?.awnings(x, z, r, each);
       if (this.ms) street.hour(this.ms);
       // the quarter of a minute it has been going on for before anybody looks; and what went by on the clock meanwhile
-      for (let i = 0; i < 2; i++) await inSpells(street.steps(this.camera, this.clock));
+      for (let i = 0; i < 2; i++) await inSpells(street.steps(this.camera, this.clock, true));
       this.street = street;
       if (this.outer) await this.terrain.rings[1].streets?.there;
       this.lampAfar();

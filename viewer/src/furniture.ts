@@ -120,11 +120,11 @@ export class Furniture {
     yield;
     this.poles();
     yield;
-    this.fill();
+    yield* this.fill();
     yield;
     kiosks(this, this.cc);
     yield;
-    if (rows) this.twoWheelers(rows, slots, bikes);
+    if (rows) yield* this.twoWheelers(rows, slots, bikes);
     yield;
     openRoad(this);
     yield;
@@ -316,7 +316,7 @@ export class Furniture {
 
   private plated: THREE.DataTexture | null = null;
   /** Scooters and motorcycles, where the country has them. */
-  private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
+  private *twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): Generator<void, void> {
     const stood: [number, number][] = [], put: Put = (kind, x0, z0, yaw, tint, road) => {
       const at = this.freed({ x: x0, z: z0, yaw }, kind === 'bicycle' ? 0.87 : 1.02, 0, road);
       if (!at) return false;
@@ -340,10 +340,15 @@ export class Furniture {
     this.squat = true;
     this.plated = platesOf(this.doc);
     rows.bays(slots, bikes, put);
+    yield;
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
+    yield;
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
+    yield;
     rows.lanes(put, (x, z) => this.clear(x, z, 0.35) && this.open(x, z));
+    yield;
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
+    yield;
     rows.squares(this.cc, put, (x, z) => this.clear(x, z, 0.3) && this.open(x, z));
     this.squat = false;
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
@@ -499,11 +504,12 @@ export class Furniture {
   }
 
   /** Lamps where the map has none: along streets on alternate sides, and through parks. */
-  private fill(): void {
+  private *fill(): Generator<void, void> {
     let id = 0;
     const known = this.count.lamps > 0;
     // corners first, being where light is wanted most: one, or two across from each other where there are signals
     for (const n of this.roads.nodes) {
+      yield;
       const arms = n.arms.filter((a) => a.road.rank > 0 && a.road.c !== 'motorway');
       if (n.arms.length < 3 || arms.length < 2 || arms.every((a) => this.dark(a.road, a.end ? a.road.line.len : 0))) continue;
       let left = n.signal ? 2 : 1;
@@ -520,6 +526,7 @@ export class Furniture {
       }
     }
     for (const r of this.roads.roads) {
+      yield;
       if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
       along(r.line, r.line.len / 2, this.p);
       const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, globe: 28, twin: 28, saucer: 28, crook: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;

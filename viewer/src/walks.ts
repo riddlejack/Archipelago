@@ -3,7 +3,7 @@ import type { WorldDoc } from './load';
 import { strips } from './axis';
 import { BARE, crushAt, sight, type CrushDoc } from './crush';
 import { STEP_ON } from './decks';
-import { ASPHALT, along, beside, hash, lengthOf, nearestOn, pathOf, shores, stony, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
+import { ASPHALT, along, beside, hash, lengthOf, nearestOn, pathOf, shores, stony, weaving, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
   id: number; a: number; b: number; c: string;
@@ -201,7 +201,7 @@ export class Walks {
     if (law) this.jay(lines, names, roads, ground, law.jaywalk, Math.min(100, law.rules!.use_crossing));
 
     yield;
-    const { strands, nodes } = weave(lines, 0.9, up);
+    const { strands, nodes } = yield* weaving(lines, 0.9, up);
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       yield;
@@ -223,13 +223,13 @@ export class Walks {
     }
     this.bridges(doc);
     yield;
-    this.squares(ground, roads);
+    yield* this.squares(ground, roads);
     yield;
     this.views(doc);
     for (const c of doc.folk?.crush ?? []) if (c.scramble) this.scramble(c, c.scramble, ground, roads);
     for (const w of this.walks) this.throng(w, doc.folk?.crush ?? []);
     this.share();
-    for (const w of this.walks) { yield; this.widen(w, ground, roads); this.falls(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
+    for (const w of this.walks) { yield; yield* this.widen(w, ground, roads); this.falls(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
     this.floors(ground, roads);
   }
 
@@ -273,13 +273,14 @@ export class Walks {
   }
 
   /** A way that ends at a square goes on over it: from each such end to the others in sight, and to wherever else one can go from there. */
-  private squares(ground: Ground, roads: Roads): void {
+  private *squares(ground: Ground, roads: Roads): Generator<void, void> {
     const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
     this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
     const tar = (x: number, z: number): boolean => { const o = roads.beside(x, z, 14); return !!o && o.road.rank > 0 && o.d < o.road.w / 2 + 0.2; };
     const open = (x: number, z: number): boolean => stony(ground.classAt(x, z)) && !this.built.solid(x, z) && !tar(x, z) && !this.wet(x, z);
     for (const { c, i } of ends) {
       if (this.walks.length > old + 160) break;
+      yield;
       // it must be wide open here, not a gap between two houses
       let wide = 0;
       for (let k = 0; k < 12; k++) if (open(c.x + Math.sin(k * 0.524) * 7, c.z + Math.cos(k * 0.524) * 7)) wide++;
@@ -348,7 +349,7 @@ export class Walks {
   private steps(x: number, z: number): boolean { let on = false; this.stairs.near(x, z, 3, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < t.r ** 2) on = true; }); return on; }
 
   /** How much of its width there is. A street given over to walkers is used from wall to wall. */
-  private widen(w: Walk, ground: Ground, roads: Roads): void {
+  private *widen(w: Walk, ground: Ground, roads: Roads): Generator<void, void> {
     const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.crush && w.half > 0.5 ? 4.5 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
     w.room = [new Float32Array(n), new Float32Array(n)];
     if (w.deck) {
@@ -394,6 +395,7 @@ export class Walks {
     const { decks } = roads, low = (u: number, v: number): boolean => decks.any && decks.low(u, v, ground.height(u, v)), stood = (x: number, z: number): number => { const g = ground.height(x, z), d = decks.height(x, z); return d !== null && d - g < STEP_ON ? d : g; };
     const climbs = (): boolean => { if (!decks.any || w.c === 'steps') return false; const e = 0.4, y = stood(at.x - at.dx * e, at.z - at.dz * e); return Math.abs(stood(at.x + at.dx * e, at.z + at.dz * e) - y) > 0.45 && decks.height(at.x, at.z) !== null; };
     for (let i = 0; i < n; i++) {
+      yield;
       along(w, Math.min(w.len, i), at);
       if (low(at.x, at.z) || climbs()) { w.walled.add(i); continue; }
       const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || low(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || (!this.open(ground, u, v) && (this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v))); };

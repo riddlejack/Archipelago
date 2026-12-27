@@ -229,7 +229,7 @@ export class Plants {
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
     const forms = new Map([...d.bushes, ...(d.set?.kinds ?? []), ...(d.garden?.kinds ?? [])].flatMap((b) => (b.brush ? [[b.brush.file, b.form] as const] : [])));
     held.forEach((f, i) => p.cells.set(f, shelve(twigs[i], heldBy(forms.get(f))))); // before anything grows, for the sheet is drawn from what was grown
-    p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
+    p.ground = await inSpells(new PlantGround(terrain, doc, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0).found(doc, colour));
     await breath(true);
     p.afield = new Afield(terrain, doc);
     p.wander = new Wander(p.ground, p.afield);

@@ -31,16 +31,18 @@ const trimmed = (low: Uint8Array, i: number, j: number, n: number): boolean => {
 export const OPEN = 251;
 
 /** Metres to the nearest marked cell, by two sweeps of a chamfer, and which cell that is. */
-function distance(hit: Uint8Array, want: number, cell: number): { d: Float32Array; from: Int32Array } {
+function* distance(hit: Uint8Array, want: number, cell: number): Generator<void, { d: Float32Array; from: Int32Array }> {
   const d = new Float32Array(M * M), from = new Int32Array(M * M), a = cell, b = cell * Math.SQRT2;
   for (let i = 0; i < d.length; i++) { d[i] = hit[i] === want ? 0 : 1e6; from[i] = i; }
   const pull = (k: number, q: number, w: number) => { if (d[q] + w < d[k]) { d[k] = d[q] + w; from[k] = from[q]; } };
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    if (!i && !(j & 63)) yield;
     const k = j * M + i;
     if (i) pull(k, k - 1, a);
     if (j) { pull(k, k - M, a); if (i) pull(k, k - M - 1, b); if (i < M - 1) pull(k, k - M + 1, b); }
   }
   for (let j = M - 1; j >= 0; j--) for (let i = M - 1; i >= 0; i--) {
+    if (!i && !(j & 63)) yield;
     const k = j * M + i;
     if (i < M - 1) pull(k, k + 1, a);
     if (j < M - 1) { pull(k, k + M, a); if (i) pull(k, k + M - 1, b); if (i < M - 1) pull(k, k + M + 1, b); }
@@ -54,23 +56,23 @@ export class PlantGround {
   readonly z0: number;
   readonly half: number;
   private readonly ring;
-  private readonly water: Float32Array;
-  private readonly cover: THREE.DataTexture;
-  private readonly facts: THREE.DataTexture;
+  private water!: Float32Array;
+  private cover!: THREE.DataTexture;
+  private facts!: THREE.DataTexture;
   private readonly classes: Uint8Array;
   private readonly cn: number;
   private edge!: Int32Array;
   /** how high the sea throws its waves up a beach, metres above the origin */
-  private readonly surf: number;
-  private readonly sea: { level: number; swell: number } | null;
-  private readonly seen: Uint8Array;
+  private surf!: number;
+  private sea!: { level: number; swell: number } | null;
+  private seen!: Uint8Array;
   /** the middle brightness of each class of open ground, as it was seen from above */
   private readonly usual = new Float32Array(16);
 
   /** in a town gravel is what people have spread on squares and walks, also beside a moat or a canal (photocopy/floor.py) */
   private readonly spread: boolean;
 
-  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number; top(x: number, z: number): number | null } | null) {
+  constructor(readonly terrain: Terrain, doc: WorldDoc, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number; top(x: number, z: number): number | null } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
     this.spread = (doc.floor as Record<string, unknown[]> | undefined)?.[GRAVEL]?.[0] === 'walk-grit';
@@ -79,7 +81,12 @@ export class PlantGround {
     this.z0 = cz - half;
     this.cn = r.ring.classes.n;
     this.classes = r.classTex.image.data as Uint8Array;
-    this.water = this.freshWater(doc);
+  }
+  /** What it knows of each cell. It can be put down at every `yield` (breath.ts), and nobody asks it anything before it is done. */
+  *found(doc: WorldDoc, colour: ImageBitmap): Generator<void, this> {
+    const { low, fed } = this;
+    this.water = yield* this.freshWater(doc);
+    yield;
     const sea = (doc.water as { sea?: { level: number; swell: number } } | null)?.sea;
     this.sea = sea ?? null;
     this.surf = sea ? sea.level + 2.2 + sea.swell * 0.9 : -1e9;
@@ -88,8 +95,10 @@ export class PlantGround {
     g.imageSmoothingQuality = 'high';
     g.drawImage(colour, 0, 0, M, M);
     const px = new Uint8Array(g.getImageData(0, 0, M, M).data.buffer), f = new Uint8Array(M * M * 4);
+    yield;
     const town = this.town(low);
     for (let k = 0; k < M * M; k++) {
+      if (!(k & 65535)) yield;
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
@@ -111,6 +120,7 @@ export class PlantGround {
     this.cover = tex(px);
     this.cover.colorSpace = THREE.SRGBColorSpace;
     this.facts = tex(f);
+    return this;
   }
 
   /** Which squares of eight cells have paving or a wall in them or in a square close by: gravel there was brought by the cart, is raked, and is walked on all day. */
@@ -125,11 +135,12 @@ export class PlantGround {
   }
 
   /** Metres from fresh water, less than nothing in it; ground that stands high over it counts as further. The one place that says where water is. */
-  private freshWater(doc: WorldDoc): Float32Array {
+  private *freshWater(doc: WorldDoc): Generator<void, Float32Array> {
     const wet = new Uint8Array(M * M), sea = doc.ocean ? doc.ocean.level + 0.3 : -1e9;
     const high = (k: number) => this.ring.height(this.x0 + ((k % M) + 0.5) * this.cell, this.z0 + (Math.floor(k / M) + 0.5) * this.cell);
     if (this.map) for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) if (this.map.wet(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) && !(doc.ocean && high(j * M + i) < sea)) wet[j * M + i] = 1;
-    const { d, from } = distance(wet, 1, this.cell), out = distance(wet, 0, this.cell).d;
+    yield;
+    const { d, from } = yield* distance(wet, 1, this.cell), out = (yield* distance(wet, 0, this.cell)).d;
     this.edge = from;
     // the nearest wet cell is the water's edge, so its bed is all but the water's height
     for (let k = 0; k < d.length; k++) if (d[k] < 40) d[k] += d[k] > 0 ? Math.max(0, high(k) - high(from[k]) - 0.6) * 4 : -out[k];

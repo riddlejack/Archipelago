@@ -3,6 +3,7 @@
 import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Signal, type Turn, nearestOn, shores } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
 import { alike, type Pick } from './parking';
+import { atOnce } from './breath';
 
 export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
@@ -549,24 +550,31 @@ export class Traffic {
     return Math.max(0, c.v + a * DT);
   }
 
-  step(time: number): void {
+  step(time: number): void { atOnce(this.stepping(time)); }
+  /** The same with rests, for a street that nobody sees yet: a step begun has to be ended before the next. */
+  *stepping(time: number): Generator<void, void> {
     const here = time - this.since;
     if (this.opening && !this.cleared && here > -CLEAR) { this.cleared = true; this.hush(this.quiet); this.refill?.(); this.refill = null; }
     if (this.opening && !this.swept && here > -DT * 1.5) { this.swept = true; this.sweep(this.opening); const o = this.opening; this.landed = { x: o.x - o.dx * (o.r + 2), z: o.z - o.dz * (o.r + 2) }; }
     if (this.opening && here > ARRIVE) { this.opening = null; this.hush(this.quiet); }
     if (this.wary && here > WARY) { this.wary = null; this.hush(this.quiet); }
+    yield;
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const c of this.riders) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const l of this.roads.lanes) {
+      if ((l.id & 15) === 15) yield;
       const q = this.on[l.id];
       for (let i = 0; i < q.length; i++) this.drive(q[i], time);
     }
     for (const c of this.cars) if (c.turn) this.drive(c, time);
     for (const c of this.riders) if (c.s > -1e5) this.drive(c, time);
+    yield;
     for (const c of this.cars) this.pass(c, time);
     for (const c of this.riders) this.pass(c, time);
     for (const c of this.cars) if (c.s > -1e5 && !c.turn && (Math.floor(time / DT + 0.5) + c.id) % 5 === 0) this.shift(c);
+    yield;
     this.enter(time);
+    yield;
     for (const c of this.cars) if (c.s > -1e5) this.place(c);
     for (const c of this.riders) if (c.s > -1e5) {
       this.place(c);

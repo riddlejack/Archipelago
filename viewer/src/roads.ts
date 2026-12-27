@@ -3,6 +3,7 @@
 import { Decks } from './decks';
 import { drivesLeft } from './left';
 import type { StripUse, WorldDoc } from './load';
+import { atOnce } from './breath';
 
 /** The ground, as much of it as streets need. */
 export interface Ground { height(x: number, z: number): number; /** surely no step near by */ even(x: number, z: number): boolean; classAt(x: number, z: number): number }
@@ -172,17 +173,22 @@ export class Cells<T> {
 export interface Strand { p: number[]; /** its height at each point */ y: number[]; a: number; b: number; from: number }
 /** Cut lines wherever they touch or cross, and number the places their ends share. Lines over a bridge (`up`) do not cross those
  *  under it; where the height of every point is given (`tall`), that says which passes over which. */
-export function weave(lines: number[][], tol: number, up: boolean[] = [], tall?: number[][]): { strands: Strand[]; nodes: { x: number; z: number; y: number }[] } {
+type Woven = { strands: Strand[]; nodes: { x: number; z: number; y: number }[] };
+export const weave = (...a: Parameters<typeof weaving>): Woven => atOnce(weaving(...a));
+/** The same, and it can be put down at every `yield` (breath.ts). */
+export function* weaving(lines: number[][], tol: number, up: boolean[] = [], tall?: number[][]): Generator<void, Woven> {
   const high = (l: number, i: number, t: number): number => (tall ? tall[l][i] + ((tall[l][i + 1] ?? tall[l][i]) - tall[l][i]) * t : 0);
   const segs = new Cells<[number, number]>(16), cuts: number[][] = lines.map(() => []);
   const run = lines.map((p) => { const r = [0]; for (let i = 2; i < p.length; i += 2) r.push(r[r.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); return r; });
-  lines.forEach((p, l) => {
+  for (const [l, p] of lines.entries()) {
+    yield;
     for (let i = 0; i < p.length / 2 - 1; i++) {
       const n = Math.max(1, Math.ceil((run[l][i + 1] - run[l][i]) / 12));
       for (let k = 0; k <= n; k++) segs.add(p[i * 2] + ((p[i * 2 + 2] - p[i * 2]) * k) / n, p[i * 2 + 1] + ((p[i * 2 + 3] - p[i * 2 + 1]) * k) / n, [l, i]);
     }
-  });
-  lines.forEach((p, l) => {
+  }
+  for (const [l, p] of lines.entries()) {
+    yield;
     for (const e of [0, p.length - 2]) segs.near(p[e], p[e + 1], 8, ([m, i]) => {
       if (m === l) return;
       const q = lines[m], ax = q[i * 2], az = q[i * 2 + 1], bx = q[i * 2 + 2] - ax, bz = q[i * 2 + 3] - az, L2 = bx * bx + bz * bz || 1;
@@ -201,7 +207,7 @@ export function weave(lines: number[][], tol: number, up: boolean[] = [], tall?:
         cuts[m].push(run[m][j] + u * Math.hypot(dx, dz));
       });
     }
-  });
+  }
   const nodes: { x: number; z: number; y: number }[] = [], where = new Cells<number>(8), strands: Strand[] = [];
   const nodeAt = (x: number, z: number, y: number): number => {
     let best = -1, bd = tol;
@@ -209,7 +215,8 @@ export function weave(lines: number[][], tol: number, up: boolean[] = [], tall?:
     if (best < 0) { best = nodes.length; nodes.push({ x, z, y }); where.add(x, z, best); }
     return best;
   };
-  lines.forEach((p, l) => {
+  for (const [l, p] of lines.entries()) {
+    yield;
     const L = run[l][run[l].length - 1], at = [0];
     for (const c of cuts[l].sort((a, b) => a - b)) if (c > at[at.length - 1] + tol && c < L - tol) at.push(c);
     at.push(L);
@@ -229,7 +236,7 @@ export function weave(lines: number[][], tol: number, up: boolean[] = [], tall?:
       q[0] = nodes[a].x; q[1] = nodes[a].z; q[e] = nodes[b].x; q[e + 1] = nodes[b].z;
       strands.push({ p: q, y, a, b, from: l });
     }
-  });
+  }
   return { strands, nodes };
 }
 

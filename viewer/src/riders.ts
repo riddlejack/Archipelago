@@ -52,12 +52,13 @@ export class Riders {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.things = new Things(undefined, platesOf(doc));
     this.year = doc.traffic?.year;
-    // before the first of them comes round the corner
-    for (const k in doc.traffic?.bodies ?? {}) if (doc.traffic!.bodies[k] > 0.004) this.ready(k);
   }
+  /** Have what they ride at hand before the first of them comes round the corner. */
+  *fit(): Generator<void, void> { const b = this.doc.traffic?.bodies ?? {}; for (const k in b) if (b[k] > 0.004) for (const m of this.kinds(k)) { this.things.need(m); yield; } }
 
   /** Have it at hand before it is asked for. */
-  ready(kind: string): void { const t = Riders.thing(kind); if (t) for (const m of t === 'scooter' ? modelsOf(this.cc, this.year) : [t]) this.things.need(m); }
+  ready(kind: string): void { for (const m of this.kinds(kind)) this.things.need(m); }
+  private kinds(kind: string) { const t = Riders.thing(kind); return !t ? [] : t === 'scooter' ? modelsOf(this.cc, this.year) : [t]; }
 
   private static thing(kind: string): 'bicycle' | 'scooter' | 'motorcycle' | null { return PEDAL.has(kind) && kind !== 'cycle_rickshaw' ? 'bicycle' : kind === 'scooter' || kind === 'motorcycle' ? kind : null; }
 

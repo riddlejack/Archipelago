@@ -259,9 +259,10 @@ function rove(area: Area, seed: number, n: number, reach: [number, number], ok: 
   return l.length > 1 && clearWay(l[l.length - 1], first, ok) ? l : l.length > 2 ? [first, l[1]] : null;
 }
 /** Strolling about a square or a park, stopping to look and to talk. */
-function strollers(c: Ctx, spot: SpotDoc, key: number, n = Math.ceil(spot.n)): Party[] {
+function* strollers(c: Ctx, spot: SpotDoc, key: number, n = Math.ceil(spot.n)): Generator<void, Party[]> {
   const { site } = c, area = new Area(spot.area!), cast = new Cast(c.folk.kin, spot), out: Party[] = [], ok = (x: number, z: number): boolean => site.free(x, z, 0.8, 0.4);
   for (let i = 0; n > 0 && i < 300; i++) {
+    yield;
     const seed = key * 983 + i * 19 + 7, way = rove(area, seed, 3 + Math.floor(hash(seed, 832) * 3), [6, 26], ok);
     if (!way) break;
     const l = cast.company(seed, Math.min(4, n), { free: false }, 0.45), m = l.length, R = new Route(way, way.map((_, k) => 2 + hash(seed + k, 833) ** 2 * 22), 0.85 + hash(seed, 834) * 0.35), off = hash(seed, 835) * R.total + 100;
@@ -522,11 +523,11 @@ function skaters(c: Ctx, spot: SpotDoc, key: number): Party[] {
 }
 
 /** The parties of a spot whose doing is going somewhere. */
-export function travel(c: Ctx, spot: SpotDoc, key: number): Party[] {
+export function* travel(c: Ctx, spot: SpotDoc, key: number): Generator<void, Party[]> {
   switch (spot.do) {
     case 'hike': case 'jog': case 'cycle': case 'ride': case 'promenade': case 'climb': return spot.line && spot.line.length > 3 ? lineOf(c, spot, key) : [];
     case 'row': { if (!spot.line || spot.line.length < 4) return []; const share = /^(temple|view)$/.test(spot.hours) ? 1 : /^(US|CA|AU|NZ|NO|SE|FI|IS)$/.test(c.cc) ? 0.4 : 0.85, n = Math.max(spot.n * share, 2); return [...boats(c, { ...spot, n }, key), ...(share < 1 && spot.n - n > 0.5 ? lineOf(c, { ...spot, n: spot.n - n }, key + 3) : [])]; }
-    case 'stroll': return spot.area ? strollers(c, spot, key) : spot.line ? lineOf(c, { ...spot, do: 'promenade' }, key) : [];
+    case 'stroll': return spot.area ? yield* strollers(c, spot, key) : spot.line ? lineOf(c, { ...spot, do: 'promenade' }, key) : [];
     case 'swim': return spot.area ? swimmers(c, spot, key) : [];
     case 'wade': return spot.area ? waders(c, spot, key) : [];
     case 'paddle': return spot.area ? paddlers(c, spot, key) : [];
@@ -534,7 +535,7 @@ export function travel(c: Ctx, spot: SpotDoc, key: number): Party[] {
     case 'ski': return spot.area ? skiers(c, spot, key) : [];
     case 'skate': return spot.area ? skaters(c, spot, key) : [];
     // half of those at a market walk about it
-    case 'market': return spot.area && spot.n > 6 ? strollers(c, spot, key + 1, Math.floor(spot.n * 0.35)) : [];
+    case 'market': return spot.area && spot.n > 6 ? yield* strollers(c, spot, key + 1, Math.floor(spot.n * 0.35)) : [];
     default: return [];
   }
 }

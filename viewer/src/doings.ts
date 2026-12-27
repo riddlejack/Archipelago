@@ -14,6 +14,7 @@ import type { Life } from './walkers';
 import type { People, PersonAt } from './people';
 import { hash } from './roads';
 import { byHour } from './traffic';
+import { atOnce } from './breath';
 
 /** how far parties are drawn */
 const REACH = 250;
@@ -72,13 +73,17 @@ export class Doings {
 
   /** Make them all up, spot by spot; it can be put down at every `yield` (breath.ts). */
   *gather(): Generator<void, void> {
-    for (const w of this.crews) if (w.spot.n > 0) { this.make(w, w.spot.n); yield; }
+    for (const w of this.crews) if (w.spot.n > 0) { yield* this.make(w, w.spot.n); yield; }
     this.hour(this.now);
   }
 
   /** Make up `n` more for a spot. */
-  private make(w: Crew, n: number): void {
-    const spot = { ...w.spot, n }, key = w.key + (w.made ? 3571 : 0), c = spot.road ? { ...this.ctx, site: this.site.inRoad() } : this.ctx, parties = [...settle(c, spot, key), ...games(c, spot, key), ...travel(c, spot, key)];
+  private *make(w: Crew, n: number): Generator<void, void> {
+    const spot = { ...w.spot, n }, key = w.key + (w.made ? 3571 : 0), c = spot.road ? { ...this.ctx, site: this.site.inRoad() } : this.ctx, parties = settle(c, spot, key);
+    yield;
+    parties.push(...games(c, spot, key));
+    yield;
+    parties.push(...yield* travel(c, spot, key));
     let at = w.made;
     parties.forEach((party, k) => {
       const m = party.people.length;
@@ -102,7 +107,7 @@ export class Doings {
   }
   /** Whether all are there who should be. */
   get settled(): boolean { return !this.short.length; }
-  private more(): void { const c = this.short.shift(); if (c) this.make(c, c.want - c.made); }
+  private more(): void { const c = this.short.shift(); if (c) atOnce(this.make(c, c.want - c.made)); }
 
   /** What people do (Street.life): all go about who would, or some of them, or nobody. */
   life: Life = 'still';
