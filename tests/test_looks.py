@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import almanac, looks
+from photocopy import almanac, looks, passersby
+from photocopy.geo import Frame
 
 ROOT = pathlib.Path(__file__).parent.parent
 # a camera that looks level and north: its x is east, its y is down, its z is north
@@ -24,6 +25,12 @@ def test_a_photo_is_aimed_at_the_wall_it_looks_at():
     assert {round(float(q[1])) for q in got[0][2:]} == {-20}
     # and not through another house
     assert {i for i, *_ in looks.aimed([HOUSE, ("b", shapely.box(-8, -12, 8, -8), 8.0)], [here])} == {1}
+
+
+def test_a_photo_that_was_matched_with_no_other_is_left_out(monkeypatch):
+    solved = lambda i, off: dict(id=i, geometry=dict(coordinates=[2., 48.]), computed_geometry=dict(coordinates=[2. + off, 48.]), computed_rotation=[1, 1, 1], camera_type="perspective", camera_parameters=[.8, 0, 0])
+    monkeypatch.setattr(passersby.net, "get_json", lambda *a, **k: dict(data=[solved("a", 0), solved("b", 1e-5)]))
+    assert [d["id"] for d in passersby.listed(Frame(48., 2.), 100)] == ["b"]
 
 
 def test_a_house_is_cut_out_level_and_the_right_way_round():

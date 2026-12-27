@@ -19,7 +19,7 @@ from .geo import Frame
 from .raster import Grid
 
 CREDIT = "street photos on Mapillary (CC BY-SA 4.0)"
-FIELDS = "id,computed_geometry,computed_rotation,computed_compass_angle,camera_type,camera_parameters,captured_at,sequence,quality_score,width,height,thumb_1024_url,thumb_2048_url"
+FIELDS = "id,geometry,computed_geometry,computed_rotation,computed_compass_angle,camera_type,camera_parameters,captured_at,sequence,quality_score,width,height,thumb_1024_url,thumb_2048_url"
 AZ, EL = 360, 160  # a photo as its maker's surroundings: one degree a column, half a degree a row, the horizon at row 20
 LOW = -10.0
 STEP = .5
@@ -42,6 +42,8 @@ def listed(frame: Frame, half: float) -> list[dict]:
     for d in got.values():
         if d.get("computed_geometry") and d.get("computed_rotation") and (d.get("camera_type") in ("spherical", "equirectangular") or d.get("camera_parameters")):
             lon, lat = d["computed_geometry"]["coordinates"]
+            if (d.get("geometry") or {}).get("coordinates") == [lon, lat]:
+                continue  # (where the phone put it to the last digit: it was matched with no other photo, and which way it looks is a guess. 2 of 11 such showed the house they should, of others 146 of 239)
             x, z = frame.xz(lat, lon)
             out.append({**d, "x": float(x), "z": float(z), "round": d["camera_type"] in ("spherical", "equirectangular")})
     return out
