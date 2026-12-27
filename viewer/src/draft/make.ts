@@ -713,7 +713,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     way.hedges = { ...way.hedges, kinds: [...way.hedges.kinds, ...grapes.kinds] };
     files[way.hedges.file] ??= new Float32Array(0);
   }
-  const { flora: _, ...own } = kit.doc;
+  const { flora: _, ...own } = { ...kit.doc, facing: plot.kit.doc.facing }; // (houses lent by another kit bring what they are laid in)
   if (own.floor) own.floor = floorOf(kit, how) as unknown as typeof own.floor;
   // among shops and where nobody keeps to a lane traffic crawls, and a street holds more of it (traffic_tables.py tells this only of the largest cities)
   const drive = own.traffic;

@@ -58,19 +58,20 @@ import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/looks-');
 buildSync({ stdin: { contents: "export * from './draft/looks';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
 const { resembling, clad } = await import(dir + '/b.mjs');
-const house = (family, wall, roof, share, hue = [0.7, 0.66, 0.55]) => ({ family, use: 'house', where: 'centre', share, roof, facts: Array.from({ length: 72 }, (_, i) => (i < 3 ? hue[i] : i === 3 ? wall : 0)) });
+const house = (family, wall, roof, share, hue = [0.7, 0.66, 0.55]) => ({ family, use: 'house', where: 'centre', share, roof, facts: Array.from({ length: 72 }, (_, i) => (i < 3 ? hue[i] : i > 43 && i < 47 ? hue[i - 44] : i === 3 ? wall : i === 56 ? 2.5 : i === 57 ? wall / 10 : i === 62 ? 1.5 : 0)) });
+const laid = (...ids) => ({ facing: { steep: 2, list: ids.map((id) => ({ id, sizes: [{}] })) } });
 const plain = [house('render', 18, 'gabled', 0.9), house('brick', 16, 'gabled', 0.1, [0.3, 0.1, 0.06])];
 // (what the photos say: render, brick, wood, stone, metal, glass; thirteen colors; flat, pitched; old, block, house)
 const says = (wall, roof, sort = 0) => [...[0, 1, 2, 3, 4, 5].map((i) => (i === wall ? 200 : -200)), ...Array(13).fill(0), roof ? -100 : 55, roof ? 100 : -55, ...[0, 1, 2].map((i) => (i === sort ? 150 : -150))];
 const brick = Array(12).fill(says(1, 1)), L = resembling(plain, brick), few = resembling(plain, brick.slice(0, 2));
-const kits = { near: { id: 'near', houses: [house('render', 18, 'gabled', 1)] }, far: { id: 'far', houses: [1, 2].map((i) => house('stepped gable', 16, 'gabled', i / 3, [0.3, 0.1 * i, 0.06])) } };
-const own = { id: 'own', houses: [house('town house', 18, 'gabled', 0.8), house('half-timbered', 18, 'gabled', 0.2)] }, rows = [{ id: 'near' }, { id: 'far' }], get = async (r) => kits[r.id];
-kits.city = { id: 'city', houses: [1, 2, 3].map((i) => house('panel slab', 18, 'flat', i / 6)) };
+const kits = { near: { id: 'near', doc: laid('tiles', 'plaster'), houses: [house('render', 18, 'gabled', 1)] }, far: { id: 'far', doc: laid('slate', 'brick'), houses: [1, 2].map((i) => house('stepped gable', 16, 'gabled', i / 3, [0.3, 0.1 * i, 0.06])) } };
+const own = { id: 'own', doc: laid('tiles', 'plaster', 'shingles'), houses: [house('town house', 18, 'gabled', 0.8), house('half-timbered', 18, 'gabled', 0.2)] }, rows = [{ id: 'near' }, { id: 'far' }], get = async (r) => kits[r.id];
+kits.city = { id: 'city', doc: laid('tiles', 'concrete'), houses: [1, 2, 3].map((i) => house('panel slab', 18, 'flat', i / 6)) };
 const slabs = Array(12).fill(says(0, 0, 1)), built = await clad(own, slabs, [...rows, { id: 'city' }], get), S = resembling(built.kit.houses, slabs);
 const turned = (area) => Array.from({ length: 100 }, (_, i) => S.instead(0, area, [1, 1, 1, (i + 0.5) / 100, 0.5])).filter(Boolean).length;
-const from = await clad(own, brick, rows, get), kept = await clad({ id: 'own', houses: plain }, Array(12).fill(says(0, 1)), rows, get);
+const from = await clad(own, brick, rows, get), kept = await clad({ id: 'own', doc: own.doc, houses: plain }, Array(12).fill(says(0, 1)), rows, get);
 console.log(JSON.stringify({ mix: L.mix, own: [L.against(says(1, 1), 0), L.against(says(1, 1), 1)], turned: Array.from({ length: 100 }, (_, i) => L.instead(0, 100, [(i + 0.5) / 100, 0.5, 0.5, 0.5, 0.5])).filter((f) => f && f(1) < f(0)).length, stays: L.instead(1, 100, [0, 0.5, 0.5, 0.5, 0.5]), few: few.instead(0, 100, [0, 0, 0, 0, 0]), flat: [L.flat(says(1, 1)), L.flat(says(1, 0))], none: resembling(plain, []),
-  from: from.from, added: from.kit.houses.slice(2).map((k) => [k.family, k.facts[3], k.facts[1], k.share]), kept: kept.from,
+  from: from.from, added: from.kit.houses.slice(2).map((k) => [k.family, k.facts[3], k.facts[1], k.share]), pictures: [from, built].map(({ kit }) => [kit.doc.facing.list.map((q) => q.id), [44, 56, 57, 62].map((q) => kit.houses[2].facts[q])]), kept: kept.from,
   slabs: built.from, lent: built.kit.houses.slice(2).map((k) => k.family), blocks: S.mix[9], turns: turned(300) }));
 """
 
@@ -85,5 +86,7 @@ def test_a_street_of_brick_is_drawn_of_brick():
     assert out["few"] is None and out["none"] is None  # two houses are no street
     assert out["flat"] == [False, False]  # nothing in the region is flat, and one photo that shows no roof doesn't settle it
     assert out["from"] == ["far"] and out["added"] == [["town house", 16, pytest.approx(.2), pytest.approx(.2)]]  # its own houses, of brick as the next region has it: no stepped gables, and no timber frame of brick
+    # a picture goes by its number in its own kit's list: what is lent brings its wall along, and what this kit has as well keeps the number it has here
+    assert out["pictures"] == [[["tiles", "plaster", "shingles", "brick"], [.3, 4.5, 1.6, 1.5]], [["tiles", "plaster", "shingles", "concrete"], [.7, 4.5, 1.8, 1.5]]]
     assert out["slabs"] == ["city"] and out["lent"] == ["panel slab"] * 3 and out["blocks"][1] > .5 > out["blocks"][0] and out["turns"] > 40  # blocks of our time stand everywhere, and are lent whole
     assert out["kept"] == []  # nothing the photos show is missing here

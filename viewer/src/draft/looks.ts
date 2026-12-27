@@ -80,6 +80,30 @@ function likely(K: KitHouse[], seen: (readonly number[])[]): number {
 const OF_IT = /stone|brick|timber|half-|adobe|mud|log|stilt|hut|board|shingle|concrete|iron|glass/;
 /** How many of `seen` suit each answer of a question best. */
 const told = (seen: (readonly number[])[], from: number, to: number): number[] => { const n = new Array<number>(to - from).fill(0); for (const s of seen) { const v = s.slice(from, to); n[v.indexOf(Math.max(...v))]++; } return n; };
+type Facing = Kit['doc']['facing'];
+/** Where a house's facts name a picture of the library: its wall, the grit of that, its roof, the grit of that, its trim (`dress` in photocopy/facing.py). */
+const LAID = [56, 60, 62, 66, 68];
+/** The facts of houses out of another kit, for this one. A picture goes by its number in its own kit's list, and the third is a brick in Chicago and a roof's shingles in Boston: those that are
+ *  not here are put at the end of the list, so that no number of this kit's own changes. `at`: which of the numbers are asked for, all others being left as they are. */
+function relaid(ours: Facing, theirs: Facing, facts: readonly (readonly number[])[], at: readonly number[] = LAID): { facing: Facing; facts: number[][] } {
+  if (!theirs) return { facing: ours, facts: facts.map((f) => f.map((v, i) => (at.includes(i) ? 0 : v))) };
+  const list = [...(ours?.list ?? [])], first = (l: typeof list, id: string): number => { let n = 1; for (const s of l) { if (s.id === id) return n; n += s.sizes.length; } return 0; };
+  const here = (v: number): number => {
+    let n = 1; const s = theirs.list.find((q) => { n += q.sizes.length; return v < n; });
+    if (v < 1 || !s) return 0;
+    if (!first(list, s.id)) list.push(s);
+    return first(list, s.id) + v - (n - s.sizes.length);
+  };
+  const out = facts.map((f) => f.map((v, i) => (at.includes(i) ? here(v) : v)));
+  return { facing: { ...theirs, ...ours, list }, facts: out };
+}
+/** A house's facts in another's wall: its color, what it is laid in and how, and on the sides as well where those were like the front. */
+function dressed(own: readonly number[], wall: readonly number[]): number[] {
+  const f = [...own], round = [0, 1, 2].every((q) => Math.abs(own[44 + q] - own[q]) < 1e-4);
+  for (const q of [0, 1, 2, 3, 56, 57, 58, 59, 60, 61]) f[q] = wall[q];
+  if (round) for (const q of [0, 1, 2]) f[44 + q] = wall[q];
+  return f;
+}
 /** A region ends somewhere, and the table of kits draws the line in a coarse grid: the photos may show a street of brick where the kit has nothing but render. Then its
  *  own plastered houses are to be had in that too, as a fifth of what it builds, in the colors which the nearest kit that knows the material has for it; `resembling`
  *  settles how many are built. And the kits were drawn from what is particular to a place: of blocks and houses of the last seventy years, which stand everywhere,
@@ -88,17 +112,17 @@ const told = (seen: (readonly number[])[], from: number, to: number): number[] =
 export async function clad(kit: Kit, seen: (readonly number[])[], rows: { id: string }[], open: (row: { id: string }) => Promise<Kit>): Promise<{ kit: Kit; from: string[] }> {
   seen = seen.filter((s) => s.length === SAYS);
   const from: string[] = [], homely = (K: KitHouse[]): KitHouse[] => K.filter((k) => HOMELY.test(k.use) && k.facts.length > 60), sum = (K: KitHouse[]): number => K.reduce((n, k) => n + k.share, 0);
-  const near = (r: { id: string }): Promise<KitHouse[]> => open(r).then((k) => homely(k.houses), () => []), homes = homely(kit.houses), ours = sum(homes);
+  const near = (r: { id: string }): Promise<Kit | null> => open(r).catch(() => null), homes = homely(kit.houses), ours = sum(homes);
   if (seen.length < 4 || !homes.length) return { kit, from };
   const often = Math.max(2, 0.15 * seen.length), sorts = told(seen, SORT, SAYS), walls = told(seen, 0, WALLS);
-  let houses = kit.houses, best = likely(houses, seen);
+  let houses = kit.houses, facing = kit.doc.facing, best = likely(houses, seen);
   for (let t = 0; t < 3; t++) {
     if (sorts[t] < often || sum(homes.filter((k) => sortOf(k.family) === t)) > 0.1 * ours) continue;
     for (const r of rows) {
-      const all = await near(r), some = all.filter((k) => sortOf(k.family) === t).sort((a, b) => b.share - a.share).slice(0, 16), theirs = sum(some);
+      const by = await near(r), all = homely(by?.houses ?? []), some = all.filter((k) => sortOf(k.family) === t).sort((a, b) => b.share - a.share).slice(0, 16), theirs = sum(some);
       if (some.length < 3 || theirs < 0.02 * sum(all)) continue;
-      const more = [...houses, ...some.map((k) => ({ ...k, share: (0.2 * ours * k.share) / theirs }))], fit = likely(more, seen);
-      if (fit > best + 0.05) { houses = more; best = fit; from.push(r.id); }
+      const own = relaid(facing, by!.doc.facing, some.map((k) => k.facts)), more = [...houses, ...some.map((k, i) => ({ ...k, facts: own.facts[i], share: (0.2 * ours * k.share) / theirs }))], fit = likely(more, seen);
+      if (fit > best + 0.05) { houses = more; facing = own.facing; best = fit; from.push(r.id); }
       break;
     }
   }
@@ -107,12 +131,13 @@ export async function clad(kit: Kit, seen: (readonly number[])[], rows: { id: st
   for (let w = 1; w < 5; w++) {
     if (!bare.length || has(w) > 0.03 || walls[w] < often) continue;
     for (const r of rows) {
-      const wears = (await near(r)).filter((k) => kindOf(k)[0] === w).sort((a, b) => b.share - a.share).slice(0, 12);
+      const by = await near(r), wears = homely(by?.houses ?? []).filter((k) => kindOf(k)[0] === w).sort((a, b) => b.share - a.share).slice(0, 12);
       if (wears.length < 2) continue;
-      const more = [...houses, ...bare.map((k, i) => ({ ...k, share: (0.2 * ours * k.share) / theirs, facts: [...wears[i % wears.length].facts.slice(0, 4), ...Array.from(k.facts).slice(4)] }))], fit = likely(more, seen);
-      if (fit > best + 0.1) { houses = more; best = fit; from.push(r.id); }
+      const own = relaid(facing, by!.doc.facing, bare.map((_, i) => wears[i % wears.length].facts), [56, 60]);
+      const more = [...houses, ...bare.map((k, i) => ({ ...k, share: (0.2 * ours * k.share) / theirs, facts: dressed(k.facts, own.facts[i]) }))], fit = likely(more, seen);
+      if (fit > best + 0.1) { houses = more; facing = own.facing; best = fit; from.push(r.id); }
       break;
     }
   }
-  return { kit: from.length ? { ...kit, houses } : kit, from };
+  return { kit: from.length ? { ...kit, houses, doc: { ...kit.doc, facing } } : kit, from };
 }
