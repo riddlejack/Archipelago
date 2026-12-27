@@ -194,8 +194,6 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | Year of houses, the Netherlands, in rough drafts | Basisregistratie Adressen en Gebouwen, Kadaster | [public domain](https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1) |
 | Year of houses, Chicago, to line a photo up with the town of its day | Building Footprints, City of Chicago | [the city's terms of use](https://data.cityofchicago.org/d/syp8-uezg) |
 | Year of houses, New York, to line a photo up with the town of its day | Building Footprints, NYC Office of Technology and Innovation | [NYC Open Data, free to use](https://opendata.cityofnewyork.us/overview/) |
-| How old the buildings of a region are, Europe, in rough drafts | Eurostat, census of 2021, tables cens_21dwop_r3 and cens_21dwob_r3; regions © EuroGeographics | [free reuse, source named](https://ec.europa.eu/eurostat/help/copyright-notice) |
-| How old the buildings of a county are, United States, in rough drafts | US Census Bureau, American Community Survey 2019 to 2023 | public domain |
 | Kind, walls and roof of houses that somebody photographed, in rough drafts | the photographers on Mapillary | [CC BY-SA 4.0](https://www.mapillary.com/terms); what is kept are odds, no picture |
 | Ground, some forty countries, 0.25 to 10 m | Mapterhorn terrain tiles, from open national elevation surveys; a world's own list names the survey behind it | [each survey's own open terms](https://mapterhorn.com/attribution) |
 | Ground, parts of Italy, 1 m | Piano Straordinario di Telerilevamento Ambientale, Ministero dell'Ambiente e della Sicurezza Energetica (CC BY 4.0) | [CC BY 4.0](https://sim.mase.gov.it/portalediaccesso/) |
