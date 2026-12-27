@@ -1,5 +1,6 @@
 // THE DRAFT'S PLOT: all that is known of a place once its tiles are in, in metres of its own frame. Every part of the draft
 // (ground.ts, houses.ts, roads.ts, trees.ts, water.ts) works from this and hands back files and a piece of world.json.
+import type { Ages } from './looks';
 import type { Seen } from './sat';
 import type { WorldDoc } from '../load';
 import { Frame, merc } from './frame';
@@ -63,6 +64,8 @@ export interface Plot {
   kit: Kit;
   /** how people live on the spot: between walls, on lawns, or far apart */
   living: Living;
+  /** of the buildings of this region, how many are old, blocks and houses since 1945, where a census says (looks.ts) */
+  ages?: Ages | null;
   /** an old town with a face of its own (photocopy/oldtowns.py): its houses stand on the street, no garden before them */
   old: boolean;
   /** the garages of a suburb; nothing where a house's own kit says whether it has one */

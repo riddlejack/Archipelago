@@ -17,6 +17,15 @@ const COUNTS = [1, 0.35, 1, 1];
 /** As many houses' worth is what the region says of a street, against the seen ones. */
 const REGION = 8;
 
+/** Of the buildings of a region, how many are old, how many blocks and how many houses since 1945: sortOf's three, as shares. */
+export type Ages = [number, number, number];
+/** What the census of the European Union and its neighbors or of the United States says of the region round a spot; null anywhere else. */
+export async function ages(lat: number, lon: number, cc: string): Promise<Ages | null> {
+  const all = ((await import('./ages.json')).default as unknown as Record<string, number[][]>)[cc]; let best: number[] | null = null, d = 1.5;
+  for (const r of all ?? []) { const q = Math.hypot(r[0] - lat, (r[1] - lon) * Math.cos((lat * Math.PI) / 180)); if (q < d) { d = q; best = r; } }
+  return best && [best[2] / 100, best[3] / 100, 1 - (best[2] + best[3]) / 100];
+}
+
 const kindOf = (k: KitHouse): number[] => {
   const c = k.facts; let hue = 0, d = Infinity;
   LINEAR.forEach((s, i) => { const q = s.reduce((n, v, j) => n + (Math.cbrt(v) - Math.cbrt(Math.max(c[j], 0))) ** 2, 0); if (q < d) { d = q; hue = i; } });
@@ -26,18 +35,21 @@ const suits = (says: readonly number[], kind: number[]): number => kind.reduce((
 
 export interface Looks {
   /** What to add to how badly the kit's house `i` suits a house that was seen. */ against(says: readonly number[], i: number): number;
-  /** The same for one that nobody photographed, which would be the kit's house `i` as the region goes: null where that will do, else what to add for each. `area`: the ground it covers. `dice`: five throws, 0 to 1. */ instead(i: number, area: number, dice: readonly number[]): ((i: number) => number) | null;
+  /** The same for one that nobody photographed, which would be the kit's house `i` as the region goes: null where that will do, else what to add for each. `area`: the ground it covers. `row`: it leans on others. `dice`: five throws, 0 to 1. */ instead(i: number, area: number, row: boolean, dice: readonly number[]): ((i: number) => number) | null;
   /** Whether a house that was seen has a flat roof: null where the photos leave it open. */ flat(says: readonly number[]): boolean | null;
   /** The color of a wall that was seen, where they are sure of it and it is not what most houses there have anyway: a kit's own whites differ, one swatch's do not. */ hue(says: readonly number[]): string | null;
   /** For who asks how the draft came to it: of each kind of wall, then flat and pitched, then of each sort, the region's share and the street's. */ mix: [number, number][];
 }
 
-/** `seen`: what the photos say of each house near by that one of them shows. Null where too few do for a street to have a look. */
-export function resembling(K: KitHouse[], seen: (readonly number[])[]): Looks | null {
+/** `seen`: what the photos say of each house near by that one of them shows. `aged`: what the census says of the region, which a kit leaves out: it was drawn from what
+ *  is particular to a place. The two are taken half and half, for the middle of a town is older than its region (of 83 buildings that were looked at in Europe and the
+ *  United States 46 in 100 were old, where the kits have 65 and the census 19). Null where there is neither. */
+export function resembling(K: KitHouse[], seen: (readonly number[])[], aged: Ages | null = null): Looks | null {
   seen = seen.filter((s) => s.length === SAYS);
-  if (!seen.length) return null;
+  if (!seen.length && !aged) return null;
   const kinds = K.map(kindOf), homely = K.map((k) => HOMELY.test(k.use)), all = K.reduce((n, k, i) => n + (homely[i] ? k.share : 0), 0) || 1;
-  const usual = K.map((k, i) => (homely[i] ? k.share / all : 0));
+  const region = K.map((k, i) => (homely[i] ? k.share / all : 0)), sorts = [0, 1, 2].map((t) => region.reduce((n, p, i) => n + (kinds[i][3] === SORT + t ? p : 0), 0));
+  const due = aged ? sorts.map((s, t) => (s > 0 ? (s + aged[t]) / 2 : 0)) : sorts, dues = due.reduce((n, v) => n + v, 0) || 1, usual = region.map((p, i) => { const t = kinds[i][3] - SORT; return p > 0 ? (p * due[t]) / sorts[t] / dues : 0; });
   // the kit's houses as a street of them would be mixed for the photos to look as they do: each seen house is shared out among those it may be, and those are counted again
   const fits = seen.map((s) => { const v = kinds.map((k) => suits(s, k)), top = Math.max(...v); return v.map((q) => Math.exp(q - top)); });
   let mix = usual;
@@ -47,7 +59,7 @@ export function resembling(K: KitHouse[], seen: (readonly number[])[]): Looks | 
     mix = n.map((v) => v / (REGION + seen.length));
   }
   const add = (p: number[]): number[] => { const o = new Array<number>(SAYS).fill(0); kinds.forEach((k, i) => { for (const q of k) o[q] += p[i]; }); return o; };
-  const was = add(usual), is = add(mix), enough = seen.length >= 4;
+  const was = add(region), is = add(mix), enough = seen.length >= 4 || !!aged, shown = seen.length >= 4;
   // (only as many are changed as the street differs by: of what it has less of than the region some give way, to what it has more of. To lean them all a little made
   // every house of Cambrai a brick one, where half are)
   const turned = (from: number, to: number, now: number, a: number, b: number, fits: (q: number) => number = () => 1): number => {
@@ -59,10 +71,12 @@ export function resembling(K: KitHouse[], seen: (readonly number[])[]): Looks | 
   const odds = (says: readonly number[], from: number, to: number): number[] => { const v = is.slice(from, to).map((p, i) => Math.exp(says[from + i] / 100) * (p + 0.02)), sum = v.reduce((a, b) => a + b, 0); return v.map((q) => q / sum); };
   return {
     against: (says, i) => { let top = -Infinity; for (let q = 0; q < K.length; q++) if (homely[q]) top = Math.max(top, suits(says, kinds[q])); return homely[i] ? 1.2 * Math.min(6, top - suits(says, kinds[i])) : 0; },
-    instead: (i, area, [a, b, c, d, e]) => {
+    instead: (i, area, row, [a, b, c, d, e]) => {
       if (!enough || !homely[i]) return null;
       // (of 130 buildings that were looked at nothing over 600 m² was a mere house, and what covers little ground is seldom a block)
-      const [wall, , roof, sort] = kinds[i], w = turned(0, WALLS, wall, a, b), r = turned(ROOF, SORT, roof, c, 0), t = turned(SORT, SAYS, sort, d, e, (q) => (q === 1 ? Math.min(2, Math.max(0.4, (area / 250) ** 0.35)) : q === 2 && area > 600 ? 0 : 1));
+      const [wall, , roof, sort] = kinds[i], w = shown ? turned(0, WALLS, wall, a, b) : wall, r = shown ? turned(ROOF, SORT, roof, c, 0) : roof, t = turned(SORT, SAYS, sort, d, e, (q) => (q === 1 ? Math.min(2, Math.max(0.4, (area / 250) ** 0.35)) : q === 2 && (area > 600 || (row && !shown)) ? 0 : 1));
+      // (where no photo speaks, a terrace gets no villa: of 29 seen that lean on each other, and not of one new row, 21 were old, 7 blocks and 1 a house)
+      if (!shown) return t === sort ? null : (j) => (homely[j] && kinds[j][3] !== t ? 8 : 0);
       return w === wall && r === roof && t === sort ? null : (j) => (homely[j] ? (kinds[j][3] === t ? 0 : 8) + (kinds[j][0] === w ? 0 : 6) + (kinds[j][2] === r ? 0 : 4) : 0);
     },
     flat: (says) => { const [f, p] = odds(says, ROOF, SORT); return f > 0.7 ? true : p > 0.7 ? false : null; },
@@ -85,20 +99,21 @@ const told = (seen: (readonly number[])[], from: number, to: number): number[] =
  *  settles how many are built. And the kits were drawn from what is particular to a place: of blocks and houses of the last seventy years, which stand everywhere,
  *  many have none (a third of what passers-by photographed were blocks, against one in eleven of what the kits build). Those are lent whole. (Whole houses lent by Ghent gave Cambrai its brick, and stepped gables on every corner with it.) `rows`: the kits that lie nearest,
  *  those of the same country first, `open`: how to fetch one. Gives the kit as it is where that explains the photos no better. */
-export async function clad(kit: Kit, seen: (readonly number[])[], rows: { id: string }[], open: (row: { id: string }) => Promise<Kit>): Promise<{ kit: Kit; from: string[] }> {
+export async function clad(kit: Kit, seen: (readonly number[])[], rows: { id: string }[], open: (row: { id: string }) => Promise<Kit>, aged: Ages | null = null): Promise<{ kit: Kit; from: string[] }> {
   seen = seen.filter((s) => s.length === SAYS);
   const from: string[] = [], homely = (K: KitHouse[]): KitHouse[] => K.filter((k) => HOMELY.test(k.use) && k.facts.length > 60), sum = (K: KitHouse[]): number => K.reduce((n, k) => n + k.share, 0);
   const near = (r: { id: string }): Promise<KitHouse[]> => open(r).then((k) => homely(k.houses), () => []), homes = homely(kit.houses), ours = sum(homes);
-  if (seen.length < 4 || !homes.length) return { kit, from };
+  if ((seen.length < 4 && !aged) || !homes.length) return { kit, from };
   const often = Math.max(2, 0.15 * seen.length), sorts = told(seen, SORT, SAYS), walls = told(seen, 0, WALLS);
   let houses = kit.houses, best = likely(houses, seen);
   for (let t = 0; t < 3; t++) {
-    if (sorts[t] < often || sum(homes.filter((k) => sortOf(k.family) === t)) > 0.1 * ours) continue;
+    const due = t > 0 && !!aged && aged[t] > 0.08;
+    if ((sorts[t] < often && !due) || sum(homes.filter((k) => sortOf(k.family) === t)) > 0.1 * ours) continue;
     for (const r of rows) {
       const all = await near(r), some = all.filter((k) => sortOf(k.family) === t).sort((a, b) => b.share - a.share).slice(0, 16), theirs = sum(some);
       if (some.length < 3 || theirs < 0.02 * sum(all)) continue;
       const more = [...houses, ...some.map((k) => ({ ...k, share: (0.2 * ours * k.share) / theirs }))], fit = likely(more, seen);
-      if (fit > best + 0.05) { houses = more; best = fit; from.push(r.id); }
+      if (due || fit > best + 0.05) { houses = more; best = fit; from.push(r.id); }
       break;
     }
   }

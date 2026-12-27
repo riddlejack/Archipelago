@@ -194,6 +194,9 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | Year of houses, the Netherlands, in rough drafts | Basisregistratie Adressen en Gebouwen, Kadaster | [public domain](https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1) |
 | Year of houses, Chicago, to line a photo up with the town of its day | Building Footprints, City of Chicago | [the city's terms of use](https://data.cityofchicago.org/d/syp8-uezg) |
 | Year of houses, New York, to line a photo up with the town of its day | Building Footprints, NYC Office of Technology and Innovation | [NYC Open Data, free to use](https://opendata.cityofnewyork.us/overview/) |
+| How old the buildings of a region are, Europe, in rough drafts | Eurostat, census of 2021, tables cens_21dwop_r3 and cens_21dwob_r3; regions © EuroGeographics | [free reuse, source named](https://ec.europa.eu/eurostat/help/copyright-notice) |
+| How old the buildings of a county are, United States, in rough drafts | US Census Bureau, American Community Survey 2019 to 2023 | public domain |
+| Kind, walls and roof of houses that somebody photographed, in rough drafts | the photographers on Mapillary | [CC BY-SA 4.0](https://www.mapillary.com/terms); what is kept are odds, no picture |
 | Ground, some forty countries, 0.25 to 10 m | Mapterhorn terrain tiles, from open national elevation surveys; a world's own list names the survey behind it | [each survey's own open terms](https://mapterhorn.com/attribution) |
 | Ground, parts of Italy, 1 m | Piano Straordinario di Telerilevamento Ambientale, Ministero dell'Ambiente e della Sicurezza Energetica (CC BY 4.0) | [CC BY 4.0](https://sim.mase.gov.it/portalediaccesso/) |
 | Ground and sea bed, Victoria's coast, 2.5 m | Victorian Coastal Digital Elevation Model 2021, © State of Victoria, Department of Energy, Environment and Climate Action (CC BY 4.0) | [CC BY 4.0](https://discover.data.vic.gov.au/dataset/victorian-coastal-digital-elevation-model-2021-vcdem-250cm) |
@@ -266,6 +269,8 @@ The two networks that look for them are [EigenPlaces](https://github.com/gmberto
 [three.js](https://threejs.org), MIT, © 2010-2026 three.js authors. Its notice is written into every HTML export.
 
 People in photos are found by [U²-Net](https://github.com/xuebinqin/U-2-Net) (Qin et al. 2020), Apache 2.0, in the ONNX form that [rembg](https://github.com/danielgatis/rembg) publishes. It is downloaded once and runs on your machine.
+
+What a house in a street photo is made of, and whether it is old or new, is read by [SigLIP 2](https://huggingface.co/google/siglip2-base-patch16-384) (Tschannen et al. 2025, Google), Apache 2.0, in the ONNX form that [onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-384-ONNX) publishes. It is downloaded when first needed.
 
 How far off things in a photo are is read by [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2), the small model (Yang et al. 2024), Apache 2.0, in the ONNX form that [Depth-Anything-ONNX](https://github.com/fabio-sim/Depth-Anything-ONNX) publishes. It is downloaded once and runs on your machine; the place itself gives it its metres.
 

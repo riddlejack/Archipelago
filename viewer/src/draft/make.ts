@@ -38,7 +38,7 @@ import { arks } from './arks';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { attest, evidence } from './evidence';
-import { clad } from './looks';
+import { ages, clad } from './looks';
 import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
@@ -588,10 +588,10 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
   if (kit.cc === 'IT') map.building = recall(map.building, frame);
-  // (what the photos show may be built of something that this kit has none of: clad() then gives it some. An old town's own kit knows better)
+  // (what the photos show, or the census tells of, may be something that this kit has none of: clad() then gives it some. An old town's own kit knows better)
   const seenLooks = Object.values(known_told?.looks ?? {}), abroad = (k: KitRow): number => away(k, lat, lon) + (k.cc === row.cc ? 0 : 4);
-  const lodged = seenLooks.length && !old ? await indexed(o.data).then((all) => clad(kit, seenLooks, all.kits.filter((k) => k.id !== kit.id).sort((a, b) => abroad(a) - abroad(b)).slice(0, 16), (r) => open(o.data, r as KitRow))) : { kit, from: [] };
-  const plot: Plot = { frame, kit: lodged.kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const aged = old ? null : await ages(lat, lon, kit.cc).catch(() => null), lodged = (seenLooks.length || aged) && !old ? await indexed(o.data).then((all) => clad(kit, seenLooks, all.kits.filter((k) => k.id !== kit.id).sort((a, b) => abroad(a) - abroad(b)).slice(0, 16), (r) => open(o.data, r as KitRow), aged)) : { kit, from: [] };
+  const plot: Plot = { frame, kit: lodged.kit, ages: aged, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   plot.roadway = roadway(hand, plot.ground);
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
@@ -636,7 +636,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // what does need it goes to others the moment it is here: the near square's ground as far as it goes without streets, and that past it, which needs none. Both as it lies now, before the streets change it)
   const known_ = await Promise.race([looking.then(() => true), new Promise<false>((f) => setTimeout(f, 0, false))]), was = known_ ? H.lands : [{ ...H.lands[0], h: H.lands[0].h.slice() }, ...H.lands.slice(1)];
   plot.wine = vinous(plot, RINGS[0].half);
-  const sent = { lat, lon, wine: plot.wine, kit: plot.kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  const sent = { lat, lon, wine: plot.wine, kit: plot.kit, ages: plot.ages, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const farther = { plot: { ...sent, lands: was, yards: null, shore: null, quayed: plot.quayed, map: packed(outside(plot)) }, month: row.month, mid: pack(mid), held: wet.held, houses };
   const nearer = { plot: { ...sent, lands: was.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), houses };
   const skied = looking.then((sat) => {
@@ -827,7 +827,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(housedBy.count.kept ? [{ part: 'shops and their names', how: 'mapped', source: 'Overture Maps places, OpenStreetMap', detail: `${count(housedBy.count.kept, 'shop')} of ${count(housedBy.count.given, 'entry', 'entries')} for this town: each in the house of its address or of its own dot, those marked closed left out, nobody's whole name shown${housedBy.known ? '' : '; shops the map has not heard of have their trade over the door'}` }] : []),
       ...(attested?.measured ? [{ part: 'heights and roofs of houses', how: 'surveyed', source: known_told!.sources.laser ?? '', detail: `${count(attested.measured, 'house')} as high as a laser met them, with the kind of roof it saw` }] : []),
-      ...(attested?.looked ? [{ part: 'looks of houses', how: 'inferred', source: known_told!.sources.looks ?? '', detail: `${count(attested.looked, 'house')} chosen to suit photos of them: whether they are old or of our time, what the walls are made of and whether the roof is flat, as a network reads it. The others lean to what those have in common${lodged.from.length ? `, some of them of a sort or a material that this region's kit has none of, taken from ${lodged.from.join(' and ')}` : ''}` }] : []),
+      ...(aged ? [{ part: 'ages of houses', how: 'inferred', source: kit.cc === 'US' ? 'US Census Bureau, American Community Survey 2019 to 2023' : 'Eurostat, census of 2021', detail: `The census of this region says that ${Math.round(100 - 100 * aged[0])} in 100 buildings date from after 1945; which ones, nobody told${lodged.from.length ? `. Some are built as in ${lodged.from.join(' and ')}, for want of such in this region's kit` : ''}` }] : []),
+      ...(attested?.looked ? [{ part: 'looks of houses', how: 'inferred', source: known_told!.sources.looks ?? '', detail: `${count(attested.looked, 'house')} chosen to suit photos of them: whether they are old or of our time, what the walls are made of and whether the roof is flat, as a network reads it. The others lean to what those have in common${lodged.from.length && !aged ? `, some of them of a sort or a material that this region's kit has none of, taken from ${lodged.from.join(' and ')}` : ''}` }] : []),
       ...(attested?.seen ? [{ part: 'colors of houses', how: 'surveyed', source: [known_told!.sources.air, known_told!.sources.photos].filter(Boolean).join('; '), detail: `${count(attested.seen, 'house')} with a roof or a wall somebody photographed` }] : []),
       ...(known_told?.trees ? [{ part: 'where trees stand', how: 'surveyed', source: [known_told.sources.laser, known_told.sources.canopy].filter(Boolean).join('; '), detail: `${count(known_told.trees.length, 'tree')}, each where it was measured and as tall; which kind it is, is inferred` }] : []),
       ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),

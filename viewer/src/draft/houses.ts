@@ -594,8 +594,8 @@ function chooser(plot: Plot, shown: Looks | null) {
       bad[i] = s;
       if (s < best) { best = s; who = i; }
     }
-    // (nobody photographed it, and no register says what it is of: then the street has its say)
-    const other = shown && !high && !l.looks && !l.stuff && !l.main && !l.part ? shown.instead(who, l.area, [211, 212, 213, 214, 215].map((q) => roll(l.seed, q))) : null;
+    // (nobody photographed it, and no register says when it was built or of what: then the street has its say, or the census)
+    const other = shown && !high && !l.looks && !l.stuff && !l.year && !l.main && !l.part ? shown.instead(who, l.area, party > 0.18, [211, 212, 213, 214, 215].map((q) => roll(l.seed, q))) : null;
     if (other) { best = Infinity; bad.forEach((b, i) => { const s = b + other(i); if (s < best) { best = s; who = i; } }); }
     return K[who];
   };
@@ -801,7 +801,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
   if (plot.old) { towered(all, plot, Math.max(0, ...own(plot.kit).values())); lowered(all, plot); }
   twofold(all, plot);
-  const shown = resembling(kit.houses.filter((k) => k.facts.length > 60), all.filter((l) => !l.part && l.looks).map((l) => l.looks!));
+  const shown = resembling(kit.houses.filter((k) => k.facts.length > 60), all.filter((l) => !l.part && l.looks).map((l) => l.looks!), plot.ages);
   // (a roof that a photo shows, or shows to be missing, is known, unless the map or a laser says otherwise)
   if (shown) for (const l of all) if (l.looks && !l.part) { if (!l.roof) l.flat = shown.flat(l.looks) ?? undefined; const hue = shown.hue(l.looks); if (hue) l.s.props.facade_color ??= hue; }
   const round = company(all), choose = chooser(plot, shown), steps = high(plot);
