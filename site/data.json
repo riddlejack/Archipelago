@@ -1,0 +1,18 @@
+{
+  "from": "https://github.com/riddlejack/archipelago/releases/download/site-data-1",
+  "packs": [
+    { "name": "region", "file": "region.tar.gz", "what": "how each region builds, plants and paves, and the pictures it takes", "need": true, "lost": "no place can be drawn",
+      "holds": ["kits", "lib", "half", "skies"], "has": ["kits/index.json", "lib", "half", "skies"], "bytes": 239243485, "sha256": "843a16884a9ad9dd618a26cc75472321d536ffbc96a8d9ef9e4b6e54eedbd3ea" },
+    { "name": "search", "file": "search.tar.gz", "what": "the names of the world's towns, peaks and sights", "lost": "typing the name of a town or a sight finds nothing on this computer",
+      "holds": ["places"], "has": ["places/manifest.json", "places/names.json"], "bytes": 47656949, "sha256": "b7879e04416bee82e06f4f28b56a76e4ec8dd58a9ff380d4954900fbe282f43e" },
+    { "name": "buildings", "file": "buildings.tar.gz", "what": "towers, landmarks, cobbled streets, and where measured house heights lie", "lost": "no far towers and no landmarks made with care, and houses in Latin America, Africa and South Asia come out at guessed heights",
+      "holds": ["tall"], "has": ["tall/index.json", "tall/made/index.json", "tall/laid/index.json", "tall/rise/index.json", "tall/known/index.json"], "bytes": 57346779, "sha256": "721dd533bc28c0996f0878af86cf8326bcd662e5fdd9da702b06ec87cd0318a7" },
+    { "name": "reading", "file": "reading.tar.gz", "what": "the network that reads a great building's photo", "lost": "churches, castles and palaces are drawn without a look at their photos",
+      "holds": ["eye"], "has": ["eye/eye.onnx", "eye/read.bin"], "bytes": 31114914, "sha256": "ab21da80d22cb70a9f85ec166fe1f392d90bd8e46af263027ef694f1c6f10bbc" },
+    { "name": "sights", "file": "sights.tar.gz", "what": "the finder of famous sights: 454 sights and its two networks", "lost": "a photo of a famous sight is not recognized",
+      "holds": ["sight", "street/print.onnx", "street/points.onnx", "street/CREDITS.txt"], "has": ["sight/sight.json", "sight/prints.bin", "street/print.onnx", "street/points.onnx"], "bytes": 205834145, "sha256": "f700e885ff340c198d1455554d0b03777a51fec8701e78f30a41f198c444266c" }
+  ],
+  "apart": [
+    { "name": "lineup", "tool": "tools/network.mjs", "lost": "a photo is lined up by its edges and sky alone", "has": ["lineup/near.onnx", "lineup/kinds.onnx"] }
+  ]
+}

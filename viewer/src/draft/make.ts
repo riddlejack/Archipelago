@@ -40,7 +40,7 @@ import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
-import { json } from '../ask';
+import { json, Missing } from '../ask';
 import { bare, doorsteps, unspanned } from './bare';
 import type { Close } from './heights';
 import { paper, type Paper } from './paper';
@@ -91,7 +91,7 @@ const NEAR = ['water', 'land', 'land_use', 'land_cover', 'infrastructure'], FAR 
 
 let index: Promise<KitIndex> | null = null;
 
-const indexed = (data: string): Promise<KitIndex> => (index ??= json<KitIndex>(`${data}kits/index.json`).catch((e) => { index = null; throw e; }));
+const indexed = (data: string): Promise<KitIndex> => (index ??= json<KitIndex>(`${data}kits/index.json`).catch((e) => { index = null; throw e instanceof Missing ? new Error('This copy of the site has no building kits yet, so it can\u2019t draw places.') : e; }));
 /** Before anybody has chosen a place, or while somebody looks at one: what every draft asks first, one question after another. Nothing depends on it.
  *  `lend`: this is most likely the place (they have rested on it): its map, heights and colours are fetched as well, so that a draft asked for a moment later finds them here or on the way. */
 export async function ready(data: string, at: { lat: number; lon: number } | null, lend: Lend | null = null, half = false): Promise<void> {

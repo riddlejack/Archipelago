@@ -1,0 +1,4 @@
+Each kit (ID.json) says in its own `credits` whose data it rests on. Counts of houses, roads and shops come from Overture Maps, (c) OpenStreetMap contributors and others: they are a
+derived database and stay under the ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+The pictures and models in lib/ and half/ are those of photocopy/library in https://github.com/riddlejack/archipelago; CREDITS.md there says where each comes from.
+skies/ names the clearest pictures of Copernicus Sentinel-2 for each square; contains modified Copernicus Sentinel data.

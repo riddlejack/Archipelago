@@ -6,10 +6,12 @@
 import { chmod, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lacks, told } from './data.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url)), arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? null : process.argv[i + 1]; }, out = process.argv[2];
 if (!out || out.startsWith('--') || !arg('data')) { console.error('node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR] [--built DIR [--beside DIR]]'); process.exit(1); }
 if ((await readdir(out).catch(() => [])).length) { console.error(`${out} is not empty`); process.exit(1); }
+console.log(told(await lacks(resolve(arg('data')))));
 const site = join(resolve(out), 'site'), apart = arg('beside');
 if (apart && (!basename(resolve(apart)).startsWith('Finished places') || (await readdir(apart).catch(() => [])).length)) { console.error('--beside takes a new folder called "Finished places"'); process.exit(1); }
 await mkdir(site, { recursive: true });
@@ -22,6 +24,7 @@ if (await stat(join(arg('data'), 'half')).catch(() => null)) await cp(join(arg('
 if (await stat(join(arg('data'), 'lineup')).catch(() => null)) await cp(join(arg('data'), 'lineup'), join(site, 'data', 'lineup'), { recursive: true }); // the network that helps to line up a photo (tools/network.mjs)
 if (await stat(join(arg('data'), 'street')).catch(() => null)) await cp(join(arg('data'), 'street'), join(site, 'data', 'street'), { recursive: true }); // what a town's streets are told by in a photo (locate/browser.py)
 if (await stat(join(arg('data'), 'sight')).catch(() => null)) await cp(join(arg('data'), 'sight'), join(site, 'data', 'sight'), { recursive: true }); // famous sights, known from thousands of people's photos (viewer/src/sight/)
+if (await stat(join(arg('data'), 'eye')).catch(() => null)) await cp(join(arg('data'), 'eye'), join(site, 'data', 'eye'), { recursive: true }); // what reads a great building's photo (viewer/src/draft/great/eye.ts)
 if (await stat(join(arg('data'), 'cost')).catch(() => null)) await cp(join(arg('data'), 'cost'), join(site, 'data', 'cost'), { recursive: true }); // what a place costs, as measured (src/cost.ts)
 else { await mkdir(join(site, 'data', 'cost')); await writeFile(join(site, 'data', 'cost', 'cost.json'), '{"rows":[]}'); } // nothing measured: the page asks all the same, and says nothing of it
 if (await stat(join(arg('data'), 'skies')).catch(() => null)) await cp(join(arg('data'), 'skies'), join(site, 'data', 'skies'), { recursive: true }); // which satellite pictures are clear (tools/skies.mjs)
