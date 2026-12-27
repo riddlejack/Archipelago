@@ -5,7 +5,7 @@ import { belfries } from './belfries';
 import { borne } from './borne';
 import { marbled } from './marble';
 import { LAWNED } from './ground';
-import { resembling, suiting, supposing, type Looks, type Supposed } from './looks';
+import { resembling, suiting, standing, supposing, type Looks, type Supposed } from './looks';
 import { era, unlike, type Stuff } from './registers';
 import { NO_SHOP, trades } from './shops';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape, GALLERIES } from './plot';
@@ -92,7 +92,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-export interface Lot { /** a tower of the town's old wall (wardtowers.ts) */ ward?: Ward; /** a lighthouse (lighthouse.ts) */ light?: Light; /** a piece of a capitol (capitols.ts) */ capitol?: Capitol; rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** cut stone: a gate, a temple */ hewn?: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean }; /** an old palace with battlements, or its tower (palaces.ts) */ fort?: Fort; /** no windows: a column, or a temple of the ancients */ blind?: boolean; /** what somebody's photo shows of it (looks.ts) */ looks?: readonly number[]; /** what the map leads one to suppose of it (guess.ts) */ odds?: readonly number[]; /** and what was drawn for it from that */ supposed?: Supposed; /** whether its roof is flat, where that is sure */ flat?: boolean }
+export interface Lot { /** a tower of the town's old wall (wardtowers.ts) */ ward?: Ward; /** a lighthouse (lighthouse.ts) */ light?: Light; /** a piece of a capitol (capitols.ts) */ capitol?: Capitol; rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** cut stone: a gate, a temple */ hewn?: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean }; /** an old palace with battlements, or its tower (palaces.ts) */ fort?: Fort; /** no windows: a column, or a temple of the ancients */ blind?: boolean; /** what somebody's photo shows of it (looks.ts) */ looks?: readonly number[]; /** what the map leads one to suppose of it (guess.ts) */ odds?: readonly number[]; /** and what was drawn for it from that */ supposed?: Supposed; /** whether its roof is flat, where that is sure */ flat?: boolean; /** how high it is supposed to stand to the top of its roof, where nothing tells (looks.ts: standing) */ stands?: number }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -523,7 +523,7 @@ function chooser(plot: Plot, shown: Looks | null) {
   let usual = 0;
   for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
   return (l: Lot, c: Company, flat: boolean, party: number, beside: KitHouse[] = []): KitHouse => {
-    const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), low = humble(plot, l), guess = low || h || c.high, sure = h || low ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower') && !/^(church|mosque|temple)$/.test(l.use);
+    const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), low = humble(plot, l), guess = low || h || (l.stands ? wallsUp(l, flat) : c.high), sure = h || low ? 1 : l.stands ? 0.6 : 0.35 * c.sure, high = h > 45 && any.has('tower') && !/^(church|mosque|temple)$/.test(l.use);
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     // (a church's tower is a church's, however high: Krakow's wore the windows of an office tower)
     const lone = plot.living === 'city' && !l.part && l.area > 320 && guess > 13 && !/^(church|mosque|temple|shed)$/.test(l.use);
@@ -549,7 +549,7 @@ function chooser(plot: Plot, shown: Looks | null) {
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
-      if (!h && !low && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
+      if (!h && !low && !l.stands && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
       if (known?.has(k.family) && TIMBERS.test(k.family) && guess < 15.5 && l.area < 420) s -= plot.kit.id === 'fr-dijon' ? 0.7 : plot.kit.cc === 'FR' && !MOTLEY.test(k.family) ? 2.2 : 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster; but Burgundy's dukes and lawyers built in stone, and timber is one house in five there)
       // (two of seven in Antwerp are of red brick banded with stone)
       if (GUILD.test(k.family)) s += guild && !l.part ? (k.facts[3] === BRICK ? (roll(l.seed, 171) < 0.3 ? -18 : 14) : -12) : 14;
@@ -671,6 +671,8 @@ function domed(cc: string, area: number, u: number, glazed: boolean): House['dom
   return /^(IT|MT|VA|SM|ES|PT|HR|MX|GT|CO|PE|EC|BO|CU|AR|CL|VE|BR|PH)$/.test(cc) && area > 650 && u < 0.6 ? 'dome' : '';
 }
 /** How high a kit house's walls are, its gable left out. */
+/** How high the walls are of a house that is supposed to stand so high with its roof. */
+const wallsUp = (l: Lot, flat: boolean, pitch = 0.6): number => Math.max(2.6, l.stands! - (flat ? 0.45 : Math.min(0.22 * Math.sqrt(l.area) * pitch, l.stands! * 0.35)));
 const bodyOf = (k: KitHouse): number => (k.use === 'church' || k.use === 'civic' ? k.h : k.roof === 'flat' ? k.h : k.first > 0.5 ? k.first + (k.floors - 1) * k.storey + Math.min(k.crown, 0.6) : k.floors * k.storey + Math.min(k.crown, 0.6));
 
 // ------------------------------------------------------------------------------------------------------------ all of them
@@ -808,6 +810,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   if (!plot.old && all.some((l) => l.odds)) {
     const homes = all.filter((l) => !l.part && /^(|house|flats|shop|office)$/.test(l.use));
     supposing(homes).forEach((s, i) => { const l = homes[i]; if (!s) return; l.supposed = s; if (!l.roof && l.area < 1500 && Math.max(l.told, l.floors * 3.2) < 27) l.flat = s[1] === 0; });
+    standing(homes).forEach((h, i) => { if (h) homes[i].stands = h; });
   }
   const round = company(all), choose = chooser(plot, shown), steps = high(plot);
   // ---- who stands against whom
@@ -956,10 +959,10 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     } else if (l.floors) eave = gh + (Math.max(1, Math.round(l.floors) - (l.floors > 2.5 && !(kit.cc === 'FR' && l.floors < 4.5 && k.family === 'half timbered') && (MOTLEY.test(k.family) || TIMBERS.test(k.family) || (l.floors > 3.5 && /^franconian/.test(k.family))) ? (l.floors > 4.5 && little ? 2 : 1) : 0) /* (the rooms under so tall a roof were counted too) */) - 1) * Math.max(k.storey, 2.5) + 0.35;
     else {
       // whole floors, between what such a house has and what its neighbours have
-      const small = Math.min(1, l.area / (c.where < 2 && party > 0.2 ? 28 : 60)), near = c.high * (0.55 + 0.45 * small), aim = c.sure ? kh * (1 - 0.65 * c.sure) + near * 0.65 * c.sure : kh, jog = (roll(l.seed, 9) - 0.5) * (mixed ? 5.5 : 3.2);
-      eave = holy ? Math.min(6.5, 2.6 + Math.sqrt(l.area) * 0.12) : k.use === 'church' ? Math.min(kh, 5 + Math.sqrt(l.area) * 0.42) : k.use === 'civic' || k.use === 'shed' ? Math.min(kh, 3 + Math.sqrt(l.area) * 0.35) : gh + Math.max(0, Math.round((aim + jog * (c.sure ? 0.6 : 0.2) - gh - 0.35) / k.storey)) * k.storey + 0.35;
+      const small = Math.min(1, l.area / (c.where < 2 && party > 0.2 ? 28 : 60)), near = c.high * (0.55 + 0.45 * small), aim = l.stands ? wallsUp(l, roof === 'flat', k.pitch || 0.4) : c.sure ? kh * (1 - 0.65 * c.sure) + near * 0.65 * c.sure : kh, jog = (roll(l.seed, 9) - 0.5) * (mixed ? 5.5 : 3.2);
+      eave = holy ? Math.min(6.5, 2.6 + Math.sqrt(l.area) * 0.12) : k.use === 'church' ? Math.min(kh, 5 + Math.sqrt(l.area) * 0.42) : k.use === 'civic' || k.use === 'shed' ? Math.min(kh, 3 + Math.sqrt(l.area) * 0.35) : gh + Math.max(0, Math.round((aim + jog * (l.stands ? 0.4 : c.sure ? 0.6 : 0.2) - gh - 0.35) / k.storey)) * k.storey + 0.35;
       // (nor is what stands on the street itself: in the middle of a big town a shed there made a gap like a drawn tooth)
-      if (!(c.where < 1 && l.area > (plot.old ? 24 : 40) && plot.living === 'city' && fronting(l)) && l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
+      if (!l.stands && !(c.where < 1 && l.area > (plot.old ? 24 : 40) && plot.living === 'city' && fronting(l)) && l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
       if (l.area < 30 && party < 0.2) eave = Math.min(eave, 2.6 + roll(l.seed, 10));
       if (k.use !== 'church' && k.use !== 'civic' && !holy) while (eave > Math.max(ceiling, gh + k.storey + 0.4)) eave -= k.storey;
       const low = k.use === 'church' || holy ? 0 : humble(plot, l);
@@ -968,11 +971,11 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       if (k.family === 'cape cod house') eave = Math.min(eave, gh + 0.35 + (roll(l.seed, 19) < 0.08 ? k.storey : 0));
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
       // (a wine village has two floors and a tall roof, whatever its one inn is counted as)
-      if (little && !holy && (MOTLEY.test(k.family) || TIMBERS.test(k.family))) eave = Math.min(eave, gh + (l.area > 420 || roll(l.seed, 19) < 0.24 ? 2 : l.area < 55 ? (roll(l.seed, 19) < 0.6 ? 0 : 1) : 1) * k.storey + 0.35);
-      if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
+      if (little && !l.stands && !holy && (MOTLEY.test(k.family) || TIMBERS.test(k.family))) eave = Math.min(eave, gh + (l.area > 420 || roll(l.seed, 19) < 0.24 ? 2 : l.area < 55 ? (roll(l.seed, 19) < 0.6 ? 0 : 1) : 1) * k.storey + 0.35);
+      if (little && !l.stands && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
     // (in a street of Leiden or Bruges two floors under a roof stand beside three and four, and no two cornices meet. The neighbors' mean made a wall of them)
-    if (/^(dutch town|flemish) house$/.test(k.family) && !l.told && !(l.floors > 0) && !l.part && l.area < 700) { const v = roll(l.seed, 101); eave = Math.min(eave + k.storey * 0.5, gh + (v < 0.3 ? 1 : v < 0.76 ? 2 : 3) * k.storey + 0.35) + (roll(l.seed, 102) - 0.5) * 0.9; }
+    if (/^(dutch town|flemish) house$/.test(k.family) && !l.told && !(l.floors > 0) && !l.stands && !l.part && l.area < 700) { const v = roll(l.seed, 101); eave = Math.min(eave + k.storey * 0.5, gh + (v < 0.3 ? 1 : v < 0.76 ? 2 : 3) * k.storey + 0.35) + (roll(l.seed, 102) - 0.5) * 0.9; }
     // (a guild built three floors under its gable, and some four)
     // (no two cornices of a row meet: a whole floor between some, half a one between others. Antwerp's seven stood under one line)
     // (nobody put a whole roof of rooms on a single shop. Paris)

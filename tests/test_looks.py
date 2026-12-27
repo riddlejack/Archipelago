@@ -64,10 +64,12 @@ def test_a_top_that_was_cut_off_is_no_flat_roof():
     assert not looks._topped(np.full((k, k, 3), 127, np.uint8))  # where the photo ends
 
 
-def test_its_words_fit_together():
-    W = looks._words()
-    for q, n in (("wall", len(looks.WALLS)), ("hue", len(almanac.PAINTS)), ("roof", len(looks.ROOFS)), ("sort", len(looks.SORTS))):
-        assert W[f"{q}_to"].shape == (n, W[f"{q}_of"].max() + 1) and W[f"{q}_fix"].shape == (1 + 2 * n,) and W[q].shape == (len(W[f"{q}_of"]), 768)
+def test_what_it_learned_fits_together():
+    W, k = looks._words(), len(almanac.PAINTS)
+    assert W["hue_to"].shape == (k, W["hue_of"].max() + 1) and W["hue_fix"].shape == (1 + 2 * k,) and W["hue"].shape == (len(W["hue_of"]), 768)
+    assert W["house_head"].shape == (1, 768) and W["house_bias"].shape == (1,)
+    for q, of in (("wall", looks.WALLS), ("roof", looks.ROOFS), ("sort", looks.SORTS)):
+        assert W[f"{q}_head"].shape == (len(of), 768) and W[f"{q}_bias"].shape == W[f"{q}_usual"].shape == (len(of),)
 
 
 RUN = """

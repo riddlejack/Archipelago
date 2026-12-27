@@ -3,7 +3,7 @@
 // leans to the kit's houses that look like it. And of those that nobody photographed as many give way to what the seen ones have more of as the street differs from its region by.
 import type { Kit, KitHouse } from './plot';
 import { roll } from './houses-raise';
-import { SORTS, STUFFS, SUPPOSED } from './guess';
+import { HIGH, SORTS, STUFFS, SUPPOSED } from './guess';
 import { LEAVES, sortOf, type Stuff } from './registers';
 
 /** the order of the numbers of one house: photocopy/looks.py's WALLS, almanac/'s PAINTS, flat or pitched, and its SORTS */
@@ -116,10 +116,25 @@ export function supposing(all: readonly House[]): (Supposed | null)[] {
     return [draw(may, 0, 223), draw(o.slice(SORTS + SORTS * STUFFS + 2 * t, SORTS + SORTS * STUFFS + 2 * t + 2), 1, 225), t];
   });
 }
-/** How badly each of the kit's houses suits what a house is supposed to be: nothing where it is just that, and for a church or a shed nothing either way. */
+/** How many houses of a known height near by weigh as much as what the map says of all such houses anywhere, and over how many metres one of them counts for half. */
+const HEARSAY = 3, BESIDE = 35, NEARBY = 120;
+/** How high each house stands to the top of its roof that nobody measured or counted: as high as such houses do, and higher or lower by as much as those are here whose height is known. 0 where it is known, or nothing is to be said. */
+export function standing(all: readonly (House & { told: number; floors: number })[]): number[] {
+  const known = (l: { told: number; floors: number }): number => l.told || (l.floors ? 3.1 * l.floors + 1.2 : 0), said = (l: House): number => (l.odds?.length === SUPPOSED ? l.odds[HIGH] / 10 : 0);
+  const off = all.filter((l) => said(l) && known(l) > 2 && known(l) < 60).map((l) => ({ x: l.x, z: l.z, by: Math.log(known(l) / said(l)) })), here = off.reduce((n, q) => n + q.by, 0) / (off.length + 2 * HEARSAY);
+  const at = new Map<string, typeof off>(), key = (x: number, z: number): string => `${Math.floor(x / NEARBY)},${Math.floor(z / NEARBY)}`;
+  for (const q of off) { const k = key(q.x, q.z), l = at.get(k); if (l) l.push(q); else at.set(k, [q]); }
+  return all.map((l) => {
+    if (known(l) || !said(l)) return 0;
+    let n = HEARSAY, by = HEARSAY * here;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of at.get(key(l.x + i * NEARBY, l.z + j * NEARBY)) ?? []) { const w = 1 / (1 + ((q.x - l.x) ** 2 + (q.z - l.z) ** 2) / BESIDE ** 2); n += w; by += w * q.by; }
+    return said(l) * Math.exp(by / n);
+  });
+}
+/** How badly each of the kit's houses suits what a house is supposed to be: nothing where it is just that, and a church, a tower or a shed not at all. */
 export function suiting(K: readonly KitHouse[]): (s: Supposed, i: number) => number {
   const kinds = K.map(kindOf), homely = K.map((k) => HOMELY.test(k.use));
-  return ([wall, roof, sort], i) => (homely[i] ? (kinds[i][3] - SORT === sort ? 0 : 8) + (kinds[i][0] === wall || (kinds[i][0] === 5 && sort === 1) ? 0 : 6) + (kinds[i][2] - ROOF === roof ? 0 : 4) : 0);
+  return ([wall, roof, sort], i) => (homely[i] ? (kinds[i][3] - SORT === sort ? 0 : 8) + (kinds[i][0] === wall || (kinds[i][0] === 5 && sort === 1) ? 0 : 6) + (kinds[i][2] - ROOF === roof ? 0 : 4) : 20);
 }
 /** What was drawn for some houses, told as a photo of each would tell it: for `clad`, which asks what a street needs that its kit has none of. */
 export const asSeen = (s: Supposed): number[] => { const v = new Array<number>(SAYS).fill(0), only = (from: number, to: number, is: number): void => { for (let q = from; q < to; q++) v[q] = q === from + is ? 0 : -300; }; only(0, WALLS, s[0]); only(ROOF, SORT, s[1]); only(SORT, SAYS, s[2]); return v; };

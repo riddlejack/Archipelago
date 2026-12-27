@@ -19,9 +19,9 @@ import { buildSync } from 'esbuild';
 import { mkdtempSync, readFileSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/guess-');
 buildSync({ stdin: { contents: "export * from './draft/looks'; export * from './draft/guess'; export * from './draft/guess-table';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
-const { count, guesses, supposing, suiting, asSeen, TREES, KITS, COUNTED, SUPPOSED } = await import(dir + '/b.mjs'), { houses, places } = JSON.parse(readFileSync(0, 'utf8'));
+const { count, guesses, supposing, standing, suiting, asSeen, TREES, TALL, KITS, COUNTED, SUPPOSED } = await import(dir + '/b.mjs'), { houses, places } = JSON.parse(readFileSync(0, 'utf8'));
 const shapes = houses.map(({ id, p, ...props }) => ({ layer: 'building', kind: 3, id, p: [Float64Array.from(p)], props: { id, ...props } }));
-const odds = (sort, wall, roof) => [...sort, ...[0, 1, 2].flatMap(() => wall), ...[0, 1, 2].flatMap(() => roof)];
+const odds = (sort, wall, roof, high = 60) => [...sort, ...[0, 1, 2].flatMap(() => wall), ...[0, 1, 2].flatMap(() => roof), high];
 const street = (n, o, more = () => ({})) => Array.from({ length: n }, (_, i) => ({ x: 70 * i, z: 0, area: 100, seed: 7919 * i + 13, year: 0, odds: o, ...more(i) }));
 const share = (l, j, is) => { const v = supposing(l).filter(Boolean); return v.filter((s) => s[j] === is).length / v.length; };
 const even = odds([50, 25, 25], [70, 30, 0, 0, 0], [50, 50]), brick = [-200, 200, -200, -200, -200, -200, ...Array(13).fill(0), -100, 100, -150, -150, 150];
@@ -29,10 +29,11 @@ const kit = [['town house', 18, 'gabled', 'house'], ['panel slab', 18, 'flat', '
 console.log(JSON.stringify({
   counted: Object.fromEntries([...count(shapes, places, 230)].map(([i, f]) => [houses[i].id, [...f]])), columns: COUNTED, edge: [...count(shapes, places, 230, 60)].map(([, f]) => f[18]),
   all: guesses(shapes, places, 230, 600, [48, 2], ['fr-paris', 'nowhere']).map(([, o]) => [o.length === SUPPOSED, o.slice(0, 3).reduce((a, b) => a + b, 0)]),
-  trees: Object.values(TREES).flat(2).filter(([at, limit, low, high, leaf]) => at.length !== limit.length || low.length !== high.length || [...low, ...high].some((n) => (n < 0 ? -n > leaf.length : n >= at.length))).length, kits: Object.values(KITS).filter((k) => k.length !== 11).length,
+  trees: [...Object.values(TREES).flat(2), ...TALL].filter(([at, limit, low, high, leaf]) => at.length !== limit.length || low.length !== high.length || [...low, ...high].some((n) => (n < 0 ? -n > leaf.length : n >= at.length))).length, kits: Object.values(KITS).filter((k) => k.length !== 11).length,
   old: share(street(400, even), 2, 0), dated: share(street(400, even, () => ({ year: 1969 })), 2, 0), dug: share(street(400, even, () => ({ year: 1880 })), 2, 0), vast: share(street(400, odds([20, 20, 60], [100, 0, 0, 0, 0], [50, 50]), () => ({ area: 900 })), 2, 2),
   plain: share(street(400, even), 0, 1), seen: share(street(400, even, (i) => (i % 5 ? {} : { looks: brick })), 0, 1), told: share(street(400, even, () => ({ stuff: 'stone' })), 0, 1),
   photographed: supposing(street(5, even, (i) => ({ looks: i < 2 ? brick : undefined }))).map((s) => s === null), few: supposing(street(2, even)), untold: supposing([...street(5, even), { x: 0, z: 0, area: 90, seed: 4, year: 0 }])[5] !== null,
+  high: [standing(street(9, even).map((l) => ({ ...l, told: 0, floors: 0 }))), standing(street(9, even).map((l, i) => ({ ...l, told: i % 2 ? 9 : 0, floors: 0 }))), standing([{ x: 0, z: 0, area: 90, seed: 4, year: 0, told: 0, floors: 0 }])],
   fits: [[0, 1, 0], [0, 0, 1], [1, 1, 2]].map((s) => kit.map((_, i) => fits(s, i))), as: asSeen([1, 0, 2]),
 }));
 """
@@ -86,8 +87,15 @@ def test_houses_are_drawn_by_lot_and_what_is_known_wins(said):
     assert said["few"] == [None, None] and said["untold"]
 
 
+def test_a_house_nobody_measured_stands_as_high_as_such_houses_do(said):
+    alone, among, unknown = said["high"]
+    assert alone == [6] * 9
+    assert among[1::2] == [0] * 4 and all(6.5 < h < 9 for h in among[::2])  # and higher where its neighbors do
+    assert unknown == [0]
+
+
 def test_a_kits_house_is_held_against_it(said):
     old, slab, brick = said["fits"]
-    assert old == [0, 12, 14, 0] and slab == [12, 0, 18, 0] and brick == [14, 18, 0, 0]
+    assert old == [0, 12, 14, 20] and slab == [12, 0, 18, 20] and brick == [14, 18, 0, 20]
     v = said["as"]
     assert len(v) == 24 and v[1] == 0 > v[0] and v[19] == 0 > v[20] and v[23] == 0 > v[21] and not any(v[6:19])

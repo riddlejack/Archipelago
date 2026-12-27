@@ -2,8 +2,9 @@
 and whether it is an old house, a block of the last seventy years or a house of them.
 
 Any street photo will do, taken at an angle, from a phone, across the road. Each house that one looks at is cut out of it, level and as wide as the house, and an
-open network (SigLIP 2, Apache 2.0, 64 MB) says how well each picture suits each word. Its own idea of "plaster" is not ours, so what it says was set right
-against 148 buildings in 31 towns that were looked at one by one. What comes out are odds and no verdicts: the draft weighs them against what is
+open network (SigLIP 2, Apache 2.0, 64 MB) turns each picture into numbers. What these say of a wall, a roof and an age was learned from 1,584 pictures in some
+four hundred towns that were looked at one by one (viewer/tools/looks/bake.py): in towns that were left out it tells the age right in 79 of 100, the wall in 85 and
+the roof in 88. The color goes by the network's own words, set right against 148 buildings. What comes out are odds and no verdicts: the draft weighs them against what is
 usual in that country (viewer/src/draft/looks.ts), and what the seen houses have in common goes to those nobody photographed.
 
 It cannot count floors (one in two was right), so it isn't asked."""
@@ -64,20 +65,18 @@ def read(pictures: list[np.ndarray]) -> dict[str, np.ndarray]:
     E = np.concatenate(E)
     E /= np.linalg.norm(E, axis=1, keepdims=True)
     W, out = _words(), {}
-    for q in ("house", "wall", "hue", "roof", "sort"):
-        of, near = W[f"{q}_of"].astype(int), E @ W[q].T
-        s = 110 * np.stack([(near[:, of == a].max(1) if q == "house" else near[:, of == a].mean(1)) for a in range(of.max() + 1)], 1)
-        s -= np.logaddexp.reduce(s, 1, keepdims=True)
-        if q == "house":
-            out[q] = np.exp(s[:, 0])
-            continue
-        s = np.maximum(s, math.log(1e-4))
-        # (several of its words may be one of ours, and one of its words several of ours)
-        to = W[f"{q}_to"].astype(int)
-        s = np.stack([np.logaddexp.reduce(s[:, np.flatnonzero(t)], 1) for t in to], 1)
-        fix = W[f"{q}_fix"]
-        s = np.exp(fix[0]) * s + fix[1:len(to) + 1]
-        out[q] = s - np.logaddexp.reduce(s, 1, keepdims=True) - fix[len(to) + 1:]
+    for q in ("wall", "roof", "sort"):
+        s = E @ W[f"{q}_head"].T + W[f"{q}_bias"]
+        out[q] = s - np.logaddexp.reduce(s, 1, keepdims=True) - W[f"{q}_usual"]
+    out["house"] = 1 / (1 + np.exp(-(E @ W["house_head"].T + W["house_bias"])[:, 0]))
+    # (the color was not looked for picture by picture: it goes by the network's own words)
+    near = E @ W["hue"].T
+    s = 110 * np.stack([near[:, W["hue_of"] == a].mean(1) for a in range(int(W["hue_of"].max()) + 1)], 1)
+    s = np.maximum(s - np.logaddexp.reduce(s, 1, keepdims=True), math.log(1e-4))
+    to, fix = W["hue_to"].astype(int), W["hue_fix"]
+    s = np.stack([np.logaddexp.reduce(s[:, np.flatnonzero(t)], 1) for t in to], 1)
+    s = np.exp(fix[0]) * s + fix[1:len(to) + 1]
+    out["hue"] = s - np.logaddexp.reduce(s, 1, keepdims=True) - fix[len(to) + 1:]
     return out
 
 
@@ -178,7 +177,7 @@ def told(frame: Frame, shapes: list[tuple[str, object, float]], half: float = 25
     roof = np.where((roof > 0) & ~np.array(topped), .15 * roof, roof)[:, None] * np.array([.5, -.5])
     all_, r = np.concatenate([says["wall"], says["hue"], roof, says["sort"]], 1), len(WALLS) + says["hue"].shape[1]
     # (a picture that may well be of a tree or of the inside of a bus says less: of those that are surely of a house five in six were clear to the eye too, of the doubtful one in three)
-    w = np.where(says["house"] > .1, says["house"], 0)
+    w = np.where(says["house"] > .3, says["house"], 0)
     for i in sorted(set(who)):
         k = [q for q, h in enumerate(who) if h == i and w[q]]
         if k:  # (two photos of one wall are not two witnesses)

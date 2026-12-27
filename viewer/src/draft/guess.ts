@@ -2,7 +2,7 @@
 // small outlines wall to wall with shops in them is an old one, wide ones apart are blocks, and rows of the same size again and again were put up by one builder in our time. How much follows from
 // that was counted, not thought up: some thousand houses in passers-by's photos, in towns drawn by lot all over the world, were looked at one by one, and what the map says of each was set
 // beside it (viewer/tools/guess/). In towns that were left out it tells an old house, a block and a house of our time apart in two cases of three; the kit alone in fewer than half.
-import { type Tree, KITS, TREES } from './guess-table';
+import { type Tree, KITS, TALL, TREES } from './guess-table';
 import type { Shape } from './plot';
 
 /** What is counted of each house, in this order; viewer/tools/guess/count.py counts the same, and its check compares the two. After these come the shares of its region's two kits, and where it lies. */
@@ -129,21 +129,23 @@ export function count(buildings: Shape[], places: [number, number][], reach: num
   return out;
 }
 
-/** What each of a forest's answers comes to: a sum over its trees, made into odds. */
+/** What a forest's trees come to together. */
+const added = (trees: Tree[], f: ArrayLike<number>): number => trees.reduce((sum, [at, limit, low, high, leaf]) => { let i = 0; for (;;) { const next = f[at[i]] <= limit[i] ? low[i] : high[i]; if (next < 0) return sum + leaf[-next - 1]; i = next; } }, 0);
+/** What each of a forest's answers comes to, made into odds. */
 function asked(trees: Tree[][], f: ArrayLike<number>): number[] {
-  const v = trees.map((of) => of.reduce((sum, [at, limit, low, high, leaf]) => { let i = 0; for (;;) { const next = f[at[i]] <= limit[i] ? low[i] : high[i]; if (next < 0) return sum + leaf[-next - 1]; i = next; } }, 0)), top = Math.max(...v), e = v.map((q) => Math.exp(q - top)), all = e.reduce((a, b) => a + b, 0);
+  const v = trees.map((of) => added(of, f)), top = Math.max(...v), e = v.map((q) => Math.exp(q - top)), all = e.reduce((a, b) => a + b, 0);
   return e.map((q) => q / all);
 }
 
 /** What is supposed of a house, in hundredths: the odds that it is an old one, a block or a house of our time (looks.ts's sorts), then for each of these in turn those of its wall being plaster, brick, wood, stone or metal,
- *  then for each in turn those of its roof being flat or pitched. */
-export const SORTS = 3, STUFFS = 5, SUPPOSED = SORTS + SORTS * STUFFS + SORTS * 2;
+ *  then for each in turn those of its roof being flat or pitched; and last its height to the top of its roof, in decimetres. */
+export const SORTS = 3, STUFFS = 5, HIGH = SORTS + SORTS * STUFFS + SORTS * 2, SUPPOSED = HIGH + 1;
 /** That for every house within `reach`, by its id. `told`: how far out the places are known. `kits`: which kits the region's cities and its suburbs are built from. */
 export function guesses(buildings: Shape[], places: [number, number][], reach: number, told: number, [lat, lon]: [number, number], kits: readonly [string, string]): [string, number[]][] {
   const share = kits.flatMap((id) => (KITS[id] ?? KITS['']).map((v) => v / 100)), out: [string, number[]][] = [];
   for (const [i, f] of count(buildings, places, reach, told)) {
     const all = [...f, ...share, lon, lat], each = (trees: Tree[][]): number[] => [0, 1, 2].flatMap((t) => asked(trees, [...all, t === 0 ? 1 : 0, t === 1 ? 1 : 0, t === 2 ? 1 : 0]));
-    out.push([String(buildings[i].props.id ?? buildings[i].id), [...asked(TREES.sort, all), ...each(TREES.wall), ...each(TREES.roof)].map((v) => Math.round(100 * v))]);
+    out.push([String(buildings[i].props.id ?? buildings[i].id), [...asked(TREES.sort, all), ...each(TREES.wall), ...each(TREES.roof), Math.exp(added(TALL, all)) / 10].map((v) => Math.round(100 * v))]);
   }
   return out;
 }
