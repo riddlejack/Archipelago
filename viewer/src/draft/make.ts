@@ -37,6 +37,7 @@ import { worded } from './laid';
 import { arks } from './arks';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
+import { attest, evidence } from './evidence';
 import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
@@ -125,6 +126,8 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
     roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14, false, REACH),
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
+    // (what somebody has measured or seen here, where anybody gathered it: evidence.ts)
+    told: thrifty ? Promise.resolve(null) : evidence(data, lat, lon),
     beyond: towers(data, frame, REACH).catch(() => []),
     // (what people built by hand for the shared world, near or on the horizon: the Eiffel Tower)
     handmade: (thrifty ? Promise.resolve([]) : handmade(data, frame, REACH)).catch((e) => { console.warn('draft: nothing made by hand', e); return []; }),
@@ -565,7 +568,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (a tower told in parts has its height in them, and a photo from its window is not to be looked at through them)
   if (o.tops) seenIn(o.tops, [...map.building, ...(map.building_part ?? [])], frame);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
-  const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
+  const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0, known_told = await fetched.told, attested = known_told ? attest(map.building, known_told) : null;
   mark('rise');
   if (kit.cc !== 'US') for (const land of H.lands.slice(0, 2)) unspanned(land, segments); // (the survey of the United States must take every bridge out: what stands there is a bank with walls)
   if (H.native > 8) summits(H.lands, [...base, ...mid], H.up);
@@ -734,7 +737,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   // (somebody else sees to the trees, while it is thought over here where one stands first)
-  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).filter((b, i) => !i || /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? ''))), ['class']) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
+  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).filter((b, i) => !i || /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? ''))), ['class']) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred, stood: known_told?.trees ? { trees: known_told.trees, covers: known_told.covers ?? 512 } : null }).then((green) => {
     Object.assign(files, green.files); mark('trees');
     piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
     step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
@@ -817,6 +820,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(blocks ? [{ part: 'houses past the near mile', how: 'inferred', source: 'Overture Maps', detail: `${count(blocks.length / EACH, 'block')} out to ${(AFIELD / 1000).toFixed(0)} km: their outlines are the map's, their heights and colors those of houses near by that are as large` }] : []),
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(housedBy.count.kept ? [{ part: 'shops and their names', how: 'mapped', source: 'Overture Maps places, OpenStreetMap', detail: `${count(housedBy.count.kept, 'shop')} of ${count(housedBy.count.given, 'entry', 'entries')} for this town: each in the house of its address or of its own dot, those marked closed left out, nobody's whole name shown${housedBy.known ? '' : '; shops the map has not heard of have their trade over the door'}` }] : []),
+      ...(attested?.measured ? [{ part: 'heights and roofs of houses', how: 'surveyed', source: known_told!.sources.laser ?? '', detail: `${count(attested.measured, 'house')} as high as a laser met them, with the kind of roof it saw` }] : []),
+      ...(attested?.seen ? [{ part: 'colors of houses', how: 'surveyed', source: [known_told!.sources.air, known_told!.sources.photos].filter(Boolean).join('; '), detail: `${count(attested.seen, 'house')} with a roof or a wall somebody photographed` }] : []),
+      ...(known_told?.trees ? [{ part: 'where trees stand', how: 'surveyed', source: [known_told.sources.laser, known_told.sources.canopy].filter(Boolean).join('; '), detail: `${count(known_told.trees.length, 'tree')}, each where it was measured and as tall; which kind it is, is inferred` }] : []),
       ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],

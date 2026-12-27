@@ -260,6 +260,7 @@ function lowered(all: Lot[], plot: Plot): void {
     const n = all.filter((l) => !l.part && !l.told && l.floors > 0 && l.area > 34 && Math.hypot(l.x, l.z) < 400).map((l) => l.floors).sort((a, b) => a - b), half = n[n.length >> 1] ?? 9;
     if (half < 3.5) for (const l of all) if (!l.part && !l.told && l.floors > 3.5 && l.floors < 7 && l.area < 600) l.floors = l.floors > 4.5 ? 4 : roll(l.seed, 94) < 0.5 ? 3 : 4;
   }
+  if (all.some((l) => l.s.props['@laser'])) return; // (nobody guessed them)
   for (const l of all) if (!l.part && !l.floors && !l.use && !l.s.props['@name'] && l.told > 11 && l.told > 1.7 * Math.sqrt(l.area) + 2) l.told = 0;
   // (and nobody lives or works in a needle, whatever its name)
   for (const l of all) if (!l.part && /^(house|flats|shop|office|shed)?$/.test(l.use) && l.told > 14 && l.told > 5 * Math.sqrt(l.area)) l.told = l.floors && l.floors * 3.2 < 5 * Math.sqrt(l.area) ? l.floors * 3.2 : 0;
@@ -275,7 +276,7 @@ function twofold(all: Lot[], plot: Plot): void {
   const { lat, lon } = plot.frame, cold = lat > 38.2 && lon > -97, capes = plot.kit.houses.some((k) => k.family === 'cape cod house') ? 0.18 : 1; // (Levittown's have their upper rooms under the roof)
   if (plot.living === 'city' || plot.old || !/^(US|CA)$/.test(plot.kit.cc)) return;
   for (const l of all) {
-    if (l.part || l.floors || l.main || l.from || !l.told || l.told > 6.6 || l.told < 3.6 || l.area < 90 || l.area > 450 || !/^(house|)$/.test(l.use) || l.s.props['@name']) continue;
+    if (l.s.props['@laser'] || l.part || l.floors || l.main || l.from || !l.told || l.told > 6.6 || l.told < 3.6 || l.area < 90 || l.area > 450 || !/^(house|)$/.test(l.use) || l.s.props['@name']) continue;
     const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (capes * (l.told < 4.9 && l.area < 190 ? 0.3 : 1)) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
     // (a tract was built from a few plans: neighbours are mostly alike)
     const tract = dice('tract', Math.floor(l.x / 130), Math.floor(l.z / 130)), own = dice(l.group, 'two');
@@ -324,7 +325,7 @@ function wings(l: Lot): Lot[] | null {
       let x = 0, z = 0, around = 0;
       for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
       const n = got.length;
-      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', n) * 4294967296) | 0, told: l.told * (0.9 + 0.22 * dice(l.group, 'high', n)), rise: 0, group: `${l.group}/w${n}` });
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', n) * 4294967296) | 0, told: l.s.props['@laser'] ? l.told : l.told * (0.9 + 0.22 * dice(l.group, 'high', n)), rise: 0, group: `${l.group}/w${n}` });
     }
   };
   put(a0, a1, b0 - 1, hb0, true); put(a0, a1, hb1, b1 + 1, true); put(a0 - 1, ha0, hb0, hb1, false); put(ha1, a1 + 1, hb0, hb1, false);
@@ -369,6 +370,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
     const m = Math.max(2, Math.round(long / (Math.max(l.told, 3.2 * l.floors) > 14 && lively ? 9 + 6 * dice(l.group, 'plot') : 8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
     // (what was seen from space of a row drawn as one is the height of its highest. Among them stand houses of two and three floors that nobody has built up yet)
     const uneven = (l: Lot, q: number, long: number): number => {
+      if (l.s.props['@laser']) return l.told;
       const v = dice(l.group, 'high', q);
       if (!lively || long < 26 || l.told < 9) return l.told * (0.92 + 0.2 * v);
       return dice(l.group, 'small', q) < 0.4 ? Math.max(6.8, l.told * (0.36 + 0.3 * v)) : l.told * (0.78 + 0.32 * v);
@@ -966,7 +968,10 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     // a house has whole floors: with half of one told or left over, one row of windows stood under two or three metres of blank wall
     if (/^(house|flats|shop|office)$/.test(k.use) && !l.part && !l.open && !l.step && !holy && l.from < 1 && l.area < 900) {
       const more = (eave - gh - 0.35) / k.storey;
-      if (more > 0.18 && more < 0.82) eave = gh + (more > 0.42 ? k.storey : 0) + 0.35;
+      if (l.s.props['@laser']) { // (measured: its floors are as tall as fit)
+        const up = Math.max(0, Math.round(more));
+        if (up) k = { ...k, storey: Math.min(4.6, Math.max(2.5, (eave - gh - 0.35) / up)) }; else if (f[31] > 1) f[31] = Math.min(6, Math.max(2.3, eave - 0.35));
+      } else if (more > 0.18 && more < 0.82) eave = gh + (more > 0.42 ? k.storey : 0) + 0.35;
       // (what a satellite says of a tiled house is the middle of its roof, seen through its neighbors': by the squares of old Spain's towns nobody built one floor alone. Cusco)
       if (plot.old && EAVED.test(kit.cc) && (l.told > 5.2 || (!l.told && roll(l.seed, 97) < 0.86)) && !l.floors && l.area > 60 && eave < gh + 1 && c.where < 2) eave = gh + k.storey + 0.35;
     }

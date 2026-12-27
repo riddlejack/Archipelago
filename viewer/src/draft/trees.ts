@@ -31,7 +31,7 @@ export function roomy(l: Kind[], w: Kind['where'], library: unknown): Kind[] {
 
 /** What it asks of the ground. */
 export type Soil = Pick<Grounds, 'classes' | 'low' | 'built'>;
-export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
+export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: number[][][] = [], /** where trees were measured, x, z, height and crown, and how far out (evidence.ts) */ stood: { trees: number[][]; covers: number } | null = null): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
@@ -219,6 +219,25 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     if (c !== FOREST && !clear(X, Z, plot.living === 'city' && !lush ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(lush ? 2.2 : 3, Math.max(lush ? 1.2 : 1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)
     if (c === FOREST && !clear(X, Z, 1.6)) continue;
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
+  }
+  // ---- and where somebody measured them, those that stand there and no others, as tall and as broad as they are
+  if (stood) {
+    const C = Math.min(stood.covers, M - 24);
+    for (let i = T.length - 1; i >= 0; i--) if (Math.max(Math.abs(T[i].x), Math.abs(T[i].z)) < C) { T[i] = T[T.length - 1]; T.pop(); }
+    mapped.clear();
+    const shrubs = [...scrub, ...garden].filter((k) => k.h[1] < 5);
+    for (const [x0, z0, h, r] of stood.trees) {
+      const e = Math.max(Math.abs(x0), Math.abs(z0));
+      if (e >= C || (e > 700 && h < 5)) continue;
+      const at_ = e < H - 8 ? free(x0, z0) : [x0, z0] as [number, number], by = at_ && beside(...at_);
+      if (!by) continue;
+      const [x, z] = by, c = cls(x, z), lawn = around(on, x, z);
+      here(x, z);
+      const l = c === FOREST ? wood : h < 4 && shrubs.length ? shrubs : lawn > 0.04 ? tended : c === PAVING || c === ASPHALT ? planted : lone;
+      if (!l.length) continue;
+      const k = pick(l, x, z, c === FOREST ? 90 : 25), t = { x, z, k, h: Math.min(h, 1.5 * Math.max(k.h[1], 8)), r: Math.min(Math.max(r, h * 0.16), h * Math.max(0.42, 1.2 * k.r)), s: 0, d: x * x + z * z, c: 0.86 + 0.28 * rnd() };
+      T.push(t); mapped.add(t);
+    }
   }
   void PITCH;
   // (a street of earth is no tar on the map of the ground, and is driven on all the same: nothing grows in the middle of it)
