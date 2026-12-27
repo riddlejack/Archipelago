@@ -2,6 +2,7 @@
 // wherever it is done. Pictures come back as files. (The page opens a picture of any kind, whatever its name ends in.)
 import { afield } from './afield';
 import { Frame } from './frame';
+import { guesses } from './guess';
 import { bared, early, ground, work, type Aside, type Early, type Grounds, type Roofs } from './ground';
 import { raised, type Stands } from './great/find';
 import type { Site } from './great/site';
@@ -136,6 +137,8 @@ export const JOBS = {
     trades.clear();
     return settle(places, doors, twice, buildings, streets, o.far, cc);
   },
+  /** what the map leads one to suppose of each house within `far`: `town`, all of them that stand near enough to count, `kits` as `guesses` has them. Asked of whoever has the shops, before those are asked for. */
+  suppose: async ({ town, kits, ...o }: Trade & { town: Parcel; kits: [string, string] }): Promise<[string, number[]][]> => guesses(unpack(town), (await traded(o).places).filter((q) => q.kind === 1).map((q) => [q.p[0][0], q.p[0][1]]), o.far, o.far, [o.lat, o.lon], kits),
   /** the near square's ground, as far as it goes without its streets; `layer`: what of the map says it (`bared`) */
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
   /** the yards between the pavements and the houses; what the kerbs and the classes learn of them comes long before */

@@ -33,6 +33,17 @@ def test_a_photo_that_was_matched_with_no_other_is_left_out(monkeypatch):
     assert [d["id"] for d in passersby.listed(Frame(48., 2.), 100)] == ["b"]
 
 
+def test_a_camera_that_is_said_to_hang_upside_down_does_not():
+    up = passersby._turn([1.3, -1.3, 1.2])
+    over = passersby._turn((lambda R: _axis(np.diag([-1., -1., 1.]) @ R))(up))
+    assert up[1, 2] < 0 and np.allclose(up, over)
+
+
+def _axis(R):
+    import cv2
+    return cv2.Rodrigues(R)[0].ravel().tolist()
+
+
 def test_a_house_is_cut_out_level_and_the_right_way_round():
     w, h, f = 1000, 750, 600
     im = np.full((h, w, 3), 200, np.uint8)

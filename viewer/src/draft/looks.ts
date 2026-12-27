@@ -2,7 +2,9 @@
 // it suits each kind of wall, each color, a flat roof or a pitched one, and an old house, a block of our time or a house of it. A reader is never sure, and neither is a kit; so the two are weighed. A house that was seen
 // leans to the kit's houses that look like it. And of those that nobody photographed as many give way to what the seen ones have more of as the street differs from its region by.
 import type { Kit, KitHouse } from './plot';
-import { sortOf } from './registers';
+import { roll } from './houses-raise';
+import { SORTS, STUFFS, SUPPOSED } from './guess';
+import { LEAVES, sortOf, type Stuff } from './registers';
 
 /** the order of the numbers of one house: photocopy/looks.py's WALLS, almanac/'s PAINTS, flat or pitched, and its SORTS */
 const WALLS = 6, HUES = 13, ROOF = WALLS + HUES, SORT = ROOF + 2, SAYS = SORT + 3;
@@ -70,6 +72,57 @@ export function resembling(K: KitHouse[], seen: (readonly number[])[]): Looks | 
     mix: [...Array(WALLS).keys(), ...[0, 1, 2, 3, 4].map((q) => ROOF + q)].map((q) => [was[q], is[q]]),
   };
 }
+
+/** What guess.ts supposes of a house, as three answers: its wall, 0 plaster to 4 metal, flat or pitched, and its sort. */
+export type Supposed = [wall: number, roof: number, sort: number];
+interface House { x: number; z: number; area: number; seed: number; /** the year a register has of it, or 0, and what it says it is built of */ year: number; stuff?: Stuff | ''; looks?: readonly number[]; odds?: readonly number[] }
+/** As many houses' worth is what the map says of a street, against what the photos show of it. */
+const MAP = 6;
+/** Two houses side by side are more often of one builder than two that were drawn by lot: half of the throws are one throw for all that stand within so many metres. */
+const TOGETHER = 60;
+/** The odds are drawn from as if they were surer than they are. In 126 towns that were left out, squared odds gave streets whose mix was nearest to the real one, and three houses in five of the right kind instead of one in two. */
+const SURER = 2;
+const pickOf = (p: number[], u: number): number => { let left = u * p.reduce((a, b) => a + b, 0); for (let q = 0; q < p.length; q++) if ((left -= p[q]) < 0) return q; return p.indexOf(Math.max(...p)); };
+
+/** What each house is to be that nobody photographed: drawn by lot from what the map leads one to suppose of it, and where photos show that this street has more of something than the map would say, more of that.
+ *  A house the map says nothing of (it stands too far off, or somebody put it up where the map has none) has the odds of those of its size. */
+export function supposing(all: readonly House[]): (Supposed | null)[] {
+  const known = all.filter((l) => l.odds?.length === SUPPOSED);
+  if (known.length < 3) return all.map(() => null);
+  const size = (a: number): number => Math.max(0, Math.min(5, Math.round(Math.log2(a / 60)))), sum = Array.from({ length: 6 }, () => new Array<number>(SUPPOSED).fill(0)), every = new Array<number>(SUPPOSED).fill(0);
+  for (const l of known) l.odds!.forEach((v, q) => { sum[size(l.area)][q] += v; every[q] += v; });
+  const usual = sum.map((v) => v.map((n, q) => (n + (3 * every[q]) / known.length) || 1));
+  // what the photos show, against what the map would have said of the same houses
+  const more: number[][] = [new Array<number>(STUFFS).fill(1), [1, 1], new Array<number>(SORTS).fill(1)], seen = known.filter((l) => l.looks?.length === SAYS);
+  const whole = (o: readonly number[]): number[][] => {
+    const s = o.slice(0, SORTS), n = s.reduce((a, b) => a + b, 0) || 1, over = (from: number, w: number): number[] => Array.from({ length: w }, (_, q) => s.reduce((v, p, t) => v + (p / n) * (o[from + t * w + q] / 100), 0));
+    return [over(SORTS, STUFFS), over(SORTS + SORTS * STUFFS, 2), s.map((v) => v / n)];
+  };
+  if (seen.length) {
+    const was = more.map((m) => m.map(() => 0)), is = more.map((m) => m.map(() => 0));
+    for (const l of seen) whole(l.odds!).forEach((p, j) => {
+      const at = [0, ROOF, SORT][j], v = p.map((q, i) => (q + 0.02) * Math.exp(l.looks![at + i] / 100)), n = v.reduce((a, b) => a + b, 0);
+      p.forEach((q, i) => { was[j][i] += q; is[j][i] += v[i] / n; });
+    });
+    more.forEach((m, j) => m.forEach((_, i) => { const share = was[j][i] / seen.length; m[i] = (is[j][i] + MAP * share + 0.1) / (was[j][i] + MAP * share + 0.1); }));
+  }
+  return all.map((l) => {
+    if (l.looks) return null;
+    const o = l.odds?.length === SUPPOSED ? l.odds : usual[size(l.area)], here = (Math.floor(l.x / TOGETHER) * 7919 + Math.floor(l.z / TOGETHER)) | 0;
+    const draw = (p: readonly number[], j: number, n: number): number => pickOf(p.map((v, i) => (Math.max(v, 0) * more[j][i]) ** SURER), roll(l.seed, n) < 0.5 ? roll(here, n) : roll(l.seed, n + 1));
+    // (what covers over 600 m² was never a mere house, and a register knows the year)
+    const sorts = o.slice(0, SORTS).map((v, t) => ((t === 2 && l.area > 600) || (l.year > 0 && (t === 0) !== l.year < 1945) ? 0 : v)), t = sorts.some((v) => v > 0) ? draw(sorts, 2, 221) : l.year < 1945 ? 0 : 1;
+    const walls = o.slice(SORTS + t * STUFFS, SORTS + (t + 1) * STUFFS), may = l.stuff ? walls.map((v, q) => (v + 1) * LEAVES[l.stuff as Stuff][q]) : walls;
+    return [draw(may, 0, 223), draw(o.slice(SORTS + SORTS * STUFFS + 2 * t, SORTS + SORTS * STUFFS + 2 * t + 2), 1, 225), t];
+  });
+}
+/** How badly each of the kit's houses suits what a house is supposed to be: nothing where it is just that, and for a church or a shed nothing either way. */
+export function suiting(K: readonly KitHouse[]): (s: Supposed, i: number) => number {
+  const kinds = K.map(kindOf), homely = K.map((k) => HOMELY.test(k.use));
+  return ([wall, roof, sort], i) => (homely[i] ? (kinds[i][3] - SORT === sort ? 0 : 8) + (kinds[i][0] === wall || (kinds[i][0] === 5 && sort === 1) ? 0 : 6) + (kinds[i][2] - ROOF === roof ? 0 : 4) : 0);
+}
+/** What was drawn for some houses, told as a photo of each would tell it: for `clad`, which asks what a street needs that its kit has none of. */
+export const asSeen = (s: Supposed): number[] => { const v = new Array<number>(SAYS).fill(0), only = (from: number, to: number, is: number): void => { for (let q = from; q < to; q++) v[q] = q === from + is ? 0 : -300; }; only(0, WALLS, s[0]); only(ROOF, SORT, s[1]); only(SORT, SAYS, s[2]); return v; };
 
 /** How likely a street built from this kit is to look as the photos do: the mean over the seen houses, a natural logarithm. */
 function likely(K: KitHouse[], seen: (readonly number[])[]): number {

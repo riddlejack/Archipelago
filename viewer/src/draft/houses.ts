@@ -5,7 +5,7 @@ import { belfries } from './belfries';
 import { borne } from './borne';
 import { marbled } from './marble';
 import { LAWNED } from './ground';
-import { resembling, type Looks } from './looks';
+import { resembling, suiting, supposing, type Looks, type Supposed } from './looks';
 import { era, unlike, type Stuff } from './registers';
 import { NO_SHOP, trades } from './shops';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape, GALLERIES } from './plot';
@@ -92,7 +92,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-export interface Lot { /** a tower of the town's old wall (wardtowers.ts) */ ward?: Ward; /** a lighthouse (lighthouse.ts) */ light?: Light; /** a piece of a capitol (capitols.ts) */ capitol?: Capitol; rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** cut stone: a gate, a temple */ hewn?: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean }; /** an old palace with battlements, or its tower (palaces.ts) */ fort?: Fort; /** no windows: a column, or a temple of the ancients */ blind?: boolean; /** what somebody's photo shows of it (looks.ts) */ looks?: readonly number[]; /** and whether its roof is flat, where that is sure */ flat?: boolean }
+export interface Lot { /** a tower of the town's old wall (wardtowers.ts) */ ward?: Ward; /** a lighthouse (lighthouse.ts) */ light?: Light; /** a piece of a capitol (capitols.ts) */ capitol?: Capitol; rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** cut stone: a gate, a temple */ hewn?: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean }; /** an old palace with battlements, or its tower (palaces.ts) */ fort?: Fort; /** no windows: a column, or a temple of the ancients */ blind?: boolean; /** what somebody's photo shows of it (looks.ts) */ looks?: readonly number[]; /** what the map leads one to suppose of it (guess.ts) */ odds?: readonly number[]; /** and what was drawn for it from that */ supposed?: Supposed; /** whether its roof is flat, where that is sure */ flat?: boolean }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -176,7 +176,7 @@ function lots(plot: Plot): Lot[] {
     let round = 0;
     for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) round += Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
     return {
-      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)), year: n0(whole.props['@year']), stuff: (whole.props['@stuff'] as Stuff | undefined) ?? '', looks: whole.props['@looks'] ? String(whole.props['@looks']).split(' ').map(Number) : undefined,
+      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)), year: n0(whole.props['@year']), stuff: (whole.props['@stuff'] as Stuff | undefined) ?? '', looks: whole.props['@looks'] ? String(whole.props['@looks']).split(' ').map(Number) : undefined, odds: whole.props['@odds'] ? String(whole.props['@odds']).split(' ').map(Number) : undefined,
       from, rise: n0(pr.roof_height), roof: SHAPES[String(pr.roof_shape ?? '')] ?? null, part, who: 0, group: part ? whole.id : s.id,
     };
   };
@@ -519,7 +519,7 @@ function chooser(plot: Plot, shown: Looks | null) {
   // (how high a house in the middle of such a town usually is: where nobody has measured one, it is not taken for a box of one floor among tall ones. One stood on Istanbul's grandest street)
   const mids = K.map((k, i) => [wall[i], k.share, k] as const).filter(([, , k]) => k.where === 'centre' && /^(house|flats|shop)$/.test(k.use)).sort((a, b) => a[0] - b[0]), whole = mids.reduce((n, q) => n + q[1], 0);
   const inns = K.map((k) => /hotel$/.test(k.family));
-  const plate = plot.living === 'city' && /^(AR|UY)$/.test(plot.kit.cc);
+  const plate = plot.living === 'city' && /^(AR|UY)$/.test(plot.kit.cc), fits = suiting(K);
   let usual = 0;
   for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
   return (l: Lot, c: Company, flat: boolean, party: number, beside: KitHouse[] = []): KitHouse => {
@@ -594,8 +594,8 @@ function chooser(plot: Plot, shown: Looks | null) {
       bad[i] = s;
       if (s < best) { best = s; who = i; }
     }
-    // (nobody photographed it, and no register says what it is of: then the street has its say)
-    const other = shown && !high && !l.looks && !l.stuff && !l.main && !l.part ? shown.instead(who, l.area, [211, 212, 213, 214, 215].map((q) => roll(l.seed, q))) : null;
+    // (nobody photographed it: then the map has its say, or else the street, unless a register says what it is of)
+    const free = !high && !l.looks && !l.main && !l.part, other = !free ? null : l.supposed ? (/^(house|flats|shop|office)$/.test(K[who].use) ? (i: number): number => fits(l.supposed!, i) : null) : l.stuff ? null : shown?.instead(who, l.area, [211, 212, 213, 214, 215].map((q) => roll(l.seed, q))) ?? null;
     if (other) { best = Infinity; bad.forEach((b, i) => { const s = b + other(i); if (s < best) { best = s; who = i; } }); }
     return K[who];
   };
@@ -804,6 +804,11 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   const shown = resembling(kit.houses.filter((k) => k.facts.length > 60), all.filter((l) => !l.part && l.looks).map((l) => l.looks!));
   // (a roof that a photo shows, or shows to be missing, is known, unless the map or a laser says otherwise)
   if (shown) for (const l of all) if (l.looks && !l.part) { if (!l.roof) l.flat = shown.flat(l.looks) ?? undefined; const hue = shown.hue(l.looks); if (hue) l.s.props.facade_color ??= hue; }
+  // (nothing is supposed of an old town that has a kit of its own; and what stands high or covers much has the roof of its kind)
+  if (!plot.old && all.some((l) => l.odds)) {
+    const homes = all.filter((l) => !l.part && /^(|house|flats|shop|office)$/.test(l.use));
+    supposing(homes).forEach((s, i) => { const l = homes[i]; if (!s) return; l.supposed = s; if (!l.roof && l.area < 1500 && Math.max(l.told, l.floors * 3.2) < 27) l.flat = s[1] === 0; });
+  }
   const round = company(all), choose = chooser(plot, shown), steps = high(plot);
   // ---- who stands against whom
   const fine = new Floorplan(NEAR + 60, 0.5), coarse = new Floorplan(plot.reach + 100, 1.25), groups = new Map<string, number>(), tops: number[] = [0];

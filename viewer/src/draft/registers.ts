@@ -32,9 +32,9 @@ export async function registers(frame: Frame, cc: string): Promise<Known[]> {
   if (!(cc in REGISTERS)) return [];
   const [n, w] = frame.spot(-HALF, -HALF), [s, e] = frame.spot(HALF, HALF), box = (q: number): string => q.toFixed(5), out: Known[] = [];
   if (cc === 'FR') {
-    const got = await json(`https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDTOPO_V3:batiment&outputFormat=application/json&srsName=EPSG:4326&count=4000&propertyName=date_d_apparition,materiaux_des_murs,materiaux_de_la_toiture,nombre_d_etages,geometrie&bbox=${box(s)},${box(w)},${box(n)},${box(e)},urn:ogc:def:crs:EPSG::4326`);
+    const got = await json(`https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDTOPO_V3:batiment&outputFormat=application/json&srsName=EPSG:4326&count=4000&propertyName=date_d_apparition,materiaux_des_murs,materiaux_de_la_toiture,nombre_d_etages,hauteur,geometrie&bbox=${box(s)},${box(w)},${box(n)},${box(e)},urn:ogc:def:crs:EPSG::4326`);
     for (const f of got.features) {
-      const q = f.properties, at = middle(frame, f), year = parseInt(String(q.date_d_apparition ?? '')) || 0, floors = Number(q.nombre_d_etages ?? 0) || 0, stuff = first(q.materiaux_des_murs, WALL), roof = first(q.materiaux_de_la_toiture, ROOF);
+      const q = f.properties, at = middle(frame, f), year = parseInt(String(q.date_d_apparition ?? '')) || 0, high = Number(q.hauteur ?? 0) || 0, /* (metres to its gutter; the floors come from the tax office, for homes alone) */ floors = Number(q.nombre_d_etages ?? 0) || (high > 2.4 ? Math.max(1, Math.round((high - 0.4) / 3.1)) : 0), stuff = first(q.materiaux_des_murs, WALL), roof = first(q.materiaux_de_la_toiture, ROOF);
       if (at && (year || floors || stuff || roof)) out.push({ x: at[0], z: at[1], year, floors, stuff, roof });
     }
   } else {
@@ -83,6 +83,8 @@ export const sortOf = (family: string): 0 | 1 | 2 => (BLOCK.test(family) ? 1 : H
 
 /** what each wall of the kits (photocopy/facades.py: 15 boards, 16 brick, 17 clapboard, 18 render, 19 cut stone) is worth to a house the register knows as this: render hides anything */
 const AGAINST: Record<Stuff, Record<number, number>> = { stone: { 15: 2.5, 16: 2.5, 17: 2.5, 18: 0.5, 23: 1.5 }, brick: { 15: 2.5, 17: 2.5, 18: 1, 19: 2.5, 23: 1 }, concrete: { 15: 2, 16: 1, 17: 2, 19: 1.2 }, wood: { 16: 2.5, 18: 0.6, 19: 2.5, 23: 2.5 } };
+/** Which walls that leaves open, of plaster, brick, wood, stone and metal: render goes over any. */
+export const LEAVES: Record<Stuff, readonly number[]> = { stone: [1, 0, 0, 1, 0], brick: [1, 1, 0, 0, 0], concrete: [1, 0, 0, 0, 1], wood: [1, 0, 1, 0, 0] };
 /** How badly a kit's house of that family and wall suits what the register says. */
 export function unlike(says: { year: number; stuff: Stuff | '' }, time: ReturnType<typeof era>, wall: number): number {
   return (says.stuff ? AGAINST[says.stuff][wall] ?? 0 : 0) + (says.year && time && (time === 'modern' ? says.year < 1920 : says.year > 1960) ? 1.5 : 0);

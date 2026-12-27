@@ -36,9 +36,9 @@ import { RINGS, byNow, dice, overland, ready as readyMap, survey, told, turn, ty
 import { worded } from './laid';
 import { arks } from './arks';
 import { roads } from './roads';
-import { enter, registers, REGISTERS, type Known } from './registers';
+import { enter, registers, REGISTERS, type Known, type Stuff } from './registers';
 import { attest, evidence } from './evidence';
-import { clad } from './looks';
+import { asSeen, clad, supposing } from './looks';
 import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
@@ -493,6 +493,15 @@ export async function names(frame: Frame): Promise<{ part?: string; town?: strin
 }
 
 /** Whether any of a thing lies so near the spot. */
+/** What was drawn for the nearest houses of which only the map speaks, told as photos would tell it: as many as there are photos, and sixty where there are none. */
+function unpictured(houses: Shape[], seen: number): number[][] {
+  const near = houses.filter((b) => b.props['@odds'] && !b.props['@looks'] && b.p[0]).map((b) => {
+    const r = b.p[0]; let a = 0, x = 0, z = 0;
+    for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) { a += r[j] * r[k + 1] - r[k] * r[j + 1]; x += (2 * r[k]) / r.length; z += (2 * r[k + 1]) / r.length; }
+    return { x, z, area: Math.abs(a) / 2, seed: Math.floor(dice(b.id) * 4294967296) | 0, year: Number(b.props['@year']) || 0, stuff: b.props['@stuff'] as Stuff | undefined, odds: String(b.props['@odds']).split(' ').map(Number) };
+  }).filter((h) => h.area > 40).sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z)).slice(0, Math.max(60, seen));
+  return supposing(near).flatMap((s) => (s ? [asSeen(s)] : []));
+}
 function meets(s: Shape, r: number): boolean {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const p of s.p) for (let i = 0; i < p.length; i += 2) { if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i]; if (p[i + 1] < z0) z0 = p[i + 1]; if (p[i + 1] > z1) z1 = p[i + 1]; }
@@ -547,11 +556,13 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const { cc: within, rc: state } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
   if (within && within !== kit.cc && kit.doc.traffic) kit.doc.traffic = { ...kit.doc.traffic, left: drivesLeft(within) }; // (Laos keeps to the right, whatever Thailand across the river does)
   if (within && within !== kit.cc && tongued(within)) { kit.cc = within; kit.rc = ''; }
-  const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
-  if (!old) kit.hues = seenWalls(await index!, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)
+  const known_kits = await index!, round = oldTown(known_kits, lat, lon), old = !!round && !round[4], suited = (t: 'city' | 'suburb'): string => find(known_kits, known_kits[t] ?? known_kits.cells, lat, lon, false).id;
+  if (!old) kit.hues = seenWalls(known_kits, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base]) (map[s.layer] ??= []).push(s);
   const entered = enter(buildings, await byNow<Known>(fetched.entries)), far = trade();
+  // (what the map leads one to suppose of its houses is counted before anybody touches them: guess.ts)
+  const supposed = old ? null : o.lend('suppose', { lat, lon, thrifty: !!fetched.thrifty, far, town: pack(buildings.filter((s) => s.layer === 'building' && s.kind === 3 && meets(s, far + 420)), ['id', 'height', 'num_floors', 'is_underground']), kits: [suited('city'), suited('suburb')] }).catch((e) => { console.warn('draft: nothing supposed of its houses', e); return null; });
   // (which shop is in which house is half a second's work in the middle of a city, and nobody asks before its yards are laid)
   const housing = o.lend('shops', { lat, lon, thrifty: !!fetched.thrifty, far, cc: kit.cc, streets: segments.filter((s) => s.kind === 2 && (s.props.subtype ?? 'road') === 'road').map(({ layer, kind, id, p, props }) => ({ layer, kind, id, p, props: { '@name': props['@name'] } })),
     buildings: buildings.filter((s) => s.layer === 'building' && s.kind === 3 && s.props.is_underground !== true && meets(s, far)).map(({ layer, kind, id, p }) => ({ layer, kind, id, p, props: {} })) });
@@ -588,10 +599,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
   if (kit.cc === 'IT') map.building = recall(map.building, frame);
-  // (what the photos show may be built of something that this kit has none of: clad() then gives it some. An old town's own kit knows better)
-  const seenLooks = Object.values(known_told?.looks ?? {}), abroad = (k: KitRow): number => away(k, lat, lon) + (k.cc === row.cc ? 0 : 4);
-  const lodged = seenLooks.length && !old ? await indexed(o.data).then((all) => clad(kit, seenLooks, all.kits.filter((k) => k.id !== kit.id).sort((a, b) => abroad(a) - abroad(b)).slice(0, 16), (r) => open(o.data, r as KitRow))) : { kit, from: [] };
-  const plot: Plot = { frame, kit: lodged.kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   plot.roadway = roadway(hand, plot.ground);
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
@@ -607,6 +615,11 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   lined(map, lines); // (before anything is laid beside a street)
   const housedBy = await housing;
   map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
+  // (what the photos show, or the map leads one to suppose, may be built of something that this kit has none of: clad() then gives it some. An old town's own kit knows better)
+  const odds = new Map(await supposed), seenLooks = Object.values(known_told?.looks ?? {}), abroad = (k: KitRow): number => away(k, lat, lon) + (k.cc === row.cc ? 0 : 4);
+  for (const b of map.building) { const o_ = odds.get(String(b.props.id ?? '')); if (o_) b.props['@odds'] = o_.join(' '); }
+  const lodged = old || !(odds.size || seenLooks.length) ? { kit, from: [] } : await clad(kit, [...seenLooks, ...unpictured(map.building, seenLooks.length)], known_kits.kits.filter((k) => k.id !== kit.id).sort((a, b) => abroad(a) - abroad(b)).slice(0, 16), (r) => open(o.data, r as KitRow));
+  plot.kit = lodged.kit;
   // ---- its great buildings, by rule, beside the rest
   const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]), grand = greats(map, list, frame, kit.cc, REACH, free_), learned = learn(grand, list, o.data), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l, i) => (l.length ? (i ? Promise.resolve() : learned).then(() => o.lend('great', l.map(({ site, fine }) => ({ site, fine })))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
   const unseen = infill(plot);
@@ -827,7 +840,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(housedBy.count.kept ? [{ part: 'shops and their names', how: 'mapped', source: 'Overture Maps places, OpenStreetMap', detail: `${count(housedBy.count.kept, 'shop')} of ${count(housedBy.count.given, 'entry', 'entries')} for this town: each in the house of its address or of its own dot, those marked closed left out, nobody's whole name shown${housedBy.known ? '' : '; shops the map has not heard of have their trade over the door'}` }] : []),
       ...(attested?.measured ? [{ part: 'heights and roofs of houses', how: 'surveyed', source: known_told!.sources.laser ?? '', detail: `${count(attested.measured, 'house')} as high as a laser met them, with the kind of roof it saw` }] : []),
-      ...(attested?.looked ? [{ part: 'looks of houses', how: 'inferred', source: known_told!.sources.looks ?? '', detail: `${count(attested.looked, 'house')} chosen to suit photos of them: whether they are old or of our time, what the walls are made of and whether the roof is flat, as a network reads it. The others lean to what those have in common${lodged.from.length ? `, some of them of a sort or a material that this region's kit has none of, taken from ${lodged.from.join(' and ')}` : ''}` }] : []),
+      ...(odds.size ? [{ part: 'looks of houses nobody photographed', how: 'inferred', source: 'Overture Maps', detail: `${count(odds.size, 'house')} drawn by lot as old, a block or of our time, with walls and a roof to suit, by the odds that the map gives it: how large and close they stand and how many shops are near. In towns it had never seen that was right for the kind of house in two cases of three${lodged.from.length ? `. Some are of a sort or a material that this region's kit has none of, taken from ${lodged.from.join(' and ')}` : ''}` }] : []),
+      ...(attested?.looked ? [{ part: 'looks of houses', how: 'inferred', source: known_told!.sources.looks ?? '', detail: `${count(attested.looked, 'house')} chosen to suit photos of them: whether they are old or of our time, what the walls are made of and whether the roof is flat, as a network reads it. The others lean to what those have in common${lodged.from.length && !odds.size ? `, some of them of a sort or a material that this region's kit has none of, taken from ${lodged.from.join(' and ')}` : ''}` }] : []),
       ...(attested?.seen ? [{ part: 'colors of houses', how: 'surveyed', source: [known_told!.sources.air, known_told!.sources.photos].filter(Boolean).join('; '), detail: `${count(attested.seen, 'house')} with a roof or a wall somebody photographed` }] : []),
       ...(known_told?.trees ? [{ part: 'where trees stand', how: 'surveyed', source: [known_told.sources.laser, known_told.sources.canopy].filter(Boolean).join('; '), detail: `${count(known_told.trees.length, 'tree')}, each where it was measured and as tall; which kind it is, is inferred` }] : []),
       ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),

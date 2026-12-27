@@ -66,7 +66,9 @@ def _turn(v) -> np.ndarray:
         return np.eye(3)
     x, y, z = np.asarray(v) / a
     K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-    return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+    R = np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+    # (one photo in twenty was solved as if the camera had hung upside down, and is served the right way up: 39 of 40 that were looked at)
+    return np.diag([-1., -1., 1.]) @ R if R[1, 2] > .5 else R
 
 
 def pixels(d: dict, az, el, w: int, h: int):
