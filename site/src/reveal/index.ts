@@ -515,11 +515,23 @@ export class Reveal {
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
     this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. ${this.loose && !this.touched ? `You may have stood about ${this.loose} m from here.` : 'Step in and walk around.'}`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
+  private heard = 0;
+  private lies = 0;
+  private creeps = 0;
+  /** The line goes on by itself between two reports, more and more slowly and never far: 1.6 s without one while the photo is lined up looked like a page that hangs (2026-12-26). */
+  private creep(): void {
+    clearTimeout(this.creeps);
+    const on = Math.min(0.08, (1 - this.far) * 0.4) * (1 - Math.exp((this.heard - performance.now()) / 4000));
+    this.lies = Math.max(this.lies, this.far + on); // (it never goes back)
+    this.bar.style.transform = `scaleX(${this.lies.toFixed(4)})`;
+    if (this.far < 1 && !this.app && !this.stop.signal.aborted) this.creeps = window.setTimeout(() => this.creep(), 250);
+  }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
   along(v: number, part = ''): void {
+    if (v > this.far || !this.heard) this.heard = performance.now();
     this.far = Math.max(this.far, v);
-    this.bar.style.transform = `scaleX(${this.far.toFixed(4)})`;
+    this.creep();
     if (part) this.part = part;
     if (this.doing === 'slide' && !this.app) this.words();
     if (this.doing === 'wait') this.head.textContent = this.ask.name() || this.head.textContent;
