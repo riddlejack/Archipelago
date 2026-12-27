@@ -39,7 +39,7 @@ python tools/gate/rank.py .cache/gate/round1-key.json claude-1.jsonl claude-2.js
 - **Look where the photo looked.** Mapillary gives a direction for photos it never solved. `draw.py` keeps only those whose spot was moved by the solving and whose direction agrees with
   the phone's compass. Without that a quarter of the drawings showed another view, and the judges blamed the engine for it.
 - **Nature needs a second look.** The lot asks for spots away from roads, and so it also finds photos taken on a road whose position is off. Drop those where the photo shows its own road
-  and the map has none within 8 m (four of eight were such).
+  and the map has none within 8 m (four of nine were such).
 - **Hide the judging photo from an engine that reads street photos**, with everything else of the same drive. Otherwise it is tested on what it was shown.
 - **Openly licensed photos only.** Mapillary's are CC BY-SA 4.0. No Google Street View, neither scored nor stored.
 - Photos and exact spots stay in `.cache/`, which the repository ignores.
