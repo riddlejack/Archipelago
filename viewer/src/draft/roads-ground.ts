@@ -416,7 +416,7 @@ function noise(over: number, seed: number): Float32Array {
 
 /** The class of every half metre a road lies on, 255 where none does. `drawn`: streets without a kerb in a town, whose tar is a mesh with a clean edge:
  * the ground's own tar stays a foot inside it, or its steps of half a metre show along the paving. */
-export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: (q: Way) => boolean, drawn: Set<Road>, half: number, n: number): Uint8Array {
+export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: (q: Way) => boolean, drawn: Set<Road>, half: number, n: number, /** nobody sows or paves beside the streets */ worn = false): Uint8Array {
   const of = new Uint8Array(n * n).fill(255), cell = (2 * half) / n, edge = noise(3, 11), wild = noise(5, 29);
   // along a line, so far each way; `wear`: how much its edge crumbles; `when`: only where that says so
   const stroke = (p: number[], hw: number, cls: number, wear: number, when: ((o: number, k: number) => boolean) | null = null): void => {
@@ -439,6 +439,8 @@ export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: 
     }
   };
   const ground = roads.filter((r) => !r.up && !r.deep);
+  // where few streets have kerbs, people walk, park and trade along the others, and nothing grows beside them
+  if (worn) for (const r of ground) if (!r.kerbed && !r.rail && CARRIAGE.has(r.cls)) stroke(r.p, r.w / 2 + (r.country ? 1.1 : 2), SOIL, 1.4);
   for (const r of ground) if (r.kerbed && !r.lawn) stroke(r.p, r.w / 2 + 2.4, PAVING, 0.06);
   // beside a road through open country the ground is bare a little way
   for (const r of ground) if (r.country && !r.rail && CARRIAGE.has(r.cls) && madeOf(r) === ASPHALT) stroke(r.p, r.w / 2 + 0.35, SOIL, 0.3, (_, k) => wild[k] > -0.2);

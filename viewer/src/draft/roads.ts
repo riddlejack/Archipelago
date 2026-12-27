@@ -7,7 +7,7 @@ import { ended, flights, ramped, stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
-import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
+import { turn as turn_, GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ruins } from './doubt';
 import { ramparts } from './ramparts';
 import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
@@ -32,6 +32,8 @@ import { beside as edging, drives, laid as slabs, strips } from './yards';
 const HALF = 512, N = 2048;
 const POINTS: Record<string, string> = { street_lamp: 'lamp', bench: 'bench', traffic_signals: 'signal', fire_hydrant: 'hydrant', waste_basket: 'bin', bollard: 'bollard', bus_stop: 'stop', post_box: 'post', power_pole: 'pole', utility_pole: 'pole', power_tower: 'pylon', communication_tower: 'mast', lighthouse: 'lighthouse', flagpole: 'flag', picnic_table: 'bench', bicycle_parking: 'racks' };
 /** Where a home street has a white line at most, and no kerb. */
+/** Where what lies beside a street is paved or sown. In photos of 233 towns by lot the ground beside a street without a kerb was bare in 33 of 42 anywhere else, in 8 of 69 here. */
+const TENDED = /^(A[DLMTUXZ]|B[AEGMNY]|C[AHYZ]|D[EK]|E[ES]|F[IOR]|G[BEGILPR]|H[KRU]|I[ELMST]|J[EP]|KR|L[ITUV]|M[CDEKOQT]|N[LOZ]|P[LRT]|R[EOSU]|S[EGIKM]|T[RW]|U[AS]|VA|XK)$/;
 const NARROW = /^(JP|KR|TW)$/, KERBED = /^(FR|GB|IE|DE|NL|BE|LU|DK|SE|NO|FI|AT|CZ|PL|HU|US|CA|AU|NZ|AR|UY)$/;
 const words = (s: Shape): Record<string, string> => told<Record<string, string>>(s.props, 'source_tags') ?? {};
 
@@ -45,6 +47,34 @@ export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, .
   rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares, told);
 type LayYards = (o: YardsAsk, told: (t: Trim) => void) => ReturnType<typeof yardsOf>;
 export type Roads = Part & { /** the files of its tar, which `doc.paving` tells of once they are there */ tar: Promise<Files>; /** where walls, fences and hedges run, along gardens and along streets on a slope: no tree stands in one */ barred: number[][][]; /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** sets down the few things that stand on the pavement right before the first views */ greet: (views: NonNullable<WorldDoc['views']>) => void; /** what it adds to the files when it is told the ground's classes: the kerbs once they and the classes know of the yards, and the yards when `lay` has laid them */ rest: (classes: Uint8Array, lay: LayYards) => { kerbs: Promise<Files>; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; /** gates that only this part of the world has, x and z by turns */ signs: number[]; named: { name: string | null; p: number[] }[] };
+
+/** Who walks there? Photos taken on 377 streets that drafts had given pavements show one on 55 %: on 7 in 10 where a quarter of the ground is built on, on 3 in 10 at the thin edge of a
+ *  town where nobody trades, and in villages outside the rich countries on 1 in 8. (A street is the same from end to end, and where the map has its pavement it has one.) In 38 towns this was not made on it is right for 66 % of 262 streets, where a pavement everywhere is for 56 %. */
+export function walkable(plot: Plot, all: Road[], drive: Road[], shops: Filed<number[]>, worn: boolean): (r: Road) => boolean {
+  const lots = new Filed<[number, number, number]>(60), slabs = new Filed<[number, number]>(12), streets = new Map<string, [built: number, shops: number, slabs: number, n: number]>();
+  for (const b of plot.map.building ?? []) if (b.kind === 3) { const p = b.p[0], a = Math.abs(turn_(p)) / 2; let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += (2 * p[i]) / p.length; z += (2 * p[i + 1]) / p.length; } if (a > 25) lots.put([x, z, a], x, z); }
+  for (const r of all) if (r.sub === 'sidewalk' && !r.up && !r.deep) { const l = new Line(r.p); for (let s = 0; s < l.length; s += 4) { const q = l.at(s); slabs.put(q, q[0], q[1]); } }
+  const named = (r: Road): string => (r.name ? `${r.name}|${r.cls}` : `${r.seed}`);
+  for (const r of drive) {
+    const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 25)), of = streets.get(named(r)) ?? [0, 0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const [x, z] = l.at((l.length * (i + 0.5)) / n), near = (q: ArrayLike<number>, d: number): boolean => Math.hypot(q[0] - x, q[1] - z) < d;
+      if (Math.max(Math.abs(x), Math.abs(z)) > HALF) continue; // (beyond that the houses were not asked for)
+      let built = 0;
+      for (const q of lots.near(x, z, 60)) if (near(q, 60)) built += q[2];
+      of[0] += built / 11310; of[3]++;
+      if (shops.near(x, z, 60).some((q) => near(q, 60))) of[1]++;
+      if (slabs.near(x, z, r.w / 2 + 6).some((q) => near(q, r.w / 2 + 6))) of[2]++;
+    }
+    streets.set(named(r), of);
+  }
+  return (r) => {
+    const [built, trades, laid, n] = streets.get(named(r))!;
+    if (!n || laid > 0.4 * n) return true;
+    if (plot.living !== 'country') return built >= 0.1 * n || trades > 0.5 * n;
+    return built >= 0.15 * n && (!worn || trades > 0.5 * n);
+  };
+}
 
 /** The walls that hold a street on its slope, for whoever looks for a place to stand: a few steps at a time, for they rise and sink. */
 function tops(w: Hold, k: number): Fronts['screens'] {
@@ -112,6 +142,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk; in an old town much room, or it is a lane for all)
   // (Paris, London or Hamburg are old too, but a street of tar there has kerbs wherever a foot fits beside it)
   const tarred = KERBED.test(cc);
+  const worn = !TENDED.test(cc);
   const roomy = (r: Road): boolean => {
     const stony = [...r.said].some((v) => v in LAID);
     if ((plot.old && stony) || r.w < 3.1 || r.w >= 4.6 || r.cls === 'motorway' || NARROW.test(cc)) return r.w >= 4.6;
@@ -133,8 +164,9 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
       return met > 0.45 * n;
     }).map((r) => +r.seed.toFixed(4)));
   }
+  const strolled = walkable(plot, all, drive, shops, worn);
   for (const r of drive) {
-    r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
+    r.kerbed = strolled(r) && !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
     const shops_ = trade(r);
     if (shops_ > 1.5) r.full = +Math.min(0.82, 0.5 + 0.05 * shops_).toFixed(2);
@@ -298,7 +330,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     for (let a = 0; a <= m; a++) if (!long[a]) { let b = a; while (b < m && !long[b + 1]) b++; const p: number[] = []; for (let i = Math.max(0, a - 1); i <= Math.min(m, b + 1); i++) p.push(...l.at((l.length * i) / m)); if (p.length > (kerbside(r) ? 6 : 4)) out.push({ ...r, p }); a = b; }
     return out;
   };
-  const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
+  const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N, worn);
   // (where nothing else is laid over those few steps they are paved all the same)
   for (const q of patched) for (let s = 0; s <= q.line.length; s += 0.25) for (let t = 0.25 - q.half; t < q.half; t += 0.25) { const [x, z] = q.line.at(s, t), i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells), o = j * N + i; if (i >= 0 && j >= 0 && i < N && j < N && of[o] === 255) of[o] = PAVING; }
   bared(held, of, HALF, N, 0);

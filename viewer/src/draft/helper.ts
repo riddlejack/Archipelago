@@ -1,5 +1,6 @@
 // What the maker of drafts lets others do beside it (hand.ts, a worker): each needs nothing but what it is given, and is the same to the bit
 // wherever it is done. Pictures come back as files. (The page opens a picture of any kind, whatever its name ends in.)
+import type { Leaves } from './canopy';
 import { afield } from './afield';
 import { Frame } from './frame';
 import { bared, early, ground, work, type Aside, type Early, type Grounds, type Roofs } from './ground';
@@ -147,7 +148,7 @@ export const JOBS = {
   /** some of the lines along which it ends, as kerbs run on them (roads-kerbs.ts) */
   edges: edgesOf,
   /** the trees (trees.ts); of the map it needs those that somebody drew and the streets */
-  trees: async ({ plot, on, sat, barred }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][] }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred),
+  trees: async ({ plot, on, sat, barred, leaves }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][]; leaves: Leaves | null }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred, leaves),
   /** great buildings by rule (great/find.ts); the masons' books are only opened where there is one */
   great: async (all: { site: Site; fine: 0 | 1 | 2 }[]): Promise<Stands[]> => { const { raise } = await import('./great/index'); return raised(all, raise); },
   /** the streets' tar (roads-tar.ts) */

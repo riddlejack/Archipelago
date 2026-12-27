@@ -36,6 +36,7 @@ import { RINGS, byNow, dice, overland, ready as readyMap, survey, told, turn, ty
 import { worded } from './laid';
 import { arks } from './arks';
 import { roads } from './roads';
+import { CANOPY, leaves } from './canopy';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
@@ -125,6 +126,8 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
     roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14, false, REACH),
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
+    // (and where its trees stand and how tall, from space: canopy.ts)
+    leaves: (thrifty ? Promise.resolve(null) : leaves(frame, 520)).catch((e) => { console.warn('draft: no map of its trees', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
     // (what people built by hand for the shared world, near or on the horizon: the Eiffel Tower)
     handmade: (thrifty ? Promise.resolve([]) : handmade(data, frame, REACH)).catch((e) => { console.warn('draft: nothing made by hand', e); return []; }),
@@ -600,7 +603,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
   // ---- its great buildings, by rule, beside the rest
   const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]), grand = greats(map, list, frame, kit.cc, REACH, free_), learned = learn(grand, list, o.data), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l, i) => (l.length ? (i ? Promise.resolve() : learned).then(() => o.lend('great', l.map(({ site, fine }) => ({ site, fine })))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
-  const unseen = infill(plot);
+  const unseen = infill(plot, seenHigh);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   beaches(plot);
@@ -734,7 +737,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   // (somebody else sees to the trees, while it is thought over here where one stands first)
-  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).filter((b, i) => !i || /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? ''))), ['class']) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
+  // (a map of its trees that keeps everybody waiting is done without: then they stand where the satellite sees green)
+  const canopy = Promise.race([fetched.leaves, new Promise<null>((f) => setTimeout(f, 3000, null))]);
+  const growing = canopy.then((leaves) => o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).filter((b, i) => !i || /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? ''))), ['class']) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred, leaves })).then((green) => {
     Object.assign(files, green.files); mark('trees');
     piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
     step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
@@ -812,7 +817,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
       ...(stands_.length ? [{ part: 'great buildings', how: 'invented', source: 'Photocopy, Overture Maps, Wikidata', detail: `${count(stands_.length, 'church, castle or the like', 'churches, castles and the like')} raised by rule on their mapped outlines${list.length ? ', in the manner and of the age the open catalogue gives' : ''}: heights are the map\'s where it has them; what is carved on them is what is usual for their kind, not what really is there` }] : []),
-      ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
+      ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, where the map has none and a picture of heights from space shows something built; where one house ends and the next begins is a guess` }] : []),
+      ...(green.measured ? [{ part: 'where trees stand', how: 'surveyed', source: CANOPY.name, detail: `${count(green.measured, 'tree')} within 500 meters, each where satellite pictures of 2009 to 2020 show a crown, and 15 percent larger than was read from them, for photos show them larger. Thin ones along streets that it misses are set by rule; which kind each is, is inferred` }] : []),
       ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
       ...(blocks ? [{ part: 'houses past the near mile', how: 'inferred', source: 'Overture Maps', detail: `${count(blocks.length / EACH, 'block')} out to ${(AFIELD / 1000).toFixed(0)} km: their outlines are the map's, their heights and colors those of houses near by that are as large` }] : []),
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
@@ -820,7 +826,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
-    credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(housedBy.count.kept ? [{ name: 'Names of places: Overture Maps Foundation, with data of Meta, Microsoft and BrightQuery (CDLA Permissive 2.0), Foursquare OS Places (Apache 2.0) and All the Places (CC0)', url: 'https://docs.overturemaps.org/attribution/' }] : []), ...(housedBy.count.second ? [{ name: 'Shops from OpenStreetMap, © OpenStreetMap contributors (ODbL)', url: 'https://www.openstreetmap.org/copyright' }] : []), ...(entered ? [row.cc === 'FR' ? { name: 'BD TOPO, © IGN (Licence Ouverte 2.0)', url: 'https://geoservices.ign.fr/bdtopo' } : { name: 'Basisregistratie Adressen en Gebouwen, Kadaster (public domain)', url: 'https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1' }] : []), ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
+    credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(green.measured ? [CANOPY] : []), ...(housedBy.count.kept ? [{ name: 'Names of places: Overture Maps Foundation, with data of Meta, Microsoft and BrightQuery (CDLA Permissive 2.0), Foursquare OS Places (Apache 2.0) and All the Places (CC0)', url: 'https://docs.overturemaps.org/attribution/' }] : []), ...(housedBy.count.second ? [{ name: 'Shops from OpenStreetMap, © OpenStreetMap contributors (ODbL)', url: 'https://www.openstreetmap.org/copyright' }] : []), ...(entered ? [row.cc === 'FR' ? { name: 'BD TOPO, © IGN (Licence Ouverte 2.0)', url: 'https://geoservices.ign.fr/bdtopo' } : { name: 'Basisregistratie Adressen en Gebouwen, Kadaster (public domain)', url: 'https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1' }] : []), ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
   } as unknown as WorldDoc;
 
   mark('all');

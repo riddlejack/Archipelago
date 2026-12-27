@@ -19,6 +19,7 @@ const HAS: Record<string, Custom> = {
   US: { front: [['hedge', 4], ['boards', 3], ['open', 93]], high: 0.95, side: 'boards' }, CA: { front: [['hedge', 8], ['boards', 3], ['open', 89]], high: 0.95, side: 'boards' },
   FR: { front: [['plaster', 30], ['both', 26], ['hedge', 30], ['open', 14]], high: 0.85, side: 'hedge' }, BE: { front: [['hedge', 34], ['brick', 28], ['open', 38]], high: 0.7, side: 'hedge' }, NL: { front: [['hedge', 48], ['brick', 14], ['open', 38]], high: 0.6, side: 'boards' },
   DE: { front: [['hedge', 36], ['boards', 18], ['stone', 10], ['open', 36]], high: 0.95, side: 'hedge' }, DK: { front: [['hedge', 66], ['open', 34]], high: 0.9, side: 'hedge' }, SE: { front: [['hedge', 48], ['boards', 14], ['open', 38]], high: 0.95, side: 'hedge' },
+  AT: { front: [['hedge', 28], ['slats', 24], ['both', 14], ['plaster', 12], ['open', 22]], high: 1.05, side: 'hedge' }, CH: { front: [['hedge', 48], ['stone', 10], ['slats', 6], ['open', 36]], high: 0.9, side: 'hedge' },
   NO: { front: [['hedge', 34], ['boards', 22], ['open', 44]], high: 0.95, side: 'boards' }, FI: { front: [['hedge', 46], ['open', 54]], high: 0.95, side: 'hedge' }, 
 };
 /** Where houses stand close as in a city and yet each behind a wall of its own, on lanes without a kerb: walls of concrete blocks, a few courses with
@@ -35,10 +36,11 @@ const ROUND: [RegExp, Custom][] = [
   [/^(IN|PK|BD|LK|NP)$/, { front: [['plaster', 60], ['brick', 16], ['open', 24]], high: 1.55, side: 'plaster' }],
   [/^(TH|LA|KH|MM|VN)$/, { front: [['plaster', 46], ['block', 12], ['slats', 16], ['open', 26]], high: 1.7, side: 'plaster' }],
   [/^(ID|MY|PH|SG|BN)$/, { front: [['plaster', 42], ['slats', 22], ['hedge', 6], ['open', 30]], high: 1.5, side: 'plaster' }],
-  [/^(MX|BR|CO|VE|EC|PE|BO|PY|GT|HN|SV|NI|DO)$/, { front: [['plaster', 64], ['slats', 10], ['brick', 8], ['open', 18]], high: 2.2, side: 'plaster' }],
+  [/^(MX|BR|CO|VE|EC|PE|BO|PY|GT|HN|SV|NI|DO|PA|CR|CU)$/, { front: [['plaster', 64], ['slats', 10], ['brick', 8], ['open', 18]], high: 2.2, side: 'plaster' }],
   [/^(AR|UY|CL)$/, { front: [['plaster', 32], ['slats', 20], ['hedge', 18], ['open', 30]], high: 1.45, side: 'plaster' }],
-  [/^(EG|LY|MA|DZ|TN|JO|LB|SY|IQ|IR|SA|AE|QA|KW|BH|OM|YE|AF)$/, { front: [['plaster', 72], ['block', 8], ['open', 20]], high: 2.3, side: 'plaster' }],
+  [/^(EG|LY|MA|DZ|TN|JO|LB|SY|IQ|IR|SA|AE|QA|KW|BH|OM|YE|AF|TD|UZ)$/, { front: [['plaster', 72], ['block', 8], ['open', 20]], high: 2.3, side: 'plaster' }],
   [/^(IT|ES|PT|GR|CY|MT|IL|TR|HR|ME|AL)$/, { front: [['plaster', 26], ['slats', 22], ['hedge', 18], ['stone', 10], ['both', 6], ['open', 18]], high: 1.4, side: 'hedge' }],
+  [/^(RU|UA|BY|MD)$/, { front: [['slats', 34], ['boards', 34], ['plaster', 8], ['open', 24]], high: 1.65, side: 'boards' }],
   [/^(PL|CZ|SK|HU|RO|BG|RS|SI|BA|MK|LT|LV|EE)$/, { front: [['slats', 40], ['hedge', 24], ['boards', 8], ['open', 28]], high: 1.35, side: 'hedge' }],
 ];
 /** In Bali a family lives in many small houses inside one wall, of orange brick and grey tuff, and one goes in between the halves of a split tower. */
@@ -65,7 +67,7 @@ export const WALLED = (cc: string): boolean => !!LANES[cc] || ROUND.some(([c]) =
 /** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there; `bare`: streets without a kerb. */
 export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad, bare: Way[]): Fronts {
   const cc = plot.kit.cc ?? '', bali = cc === 'ID' && plot.frame.lat > -8.9 && plot.frame.lat < -8.05 && plot.frame.lon > 114.42 && plot.frame.lon < 115.73;
-  const lanes = plot.living === 'country' || plot.old ? undefined : bali ? BALI : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
+  const lanes = plot.old ? undefined : bali ? BALI : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living !== 'city' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
   const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
 
   // ---- how each is built, along points a step apart
@@ -302,6 +304,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     const wears = (id: string): Style => { const all = has.front.reduce((a, q) => a + q[1], 0); let u = dice(id, 'front') * all; for (const [s, n] of has.front) { u -= n; if (u < 0) return s; } return 'open'; };
     const pieces = (p: number[][], style: Style, up: number, id: string, piers: boolean): void => { let run: number[][] = []; for (const q of [...p, null]) { if (q && free(q[0], q[1])) { run.push(q); continue; } if (run.length > 2) { build(style, run, up, id, piers); out.made += run.length * 0.6; } run = []; } };
     const P = K.p, STEP = 0.6;
+    /** In a village the gardens are broad, and what bounds them runs on past the house. */
+    const village = plot.living === 'country';
     interface Spot { x: number; z: number; u: number; v: number; who: number; far: number }
     const lined: Spot[][] = [];
     for (const [first, n] of K.runs.slice(0, many)) {
@@ -321,12 +325,13 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       lined.push(l);
     }
     // (on a street without a kerb they stand a step off the tar, which people walk on)
-    if (lanes) for (const q of bare) for (const side of [-1, 1]) {
+    // (nor do villages leave them out: photos of five have a wall, a fence or a hedge across three tenths of the picture, where drafts had next to none)
+    if (lanes || village) for (const q of bare) for (const side of [-1, 1]) {
       const l: Spot[] = [], m = Math.round(q.line.length / STEP);
       for (let k = 0; k <= m; k++) {
         const s = (q.line.length * k) / m, [x, z] = q.line.at(s, side * (q.half + step)), [a, b] = q.line.at(s), c = Math.hypot(x - a, z - b) || 1, u = (x - a) / c, v = (z - b) / c;
         if (Math.max(Math.abs(x), Math.abs(z)) > REACH || solid(x, z)) { l.push({ x, z, u, v, who: -2, far: 0 }); continue; }
-        const [who, far] = ray(x, z, u, v, 17);
+        const [who, far] = ray(x, z, u, v, village ? 25 : 17);
         l.push({ x, z, u, v, who, far });
       }
       if (l.length > 3) lined.push(l);
@@ -350,8 +355,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
         if (l[a].who !== -1) { a++; continue; }
         let b = a;
         while (b < l.length && l[b].who === -1) b++;
-        const left = a ? l[a - 1].who : -2, right = b < l.length ? l[b].who : -2, m = b - a, take = Math.min(m, Math.round(5 / STEP));
-        if (left >= 0 && right >= 0 && m * STEP < 11) for (let i = a; i < b; i++) l[i].who = i < (a + b) / 2 ? left : right;
+        const left = a ? l[a - 1].who : -2, right = b < l.length ? l[b].who : -2, m = b - a, take = Math.min(m, Math.round((village ? 9 : 5) / STEP));
+        if (left >= 0 && right >= 0 && m * STEP < (village ? 24 : 11)) for (let i = a; i < b; i++) l[i].who = i < (a + b) / 2 ? left : right;
         else { if (left >= 0) for (let i = a; i < a + take; i++) l[i].who = left; if (right >= 0) for (let i = b - 1; i >= b - take; i--) if (l[i].who < 0) l[i].who = right; }
         a = b;
       }
@@ -360,7 +365,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
         const who = l[a].who;
         let b = a;
         while (b < l.length && l[b].who === who) b++;
-        const some = l.slice(a, b), deep = some.map((s) => s.far).filter((d) => d > 0 && d < 19).sort((p, q) => p - q), far = deep[deep.length >> 1] ?? 0;
+        const some = l.slice(a, b), deep = some.map((s) => s.far).filter((d) => d > 0 && d < (village ? 25 : 19)).sort((p, q) => p - q), far = deep[deep.length >> 1] ?? 0;
         if (who >= 0 && far > (lanes ? 0.7 : 1.1) && (b - a) * STEP > (lanes ? 2.4 : 3)) {
           const id = homes[who].id, worn = wears(id), style: Style = worn === 'boards' && far < 2.2 ? 'open' : worn, up = has.high * (0.85 + 0.35 * dice(id, 'high')), dug = some.some((s) => driven(s.x, s.z));
           if (style !== 'open') {
