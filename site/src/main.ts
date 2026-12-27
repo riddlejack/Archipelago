@@ -703,7 +703,7 @@ function trouble(e: unknown, me: Going): void {
     : rests ? (e.until ? `That’s a lot of places in an hour. The maps are free for everybody, so there’s a limit. You can copy more from ${new Date(e.until + 6e4).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Rough copies are resting for now: more people came than the open maps can take.')
     : busy ? 'The open maps this is copied from are busy right now.'
     : /memory|device|lost|allocation/i.test(why) ? 'The graphics card stopped drawing this place. It may have run out of room, and closing other tabs often helps.'
-    : /^This copy of the site/.test(why) ? why
+    : why.startsWith('This copy of the site') ? why.split('\n')[0] // (behind it a worker's own line of what called what)
     : `Couldn’t make this place. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
   // (what is finished needs none of those maps)

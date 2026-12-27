@@ -118,6 +118,9 @@ def solved(folder: Path) -> SimpleNamespace:
     return SimpleNamespace(photos=photos, ids=ids[order], points=points[order])
 
 
+MAIL = re.compile(r"([\w.+-]+)@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")  # some sign their pictures with their address: the name before the @ is credit enough
+
+
 def unseen(author: str) -> bool:
     return hashlib.md5(f"{author}|x".lower().encode()).digest()[0] < 26
 
@@ -370,7 +373,7 @@ def write(work: Path, street: Path, out: Path, maps: Path | None = None) -> tupl
             blob += xy.tobytes() + looks.tobytes() + where.tobytes()
             prints.append(np.round(small(p["print"], "print") * 127).astype("i1").tobytes())
             page = urllib.parse.quote("https://commons.wikimedia.org/wiki/File:" + p["key"].split("/pictures/")[-1], safe=":/")
-            whose.append([page, p["author"], p["license"], *(round(float(v), 2) for v in p["at"]), round(math.degrees(math.atan2(p["look"][0], p["look"][1])) % 360, 1)])
+            whose.append([page, MAIL.sub(r"\1", p["author"]), p["license"], *(round(float(v), 2) for v in p["at"]), round(math.degrees(math.atan2(p["look"][0], p["look"][1])) % 360, 1)])
         head = json.dumps(dict(name=s["name"], org=s["origin"], loose=round(s["loose"], 1), photos=whose), ensure_ascii=False, separators=(",", ":")).encode()
         head += b" " * (-len(head) % 4)
         (out / f"{path.stem}.bin").write_bytes(struct.pack("<I", len(head)) + head + blob)

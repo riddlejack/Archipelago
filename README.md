@@ -28,15 +28,15 @@ A folder of photos becomes a globe, with every picture hanging over the spot it 
 
 There are two ways in. **The site** draws a quick copy of anywhere on Earth in your browser, and finds photos of famous sights by itself:
 
-    git clone --depth 1 https://github.com/riddlejack/archipelago
-    cd archipelago/site
+    git clone --depth 1 https://github.com/riddlejack/archipelago photocopy
+    cd photocopy/site
     npm start
 
 It needs [Node](https://nodejs.org) 20.19 or later. The first time it downloads some 580 MB of data, builds the page and says at which address it is; after that it starts in seconds. If a piece of the data is missing, it says which, and what doesn't work without it. [More about the site](site/README.md).
 
 **The builder** makes one place as well as it can, from the finest surveys there are:
 
-    cd archipelago
+    cd photocopy
     pip install -e .
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday

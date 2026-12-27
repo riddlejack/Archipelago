@@ -10,7 +10,7 @@
     { "name": "reading", "file": "reading.tar.gz", "what": "the network that reads a great building's photo", "lost": "churches, castles and palaces are drawn without a look at their photos",
       "holds": ["eye"], "has": ["eye/eye.onnx", "eye/read.bin"], "bytes": 31114914, "sha256": "ab21da80d22cb70a9f85ec166fe1f392d90bd8e46af263027ef694f1c6f10bbc" },
     { "name": "sights", "file": "sights.tar.gz", "what": "the finder of famous sights: 454 sights and its two networks", "lost": "a photo of a famous sight is not recognized",
-      "holds": ["sight", "street/print.onnx", "street/points.onnx", "street/CREDITS.txt"], "has": ["sight/sight.json", "sight/prints.bin", "street/print.onnx", "street/points.onnx"], "bytes": 205833302, "sha256": "dcab95abc938aa4d8e0b7f7f629c4ceef710f713f05a7333e03716a45b8875cf" }
+      "holds": ["sight", "street/print.onnx", "street/points.onnx", "street/CREDITS.txt"], "has": ["sight/sight.json", "sight/prints.bin", "street/print.onnx", "street/points.onnx"], "bytes": 205834145, "sha256": "f700e885ff340c198d1455554d0b03777a51fec8701e78f30a41f198c444266c" }
   ],
   "apart": [
     { "name": "lineup", "tool": "tools/network.mjs", "lost": "a photo is lined up by its edges and sky alone", "has": ["lineup/near.onnx", "lineup/kinds.onnx"] }
