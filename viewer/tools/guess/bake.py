@@ -105,7 +105,8 @@ def main() -> None:
         _, town, many = np.unique(K["town"], return_inverse=True, return_counts=True)
         return K, np.c_[K["counted"], share, K["lon"], K["lat"]], 1 / np.sqrt(many[town])
     K, X, w = rows(o.key)
-    w = w * K["sure"]
+    # (few of the key's towns are in North America, which builds like nowhere else: each counts four times, or its boards and bricks are lost among the plaster of the rest)
+    w = w * K["sure"] * np.where((K["lat"] > 24) & (K["lon"] < -55), 4, 1)
     H, tall, much = rows(o.heights)
     each = np.concatenate([np.c_[X, np.tile(np.eye(3)[t], (len(X), 1))] for t in range(3)])
     after = np.concatenate([w * K["sort"][:, t] for t in range(3)])

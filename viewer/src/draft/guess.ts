@@ -140,12 +140,16 @@ function asked(trees: Tree[][], f: ArrayLike<number>): number[] {
 /** What is supposed of a house, in hundredths: the odds that it is an old one, a block or a house of our time (looks.ts's sorts), then for each of these in turn those of its wall being plaster, brick, wood, stone or metal,
  *  then for each in turn those of its roof being flat or pitched; and last its height to the top of its roof, in decimetres. */
 export const SORTS = 3, STUFFS = 5, HIGH = SORTS + SORTS * STUFFS + SORTS * 2, SUPPOSED = HIGH + 1;
+/** Of the shares of what a kit builds: how many there are, and how many of them, the first, are of its walls. */
+const MIX = 11, WALLS = 6;
 /** That for every house within `reach`, by its id. `told`: how far out the places are known. `kits`: which kits the region's cities and its suburbs are built from. */
 export function guesses(buildings: Shape[], places: [number, number][], reach: number, told: number, [lat, lon]: [number, number], kits: readonly [string, string]): [string, number[]][] {
   const share = kits.flatMap((id) => (KITS[id] ?? KITS['']).map((v) => v / 100)), out: [string, number[]][] = [];
+  // (what walls are made of is the region's own affair, and the forest has seen few of some regions: in towns that were left out the two together knew the walls better than either)
+  const wont = (n: number, from: number, by: number): number[] => Array.from({ length: n }, (_, q) => (Math.sqrt((share[from + q] + 0.03) * (share[MIX + from + q] + 0.03))) ** by), walls = wont(STUFFS, 0, 0.5), roofs = wont(2, WALLS, 0.25);
   for (const [i, f] of count(buildings, places, reach, told)) {
-    const all = [...f, ...share, lon, lat], each = (trees: Tree[][]): number[] => [0, 1, 2].flatMap((t) => asked(trees, [...all, t === 0 ? 1 : 0, t === 1 ? 1 : 0, t === 2 ? 1 : 0]));
-    out.push([String(buildings[i].props.id ?? buildings[i].id), [...asked(TREES.sort, all), ...each(TREES.wall), ...each(TREES.roof), Math.exp(added(TALL, all)) / 10].map((v) => Math.round(100 * v))]);
+    const all = [...f, ...share, lon, lat], each = (trees: Tree[][], by: number[]): number[] => [0, 1, 2].flatMap((t) => { const p = asked(trees, [...all, t === 0 ? 1 : 0, t === 1 ? 1 : 0, t === 2 ? 1 : 0]).map((v, q) => v * by[q]), n = p.reduce((a, b) => a + b, 0); return p.map((v) => v / n); });
+    out.push([String(buildings[i].props.id ?? buildings[i].id), [...asked(TREES.sort, all), ...each(TREES.wall, walls), ...each(TREES.roof, roofs), Math.exp(added(TALL, all)) / 10].map((v) => Math.round(100 * v))]);
   }
   return out;
 }

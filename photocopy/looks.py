@@ -2,9 +2,9 @@
 and whether it is an old house, a block of the last seventy years or a house of them.
 
 Any street photo will do, taken at an angle, from a phone, across the road. Each house that one looks at is cut out of it, level and as wide as the house, and an
-open network (SigLIP 2, Apache 2.0, 64 MB) turns each picture into numbers. What these say of a wall, a roof and an age was learned from 1,584 pictures in some
-four hundred towns that were looked at one by one (viewer/tools/looks/bake.py): in towns that were left out it tells the age right in 79 of 100, the wall in 85 and
-the roof in 88. The color goes by the network's own words, set right against 148 buildings. What comes out are odds and no verdicts: the draft weighs them against what is
+open network (SigLIP 2, Apache 2.0, 64 MB) turns each picture into numbers. What these say of a wall, a roof and an age was learned from 1,776 pictures in some
+four hundred towns that were looked at one by one (viewer/tools/looks/bake.py): in towns that were left out it tells the age right in 80 of 100, the wall in 85 and
+the roof in 87. The color goes by the network's own words, set right against 148 buildings. What comes out are odds and no verdicts: the draft weighs them against what is
 usual in that country (viewer/src/draft/looks.ts), and what the seen houses have in common goes to those nobody photographed.
 
 It cannot count floors (one in two was right), so it isn't asked."""
