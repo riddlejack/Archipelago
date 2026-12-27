@@ -241,8 +241,8 @@ export class Show {
   // ---------------------------------------------------------------- the weather of a date
 
   /** Show the place as it was on a date and at an hour by its own clocks: "2020-12-17T09:30", "2020-12-17" at the hour it is now, or "now"; null for the
-   *  weather it was made with. False if nobody has a record of that. This is what a page round the world calls (`photocopy.show.date`). */
-  async date(said: string | null): Promise<boolean> {
+   *  weather it was made with. `dry`: it is the day of a photo (weather.ts), as is any with `?dry` on the page. False if nobody has a record of that. This is what a page round the world calls (`photocopy.show.date`). */
+  async date(said: string | null, dry = this.app.q.has('dry')): Promise<boolean> {
     const a = this.app, run = ++this.dating;
     if (said === null) {
       if (!a.weather) return true;
@@ -260,6 +260,7 @@ export class Show {
       if (this.comparing) this.leave();
       a.photo.fade.value = 0;
       this.chosen = true;
+      w.dry = dry;
       await a.date(ms, w);
       this.time(ms);
       return true;

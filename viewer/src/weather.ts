@@ -119,6 +119,10 @@ export class Weather {
   /** degrees these days, and the year round where that is known */
   private readonly usual: number;
   private readonly year: number;
+  /** A place that somebody photographed was dry. The record is a mean over 30 km, and drizzles where nothing falls: it has rain in the hour of 203 of 1,066 street photos from all over
+   *  the world, and it falls in 14 of those; of 161 streets that it would have wet, 41 are (2026-12-27). No limit told the ones from the others, not even one of a heavy shower.
+   *  Snow, clouds, haze and wind stay as they are written. */
+  dry = false;
 
   private constructor(private readonly doc: WorldDoc, private readonly start: number, private readonly n: number, private readonly rows: Rows, year?: number) {
     const t = rows.temperature_2m!, known = t.filter((v) => !Number.isNaN(v)), { lat } = doc.anchor;
@@ -173,7 +177,7 @@ export class Weather {
     // (what fell is written down at the end of its hour)
     const all = Math.max(0, this.value('precipitation', i + 0.5, 0)), swe = Math.min(all, Math.max(0, this.value('snowfall_water_equivalent', i + 0.5, 0)));
     // the model lets it rain and snow by turns within an hour near the freezing point: to the eye it is the one or the other
-    const share = all > 0 ? smooth(0.35, 0.65, swe / all) : 0, fall = all < 0.06 ? 0 : all, snowfall = fall * share, rain = fall - snowfall;
+    const share = all > 0 ? smooth(0.35, 0.65, swe / all) : 0, fell = all < 0.06 ? 0 : all, snowfall = fell * share, rain = this.dry ? 0 : fell - snowfall, fall = snowfall + rain;
     const u = v('wind_u_component_10m', 0), w = v('wind_v_component_10m', 0), wind = Math.hypot(u, w);
     let low = v('cloud_cover_low', 0), mid = v('cloud_cover_mid', 0), high = v('cloud_cover_high', 0);
     // nothing falls out of a clear sky; the record's low cloud can be a hole where its rain is
@@ -203,7 +207,7 @@ export class Weather {
     };
     if (seen > 0) record.visibility = seen;
     return {
-      ms, record, rain, snowfall, deep, things: left(L.things), twigs: left(L.twigs), paved: left(L.paved), road: left(L.road), lost: left(L.lost), wet: left(L.wet), haze, drops, air,
+      ms, record, rain, snowfall, deep, things: left(L.things), twigs: left(L.twigs), paved: left(L.paved), road: left(L.road), lost: left(L.lost), wet: this.dry ? 0 : left(L.wet), haze, drops, air,
       folk: { feels: felt, wind, wet: fall, sun: bright, snow: snowfall > 0 || lies },
       ...this.willing(ms, wind, fall, snowfall > 0 || lies),
     };
