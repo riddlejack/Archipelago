@@ -10,7 +10,7 @@ const t0 = Date.now(), log = (...a) => console.log(((Date.now()-t0)/1000).toFixe
 p.on('request', r => { const m=/\/data\/kits\/([^/]+)\.json/.exec(r.url()); if (m) kits.add(m[1]); });
 const errs = {}; p.on('pageerror', e => { const k = (e.stack||e.message).slice(0,200); errs[k] = (errs[k]??0)+1; if (errs[k]===1) log('PAGEERR', k); });
 p.on('console', m => { if (m.type()==='error' && !/Failed to load|GPU stall/.test(m.text())) log('ERR', m.text().slice(0,260)); });
-await p.goto(`${base}?at=${job.at}&name=${encodeURIComponent('Place')}${job.when ? `&when=${job.when}` : ''}`);
+await p.goto(`${base}?at=${job.at}&name=${encodeURIComponent('Place')}${job.when ? `&when=${job.when}` : ''}&dry`); // (dry: the weather record is coarse, and drew rain on photos of a dry street)
 const end = Date.now() + (+(process.env.MAX ?? 900))*1000; let ok = false;
 while (Date.now() < end) { if (await p.evaluate(() => document.body.dataset.at).catch(()=>0) === 'there') { ok = true; break; } await p.waitForTimeout(500); }
 marks.there = (Date.now()-t0)/1000; log(ok ? 'there' : 'NOT THERE');

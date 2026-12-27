@@ -36,6 +36,8 @@ python tools/gate/rank.py .cache/gate/round1-key.json claude-1.jsonl claude-2.js
 - **A new seed for a verdict.** Take it from the finished code, such as its commit hash, so that nobody can tune on the places. Old seeds are for finding faults.
 - **Half of each lot is closed** (`split.json`). Only its sums are told, never its pictures or notes. When the open half gets better and the closed half doesn't, the engine has learned the places and not the world.
 - **Tell how many places had no photo** (`lot.json`). Photos stand where people take them, so the lot leans to roads and to countries with many contributors.
+- **The same weather in every version, and dry.** `shoot.mjs` asks for the photo's date and hour, and for no rain (`&dry`): the weather record is coarse, and drew rain at 7 of 24 places whose
+  photos are dry. An engine from before `&dry` was understood draws the rain, so don't compare it with a later one.
 - **Look where the photo looked.** Mapillary gives a direction for photos it never solved. `draw.py` keeps only those whose spot was moved by the solving and whose direction agrees with
   the phone's compass. Without that a quarter of the drawings showed another view, and the judges blamed the engine for it.
 - **A view of nothing but a wall is a finding.** Look at the spot from above before you drop such a place: where `shoot.mjs` notes `solid`, the draft itself may have put a house where the photo was taken. Drop a place only if its photo's spot is wrong: a photo from a road whose spot lies more than 10 m from any road or path (`draw.py` leaves those out in villages)
