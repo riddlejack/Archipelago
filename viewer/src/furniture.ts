@@ -168,9 +168,13 @@ export class Furniture {
   }
   take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
   /** Where a photo looks out over whatever would stand tall: nothing is made up that it shows not to be there. */
-  private overlooked(x: number, z: number): boolean {
+  private overlooked(x: number, z: number): boolean { return this.facing(x, z) || this.shownPast(x, z); }
+  /** Right ahead of whoever arrives: nothing tall is set up there to look past. It says nothing of what stands in this street. */
+  private facing(x: number, z: number): boolean { return (this.ahead ??= ahead(this.doc))(x, z); }
+  /** Seen past by a photo. */
+  private shownPast(x: number, z: number): boolean {
     this.seen ??= (this.doc.overlooked ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.bits), (c) => c.charCodeAt(0)) }));
-    return (this.ahead ??= ahead(this.doc))(x, z) || this.seen.some((o) => {
+    return this.seen.some((o) => {
       const i = Math.floor((x - o.x) / o.cell), j = Math.floor((z - o.z) / o.cell), k = j * o.n + i;
       return i >= 0 && j >= 0 && i < o.n && j < o.n && ((o.on[k >> 3] >> (7 - (k & 7))) & 1) === 1;
     });
@@ -751,7 +755,7 @@ export class Furniture {
   private poles(): void {
     const { side } = this, us = side.american, look = poleLook(side), east = EAST.has(this.cc), lampsOnPoles = !us && look.arms > 0 && (east || look.swags || !look.material.startsWith('wood')), ribs = UMBRELLA.has(this.cc);
     if (side.wires < 0.03) return;
-    // (from Manila to São Paulo the main streets have more of them than any other)
+    // (in 120 towns by lot all over the world main streets had as many of them as the streets of homes, and more: 58 poles to a kilometre of trunk road, 46 of primary, 20 of residential)
     const bright = this.doc.screens ?? [], hung = !us && side.wires >= 0.8;
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
@@ -760,7 +764,7 @@ export class Furniture {
       // (nor does anybody plant them between the halves of a divided road: in Mesa they stood among the rails of its tram)
       if (r.oneway) { const inner = (w: 1 | -1): boolean => [2, 6, 10].some((d) => { const k = this.kerb(r, r.line.len / 2, w, d), o = this.roads.beside(k.x, k.z, 14); return !!o && o.road !== r && !!o.road.oneway && !this.built.solid(k.x, k.z); }); if (inner(way)) way = -way as 1 | -1; if (inner(way)) continue; }
       if (hung && STRUNG.has(this.cc) && !r.deck && !r.buried && town > 0.12) this.strands(r);
-      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < (east || hung ? 1.9 : 2.6) || rural && r.rank < 2) continue; // (the lanes of Tokyo have theirs against the walls)
+      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : 6) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < (east || hung ? 1.9 : 2.6) || rural && r.rank < 2) continue; // (the lanes of Tokyo have theirs against the walls)
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
       // and a street at the edge of a downtown, by a lake say, had its wires buried with the rest
@@ -771,7 +775,7 @@ export class Furniture {
       if (L < 3) continue;
       const n = L < 20 ? 0 : Math.max(1, Math.round(L / gap)), row: number[][] = [], out = rural ? 2.6 : 0.5;
       // one gap in the line where a photo sees past it says that there is no line
-      if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.overlooked(k.x, k.z))) continue;
+      if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.shownPast(k.x, k.z))) continue;
       for (let i = 0; i <= n; i++) for (const d of east ? [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6] : [0, 1.5, -1.5, 3, -3]) {
         const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, id = r.id * 17 + i;
         let k = this.kerb(r, s + d, way, out);
@@ -779,7 +783,7 @@ export class Furniture {
         const under = (q: Spot): boolean => [0.9, 1.4].some((o) => this.built.solid(q.x - Math.sin(q.yaw) * o, q.z - Math.cos(q.yaw) * o) || this.built.solid(q.x + Math.sin(q.yaw) * o, q.z + Math.cos(q.yaw) * o));
         if (!rural && !east && under(k)) { k = this.kerb(r, s + d, way, 0.22); if (under(k)) continue; }
         // (in a lane without pavements, tarred from wall to wall, it stands against a wall)
-        if (!this.open(k.x, k.z, r) && !(east && !rural && this.against(r, s + d, way, k)) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
+        if (!this.open(k.x, k.z, r) && !(east && !rural && this.against(r, s + d, way, k)) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1) || this.facing(k.x, k.z)) continue;
         const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.34 ? 3 : u < 0.46 ? 1 : 0) : u < 0.18 ? 1 : 0;
         this.stock(`pole ${can}`, () => pole(side, can)).add(k.x, y, k.z, k.yaw + (hash(id, 662) - 0.5) * 0.05);
         if (look.swags && hash(id, 663) < 0.35 && !rural) this.stock('coil', S.coil).add(k.x, y, k.z, k.yaw + hash(id, 664) * 6.28);
