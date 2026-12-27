@@ -497,7 +497,7 @@ const GUILD = /^guild house/;
 /** The great squares of the Low Countries' south, where the guilds had their houses. */
 const GUILDS = /\b(grote markt|grand[- ’']?place|place des h[ée]ros|korenmarkt|graslei|korenlei)\b/i;
 function chooser(plot: Plot, shown: Looks | null) {
-  const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), time = K.map((k) => era(k.family)), any = new Set(K.map((k) => k.use));
+  const K = plot.kit.houses.filter((k) => k.facts.length > 60), bad = new Float64Array(K.length), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), time = K.map((k) => era(k.family)), any = new Set(K.map((k) => k.use));
   const guilds = K.some((k) => GUILD.test(k.family)) ? (plot.map.land_use ?? []).concat(plot.map.segment ?? []).filter((s) => GUILDS.test(String(s.props['@name'] ?? ''))).flatMap((s) => s.p.map((p) => ({ p, far: s.kind === 3 ? 6 : 11 }))) : [];
   /** Does this house stand on such a square? */
   const guilded = (l: Lot): boolean => l.area < 2500 && (!l.use || /^(house|flats|shop|office|hotel)$/.test(l.use)) && guilds.some(({ p, far }) => { for (let i = 0; i + 3 < p.length; i += 2) { const [ax, az, bx, bz] = [p[i], p[i + 1], p[i + 2], p[i + 3]], q = (bx - ax) ** 2 + (bz - az) ** 2 || 1; for (let j = 0; j < l.rings[0].length; j += 2) { const x = l.rings[0][j], z = l.rings[0][j + 1], t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / q)); if (Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < far) return true; } } return false; });
@@ -536,6 +536,7 @@ function chooser(plot: Plot, shown: Looks | null) {
     for (const q of raw) if ((q[0] - l.x) ** 2 + (q[1] - l.z) ** 2 < 4900) shops++;
     const guild = guilds.length > 0 && guilded(l);
     let best = Infinity, who = 0;
+    bad.fill(Infinity);
     for (let i = 0; i < K.length; i++) {
       const k = K[i], u = k.use;
       if (bells && u !== 'church') continue;
@@ -586,12 +587,16 @@ function chooser(plot: Plot, shown: Looks | null) {
       // (a homestead with green shutters is no block in the middle of Cape Town)
       if (k.family === 'cape dutch' && plot.living === 'city') s += guess > 7 || l.area > 220 ? 7 : 2;
       if (l.year || l.stuff) s += unlike(l, time[i], k.facts[3]);
-      if (shown && !high && !(l.main && !l.looks)) s += shown.against(l.looks ?? null, i);
+      if (shown && !high && l.looks) s += shown.against(l.looks, i);
       if (plaza && /^(office grid|office ribbon|modern infill)$/.test(k.family)) s -= 14;
       // (a plaza, a hotel or a block of offices is somebody's own: four in a row in Kampala wore the same balconies, and read as one house a hundred metres long)
       s += lone ? 0.3 * roll(fam[i], block) + 2.4 * roll(l.seed, i + 100) : 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
+      bad[i] = s;
       if (s < best) { best = s; who = i; }
     }
+    // (nobody photographed it, and no register says what it is of: then the street has its say)
+    const other = shown && !high && !l.looks && !l.stuff && !l.main && !l.part ? shown.instead(who, [roll(l.seed, 211), roll(l.seed, 212), roll(l.seed, 213)]) : null;
+    if (other) { best = Infinity; bad.forEach((b, i) => { const s = b + other(i); if (s < best) { best = s; who = i; } }); }
     return K[who];
   };
 }

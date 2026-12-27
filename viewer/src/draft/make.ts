@@ -635,7 +635,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // what does need it goes to others the moment it is here: the near square's ground as far as it goes without streets, and that past it, which needs none. Both as it lies now, before the streets change it)
   const known_ = await Promise.race([looking.then(() => true), new Promise<false>((f) => setTimeout(f, 0, false))]), was = known_ ? H.lands : [{ ...H.lands[0], h: H.lands[0].h.slice() }, ...H.lands.slice(1)];
   plot.wine = vinous(plot, RINGS[0].half);
-  const sent = { lat, lon, wine: plot.wine, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  const sent = { lat, lon, wine: plot.wine, kit: plot.kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const farther = { plot: { ...sent, lands: was, yards: null, shore: null, quayed: plot.quayed, map: packed(outside(plot)) }, month: row.month, mid: pack(mid), held: wet.held, houses };
   const nearer = { plot: { ...sent, lands: was.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), houses };
   const skied = looking.then((sat) => {

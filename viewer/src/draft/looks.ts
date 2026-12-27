@@ -1,6 +1,6 @@
 // WHAT PASSERS-BY'S PHOTOS SHOW OF THE HOUSES HERE (photocopy/looks.py reads them, evidence.ts brings them): for each house that somebody's photo looks at, how well
 // it suits each kind of wall, each color, a flat roof or a pitched one. A reader is never sure, and neither is a kit; so the two are weighed. A house that was seen
-// leans to the kit's houses that look like it. And every one that nobody photographed leans to what the seen ones of its street have more of than the region.
+// leans to the kit's houses that look like it. And of those that nobody photographed as many give way to what the seen ones have more of as the street differs from its region by.
 import type { Kit, KitHouse } from './plot';
 
 /** the order of the numbers of one house: photocopy/looks.py's WALLS, almanac/'s PAINTS, and flat or pitched */
@@ -24,7 +24,8 @@ const kindOf = (k: KitHouse): number[] => {
 const suits = (says: readonly number[], kind: number[]): number => kind.reduce((n, q, j) => n + (COUNTS[j] * says[q]) / 100, 0);
 
 export interface Looks {
-  /** What to add to how badly the kit's house `i` suits a house: what was seen of that one, or nothing seen. */ against(says: readonly number[] | null, i: number): number;
+  /** What to add to how badly the kit's house `i` suits a house that was seen. */ against(says: readonly number[], i: number): number;
+  /** The same for one that nobody photographed, which would be the kit's house `i` as the region goes: null where that will do, else what to add for each. `dice`: three throws, 0 to 1. */ instead(i: number, dice: readonly number[]): ((i: number) => number) | null;
   /** Whether a house that was seen has a flat roof: null where the photos leave it open. */ flat(says: readonly number[]): boolean | null;
   /** The color of a wall that was seen, where they are sure of it. */ hue(says: readonly number[]): string | null;
   /** For who asks how the draft came to it: of each kind of wall, then flat and pitched, the region's share and the street's. */ mix: [number, number][];
@@ -45,11 +46,23 @@ export function resembling(K: KitHouse[], seen: (readonly number[])[]): Looks | 
     mix = n.map((v) => v / (REGION + seen.length));
   }
   const add = (p: number[]): number[] => { const o = new Array<number>(SAYS).fill(0); kinds.forEach((k, i) => { for (const q of k) o[q] += p[i]; }); return o; };
-  const was = add(usual), is = add(mix), more = was.map((w, q) => Math.log((is[q] + 0.01) / (w + 0.01)));
-  const enough = seen.length >= 4, lean = kinds.map((k) => (enough ? -k.reduce((n, q, j) => n + COUNTS[j] * Math.max(-2, Math.min(2, more[q])), 0) : 0));
+  const was = add(usual), is = add(mix), enough = seen.length >= 4;
+  // (only as many are changed as the street differs by: of what it has less of than the region some give way, to what it has more of. To lean them all a little made
+  // every house of Cambrai a brick one, where half are)
+  const turned = (from: number, to: number, now: number, a: number, b: number): number => {
+    if (a >= 1 - is[now] / was[now]) return now;
+    const more = was.slice(from, to).map((w, q) => Math.max(0, is[from + q] - w)); let left = b * more.reduce((n, v) => n + v, 0);
+    for (let q = 0; q < more.length; q++) if ((left -= more[q]) < 0) return from + q;
+    return now;
+  };
   const odds = (says: readonly number[], from: number, to: number): number[] => { const v = is.slice(from, to).map((p, i) => Math.exp(says[from + i] / 100) * (p + 0.02)), sum = v.reduce((a, b) => a + b, 0); return v.map((q) => q / sum); };
   return {
-    against: (says, i) => { if (!says) return homely[i] ? lean[i] : 0; let top = -Infinity; for (let q = 0; q < K.length; q++) if (homely[q]) top = Math.max(top, suits(says, kinds[q])); return homely[i] ? 1.2 * Math.min(6, top - suits(says, kinds[i])) : 0; },
+    against: (says, i) => { let top = -Infinity; for (let q = 0; q < K.length; q++) if (homely[q]) top = Math.max(top, suits(says, kinds[q])); return homely[i] ? 1.2 * Math.min(6, top - suits(says, kinds[i])) : 0; },
+    instead: (i, [a, b, c]) => {
+      if (!enough || !homely[i]) return null;
+      const [wall, , roof] = kinds[i], w = turned(0, WALLS, wall, a, b), r = turned(WALLS + HUES, SAYS, roof, c, 0);
+      return w === wall && r === roof ? null : (j) => (homely[j] ? (kinds[j][0] === w ? 0 : 6) + (kinds[j][2] === r ? 0 : 4) : 0);
+    },
     flat: (says) => { const [f, p] = odds(says, WALLS + HUES, SAYS); return f > 0.7 ? true : p > 0.7 ? false : null; },
     hue: (says) => { const v = odds(says, WALLS, WALLS + HUES), i = v.indexOf(Math.max(...v)); return v[i] > 0.7 ? SWATCH[i] : null; },
     mix: [...Array(WALLS).keys(), WALLS + HUES, WALLS + HUES + 1].map((q) => [was[q], is[q]]),

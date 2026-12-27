@@ -66,7 +66,7 @@ const brick = Array(12).fill(says(1, 1)), L = resembling(plain, brick), few = re
 const kits = { far: { id: 'far', houses: [house('brick', 16, 'gabled', 1, [0.3, 0.1, 0.06])] }, near: { id: 'near', houses: [house('render', 18, 'gabled', 1)] } };
 const none = { id: 'own', houses: [house('render', 18, 'gabled', 1)] }, rows = [{ id: 'near' }, { id: 'far' }], get = async (r) => kits[r.id];
 const from = await lent(none, brick, rows, get), kept = await lent({ id: 'own', houses: plain }, Array(12).fill(says(0, 1)), rows, get);
-console.log(JSON.stringify({ mix: L.mix, own: [L.against(says(1, 1), 0), L.against(says(1, 1), 1)], other: [L.against(null, 0), L.against(null, 1)], few: few.against(null, 1), flat: [L.flat(says(1, 1)), L.flat(says(1, 0))], none: resembling(plain, []),
+console.log(JSON.stringify({ mix: L.mix, own: [L.against(says(1, 1), 0), L.against(says(1, 1), 1)], turned: Array.from({ length: 100 }, (_, i) => L.instead(0, [(i + 0.5) / 100, 0.5, 0.5])).filter((f) => f && f(1) < f(0)).length, stays: L.instead(1, [0, 0.5, 0.5]), few: few.instead(0, [0, 0, 0]), flat: [L.flat(says(1, 1)), L.flat(says(1, 0))], none: resembling(plain, []),
   lent: from.from, houses: from.kit.houses.length, share: from.kit.houses[1].share, kept: kept.from }));
 """
 
@@ -77,8 +77,8 @@ def test_a_street_of_brick_is_drawn_of_brick():
     render, brick = out["mix"][:2]
     assert brick[0] == pytest.approx(.1) and brick[1] > .5 and render[1] < .5
     assert out["own"][0] > out["own"][1] == 0  # the one that was seen, of what it was seen to be
-    assert out["other"][1] < 0 < out["other"][0]  # and those that weren't, rather so
-    assert out["few"] == 0 and out["none"] is None  # two houses are no street
+    assert out["turned"] == pytest.approx(100 * (1 - render[1] / render[0]), abs=1) and out["stays"] is None  # and of those that weren't, as many as it takes for the street's mix
+    assert out["few"] is None and out["none"] is None  # two houses are no street
     assert out["flat"] == [False, False]  # nothing in the region is flat, and one photo that shows no roof doesn't settle it
     assert out["lent"] == "far" and out["houses"] == 2 and out["share"] == pytest.approx(.2)
     assert out["kept"] is None  # its own kit does
