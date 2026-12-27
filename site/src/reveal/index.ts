@@ -8,7 +8,7 @@ import type { Begun } from '../begun';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
-import { Known, camera, cool, look } from './auto';
+import { ahead, Known, camera, cool, look } from './auto';
 import { Frame } from '../../../viewer/src/draft/frame';
 import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
@@ -155,6 +155,8 @@ export class Reveal {
     if (this.stop.signal.aborted) return;
     this.aspect = ok ? im.naturalWidth / im.naturalHeight : 1.5;
     this.image = ok ? im : null;
+    // (one whose camera is known already is not looked for)
+    if (this.image && !this.ask.shot.pose && (!this.fit || this.fit.near !== undefined)) ahead(this.image, this.stop.signal);
     const [, long] = shot.fov ?? [2 * Math.atan(12 / 27) / D, 2 * Math.atan(18 / 27) / D]; // (what most phones take in)
     // (the lens is told for the whole negative: a photo that is no 3 by 2 was cut, or has a sensor of another shape; the longer side is held to be right. One that is
     // nearly square lost the ends of its longer side: there the shorter one is, three quarters of the longer on a phone and two thirds on most other cameras)

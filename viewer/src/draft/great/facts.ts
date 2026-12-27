@@ -436,6 +436,11 @@ async function once<T>(url: string, wait: number, read: (r: Response) => Promise
   try { const r = await fetch(url, { signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); if (r.status === 429) quiet = Date.now() + 1000 * Math.max(60, Number(r.headers.get('retry-after')) || 0); return r.ok ? await read(r) : null; } catch { return null; } finally { clearTimeout(t); }
 }
 const api = <T>(host: string, q: Record<string, string>, wait: number): Promise<T | null> => once(`https://${host}/w/api.php?${new URLSearchParams({ ...q, format: 'json', formatversion: '2', origin: '*' })}`, wait, (r) => r.json() as Promise<T>);
+/** So many at a time, and the rest wait their turn. */
+export function lanes(n: number): <T>(f: () => Promise<T>) => Promise<T> {
+  const wait: (() => void)[] = [];
+  return async (f) => { if (n > 0) n--; else await new Promise<void>((go) => wait.push(go)); try { return await f(); } finally { const next = wait.shift(); if (next) next(); else n++; } };
+}
 const lots = <T>(l: T[], n: number): T[][] => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 interface Page { title: string; missing?: boolean; pageprops?: { wikibase_item?: string }; thumbnail?: { source: string }; pageimage?: string; revisions?: { slots: { main: { content: string } } }[]; imageinfo?: { thumburl?: string; descriptionurl?: string; mime?: string }[]; imagerepository?: string; coordinates?: { lat: number; lon: number }[] }
 interface Claim { mainsnak: { datavalue?: { value: { amount?: string; unit?: string; id?: string } & string } } }
@@ -502,14 +507,18 @@ async function gather(list: Wanted[], photos: boolean, wait: number, see?: See):
   const jobs = every.filter((i) => thumb[i]), again: number[] = [], four = async (l: number[], of: (i: number) => Promise<void>): Promise<void> => { await Promise.all(Array.from({ length: 4 }, async () => { for (let i = l.shift(); i !== undefined; i = l.shift()) await of(i); })); };
   await four(jobs, async (i) => { if (!told(i, await look(thumb[i]!, list[i].kind ?? '', wait, out[i] ? see : undefined))) again.push(i); });
   // then another picture of it, the one that shows most of it from outside: from the drawer the common store keeps for it, or else its article's, of those that carry its name, for the rest are of its neighbors and its bishops
+  const lane = lanes(4);
   await four(again.slice(0, 6), async (i) => {
     const of = { prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: '330' }, drawer = entity.get(ids[i])?.claims?.P373?.[0]?.mainsnak.datavalue?.value, at = /^https:\/\/(\w+\.wikipedia\.org)\/wiki\/(.+)$/.exec(out[i]?.page ?? ''), mine = plain(list[i].name ?? ''); if (!see) return;
     let l: Page[] = [];
     if (typeof drawer === 'string') l = another((await api<{ query?: { pages?: Page[] } }>('commons.wikimedia.org', { action: 'query', generator: 'categorymembers', gcmtitle: `Category:${drawer}`, gcmtype: 'file', gcmlimit: '40', ...of }, wait))?.query?.pages ?? [], mine, thumb[i]!, true);
     if (!l.length && at && mine.length) l = another((await api<{ query?: { pages?: Page[] } }>(at[1], { action: 'query', generator: 'images', titles: decodeURIComponent(at[2]).replace(/_/g, ' '), gimlimit: '40', ...of }, wait))?.query?.pages ?? [], mine, thumb[i]!);
     let best: { c: Awaited<ReturnType<typeof look>>; p: Page; v: number } | null = null;
-    for (const p of l) { const c = await look(p.imageinfo![0].thumburl!, list[i].kind ?? '', wait, see), v = c.seen ? outside(c.seen) : -1; if (v > 0.01 && (!best || v > best.v)) best = { c, p, v }; }
-    if (best) { told(i, best.c); out[i]!.photo = best.p.imageinfo![0].descriptionurl ?? out[i]!.photo; }
+    // (side by side, and no more than four at once for all of them together: the common store is asked for no more than before. Which one is taken does not hang on which came first)
+    const all = await Promise.all(l.map((p) => lane(() => look(p.imageinfo![0].thumburl!, list[i].kind ?? '', wait, see))));
+    l.forEach((p, k) => { const c = all[k], v = c.seen ? outside(c.seen) : -1; if (v > 0.01 && (!best || v > best.v)) best = { c, p, v }; });
+    const got = best as { c: Awaited<ReturnType<typeof look>>; p: Page } | null;
+    if (got) { told(i, got.c); out[i]!.photo = got.p.imageinfo![0].descriptionurl ?? out[i]!.photo; }
   });
   return out;
 }
