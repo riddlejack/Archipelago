@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from shapely.geometry import Point,Polygon
 from timezonefinder import TimezoneFinder
 E=111319.49;ROUND=('spherical','equirectangular')
-F='id,computed_geometry,computed_rotation,camera_type,captured_at,width,height,camera_parameters,quality_score,sequence,creator,make,model,computed_compass_angle'
+F='id,geometry,compass_angle,computed_geometry,computed_rotation,camera_type,captured_at,width,height,camera_parameters,quality_score,sequence,creator,make,model,computed_compass_angle'
 def get(u,t=45,tries=3):
     for i in range(tries):
         try:return json.load(urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'place-builder/1.0','Authorization':'OAuth '+os.environ.get('MAPILLARY_TOKEN','x')}),timeout=t))
@@ -34,6 +34,10 @@ def pose(x):
 def good(x,lat0,lon0):
     if not x.get('computed_geometry') or not x.get('computed_rotation') or not x.get('camera_type'):return False
     lo,la=x['computed_geometry']['coordinates'];w,h=x['width'],x['height']
+    # (a direction is there for photos too that were never solved: six of 23 pointed the wrong way, by up to 85 degrees. Among those kept by this rule it was one of 11: they have moved off the
+    #  phone's own spot, and agree with its compass)
+    g=x['geometry']['coordinates'];turn=abs((x.get('compass_angle',0)-x.get('computed_compass_angle',0)+180)%360-180)
+    if math.hypot(g[0]-lo,g[1]-la)*E<.05 or turn>20:return False
     if x['captured_at']<1514764800000 or sun(la,lo,x['captured_at'])<8 or (x.get('quality_score') or 0)<.4:return False
     if x['camera_type'] in ROUND:return w>=4000
     if x['camera_type'] not in('perspective','brown') or min(w,h)<700 or w<h or not x.get('camera_parameters'):return False
@@ -120,8 +124,8 @@ def hide(what):return JS%f"window.__h=[{what}].flat().filter(g=>g&&g.visible);wi
 SCALE="for(const g of [a.buildings.group,a.trimmings.group,a.rooftops.group])g.scale.y="
 PLANTS=dict(trees=hide('a.trees.group'),life=hide('...a.street.goers'),lines=hide('a.paving.group'),tall=(JS%(SCALE+'1.7;a.buildings.group.updateMatrixWorld(true)'),JS%(SCALE+'1')),
     float=(JS%'a.trees.group.position.y=2.5',JS%'a.trees.group.position.y=0'),
-    dusk=(JS%'window.__t=a.ms||Date.parse(a.doc.time.utc);const D=new Date(window.__t);D.setUTCHours(0,0,0,0);a.time(D.getTime()+(((19.8-a.doc.anchor.lon/15)%24+24)%24)*3600e3,true)','window.photocopySite.app.time(window.__t,true)'))
-FAULTS=dict(c=['tall','lines','life','dusk'],t=['tall','lines','life','trees','float','dusk'],v=['tall','trees','lines','dusk'],n=['trees','float','dusk'])
+    night=(JS%'window.__t=a.ms||Date.parse(a.doc.time.utc);const D=new Date(window.__t);D.setUTCHours(0,0,0,0);a.time(D.getTime()+(((23-a.doc.anchor.lon/15)%24+24)%24)*3600e3,true)','window.photocopySite.app.time(window.__t,true)'))
+FAULTS=dict(c=['tall','lines','life','night'],t=['tall','lines','life','trees','float','night'],v=['tall','trees','lines','night'],n=['trees','float','night'])
 def spoil(job,R):
     """the same view from a step aside, which nobody should mark down, and twice with a fault, which everybody should see"""
     v=job['views'][0];job['views'].append(dict(v,name='near',x=.6,z=.4,yaw=v['yaw']+.8))

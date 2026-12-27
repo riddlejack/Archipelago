@@ -36,5 +36,7 @@ python tools/gate/rank.py .cache/gate/round1-key.json claude-1.jsonl claude-2.js
 - **A new seed for a verdict.** Take it from the finished code, such as its commit hash, so that nobody can tune on the places. Old seeds are for finding faults.
 - **Half of each lot is closed** (`split.json`). Only its sums are told, never its pictures or notes. When the open half gets better and the closed half doesn't, the engine has learned the places and not the world.
 - **Tell how many places had no photo** (`lot.json`). Photos stand where people take them, so the lot leans to roads and to countries with many contributors.
+- **Look where the photo looked.** Mapillary gives a direction for photos it never solved. `draw.py` keeps only those whose spot was moved by the solving and whose direction agrees with
+  the phone's compass. Without that a quarter of the drawings showed another view, and the judges blamed the engine for it.
 - **Openly licensed photos only.** Mapillary's are CC BY-SA 4.0. No Google Street View, neither scored nor stored.
 - Photos and exact spots stay in `.cache/`, which the repository ignores.

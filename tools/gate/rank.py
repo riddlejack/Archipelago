@@ -5,7 +5,7 @@ far the judges can be trusted. With two engines in KEY it also says, place by pl
 import json,os,random,statistics as st,sys
 from collections import defaultdict
 
-SEEN={'trees':{'TREES'},'life':{'LIFE','PARKING'},'lines':{'ROAD','GROUND','LAYOUT','BROKEN','FURNITURE'},'tall':{'LAYOUT','TYPE'},'float':{'BROKEN','TREES'},'dusk':{'LIGHT'}}
+SEEN={'trees':{'TREES'},'life':{'LIFE','PARKING'},'lines':{'ROAD','GROUND','LAYOUT','BROKEN','FURNITURE'},'tall':{'LAYOUT','TYPE'},'float':{'BROKEN','TREES'},'night':{'LIGHT'}}
 PARTS='type floors roof material color windows shopfront awning sign'.split()
 def answers(f):
     o={}
