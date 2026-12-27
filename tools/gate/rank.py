@@ -52,7 +52,7 @@ def main(key,files):
         for k in PARTS:
             v=[str(o[p].get('style',{}).get(k)).lower() for o in J.values() for p in ps if p in o];v=[x for x in v if x in('right','wrong','unclear')]
             if v:print(f"   {k:10} right {v.count('right')/len(v):4.0%}  wrong {v.count('wrong')/len(v):4.0%}  can't tell {v.count('unclear')/len(v):4.0%}")
-    E=sorted({K[p]['engine'] for p in of('place')})
+    E=sorted({K[p]['engine'] for p in of('place')},key=lambda e:(e!='old',e)) # (the old one first, so that a gain is a plus)
     for e in E:
         P=of('place',engine=e);table(P,f'{e}, all')
         for a,b in(('c','cities'),('t','towns'),('v','villages'),('n','nature')):table([p for p in P if K[p]['id'][0]==a],f'{e}, {b}')
