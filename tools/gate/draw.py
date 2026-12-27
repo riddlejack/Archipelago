@@ -124,7 +124,7 @@ def hide(what):return JS%f"window.__h=[{what}].flat().filter(g=>g&&g.visible);wi
 SCALE="for(const g of [a.buildings.group,a.trimmings.group,a.rooftops.group])g.scale.y="
 PLANTS=dict(trees=hide('a.trees.group'),life=hide('...a.street.goers'),lines=hide('a.paving.group'),tall=(JS%(SCALE+'1.7;a.buildings.group.updateMatrixWorld(true)'),JS%(SCALE+'1')),
     float=(JS%'a.trees.group.position.y=2.5',JS%'a.trees.group.position.y=0'),
-    night=(JS%'window.__t=a.ms||Date.parse(a.doc.time.utc);const D=new Date(window.__t);D.setUTCHours(0,0,0,0);a.time(D.getTime()+(((23-a.doc.anchor.lon/15)%24+24)%24)*3600e3,true)','window.photocopySite.app.time(window.__t,true)'))
+    night=(JS%'window.__t=a.ms||Date.parse(a.doc.time.utc);const D=new Date(window.__t);D.setUTCHours(0,0,0,0);a.time(D.getTime()+(((23-a.doc.anchor.lon/15)%24+24)%24)*3600e3)','window.photocopySite.app.time(window.__t,true)'))
 FAULTS=dict(c=['tall','lines','life','night'],t=['tall','lines','life','trees','float','night'],v=['tall','trees','lines','night'],n=['trees','float','night'])
 def spoil(job,R):
     """the same view from a step aside, which nobody should mark down, and twice with a fault, which everybody should see"""
