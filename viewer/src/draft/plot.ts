@@ -176,7 +176,7 @@ export async function survey(frame: Frame, theme: string, layers: string[], half
   // (a hand's breadth more than that: the sides of such a square are not quite straight on the map)
   const kept = keep ? round(keep * 1.01 + 10) : null, n = 2 ** z;
   const jobs = tiles.map((t) => file.tile(...wrap(t), !!later).then((b) => (b ? { x: t[1], y: t[2], got: read(b, want, kept ? [kept[0] * n - t[1], kept[1] * n - t[2], kept[2] * n - t[1], kept[3] * n - t[2]] : undefined) } : null)));
-  const pieces = new Map<string, { whole: Shape | null; parts: Shape[] }>();
+  const pieces = new Map<string, { whole: Shape | null; parts: Shape[]; runs: Run[] }>();
   let bare = 0;
   for (const t of await Promise.all(jobs)) {
     if (!t) continue;
@@ -201,16 +201,17 @@ export async function survey(frame: Frame, theme: string, layers: string[], half
         if (!s.p.length) continue;
         if (out) s.cut = true;
       }
-      if (!had) pieces.set(id, (had = { whole: null, parts: [] }));
+      if (!had) pieces.set(id, (had = { whole: null, parts: [], runs: [] }));
       // an area that lies whole within one tile's margin is taken from there; a line's halves meet at the tiles' edge
       const past = extent * 0.0155;
       if (f.kind === 3 && out && f.parts.every((p) => p.every((c) => c > -past && c < extent + past))) out = false;
       if (!out) had.whole = s; else had.parts.push(s);
+      if (out && /^building/.test(layer)) for (const p of f.parts) for (const r of inTile(p, extent)) had.runs.push({ p: place(r.p, extent), ring: r.ring });
     }
   }
   const all: Shape[] = [];
-  for (const { whole, parts } of pieces.values()) {
-    if (whole) { delete whole.cut; all.push(...areas(whole)); } else if (parts[0].kind === 2) all.push(join(parts)); else for (const s of parts) all.push(...areas(s));
+  for (const { whole, parts, runs } of pieces.values()) {
+    if (whole) { delete whole.cut; all.push(...areas(whole)); } else if (parts[0].kind === 2) all.push(join(parts)); else if (parts.length > 1 && runs.length) all.push(...areas({ ...parts[0], p: glued(runs) })); else for (const s of parts) all.push(...areas(s));
   }
   return all;
 }
@@ -249,6 +250,56 @@ function clip(p: number[], E: number): number[][] {
     if (t1 < 1) run = null;
   }
   return out;
+}
+
+/** A stretch of a building's outline inside one tile, or a whole ring that never leaves it. */
+interface Run { p: Float64Array; ring: boolean }
+
+/** What of a building's ring lies inside the tile itself, without its margin, and without what runs along the tile's edge: that is where it was cut and no wall. */
+export function inTile(p: number[], E: number): { p: number[]; ring: boolean }[] {
+  let q = p;
+  for (const [k, at, sign] of [[0, 0, 1], [0, E, -1], [1, 0, 1], [1, E, -1]]) {
+    const out: number[] = [], n = q.length;
+    for (let i = 0; i < n; i += 2) {
+      const j = (i + 2) % n, a = (q[i + k] - at) * sign, b = (q[j + k] - at) * sign;
+      if (a >= 0) out.push(q[i], q[i + 1]);
+      if ((a > 0 && b < 0) || (a < 0 && b > 0)) { const t = a / (a - b), c = [q[i] + (q[j] - q[i]) * t, q[i + 1] + (q[j + 1] - q[i + 1]) * t]; c[k] = at; out.push(c[0], c[1]); }
+    }
+    q = out;
+  }
+  const n = q.length / 2, on = (i: number): boolean => { const a = 2 * (i % n), b = 2 * ((i + 1) % n); return [0, 1].some((k) => (q[a + k] === 0 && q[b + k] === 0) || (q[a + k] === E && q[b + k] === E)); };
+  if (n < 3) return [];
+  const first = Array.from({ length: n }, (_, i) => i).find(on);
+  if (first === undefined) return [{ p: q, ring: true }];
+  const runs: number[][] = [];
+  let run: number[] | null = null;
+  for (let i = first + 1; i <= first + n; i++) { // (from the end of a cut round to it again)
+    if (on(i)) { run = null; continue; }
+    if (!run) runs.push((run = [q[2 * (i % n)], q[2 * (i % n) + 1]]));
+    run.push(q[2 * ((i + 1) % n)], q[2 * ((i + 1) % n) + 1]);
+  }
+  return runs.map((r) => ({ p: r, ring: false }));
+}
+
+/** A building that reaches over the edge of a tile came as two that overlapped, each with a roof and a door of its own. Its rings are put together where the tiles meet: every stretch goes on
+ *  with the one that begins nearest to its end. The outer ring first. */
+export function glued(runs: Run[]): Float64Array[] {
+  const rings = runs.filter((r) => r.ring).map((r) => r.p), left = runs.filter((r) => !r.ring).map((r) => [...r.p]);
+  while (left.length) {
+    const ring = left.shift()!;
+    for (;;) {
+      const x = ring[ring.length - 2], z = ring[ring.length - 1];
+      let best = -1, d = Math.hypot(ring[0] - x, ring[1] - z);
+      left.forEach((r, i) => { const e = Math.hypot(r[0] - x, r[1] - z); if (e < d) { d = e; best = i; } });
+      if (best < 0) break;
+      const next = left.splice(best, 1)[0];
+      ring.push(...(d < 0.6 ? next.slice(2) : next));
+    }
+    const n = ring.length;
+    if (n > 6 && Math.hypot(ring[0] - ring[n - 2], ring[1] - ring[n - 1]) < 0.6) ring.length = n - 2;
+    if (ring.length >= 6) rings.push(Float64Array.from(ring));
+  }
+  return rings.sort((a, b) => Math.abs(turn(b)) - Math.abs(turn(a)));
 }
 
 /** The pieces of one line from several tiles, put end to end again where they meet. */
