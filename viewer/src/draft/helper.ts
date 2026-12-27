@@ -150,7 +150,7 @@ export const JOBS = {
   /** some of the lines along which it ends, as kerbs run on them (roads-kerbs.ts) */
   edges: edgesOf,
   /** the trees (trees.ts); of the map it needs those that somebody drew and the streets */
-  trees: async ({ plot, on, sat, barred, stood }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][]; stood: { trees: number[][]; covers: number } | null }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred, stood),
+  trees: async ({ plot, on, sat, barred, stood }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][]; stood: { trees: number[][]; covers: number; laser?: number } | null }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred, stood),
   /** great buildings by rule (great/find.ts); the masons' books are only opened where there is one */
   great: async (all: { site: Site; fine: 0 | 1 | 2 }[]): Promise<Stands[]> => { const { raise } = await import('./great/index'); return raised(all, raise); },
   /** the streets' tar (roads-tar.ts) */

@@ -29,9 +29,32 @@ export function roomy(l: Kind[], w: Kind['where'], library: unknown): Kind[] {
   return w === 'garden' && sum(pines) < 0.2 * sum(open) ? open.map((k) => (pines.includes(k) ? { ...k, share: k.share * 0.25 } : k)) : open;
 }
 
+/** Where trees were measured, x, z, height and crown, and how far out; and how far out by a laser, which misses none (evidence.ts). */
+export interface Stood { trees: number[][]; covers: number; laser?: number }
+/** As tall as a street's tree may be, metres, that a map of crowns seen from space knows nothing of. */
+const UNSEEN = 6;
+/** Which of the trees that a draft has set still stand once those within `reach` have been measured. A map of crowns read from space misses the thin ones: a whole row of a street went, which the photo
+ *  showed. So `kept` ones, those the map tells of and the rows of streets, stay where a laser did not look and no measured tree stands in their place, no taller than such a one may be. */
+export function outlasting<T extends { x: number; z: number; h: number; r: number }>(all: readonly T[], kept: (t: T) => boolean, stood: Stood, reach: number): T[] {
+  const S = 16, at = new Map<number, number[][]>(), key = (i: number, j: number): number => i * 65536 + j;
+  for (const t of stood.trees) { const k = key(Math.floor(t[0] / S), Math.floor(t[1] / S)), l = at.get(k); if (l) l.push(t); else at.set(k, [t]); }
+  const there = (t: T): boolean => {
+    const i = Math.floor(t.x / S), j = Math.floor(t.z / S);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (at.get(key(i + a, j + b))?.some(([x, z, , r]) => Math.hypot(x - t.x, z - t.z) < Math.min(S, Math.max(5, r + 2)))) return true;
+    return false;
+  };
+  return all.filter((t) => {
+    const e = Math.max(Math.abs(t.x), Math.abs(t.z));
+    if (e >= reach) return true;
+    if (e < (stood.laser ?? 0) || !kept(t) || there(t)) return false;
+    if (t.h > UNSEEN) { t.r *= UNSEEN / t.h; t.h = UNSEEN; }
+    return true;
+  });
+}
+
 /** What it asks of the ground. */
 export type Soil = Pick<Grounds, 'classes' | 'low' | 'built'>;
-export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: number[][][] = [], /** where trees were measured, x, z, height and crown, and how far out (evidence.ts) */ stood: { trees: number[][]; covers: number } | null = null): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
+export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: number[][][] = [], stood: Stood | null = null): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
@@ -130,6 +153,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     return n > all / 45;
   };
 
+  const alongside = new Set<(typeof T)[number]>();
   // ---- along the streets, where people plant them and the map is silent: fewer the narrower the street
   // (in the cities of the green half of North America nearly every street of homes has its row, thin as the crowns may look from space)
   const lined = /^(US|CA)$/.test(kit.cc) && (kit.biome === 4 || kit.biome === 5) && plot.living !== 'country';
@@ -157,7 +181,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
         if (homes && q === PAVING) continue;
         here(x, z);
         if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || rnd() < 0.18 || ![PAVING, GRASS, SOIL, 12].includes(q) || !clear(x, z, 2) || taken.has(cell(x, z))) continue;
-        put(x, z, lush ? pick(planted, x, z, 40) : k, 0.8, 0); taken.add(cell(x, z));
+        { const n = T.length; put(x, z, lush ? pick(planted, x, z, 40) : k, 0.8, 0); if (T.length > n) alongside.add(T[n]); } taken.add(cell(x, z));
       }
     }
   }
@@ -221,10 +245,11 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }
   // ---- and where somebody measured them, those that stand there and no others, as tall and as broad as they are
+  // (a map of crowns read from space misses the thin ones of a street: the whole row went, which the photo showed. What the map tells of and the rows of streets stay, no taller than such a one may be unseen)
   if (stood) {
     const C = Math.min(stood.covers, M - 24);
-    for (let i = T.length - 1; i >= 0; i--) if (Math.max(Math.abs(T[i].x), Math.abs(T[i].z)) < C) { T[i] = T[T.length - 1]; T.pop(); }
-    mapped.clear();
+    const left = new Set(outlasting(T, (t) => mapped.has(t) || alongside.has(t), stood, C));
+    for (let i = T.length - 1; i >= 0; i--) if (!left.has(T[i])) { mapped.delete(T[i]); T[i] = T[T.length - 1]; T.pop(); }
     const shrubs = [...scrub, ...garden].filter((k) => k.h[1] < 5);
     for (const [x0, z0, h, r] of stood.trees) {
       const e = Math.max(Math.abs(x0), Math.abs(z0));
