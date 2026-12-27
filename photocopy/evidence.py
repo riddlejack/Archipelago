@@ -7,6 +7,7 @@ that the draft reads before it guesses. Each fact says where it is from, and a b
     where trees stand, how tall  laser survey  >  the world's canopy map  >  the satellite's green (and none where a newer picture shows bare paving)
     the color of a roof          picture from the air  >  the region's habit
     the color of a wall          photos of that wall  >  the map's own words  >  the town's photos  >  the region's habit
+    what a wall is made of       the map's own words  >  photos of that wall  >  what its street has more of than the region  >  the region's habit
 
 What has no source is left out of the file, and the draft goes on as it did before."""
 
@@ -28,7 +29,7 @@ import rasterio.warp
 import shapely
 
 from . import nd as ndimage
-from . import net, passersby, roofs, surface, trees
+from . import looks, net, passersby, roofs, surface, trees
 from .geo import Frame
 from .raster import Grid
 from .sources import aloft, canopy, imagery, lidar, overture, sheets
@@ -202,6 +203,14 @@ def gather(lat: float, lon: float, cc: str) -> dict:
             c = np.clip(v["wall"], 0, 1) ** (1 / 2.2) * 255
             out["houses"].setdefault(i, {}).update(wall="#%02x%02x%02x" % tuple(int(q) for q in c), photos=v["photos"])
         mark("walls")
+        try:
+            seen = looks.told(frame, [(i, p, high.get(i) or 8.) for i, p, _ in shapes])
+        except net.Unavailable as e:
+            print(f"looks: {e}")
+            seen = {}
+        if seen:
+            out["looks"], out["sources"]["looks"] = seen, looks.CREDIT
+        mark("looks")
     if air:
         name, a, g = air
         out["sources"]["air"] = name

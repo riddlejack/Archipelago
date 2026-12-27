@@ -38,6 +38,7 @@ import { arks } from './arks';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { attest, evidence } from './evidence';
+import { lent as lentHouses } from './looks';
 import { skyline, towers } from './towers';
 import { tongued, windowed } from './trade-words';
 import { trams } from './trams';
@@ -156,6 +157,8 @@ let soon: ReturnType<typeof gather> | null = null;
 /** So many at a time. */
 async function few(jobs: (() => Promise<unknown>)[], n: number): Promise<void> { await Promise.all(Array.from({ length: n }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await j(); })); }
 
+/** Degrees from a kit's own place. */
+const away = (k: KitRow, lat: number, lon: number): number => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
 const oldTown = ({ old = [] }: KitIndex, lat: number, lon: number) => old.find(([, la, lo, km]) => Math.hypot(la - lat, (lo - lon) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km);
 /** The row of the kit of a spot in one table: photocopy/kits.py's `find`. An old town with a face of its own comes first, where the question is how people live. */
 function find(all: KitIndex, c: Table, lat: number, lon: number, lived = true): KitRow {
@@ -585,7 +588,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
   if (kit.cc === 'IT') map.building = recall(map.building, frame);
-  const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  // (what the photos show may be built nowhere in this kit: then some houses of a kit near by are lent to it. An old town's own kit knows better)
+  const seenLooks = Object.values(known_told?.looks ?? {}), lodged = seenLooks.length && !old ? await indexed(o.data).then((all) => lentHouses(kit, seenLooks, [...all.kits].sort((a, b) => away(a, lat, lon) - away(b, lat, lon)).slice(0, 12), (r) => open(o.data, r as KitRow))) : { kit, from: null };
+  const plot: Plot = { frame, kit: lodged.kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   plot.roadway = roadway(hand, plot.ground);
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
@@ -821,6 +826,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(housedBy.count.kept ? [{ part: 'shops and their names', how: 'mapped', source: 'Overture Maps places, OpenStreetMap', detail: `${count(housedBy.count.kept, 'shop')} of ${count(housedBy.count.given, 'entry', 'entries')} for this town: each in the house of its address or of its own dot, those marked closed left out, nobody's whole name shown${housedBy.known ? '' : '; shops the map has not heard of have their trade over the door'}` }] : []),
       ...(attested?.measured ? [{ part: 'heights and roofs of houses', how: 'surveyed', source: known_told!.sources.laser ?? '', detail: `${count(attested.measured, 'house')} as high as a laser met them, with the kind of roof it saw` }] : []),
+      ...(attested?.looked ? [{ part: 'looks of houses', how: 'inferred', source: known_told!.sources.looks ?? '', detail: `${count(attested.looked, 'house')} chosen to suit photos of them: what the walls are made of and whether the roof is flat, as a network reads it. The others lean to what those have in common${lodged.from ? `, some of them built as in another region's kit (${lodged.from})` : ''}` }] : []),
       ...(attested?.seen ? [{ part: 'colors of houses', how: 'surveyed', source: [known_told!.sources.air, known_told!.sources.photos].filter(Boolean).join('; '), detail: `${count(attested.seen, 'house')} with a roof or a wall somebody photographed` }] : []),
       ...(known_told?.trees ? [{ part: 'where trees stand', how: 'surveyed', source: [known_told.sources.laser, known_told.sources.canopy].filter(Boolean).join('; '), detail: `${count(known_told.trees.length, 'tree')}, each where it was measured and as tall; which kind it is, is inferred` }] : []),
       ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),
