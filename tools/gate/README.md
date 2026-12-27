@@ -38,6 +38,7 @@ python tools/gate/rank.py .cache/gate/round1-key.json claude-1.jsonl claude-2.js
 - **Tell how many places had no photo** (`lot.json`). Photos stand where people take them, so the lot leans to roads and to countries with many contributors.
 - **Look where the photo looked.** Mapillary gives a direction for photos it never solved. `draw.py` keeps only those whose spot was moved by the solving and whose direction agrees with
   the phone's compass. Without that a quarter of the drawings showed another view, and the judges blamed the engine for it.
+- **A view of nothing but a wall is a finding.** Look at the spot from above before you drop such a place: where `shoot.mjs` notes `solid`, the draft itself may have put a house where the photo was taken. Drop a place only if its photo's spot is wrong: a photo from a road whose spot lies more than 10 m from any road or path (`draw.py` leaves those out in villages)
 - **Nature needs a second look.** The lot asks for spots away from roads, and so it also finds photos taken on a road whose position is off. Drop those where the photo shows its own road
   and the map has none within 8 m (four of nine were such).
 - **Hide the judging photo from an engine that reads street photos**, with everything else of the same drive. Otherwise it is tested on what it was shown.

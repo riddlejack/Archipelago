@@ -63,9 +63,9 @@ def tiles(la,lo,r=70):
 
 HERE=Point(0,0);SMALL={'track','path','footway','steps','bridleway','cycleway','pedestrian'}
 def fits(k,x):
-    """city and town: two houses or more stand in the view within 45 m. nature: no house within 60 m, and not on a road for cars. village: anything"""
-    if k=='village':return True
+    """city and town: two houses or more stand in the view within 45 m. nature: no house within 60 m, and not on a road for cars. village: on some road or path, or the spot is wrong"""
     lo,la=x['computed_geometry']['coordinates'];B,S=tiles(la,lo)
+    if k=='village':return any(g.distance(HERE)<10 for g,_ in S)
     if k=='nature':return not any(g.distance(HERE)<60 for g,_ in B) and not any(g.distance(HERE)<12 for g,p in S if p.get('kind') not in SMALL)
     if any(g.contains(HERE) for g,_ in B):return False
     a=[math.radians(pose(x)['yaw']+d) for d in(-28,0,28)];V=Polygon([(0,0)]+[(45*math.sin(t),45*math.cos(t)) for t in a])
