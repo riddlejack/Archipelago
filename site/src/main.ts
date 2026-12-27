@@ -531,7 +531,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {
       row('weather', '', false);
-      const [had, { words }] = await Promise.all([a.show.date(day), import('../../viewer/src/weather')]);
+      const [had, { words }] = await Promise.all([a.show.date(day, (!!photo && !me.when) || q.has('dry')), import('../../viewer/src/weather')]);
       if (gone()) return;
       row('weather', had && a.now ? Object.values(words(a.now, a.show.ui.miles)).slice(0, 2).join(', ') : 'No record of that day', had);
     }

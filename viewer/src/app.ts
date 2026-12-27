@@ -697,7 +697,7 @@ export class App {
     // the day passes, and the next ones are wanted
     if (!w.has(ms + 6 * 3600000) && !this.seeking) {
       this.seeking = true;
-      void Weather.load(this.doc, this.src, ms).then((n) => { if (n && this.weather === w) this.weather = n; }, () => undefined).finally(() => { setTimeout(() => { this.seeking = false; }, 5000); });
+      void Weather.load(this.doc, this.src, ms).then((n) => { if (n && this.weather === w) { n.dry = w.dry; this.weather = n; } }, () => undefined).finally(() => { setTimeout(() => { this.seeking = false; }, 5000); });
     }
     this.street.offset = this.offset(ms);
     this.sky.weather(h);
