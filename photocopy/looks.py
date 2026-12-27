@@ -1,4 +1,5 @@
-"""What a photo shows of a house without anybody measuring it: what its walls are made of, their color, and whether it has a roof to see.
+"""What a photo shows of a house without anybody measuring it: what its walls are made of, their color, whether it has a roof to see,
+and whether it is an old house, a block of the last seventy years or a house of them.
 
 Any street photo will do, taken at an angle, from a phone, across the road. Each house that one looks at is cut out of it, level and as wide as the house, and an
 open network (SigLIP 2, Apache 2.0, 64 MB) says how well each picture suits each word. Its own idea of "plaster" is not ours, so what it says was set right
@@ -28,6 +29,7 @@ SHA = "ffc455efe418ef7230f3e74763e874f21849e3b6bd2efa3a8195c83479b4b815"
 SIDE = 384
 WALLS = ("plaster", "brick", "wood", "stone", "metal", "glass")  # what of each question the answers are, in this order; bare concrete counts as plaster
 ROOFS = ("flat", "pitched")
+SORTS = ("old", "block", "house")  # built, or as if built, before 1945; flats, offices and shops since then; a home or two since then
 # A roof that isn't in the picture reads as flat, and from under the eaves of a row of three floors none is: a flat one can never be as sure as a pitched one.
 # (Of the key's pitched roofs one in eight read as flat where it could be seen, and two in three where it could not; of its flat ones nine in ten.)
 AS_FLAT, AS_PITCHED = 1.1, 2.0
@@ -62,7 +64,7 @@ def read(pictures: list[np.ndarray]) -> dict[str, np.ndarray]:
     E = np.concatenate(E)
     E /= np.linalg.norm(E, axis=1, keepdims=True)
     W, out = _words(), {}
-    for q in ("house", "wall", "hue", "roof"):
+    for q in ("house", "wall", "hue", "roof", "sort"):
         of, near = W[f"{q}_of"].astype(int), E @ W[q].T
         s = 110 * np.stack([(near[:, of == a].max(1) if q == "house" else near[:, of == a].mean(1)) for a in range(of.max() + 1)], 1)
         s -= np.logaddexp.reduce(s, 1, keepdims=True)
@@ -150,7 +152,7 @@ def _topped(p: np.ndarray) -> bool:
 
 
 def told(frame: Frame, shapes: list[tuple[str, object, float]], half: float = 256, listed: list[dict] | None = None) -> dict[str, list[int]]:
-    """For every house that a photo shows, how well it suits each of WALLS, then almanac.PAINTS, then ROOFS: hundredths of a natural logarithm, over all its photos."""
+    """For every house that a photo shows, how well it suits each of WALLS, then almanac.PAINTS, ROOFS and SORTS: hundredths of a natural logarithm, over all its photos."""
     photos = passersby.listed(frame, half) if listed is None else listed
     jobs = aimed(shapes, photos)
     need = sorted({j for _, j, _, _ in jobs})
@@ -174,13 +176,13 @@ def told(frame: Frame, shapes: list[tuple[str, object, float]], half: float = 25
     says, out = read(pics), {}
     roof = says["roof"][:, 0] - says["roof"][:, 1]
     roof = np.where((roof > 0) & ~np.array(topped), .15 * roof, roof)[:, None] * np.array([.5, -.5])
-    all_ = np.concatenate([says["wall"], says["hue"], roof], 1)
+    all_, r = np.concatenate([says["wall"], says["hue"], roof, says["sort"]], 1), len(WALLS) + says["hue"].shape[1]
     # (a picture that may well be of a tree or of the inside of a bus says less: of those that are surely of a house five in six were clear to the eye too, of the doubtful one in three)
     w = np.where(says["house"] > .1, says["house"], 0)
     for i in sorted(set(who)):
         k = [q for q, h in enumerate(who) if h == i and w[q]]
         if k:  # (two photos of one wall are not two witnesses)
             v = (all_[k] * w[k, None]).sum(0) / math.sqrt(len(k))
-            v[-2:] = np.clip(v[-2] - v[-1], -AS_PITCHED, AS_FLAT) * np.array([.5, -.5])
+            v[r:r + 2] = np.clip(v[r] - v[r + 1], -AS_PITCHED, AS_FLAT) * np.array([.5, -.5])
             out[shapes[i][0]] = [round(float(q) * 100) for q in v]
     return out

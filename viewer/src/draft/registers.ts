@@ -76,6 +76,10 @@ export function enter(buildings: Shape[], known: Known[]): number {
 const MODERN = /modern infill|postwar brick|fifties plaster|flat concrete|panel slab|point block|glass|curtain wall|office (grid|ribbon)|slab edge|concrete grid|stone pier|painted (concrete|tower)|rendered tower|white brick|red brick (frame|tower)|frame and brick|sunny tower|banded|stalinka|suburb (house|brick)|korean flats|tokyo pencil|gulf/;
 const ANY = /pavillon|dutch row house|british semi|funkis villa|german house|japan house|village villa|us house|italian stucco|shed|church|civic/;
 export const era = (family: string): 'old' | 'modern' | '' => (MODERN.test(family) ? 'modern' : ANY.test(family) ? '' : 'old');
+const BLOCK = /modern infill|postwar brick|fifties plaster|(flat|painted) concrete|panel slab|point block|office (grid|ribbon)|glass|curtain wall|slab edge|concrete grid|stone pier|(rendered|painted|sunny|apartment|red brick) tower|white brick|red brick frame|frame and brick|banded|korean|tokyo pencil|taiwan row|aegean block|walk-up|duka block|gulf/;
+const HOUSE = /^(german house|ranch stucco|japan house|us house|tropical concrete|block and tin|unfinished brick|tin roof house|florida block|punjab house|funkis villa|british semi|italian stucco|pavillon|village villa|suburb house|suburb brick|texas brick|buff brick house|tube house|slender house|australian weatherboard|steppe house|dutch row house|prairie brick)$/;
+/** What a passer-by would call it: an old house, or one built like it (0); flats, offices or shops of the last seventy years (1); a home or two of them (2). photocopy/looks.py's SORTS. */
+export const sortOf = (family: string): 0 | 1 | 2 => (BLOCK.test(family) ? 1 : HOUSE.test(family) ? 2 : 0);
 
 /** what each wall of the kits (photocopy/facades.py: 15 boards, 16 brick, 17 clapboard, 18 render, 19 cut stone) is worth to a house the register knows as this: render hides anything */
 const AGAINST: Record<Stuff, Record<number, number>> = { stone: { 15: 2.5, 16: 2.5, 17: 2.5, 18: 0.5, 23: 1.5 }, brick: { 15: 2.5, 17: 2.5, 18: 1, 19: 2.5, 23: 1 }, concrete: { 15: 2, 16: 1, 17: 2, 19: 1.2 }, wood: { 16: 2.5, 18: 0.6, 19: 2.5, 23: 2.5 } };

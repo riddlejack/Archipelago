@@ -595,7 +595,7 @@ function chooser(plot: Plot, shown: Looks | null) {
       if (s < best) { best = s; who = i; }
     }
     // (nobody photographed it, and no register says what it is of: then the street has its say)
-    const other = shown && !high && !l.looks && !l.stuff && !l.main && !l.part ? shown.instead(who, [roll(l.seed, 211), roll(l.seed, 212), roll(l.seed, 213)]) : null;
+    const other = shown && !high && !l.looks && !l.stuff && !l.main && !l.part ? shown.instead(who, l.area, [211, 212, 213, 214, 215].map((q) => roll(l.seed, q))) : null;
     if (other) { best = Infinity; bad.forEach((b, i) => { const s = b + other(i); if (s < best) { best = s; who = i; } }); }
     return K[who];
   };

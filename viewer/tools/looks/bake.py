@@ -1,6 +1,6 @@
 """python bake.py KEY.npz: writes photocopy/looks.npz, the words that photocopy/looks.py asks a picture for, and what sets their odds right.
 
-KEY.npz holds what the network made of each picture that somebody looked at (`seen`, one row a picture), and what they saw: `wall`, `hue` and `roof`, the
+KEY.npz holds what the network made of each picture that somebody looked at (`seen`, one row a picture), and what they saw: `wall`, `hue`, `roof` and `sort`, the
 answers of photocopy/looks.py that fit, separated by commas, or nothing where it could not be told. The key itself is not in this repository: its
 pictures are other people's, of exact places. Needs torch and transformers, which the tool itself does not."""
 import sys
@@ -14,7 +14,7 @@ from transformers import AutoModel, AutoTokenizer
 ROOT = Path(__file__).parents[3]
 sys.path.insert(0, str(ROOT))
 from photocopy.almanac import PAINTS  # noqa: E402
-from photocopy.looks import ROOFS, WALLS  # noqa: E402
+from photocopy.looks import ROOFS, SORTS, WALLS  # noqa: E402
 
 HUES = ("white", "cream", "yellow", "orange", "pink", "red", "brown", "tan", "grey", "black", "green", "blue")
 # question -> answers of the network, each with the phrases for it
@@ -25,10 +25,13 @@ ASK = {
              ["a building with cut stone walls", "an old stone building"], ["a building of bare concrete"], ["a building clad in metal panels"], ["a building with a glass curtain wall"]],
     "hue": [[f"a building with {c} walls", f"a {c} house"] for c in HUES],
     "roof": [["a building with a flat roof"], ["a house with a pitched gabled roof", "a building with a sloping tiled roof"]],
+    "sort": [["an old building from the 19th century", "a historic town house", "a traditional old house", "a building from the 1900s with ornaments"],
+             ["a modern apartment block with balconies", "a modern office building", "an apartment building from the 1960s", "a commercial building from the 1970s"],
+             ["a modern suburban house", "a family house built in the 1980s", "a bungalow", "a small concrete house"]],
 }
 # which of them make each of ours
-TO = {"wall": [[1, 4], [0], [2], [3], [5], [6]], "hue": [[HUES.index("grey" if c == "pale grey" else c)] for c in PAINTS], "roof": [[0], [1]]}
-OURS = {"wall": WALLS, "hue": PAINTS, "roof": ROOFS}
+TO = {"wall": [[1, 4], [0], [2], [3], [5], [6]], "hue": [[HUES.index("grey" if c == "pale grey" else c)] for c in PAINTS], "roof": [[0], [1]], "sort": [[0], [1], [2]]}
+OURS = {"wall": WALLS, "hue": PAINTS, "roof": ROOFS, "sort": SORTS}
 
 
 def phrases(name: str = "google/siglip2-base-patch16-384") -> dict[str, np.ndarray]:
