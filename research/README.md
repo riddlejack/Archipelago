@@ -4,10 +4,10 @@ Scripts and evidence from December 2026. **Nothing here runs in the product, and
 
 | Folder | What it does | How far it got |
 |---|---|---|
-| [`finder/`](finder/README.md) | From a photo to the spot where the camera stood: name the area, match street photos, solve the camera. Also from the map's houses alone, and from a city's aerial 3D model | See its README for what each part was tested on. The brief for an agent that uses only the map: `finder/4-map-only/READER.md` |
+| [`finder/`](finder/README.md) | From a photo to the spot where the camera stood: name the area, match street photos, solve the camera. Also from the map's houses alone, and from a city's aerial 3D model | See its README for what each part was tested on. **Best so far: an agent with only the map** (`finder/4-map-only/READER.md`), 13 of 63 without GPS |
 | [`drives/`](drives/README.md) | Moves whole drives of Mapillary photos to their right place, with nothing but the map's outlines | Works from this folder. Sure of about 1 piece in 5, and then within 2 m for 88% |
 | [`lineup/`](lineup/README.md) | The direction a photo looks, from the phone's position, the lens and the skyline | Sure for 41 of 127; 32 of them within 5 degrees, 3 wrong. Good as a first view, not as proof |
-| `reading/` | An agent reads a place's facts off one photo, and the draft is drawn from them | Drafts went from 2.8 to 6.6 of 10 for likeness, 12 places, judged blind. About 113,000 tokens a photo |
+| `reading/` | An agent reads a place's facts off one photo, and the draft is drawn from them | Drafts went from 2.8 to 6.6 of 10 for likeness, 12 places, judged blind. About 113,000 tokens a photo. From a rough spot (the phone's GPS or a circle of 300 m) it finds the camera too, and the drafts are as good: 2.6 to 6.4 and 6.3, for 137,000 and 147,000 tokens |
 | [`evidence/`](evidence/README.md) | Every tested photo and place, one row each, with the reason it failed | |
 
 ## `reading/`

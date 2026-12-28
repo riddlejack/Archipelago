@@ -4,7 +4,58 @@ Written 2026-12-28 for whoever takes the project over. No coordinates and no fil
 
 The photos are ordinary phone pictures by strangers, all with GPS in the file. "Start" below means the GPS. Without GPS the area has to be guessed first; the column "area guess" says how far off Gemini's first guess was.
 
-## The short version
+## The map-only test on ordinary photos: 13 of 63 without GPS, where the old chain had 3
+
+Of these 63 photos, 23 had a first guess that Gemini gave a chance of 80 percent or more. A fresh Gemini reader got each of those with the free map around that guess. It was not told the phone's GPS. The other 40 were not tried and count as no answer.
+
+| | Result |
+| --- | --- |
+| Said "sure" | 13 of 23 |
+| of these, within 25 m of the phone's GPS, the limit fixed beforehand | 12, typically 4 m away |
+| the thirteenth, photo 83 | 26 m from the phone. By eye the answer is right and the phone is off |
+| Maps of look-alike places in the same town | 10 of 10 refused |
+| Photos whose exact place is known from a 3D model | 4 of 4 sure, 0.3 to 3.6 m off |
+
+All three marks fixed beforehand are met. When the photo showed mapped houses and the first guess was within 300 m, 10 of 11 were placed. Photo 38 was the miss.
+
+What the test can't say:
+
+- **Meters, not centimeters.** For the 13 photos the only check is the phone's GPS, itself typically 5 m off. The meter-level claim rests on four photos here and seven in the first round.
+- **How rare false answers are.** None of 10 look-alike maps fooled it, which rules out only a rate above about 26 percent. None of the 23 sure answers in the whole test looks wrong by eye, which rules out a rate above about 12 percent.
+- **These 63 photos are used up.** The other 40 and the sealed 95 are still to come.
+- **Cost:** typically 330,000 tokens and 18 minutes a photo, up to 820,000 and 48.
+
+| Photo | Shows | First guess off by | Answer | From the phone's GPS | Why |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Football match from the stands | 307 m | sure | 5.1 m | The stadium's name is on the map. The stand's walls and the pitch lines gave the camera, up in the stand. |
+| 5 | Tram bus on a wide crossing in a city | 102 m | sure | 0.8 m | Long palace-like front, hotel and side streets all fall on mapped corners. |
+| 6 | Straight suburban road with a route sign | 129 m | sure | 2.4 m | Sheds and houses along the road, 16 facts. The street photos had left the distance along the road open. |
+| 26 | Station entrance and forecourt | 55 m | sure | 1.1 m | The station building's own corners and feet, close by. |
+| 33 | Library with a mural, seen across a crossing | 298 m | sure | 2.8 m | The library's corners. The lens in the file couldn't be used, so it was solved too. |
+| 40 | City square with a row of gabled houses | 36 m | sure | 1.6 m | The row of narrow houses, each with its own width on the map. |
+| 44 | Tall white facade across a canal | 63 m | sure | 21.7 m | Four narrow old houses and the tower beside them across the canal. The phone's position is rounded to about 30 m here, so 22 m is no contradiction. The street photo answer lies 130 m away and was very likely wrong. |
+| 49 | Fountain on a square, church front behind | 49 m | sure | 4.1 m | Church front and the houses behind it. |
+| 64 | Modern library building across a lawn | 55 m | sure | 3.2 m | The library's edges and the buildings behind. Street photos had contradicted each other here. |
+| 65 | Narrow house with a tiled front | 167 m | sure | 4.9 m | One narrow house, from its two edges, feet and ledges. Everything hangs on that one front. |
+| 68 | Hotel tower from the street, looking up | 36 m | sure | 4.6 m | The tower's corners and edges, and a second tower beside it. Street photos had moved by 22 m here. |
+| 83 | Long three-story school across a paved yard | 192 m | sure | 26.0 m | The school's name is on the map, and its long front fits at both ends. From the phone's own position the front would not fit at all, so by eye the phone is wrong and the answer right. |
+| 98 | Theater front behind scaffolding | 21 m | sure | 8.7 m | The theater's corner and columns behind the scaffolding. |
+| 8 | Stadium full of flares at night | 40 m | not sure | 45.3 m | Inside a stadium at night. It fitted the pitch, but the map has no stands, and it said it wasn't sure. 45 m from the phone, and nobody can say which is right. |
+| 85 | Train at a platform | 289 m | not sure | 4.5 m | The train hides nearly everything. It worked out the platform and said it wasn't sure. |
+| 21 | Tram stop with apartment blocks behind | 736 m | refused |  | The first guess was 736 m off, so the place wasn't on its map. Correctly refused. |
+| 22 | Post office door inside a building | 67 m | refused |  | A door inside a building. No outside corner in view. |
+| 30 | Mosaic with cartoon figures | 449 m | refused |  | A mosaic close up, at the very edge of its map. Only slivers of wall behind it. |
+| 38 | Bus in front of a columned building | 115 m | refused |  | A long lens shows a bus and one clipped corner of one building. It tried ten spots and found no second corner to check with. The place was on its map, so this is a miss. |
+| 42 | Station sign | 46 m | refused |  | A sign inside a station. Nothing the map has. |
+| 53 | Street name sign against the sky | 950 m | refused |  | Only a street sign against the sky, and the first guess 950 m off. Correctly refused. |
+| 60 | Incense burner in a temple | 27 m | refused |  | A flat stone wall close up, no corner or edge in view. |
+| 78 | Grandstand and light tower across a lawn | 512 m | refused |  | The first guess was 512 m off, so the place wasn't on its map. Correctly refused, although the stadium itself was on it. |
+
+It also placed 6 of the 10 photos where street photos matched but couldn't pin the camera down (6, 26, 44, 64, 68, 83; the other four weren't tried). That confirms the reason given below: the shapes on the map are better measuring sticks than the street photos' recorded spots.
+
+## Why the street photo method stops
+
+The rest of this page is about the older method, which looks for the place in street photos.
 
 | What happened | Photos | What would fix it |
 | --- | --- | --- |
@@ -16,7 +67,7 @@ The photos are ordinary phone pictures by strangers, all with GPS in the file. "
 
 So "95 percent fail" hid three different things. About a third of these photos show a grave, a calf, a sign or trees, and no method can place those to the meter from public data. About a third are of places we have street photos of, and there our method is at fault. The rest show houses that are on the free map, which the street photo method never looks at.
 
-The groups are my own reading of each picture beside its nearest street photos and map. Six of the 23 and five of the 12 are judgment calls; the tables say "perhaps".
+The groups are my own reading of each picture beside its nearest street photos and map. Six of the 23 and five of the 12 are judgment calls; the tables say "perhaps". Photo 1 shows the limit of such a reading: I had filed it under nothing to line up, and the map reader placed it from the stadium's stand and pitch.
 
 ## If we get within 8 meters, why not move the camera until it lines up?
 
@@ -34,12 +85,12 @@ You don't need an open photo from the same angle. You need the shape of what is 
 | The same after moving whole drives onto the map's outlines | 42 of these places | No gain: a drive could be moved at only 5 of them |
 | Aerial pictures from above | 44 phone photos | Typically 8.5 m, no better than guessing within the search area |
 | The city's 3D model, near start | 20 phone photos with surveyed spots | 17 within 0.9 m, 15 sure, none wrong |
-| The city's 3D model, no GPS, 700 x 550 m searched | 20 others, same phone | 13 sure, all within 0.7 m |
+| The city's 3D model, no GPS, 700 x 550 m searched | 20 others, same phone | 13 sure, all within 0.7 m; none of 44 checks at wrong places was sure |
 | Only the house outlines of the free map, moved into place by an agent | 7 easy street views in Strasbourg | All 7 found, typically 0.8 m, worst 3.2 m |
+| The same on ordinary phone photos, from Gemini's own guess | 23 of the 63 below | 13 sure, 12 within 25 m of the phone's GPS (typically 4 m) and one right by eye |
 
 So the last meters are not a limit of the picture or of the solver. With good shapes the same photos, or easier ones, land within a meter. What was missing is the shapes, and for houses the free map has them almost everywhere. It has corners and outlines, no fronts, so an agent has to work out which corner in the picture is which corner on the map. That costs 200,000 to 630,000 tokens a photo today.
 
-**Still being read tonight:** the same map-only method on 47 ordinary cases, 23 of them from the photos below, started from Gemini's own guess with the GPS held back. The seven above were easy pictures of a dense old town, so they show what is possible and not how often.
 
 ## Photo by photo
 
@@ -63,7 +114,7 @@ Points: how strongly the best street photo matched; 85 counts as recognized. Str
 | 18 | Shrine grounds with trees and banners | 320 km | 222 | 172 | Only two usable street photos. The matchers end 27 m apart. |
 | 26 | Station entrance and forecourt | 60 m | 1120 | 151 | The entrance was photographed only from the passing road, from one side. Matchers 7.7 m apart, and random halves of the street photos disagree by 10 m. |
 | 44 | Tall white facade across a canal | 60 m | 158 | 415 | One flat facade, far off, from one drive. The matchers agree within 2 m, but nothing independent confirms it. The GPS in the file is rounded and lies 117 m away, so it can't confirm it either. |
-| 63 | Corner apartment house, looking up | 9.6 km | 101 | 424 | Two street photos, one of them a cut-out, and no lens in the file. |
+| 63 | Corner apartment house, looking up | 9.6 km | 101 | 424 | Two street photos, one of them a cut-out. The file names a lens, but the picture's shape shows it was cropped, so that lens can't be used. |
 | 64 | Modern library building across a lawn | 60 m | 275 | 228 | The answer moves 21 m when one drive is left out, so the drives contradict each other. Wrongly recorded drives are the likely cause. |
 | 68 | Hotel tower from the street, looking up | 40 m | 1584 | 127 | The answer moves 22 m when one drive is left out, so the drives contradict each other. Looking up at a tower also fixes the distance poorly. |
 | 83 | Long three-story school across a paved yard | 190 m | 22 | 156 | A single street photo shows it, and only the far end of the building. One photo gives no camera. |
@@ -113,7 +164,7 @@ Photos 33, 65, 78, 85 and 91 are "perhaps": a person might match them, I couldn'
 
 | Photo | Shows | Area guess | Street photos | What has it | Why it stops |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Football match from the stands | 310 m | 123 | none (the pitch is on the map) | Street photos stand outside the stadium. The pitch lines could give a position, untested. |
+| 1 | Football match from the stands | 310 m | 123 | map (stadium) | Street photos stand outside the stadium. The street photo method has nothing, but the stand and the pitch lines are enough for a reader with the map (see above). |
 | 3 | Forest floor and trees |  | 0 | none | Trees only. |
 | 8 | Stadium full of flares at night | 40 m | 257 | none | Street photos stand outside the stadium. |
 | 15 | Parked car in front of bushes | 390 m | 72 | none | A car and bushes. Nothing that stays. |
@@ -141,6 +192,6 @@ Mapped houses stand within 80 m of 16 of these 23, but they are not in the pictu
 
 ## What this means for the product
 
-- **With GPS**, every photo can open at the phone's spot, typically 5 m off, with the visitor told so. The chain improves 4 of 63 beyond that today.
-- **Without GPS**, Gemini puts the first guess within 1.5 km for 35 of 63, and one of up to five guesses for 43. An exact spot follows for 3.
-- **The honest ceiling** with public data is about 40 of 63, if every photo that shows something recorded could be used. That is a count of what is in view, not a result anybody has reached.
+- **With GPS**, every photo can open at the phone's spot, typically 5 m off, with the visitor told so. Street photos improve 4 of 63 beyond that. The map reader hasn't been tried from a GPS start on these.
+- **Without GPS**, Gemini puts the first guess within 1.5 km for 35 of 63, and one of up to five guesses for 43. An exact spot follows for 3 with street photos, and for 13 with the free map read by an agent.
+- **The honest ceiling** with public data is about 40 of 63, if every photo that shows something recorded could be used. That is a count of what is in view. 13 is the most reached so far, with 40 photos untried.
