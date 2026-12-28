@@ -1,0 +1,6 @@
+Where was this photo taken? Work only from what is visible in the picture. Do not use web search, maps, code, image metadata or any other tool, and do not read other files.
+
+Give your single best guess of where the camera stood, as precise as you can make it. If a landmark or business is recognizable, estimate the camera's position, not the landmark's. Also give a radius in km that you believe contains the true position four times in five.
+
+End with exactly one line of JSON and nothing after it:
+{"lat": 0.0, "lon": 0.0, "radius_km": 0.0, "place": "short name", "clues": "under 30 words"}

@@ -41,3 +41,6 @@ islands/site/public/_islands/custom/
 node_modules
 .vite/
 site-out/
+
+# built from research/drives/survey.ts
+research/drives/survey-bundle.mjs

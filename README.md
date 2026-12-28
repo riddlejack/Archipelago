@@ -104,9 +104,10 @@ A wood, a wall, a hill in cloud: some photos give it too little. Those need two 
 
 ## What it can't do yet
 
-- **Find just any photo.** Without a place in the file, only the site can find one by itself, and only at the 454 famous sights it knows. We gave it 285 street photos it had never seen, cut into 523 pictures. Of the 349 cut from photos taken near one of its sights, though many didn't show it, it was sure of 45: 43 within 25 m of where the photo's own GPS put it, the other two 38 and 55 m off. Of ten more it said "maybe", and nine of those were within 30 m. It claimed none of the 174 from elsewhere. For any other photo you say where it was, or ask your own AI.
+- **Find just any photo.** Without a place in the file, only the site can find one by itself, and only at the 454 famous sights it knows. We gave it 285 street photos it had never seen, cut into 523 pictures. Of the 349 cut from photos taken near one of its sights, though many didn't show it, it was sure of 45: 43 within 25 m of where the photo's own GPS put it, the other two 38 and 55 m off. Of ten more it said "maybe", and nine of those were within 30 m. It claimed none of the 174 from elsewhere. For any other photo you say where it was, or ask your own AI. What we tried for all others, and why it failed on 59 of 63, [is written down photo by photo](research/evidence/README.md).
 - **Line up most streets by itself.** Started 25 to 40 m from the true spot, the site found one of ten ordinary street photos. You can drag the drawing until its lines lie on your photo.
-- **Draw great buildings well at once.** The site's quick copy knows a cathedral's outline, height and colors, and guesses the rest. Ordinary towns look believable and general: the houses are of the right size and in the right place, and their fronts are made up.
+- **Draw great buildings well at once.** The site's quick copy knows a cathedral's outline, height and colors, and guesses the rest. Ordinary towns have their real streets and the outlines of their houses. What kind of house stands there, how old, what color and often how high is a guess, and usually a wrong one: set beside real photos of 70 random places, blind judges gave the drafts about 3 of 10 for likeness.
+- **Read a place off your photo by itself.** A draft can be drawn from [a list of facts](docs/photocopy/FACTS.md) that somebody, or an agent, read off a photo, and then comes much closer: from 2.8 to 6.6 of 10 at 12 places. Nothing on the site writes that list for you yet.
 
 ## Where the world comes from
 
@@ -151,6 +152,8 @@ Projects and films are sharpest within about a hundred metres of where the photo
 Everything runs on your computer, and the photo itself is never sent anywhere. What goes out are requests for map tiles round the spot, which tell those servers what area you are looking at, on the site the words you type into the address search, and a search of Wikimedia Commons for photos of the same few kilometres (`--no-others` leaves that out). Exports remove what the camera wrote into the file and round the location to about a kilometre unless you ask otherwise. A place is still recognisable to anyone who knows it, so think before you publish your own front door.
 
 ## Also here
+
+[Where the project stands](docs/STATUS.md): what is live, half finished and dropped. [`research/`](research/README.md) holds experiments that nothing here runs.
 
 [`islands/`](islands/README.md) holds six islands made by hand for [the photography pages](https://jackriddle.com) this grew out of. Their code stands alone.
 
