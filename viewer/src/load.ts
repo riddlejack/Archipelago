@@ -95,6 +95,7 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
+  /** what a photo shows to stand in its streets, and where that photo was taken (draft/facts-lay.ts) */ told?: Pick<import('./draft/facts-lay').Laid, 'sight' | 'told' | 'put' | 'camera'>;
   id: string; title: string | null; place: Record<string, string>;
   /** a great city's houses that have no front of their own */ far_houses?: FarHousesDoc;
   /** a draft of which only the ground, the water and the sky are there. What is on it comes piece by piece (`Source.given`): `late` names the files that are told of

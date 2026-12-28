@@ -4,6 +4,13 @@ import { BIG, rank, type Strip, type Way } from './roads-net';
 import { GROUND } from './roads-tar';
 
 const COLOURS = ['white', 'yellow', 'red', 'blue', 'green', 'orange', 'lightblue', 'turquoise', 'brown', 'black', 'darkred', 'lightgreen'];
+const SEEN = [[235, 235, 230], [224, 169, 42], [190, 50, 40], [40, 80, 170], [50, 130, 70], [225, 120, 40], [120, 170, 215], [60, 180, 180], [120, 80, 55], [20, 20, 20], [120, 30, 30], [140, 200, 130]];
+/** A street's paint has these colors only: a told one goes to the nearest. */
+const named = (c?: string): string => {
+  if (!c || COLOURS.includes(c)) return c ?? 'white';
+  const v = [0, 2, 4].map((i) => parseInt(c.replace('#', '').slice(i, i + 2), 16)), off = SEEN.map((s) => Math.hypot(...s.map((q, i) => q - v[i])));
+  return COLOURS[off.indexOf(Math.min(...off))];
+};
 const DRIVEN = new Set(['cars', 'turn', 'bus']), PARKED = new Set(['park', 'angled', 'square', 'half']), TRACK = 0.87;
 /** letters as they are drawn on a road, four wide and six tall, a point's y from the foot */
 const GLYPHS: Record<string, string> = {
@@ -61,7 +68,7 @@ function free(q: Way, shut: [number, number][]): [number, number][] {
 
 export interface Crossing { q: Way; at: number; how: string; lights: boolean }
 /** Lays it all. `mapped`: crossings of the map by the way they lie on; `lights`: where signals stand. Sets each way's stops, and hands back where people cross. */
-export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = [], /** laid in stone, whatever the map says of it */ stone: (q: Way) => boolean = () => false): { rows: Float32Array; cross: Crossing[] } {
+export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = [], /** laid in stone, whatever the map says of it */ stone: (q: Way) => boolean = () => false, /** somebody saw where people cross there */ seen: (x: number, z: number) => boolean = () => false): { rows: Float32Array; cross: Crossing[] } {
   const look = look_ as Look, P = new Paint(), keep = t.left ? -1 : 1, shut = new Map<Way, [number, number][]>(ways.map((q) => [q, []])), luck = (q: Way, n: number) => (((q.seed * (5.13 + 2.91 * n) + 0.271 * n) % 1) + 1) % 1;
   type Arm = { q: Way; s: number; away: 1 | -1; mouth: number; length: number; signal: boolean; minor: boolean; n: number; cross: Crossing | null };
   const arms: Arm[] = [], knots = new Set(ways.flatMap((q) => q.knots.map((k) => k.k)));
@@ -90,7 +97,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   for (const a of arms) {
     a.cross = cross.find((c) => c.q === a.q && (c.at - a.s) * a.away > 0 && (c.at - a.s) * a.away < a.mouth + 9) ?? null;
     const busy = (BIG.has(a.q.cls) && !fast(a.q)) || a.q.cls === 'residential';
-    if (!a.cross && a.q.town && busy && !stone(a.q) && a.length > a.mouth + 14 && (a.signal || luck(a.q, 3 + (Math.round(a.s) % 7)) < look.crossing_share)) cross.push((a.cross = { q: a.q, at: a.s + a.away * (a.mouth + 0.9 + deep / 2), how: kind, lights: a.signal }));
+    if (!a.cross && a.q.town && busy && !stone(a.q) && a.length > a.mouth + 14 && (a.signal || luck(a.q, 3 + (Math.round(a.s) % 7)) < look.crossing_share) && !seen(...a.q.line.at(a.s))) cross.push((a.cross = { q: a.q, at: a.s + a.away * (a.mouth + 0.9 + deep / 2), how: kind, lights: a.signal }));
   }
   for (const { q, at, how } of cross) {
     const lo = q.x[0][0] + 0.35, hi = q.x[q.x.length - 1][1] - 0.35, base = 0.12 + 0.3 * q.age * (0.5 + luck(q, 5)), wide = how !== 'lines' || kind === 'lines' ? bar : 0.3;
@@ -106,7 +113,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   const all = t.priority === 'all_way_stop';
   for (const { q, s, away, mouth, length, signal, minor, n, cross: found } of arms) {
     const toward = -away;
-    if (q.one && q.one !== toward) continue;
+    if ((q.one && q.one !== toward) || q.roads[0].r.told?.lines) continue;
     const [lo, hi] = side(q, toward, keep);
     if (hi - lo < 1.6) continue;
     const back = found ? Math.abs(found.at - s) + deep / 2 + (keep > 0 ? 1.2 : 1) : mouth + 0.6;
@@ -149,7 +156,8 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
 
   // ---- lines along the road
   for (const q of ways) {
-    const x = q.x, parked = x.some((r) => PARKED.has(r[2]));
+    const x = q.x, parked = x.some((r) => PARKED.has(r[2])), told = q.roads[0].r.told;
+    if (told?.lines) { for (const l of told.lines) P.along(q, free(q, shut.get(q)!), l.at * (told.turned ? -1 : 1), l.w ?? 0.12, named(l.color), l.dash ?? null, 0.16 + 0.34 * q.age); continue; }
     // (nobody paints dashes on setts: one lay by itself in a square of Trastevere)
     if (!parked && !q.deck && (stone(q) || [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)))) continue;
     if ((['service', 'unknown', 'living_street'].includes(q.cls) || (['residential', 'unclassified'].includes(q.cls) && !q.town && 2 * q.half < look.middle_from)) && !parked) continue;

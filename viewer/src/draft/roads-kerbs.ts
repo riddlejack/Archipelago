@@ -1,5 +1,6 @@
 // PAVEMENTS AND WHATEVER IS LAID IN STONE: photocopy/paving.py and squares.py, for the draft. Kerbs run along the edge of the tar,
 // lanes in old towns are paved from wall to wall, squares from edge to edge.
+import { sides } from './facts-put';
 import { Field, clipped, fill } from './roads-field';
 import { BIG, Files, LOOSE, Line, WALK, lengthOf, type Habit, type Houses, type Knot, type Road, type Way } from './roads-net';
 import { turn } from './turn';
@@ -158,7 +159,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1], got = L < 14 ? null : ready?.[l] ?? drawn(line, field);
     if (!got) continue;
     const [x, z, ox, oz] = got.map((v) => Array.from(v)), n = x.length, step = closed ? L / n : L / (n - 1), w = (i: number) => (closed ? (i >= 0 && i < n ? i : (i + n) % n) : Math.min(n - 1, Math.max(0, i)));
-    const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
+    const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [], held: boolean[] = [];
     const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
     for (const d of [-1, 1]) for (let i = 0; i < n; i++) {
       const from = near[w(i + d)], q = field.ways[near[i]];
@@ -173,6 +174,15 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       const who = turns[i], q = field.ways[who];
       whose.push(who);
       if (!q?.kerbed || Math.max(Math.abs(x[i]), Math.abs(z[i])) > half - 6 || (houses.close(x[i], z[i]) < 0.12 && houses.count(x[i], z[i], 55) < (BIG.has(q.cls) ? 2 : 4)) || goes(x[i], z[i], ox[i], oz[i])) { good.push(false); wide.push(0); wall.push(0); room.push(0); continue; }
+      const o = q.roads[0].r.told;
+      if (o?.walk) { // (as broad as somebody saw it, on this side of the street)
+        const n = q.line.near(x[i], z[i]), [ux, uz] = q.line.way(n.s, 1), w = sides(o.walk, o.turned)[ux * oz[i] - uz * ox[i] > 0 ? 1 : 0], room_ = 0.35 + houses.room(x[i] + ox[i] * 0.35, z[i] + oz[i] * 0.35, ox[i], oz[i], 9), v = o.to_wall && w > 0 && room_ < 9 ? room_ + 0.12 : Math.min(w, room_ + 0.12);
+        let hit = Infinity, off = false;
+        for (let s = 0.45; s < v; s += 0.45) { if (field.read(x[i] + ox[i] * s, z[i] + oz[i] * s) > 0) off = true; else if (off || s > 2) { hit = off ? s : 0.9; break; } }
+        const is = v > 0 || !!o.kerb;
+        good.push(is); wide.push(is ? Math.min(Math.max(v, 0.46), hit / 2 + 0.02) : 0); wall.push(o.to_wall && v > w ? 1 : 0); room.push(hit / 2); held[i] = true;
+        continue;
+      }
       const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = gardens ? most + 0.9 : Math.max(most * 1.5 + 2.5, houses.close(x[i], z[i]) > 0.36 ? 9 : 0); // (but not over front gardens) paved to the wall, where one stands not much farther back; in the thick of a town in any case
       // (the next street, not the rest of its own: where the kerb was drawn straight a step inside the tar's edge, half a pavement was laid there and a trench of tar left behind it)
       let hit = Infinity, off = false;
@@ -185,9 +195,9 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     }
     // between houses that stand apart a pavement does not run up to each of them
     const row = Math.round(14 / step), lined = wall.map((_, i) => { let a = 0; for (let d = -row; d <= row; d++) a += wall[w(i + d)]; return a / (2 * row + 1); });
-    for (let i = 0; i < n; i++) if (good[i] && lined[i] < 0.75) { const most = (WALK[field.ways[whose[i]].cls] ?? 2.6) * h.wide; if (wide[i] > most) { wide[i] = most; wall[i] = 0; } }
+    for (let i = 0; i < n; i++) if (good[i] && !held[i] && lined[i] < 0.75) { const most = (WALK[field.ways[whose[i]].cls] ?? 2.6) * h.wide; if (wide[i] > most) { wide[i] = most; wall[i] = 0; } }
     // and where they stand side by side it takes no notice of the gap between two
-    for (let i = 0, was = [...wide], stood = [...wall]; i < n; i++) if (good[i] && !stood[i] && lined[i] >= 0.75) { let a = 0, b = 0; for (let d = -5; d <= 5; d++) if (stood[w(i + d)]) { a += was[w(i + d)]; b++; } if (b && a / b < room[i]) wide[i] = Math.max(wide[i], a / b); }
+    for (let i = 0, was = [...wide], stood = [...wall]; i < n; i++) if (good[i] && !held[i] && !stood[i] && lined[i] >= 0.75) { let a = 0, b = 0; for (let d = -5; d <= 5; d++) if (stood[w(i + d)]) { a += was[w(i + d)]; b++; } if (b && a / b < room[i]) wide[i] = Math.max(wide[i], a / b); }
     const flat = opened(wide, closed);
     for (let i = 0; i < n; i++) { wide[i] = Math.min(wide[i], flat[i] + 0.15); if (wide[i] <= 0.45) good[i] = false; }
     if (good.filter(Boolean).length < 4) continue;

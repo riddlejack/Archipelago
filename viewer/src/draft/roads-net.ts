@@ -1,5 +1,6 @@
 // THE STREETS OF A DRAFT as photocopy/surface.py, lanes.py and carriage.py have them: how wide each road is, what it holds from
 // kerb to kerb, which pieces follow each other as one way, and where ways meet.
+import type { OnRoad } from './facts-put';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import type { StripUse } from '../load';
 import { dice, roadClass, told, within, type Kit, type Plot, type Shape, type Yards } from './plot';
@@ -91,6 +92,7 @@ const RANKS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclass
 export const rank = (c: string): number => { const i = RANKS.indexOf(c); return i < 0 ? 9 : i; };
 
 export interface Road {
+  /** what somebody saw of it (facts-put.ts) */ told?: OnRoad;
   cls: string; sub: string; name: string | null; p: number[]; w: number; one: -1 | 0 | 1;
   /** on a bridge, under the ground */
   up: boolean; deep: boolean;
@@ -614,7 +616,7 @@ const SPOT = (x: number, z: number): string => `${Math.round(x * 4)},${Math.roun
 
 /** Pieces joined up into ways, the greater ones first. */
 export function waysOf(roads: Road[], look: RoadLook, ph = false): Way[] {
-  const key = (r: Road): string => `${r.name}|${r.cls}|${r.w}|${r.one}|${r.kerbed}|${r.country}|${r.up}|${[...r.said]}`, begins = new Map<string, Road[]>(), ends = new Set<string>();
+  const key = (r: Road): string => `${r.name}|${r.cls}|${r.w}|${r.one}|${r.kerbed}|${r.country}|${r.up}|${[...r.said]}|${r.told?.n ?? ''}|${r.told?.turned ?? ''}`, begins = new Map<string, Road[]>(), ends = new Set<string>();
   const first = (r: Road) => `${SPOT(r.p[0], r.p[1])}|${key(r)}`, last = (r: Road) => `${SPOT(r.p[r.p.length - 2], r.p[r.p.length - 1])}|${key(r)}`;
   for (const r of roads) { const k = first(r), l = begins.get(k); if (l) l.push(r); else begins.set(k, [r]); ends.add(last(r)); }
   const left = new Set(roads), out: Way[] = [];
@@ -631,7 +633,7 @@ export function waysOf(roads: Road[], look: RoadLook, ph = false): Way[] {
     out.push({
       line, x: r.x ?? [[-r.w / 2, r.w / 2, 'cars', r.one]], cls: r.cls, one: r.one, town, kerbed: r.kerbed, seed: +r.seed.toFixed(4), half: r.w / 2, name: r.name, roads: parts, stops: [], out: [0, 0], knots: [], deck: null,
       // (the tables tell how much concrete lies in a country's roads at large; in its towns most of it has been given a coat of asphalt since)
-      concrete: town && luck(11) < look.concrete * (r.cls === 'motorway' ? 2 : ph ? 0.6 : 0.35), age: +(r.cls === 'motorway' ? 0.5 * luck(12) : 0.25 + 0.75 * luck(12) ** 0.7).toFixed(3),
+      concrete: r.told?.surface ? /concrete/.test(r.told.surface) : town && luck(11) < look.concrete * (r.cls === 'motorway' ? 2 : ph ? 0.6 : 0.35), age: r.told?.age ?? +(r.cls === 'motorway' ? 0.5 * luck(12) : 0.25 + 0.75 * luck(12) ** 0.7).toFixed(3),
     });
   }
   return out.sort((a, b) => rank(a.cls) - rank(b.cls) || b.half - a.half || b.line.length - a.line.length);

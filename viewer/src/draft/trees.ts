@@ -1,5 +1,6 @@
 // TREES OF A DRAFT: those the map has one by one, and the rest sown where woods, scrub, gardens and streets are, in the kinds and sizes that
 // the kit says grow there.
+import { linear, saw } from './facts-put';
 import { PORCH } from './houses-fronts';
 import { tops, type Leaves } from './canopy';
 import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
@@ -333,6 +334,16 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     if (d >= foot) continue;
     const x = t.x + u * (foot + 0.15 - d), z = t.z + v * (foot + 0.15 - d);
     if (aside(x, z)[0] >= foot && !tar(x, z) && clear(x, z, 1.2)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
+  }
+  // (what a photo shows to stand there, and nothing else where it looks: not even a crown that would hang into it)
+  const shown = plot.facts;
+  if (shown?.trees) {
+    for (let i = T.length - 1; i >= 0; i--) if (saw(shown.sight, T[i].x, T[i].z, Infinity, Math.max(4, T[i].r + 0.5))) { T[i] = T[T.length - 1]; T.pop(); }
+    const all_ = kit.trees.kinds, usual = planted[0] ?? street[0] ?? all_[0];
+    for (const q of shown.trees) {
+      const like = q.kind === undefined ? usual : all_.find((k) => k.kind === Number(q.kind)), k = { ...(like ?? usual), kind: Number(q.kind ?? usual.kind), ...(q.color ? { colour: linear(q.color) } : like ? {} : { colour: usual.colour }) } as Kind;
+      T.push({ x: q.x, z: q.z, k, h: q.h, r: q.r ?? q.h * k.r, s: 0, d: q.x * q.x + q.z * q.z, c: 1 });
+    }
   }
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
