@@ -34,7 +34,7 @@ You don't need an open photo from the same angle. You need the shape of what is 
 | The same after moving whole drives onto the map's outlines | 42 of these places | No gain: a drive could be moved at only 5 of them |
 | Aerial pictures from above | 44 phone photos | Typically 8.5 m, no better than guessing within the search area |
 | The city's 3D model, near start | 20 phone photos with surveyed spots | 17 within 0.9 m, 15 sure, none wrong |
-| The city's 3D model, no GPS, 700 x 550 m searched | 20 others, same phone | 13 sure, all within 0.7 m |
+| The city's 3D model, no GPS, 700 x 550 m searched | 20 others, same phone | 13 sure, all within 0.7 m; none of 44 checks at wrong places was sure |
 | Only the house outlines of the free map, moved into place by an agent | 7 easy street views in Strasbourg | All 7 found, typically 0.8 m, worst 3.2 m |
 
 So the last meters are not a limit of the picture or of the solver. With good shapes the same photos, or easier ones, land within a meter. What was missing is the shapes, and for houses the free map has them almost everywhere. It has corners and outlines, no fronts, so an agent has to work out which corner in the picture is which corner on the map. That costs 200,000 to 630,000 tokens a photo today.
@@ -63,7 +63,7 @@ Points: how strongly the best street photo matched; 85 counts as recognized. Str
 | 18 | Shrine grounds with trees and banners | 320 km | 222 | 172 | Only two usable street photos. The matchers end 27 m apart. |
 | 26 | Station entrance and forecourt | 60 m | 1120 | 151 | The entrance was photographed only from the passing road, from one side. Matchers 7.7 m apart, and random halves of the street photos disagree by 10 m. |
 | 44 | Tall white facade across a canal | 60 m | 158 | 415 | One flat facade, far off, from one drive. The matchers agree within 2 m, but nothing independent confirms it. The GPS in the file is rounded and lies 117 m away, so it can't confirm it either. |
-| 63 | Corner apartment house, looking up | 9.6 km | 101 | 424 | Two street photos, one of them a cut-out. The picture was cropped, so the lens named in the file (48 mm) can't be used as it stands. |
+| 63 | Corner apartment house, looking up | 9.6 km | 101 | 424 | Two street photos, one of them a cut-out. The file names a lens, but the picture's shape shows it was cropped, so that lens can't be used. |
 | 64 | Modern library building across a lawn | 60 m | 275 | 228 | The answer moves 21 m when one drive is left out, so the drives contradict each other. Wrongly recorded drives are the likely cause. |
 | 68 | Hotel tower from the street, looking up | 40 m | 1584 | 127 | The answer moves 22 m when one drive is left out, so the drives contradict each other. Looking up at a tower also fixes the distance poorly. |
 | 83 | Long three-story school across a paved yard | 190 m | 22 | 156 | A single street photo shows it, and only the far end of the building. One photo gives no camera. |
