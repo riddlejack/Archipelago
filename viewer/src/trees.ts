@@ -42,6 +42,8 @@ type N = any;
 
 const WIDE = 1024, FACTS = 11, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 /** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
+/** Of a crown that is left out before the eye, how much is still there when its wood goes and when it is all there. */
+const BARE = [0.10, 0.22] as const;
 const RAGS = 0.5; // how much of a crown's reach a gap may take
 /** how far a far tree's outline may be broken, by its look; what isn't named is a broadleaf, and those are broken most */
 const RAGGED: Record<string, number> = { spruce: 0.12, cypress: 0.1, palm: 0, pine: 0.6, juniper: 0.6, eucalyptus: 0.8, umbrella: 0.5 };
@@ -610,7 +612,8 @@ export class Trees {
     m.userData.snow = 'twigs';
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), R = abs(b.x), H = a.w;
     const d = length(this.eye.sub(vec3(a.x, a.y.add(H.mul(0.5)), a.z))), all = this.at(slot.div(ROWS).mul(FACTS)).toVar();
-    const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), there = share < 1 ? this.clear(a, b) : this.clear(a, b).mul(this.dissolve(a, b));
+    const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), left = share < 1 ? this.clear(a, b) : this.clear(a, b).mul(this.dissolve(a, b)),
+      there = left.mul(smoothstep(...BARE, left)); // (the last of them go with the wood, or they hang in the air)
     const sun = this.unturn(b, vec3(sky.sunDir)), to = share < 1 ? () => sun : (c: N) => this.unturn(b, this.eye.sub(a.xyz)).sub(c);
     const one = near ? this.leafletAt(slot, R, H, attribute('spray', 'float'), want, there, b.z, to) : null, L = one ?? this.leafAt(slot, R, H, want, there, to);
     m.positionNode = this.place(sky, a, b, L.p, L.sway);
@@ -650,7 +653,7 @@ export class Trees {
   private barkMaterial(sky: Sky, caster: boolean): THREE.MeshStandardNodeMaterial {
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: caster ? THREE.DoubleSide : THREE.DoubleSide }));
     m.userData.snow = 'twigs';
-    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, smoothstep(0.10, 0.22, caster ? this.clear(a, b) : min(this.clear(a, b), this.dissolve(a, b))));
+    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, smoothstep(...BARE, caster ? this.clear(a, b) : min(this.clear(a, b), this.dissolve(a, b))));
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
