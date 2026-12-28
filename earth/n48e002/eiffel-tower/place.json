@@ -218,6 +218,7 @@
       {"is": "bar", "of": "metal", "colour": "#8f897f", "from": [0, 283.4, 6.2], "to": [0, 286.6, 6.2], "wide": 0.12, "sort": "rod", "times": {"n": 16, "round": [0, 0]}},
       {"is": "bar", "of": "metal", "colour": "#8f897f", "from": [0, 326.6, 1.9], "to": [0, 328.3, 1.9], "wide": 0.12, "sort": "rod", "times": {"n": 8, "round": [0, 0]}},
       {"is": "round", "of": "metal", "colour": "#b7b2a6", "line": [[0.75, 291.6], [0.75, 292.6], [0.1, 292.9]], "at": [2.9, 2.9], "times": {"n": 4, "round": [0, 0]}}
-    ]}
+    ]},
+    {"story": "The tower was only allowed to stand for twenty years, until the end of 1909. Eiffel invited the army to try radio from the top, and by 1908 its signals reached 6,000 kilometers. That made it too useful to pull down, and from January 1, 1910 the city let it stay.", "title": "Saved by the radio", "at": "48.85740,2.29585", "why": "told on the Eiffel Tower's official website, on its page about how radio saved the tower"}
   ]
 }
