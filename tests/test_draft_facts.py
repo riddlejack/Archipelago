@@ -11,7 +11,7 @@ RUN = """
 import { buildSync } from 'esbuild';
 import { mkdtempSync, readFileSync } from 'fs';
 const viewer = process.argv.slice(-1)[0], dir = mkdtempSync('/tmp/facts-');
-buildSync({ stdin: { contents: "export { check } from './draft/facts'; export { saw } from './draft/facts-lay'; export * from './draft/facts-put'; export { hushed } from './hushed'; export { Frame } from './draft/frame';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', outfile: dir + '/b.mjs' });
+buildSync({ stdin: { contents: "export { check } from './draft/facts'; export { saw } from './draft/facts-lay'; export * from './draft/facts-put'; export { hushed } from './hushed'; export { laidIn, row } from './told-walls'; export { Frame } from './draft/frame';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', outfile: dir + '/b.mjs' });
 const M = await import(dir + '/b.mjs'), frame = new M.Frame(10, 20), given = JSON.parse(readFileSync(0));
 // a street that runs north 2 m east of the camera, a house on its left and one on its right, both the map's, and one behind the camera
 const box = (id, x, z, w, d, more = {}) => ({ layer: 'building', kind: 3, id, p: [Float64Array.from([x, z, x + w, z, x + w, z + d, x, z + d])], props: { id, height: 5, ...more } });
@@ -26,8 +26,8 @@ for (const raw of given) {
   let made;
   try { made = await M.tell(raw, map, frame, own, rows, async (id) => { asked.push(id); if (id !== 'b') throw new Error('no kit ' + id); return near; }); } catch (e) { made = { error: e.message }; }
   const L = made.laid, told = (id) => map.building.find((s) => s.id === id || s.id === 'told/' + id)?.props['@told'];
-  out.push({ asked, unused: made.heard?.unused, heard: made.heard, error: made.error, houses: map.building.map((s) => ({ id: s.id, p: [...s.p[0]].map((v) => Math.round(v * 10) / 10), height: s.props.height, floors: s.props.num_floors ?? null, roof: s.props.roof_shape ?? null, told: s.props['@told'] ?? null })), street: [...map.segment[0].p[0]], lent: (own.lent ?? []).map((k) => ({ floors: k.floors, laid: [k.facts[56], k.facts[62]] })), skins: own.doc.facing.list.map((s) => s.id), library: own.trees.library.map((t) => t.id),
-    laid: L && { trees: L.trees, camera: L.camera, roads: L.roads, put: L.put, told: L.told, shops: L.shops, sight: L.sight, floor: L.floor }, sees: L && [[0, -20], [-12, -40], [-12, 35], [40, -10], [0, -200], [1, 1]].map(([x, z]) => M.saw(L.sight, x, z)), hush: L && ['lamp cobra', 'pole 0', 'bin', 'signal post', 'cover', 'sign post'].map((k) => M.hushed(L, k, 0, -20)) });
+  out.push({ asked, unused: made.heard?.unused, heard: made.heard, error: made.error, houses: map.building.map((s) => ({ id: s.id, p: [...s.p[0]].map((v) => Math.round(v * 10) / 10), height: s.props.height, floors: s.props.num_floors ?? null, roof: s.props.roof_shape ?? null, told: s.props['@told'] ?? null })), street: [...map.segment[0].p[0]], lent: (own.lent ?? []).map((k) => ({ floors: k.floors, laid: [k.facts[56], k.facts[62]] })), skins: own.doc.facing.list.map((s) => s.id), library: own.trees.library.map((t) => t.id), leaves: own.trees.library.map((t) => t.leaves ?? null),
+    laid: L && { trees: L.trees, leaves: L.leaves, month: L.month, camera: L.camera, roads: L.roads, put: L.put, told: L.told, shops: L.shops, sight: L.sight, floor: L.floor }, walls: L && L.put.solids.map((q) => [M.laidIn(q), (M.row(q, (x) => x * 0.1) ?? []).slice(0, 7).map((v) => Math.round(v * 100) / 100)]), sees: L && [[0, -20], [-12, -40], [-12, 35], [40, -10], [0, -200], [1, 1]].map(([x, z]) => M.saw(L.sight, x, z)), hush: L && ['lamp cobra', 'pole 0', 'bin', 'signal post', 'cover', 'sign post'].map((k) => M.hushed(L, k, 0, -20)) });
 }
 console.log(JSON.stringify(out));
 """
@@ -106,3 +106,74 @@ def test_it_counts_only_where_the_photo_looks():
     got, = lay({**AT, "houses": []})
     # down the street; behind the left house; behind the camera; beside the picture; too far; and at one's feet
     assert got["sees"] == [True, False, False, False, False, True]
+
+
+def test_a_tree_that_stands_otherwise_than_the_rest_is_a_kind_of_its_own():
+    oak = {"a": 10, "l": 4, "h": 9, "kind": "quercus-robur"}
+    got, = lay({"at": AT["at"], "photo": {**AT["photo"], "date": "2020-05-02"}, "leaves": "young", "trees": [oak, {**oak, "leaves": "bare"}, {**oak, "a": 20, "leaves": "bare"}, {**oak, "a": 30, "leaves": "young"}, {**oak, "a": 40, "leaves": "blue"}]})
+    assert got["laid"]["leaves"] == "young" and got["laid"]["month"] == pytest.approx(5.03, abs=0.01)
+    assert got["library"] == ["quercus-robur", "quercus-robur~bare"] and got["leaves"] == [None, "bare"]
+    assert [t["kind"] for t in got["laid"]["trees"]] == ["64", "65", "65", "64", "64"]
+    assert any("blue" in w for w in got["unused"])
+
+
+def test_signs_say_what_was_read_on_them():
+    at = {"a": 10, "l": 4}
+    got, = lay({**AT, "signs": [{**at, "face": "speed:50"}, {**at, "face": "keep:up"}, {**at, "shape": "octagon"}, {**at, "text": "MAIN ST", "ink": "#ffffff"}, {**at, "face": "warning:deer", "text": "x"}]})
+    signs = got["laid"]["put"]["signs"]
+    assert [q.get("face") for q in signs] == ["speed:50", None, "stop", None, "warning:deer"]
+    assert [q.get("text") for q in signs] == [None, None, None, "MAIN ST", None]
+    assert [w for w in got["unused"]] == ['signs 2 face: "keep:up" makes no sense']
+
+
+def test_a_box_with_a_name_turns_its_face_to_the_street():
+    balcony = {"a": 20, "w": 1.2, "d": 4, "h": 1.3, "up": 3, "kind": "balcony"}
+    got, = lay({**AT, "streets": [{"line": [[0, 2], [60, 2]]}], "boxes": [{**balcony, "l": 10}, {**balcony, "l": -8}, {**balcony, "l": 10, "faces": "me"}, {**balcony, "l": 10, "kind": "gargoyle"}]})
+    right, left, me, plain = got["laid"]["put"]["solids"]
+    # (a compass bearing: the street runs north)
+    assert (right["yaw"], right["w"], right["d"]) == (270, 4, 1.2) and (left["yaw"], left["w"], left["d"]) == (90, 4, 1.2)
+    assert (me["yaw"], me["w"], me["d"]) == (180, 1.2, 4)
+    assert "kind" not in plain and (plain["w"], plain["d"]) == (1.2, 4) and any("gargoyle" in w for w in got["unused"])
+
+
+FIELD = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const viewer = process.argv.slice(-1)[0], dir = mkdtempSync('/tmp/field-');
+buildSync({ stdin: { contents: "export { treeField, blank } from './tree-field-sums'; export { season, STATES, SPECIES } from './tree-grow';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', outfile: dir + '/b.mjs' });
+const M = await import(dir + '/b.mjs'), kinds = [...M.SPECIES], id = kinds.find((k) => k?.turns).id, when = Array.from({ length: 200 }, () => M.STATES.full);
+const from = () => { const t = M.blank(3); for (let i = 0; i < 3; i++) { t.xyz[i * 3] = i * 30; t.h[i] = 9; t.r[i] = 3; t.kind[i] = id; t.rgb.fill(0.05); } return t; };
+const look = (more) => { const { data } = M.treeField({ from: from(), most: 1000, kinds, sorts: kinds, when, ...more }); return [0, 1, 2].map((i) => data[i * 12] / 30).map((n, i) => [n, ...data.slice(i * 12 + 8, i * 12 + 11)]).sort((a, b) => a[0] - b[0]).map((q) => q.slice(1)); };
+console.log(JSON.stringify({ plain: look({}), own: look({ own: [[30, 0, 0.4, 0.2, 0.1]] }), turning: look({ apart: { [id]: M.STATES.turning } }) }));
+"""
+
+
+def test_a_tree_has_the_color_that_was_seen():
+    if not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir():
+        pytest.skip("needs node and the viewer's packages")
+    run = subprocess.run(["node", "--input-type=module", "-e", FIELD, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    got = json.loads(run.stdout)
+    assert got["own"][0] == got["plain"][0] and got["own"][2] == got["plain"][2]
+    r, g, b = got["own"][1]
+    assert r / g == pytest.approx(2) and g / b == pytest.approx(2) and 0.2 < r < 0.35
+    assert all(t[0] / t[1] > p[0] / p[1] * 1.2 for t, p in zip(got["turning"], got["plain"]))  # yellower, all of them
+
+
+def test_the_windows_have_the_head_and_the_frame_that_were_seen():
+    got, = lay({**AT, "houses": [{"id": "left", "arch": "round", "surround": "none"}, {"id": "right", "arch": "gothic"}]})
+    left, right = (h["told"] for h in got["houses"][:2])
+    assert [23, 2] in left["facts"] and [27, 0] in left["facts"]
+    assert right["facts"] == [] and any("gothic" in w for w in got["unused"])
+
+
+def test_a_box_that_is_a_piece_of_wall_is_laid_in_what_walls_are():
+    wall = {"a": 20, "l": 10, "w": 4, "d": 2, "h": 3, "color": "#c0b8a8"}
+    got, = lay({**AT, "boxes": [wall, {**wall, "color": "#d02020"}, {**wall, "made": "metal"}, {**wall, "made": "brick", "up": 2}, {"a": 20, "l": 10, "w": 1, "d": 1, "h": 2, "kind": "chimney", "up": 6}, {**wall, "h": 0.1, "w": 0.1}]})
+    kinds = [w[0] for w in got["walls"]]
+    stucco, brick = kinds[0], kinds[3]
+    assert stucco is not None and brick not in (None, stucco) and kinds == [stucco, None, None, brick, brick, None]
+    # down to the lowest ground under its corners, a little into it, and up to where its top was seen
+    x, y, z, yaw, w, h, d = got["walls"][0][1]
+    assert (w, d) == (4, 2) and y == pytest.approx(0.8 - 0.15, abs=0.01) and y + h == pytest.approx(1 + 3, abs=0.01)
+    assert got["walls"][3][1][1] == pytest.approx(3, abs=0.01)

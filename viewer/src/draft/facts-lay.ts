@@ -1,7 +1,8 @@
 // FROM WHAT A PHOTO SHOWS (facts.ts: plain words, meters along a street) TO WHAT THE ENGINE CAN PUT UP (facts-put.ts: x east, z south, houses of the kits), by the same rules for every place.
 // Each rule that is not plain mends a fault that was seen in a drawing (2026-12-27, twelve places).
 import type { Frame } from './frame';
-import type { CameraFix, Facts, HouseFact, Spot2, StreetFact } from './facts';
+import { ARCH, SURROUND } from './facts';
+import type { CameraFix, Facts, HouseFact, Leaves, Spot2, StreetFact } from './facts';
 import { WHERE } from './facts-where';
 import type { Kit, KitHouse, Plot, Shape } from './plot';
 
@@ -18,13 +19,13 @@ export interface RoadPut { at: Pt[]; name?: string; w?: number; surface?: string
 export interface Put {
   lamps: { x: number; z: number; yaw: number; kind: string; color?: string }[]; poles: { x: number; z: number; yaw: number; /** with a transformer, as the country has them */ can?: 1; h?: number; r?: number; color?: string }[];
   /** x, height over the ground, z */ wires: { a: [number, number, number]; b: [number, number, number]; sag: number; r?: number }[]; things: { kind: string; x: number; z: number; yaw: number }[];
-  signs: { x: number; z: number; yaw: number; h: number; w: number; tall: number; color: string; shape: string }[]; fences: { line: number[]; h: number; style: string; color: string }[];
-  solids: { x: number; z: number; yaw: number; up: number; w: number; d: number; h: number; color: string }[];
+  signs: { x: number; z: number; yaw: number; h: number; w: number; tall: number; color: string; shape: string; face?: string; text?: string; ink?: string }[]; fences: { line: number[]; h: number; style: string; color: string }[];
+  solids: { x: number; z: number; yaw: number; up: number; w: number; d: number; h: number; color: string; made?: string; kind?: string; color2?: string; top?: string; panes?: number[]; fill?: string; text?: string; ink?: string }[];
 }
 /** The facts of a place, laid out in the draft's own meters. It goes to its helpers and to the page as it is. */
 export interface Laid {
   sight: Sight; told: Kinds[]; put: Put; houses: HousePut[]; shops?: { at: Pt; name: string; category: string }[]; /** by how much the map's streets lie beside the real ones */ shift?: Pt; roads?: RoadPut[]; crossings?: Pt[]; ground: { ring: number[]; class: string }[]; /** somebody looked at what lies beside the street */ floor: boolean;
-  trees?: { x: number; z: number; h: number; r?: number; kind?: string; color?: string }[]; hedges?: { line: number[]; h: number; color?: string }[]; bushes?: { x: number; z: number; h: number; w: number; form: string; color?: string; bloom?: string }[];
+  trees?: { x: number; z: number; h: number; r?: number; kind?: string; color?: string; leaves?: Leaves }[]; leaves?: Leaves; /** when that was seen, 1 to 13 */ month?: number; hedges?: { line: number[]; h: number; color?: string }[]; bushes?: { x: number; z: number; h: number; w: number; form: string; color?: string; bloom?: string }[];
   /** the photo's camera, put right */ camera: { x: number; z: number; up?: number; yaw: number; pitch: number; roll: number; vfov?: number };
 }
 
@@ -165,6 +166,8 @@ async function house(h: HouseFact, n: number, s: Street, there: boolean, kits: K
   if (h.window && !h.blank) e.facts.push([20, h.window[0]], [21, h.window[1]]);
   if (sill !== undefined) e.facts.push([22, +sill.toFixed(2)]);
   if (first) e.facts.push([31, +first.toFixed(2)]);
+  if (h.arch) e.facts.push([23, ARCH.indexOf(h.arch)]);
+  if (h.surround) e.facts.push([27, SURROUND.indexOf(h.surround)]);
   if (h.panes) e.facts.push([24, h.panes[0]], [25, h.panes[1]]);
   const own: Partial<KitHouse> = { ...(first ? { first: +first.toFixed(2) } : {}), ...(h.bay ? { bay: h.bay } : {}), ...(storey ? { storey } : {}) };
   if (h.blank) { e.facts.push([20, 0], [21, 0]); Object.assign(own, { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], back: [0, 0, 0, 0, 0] }); }
@@ -221,7 +224,7 @@ export async function layOut(facts: Facts, map: Plot['map'], frame: Frame, kits:
     const n = t.n ?? 3, high = (q: number[]): number => q[2] ?? t.h ?? 8, side = s.way(0, 1), [A, B] = [t.line[i], t.line[i + 1]], end = (q: number[], k: number): [number, number, number] => { const o = ((k % 4) - (Math.min(n, 4) - 1) / 2) * 0.28, [x, z] = s.to(q[0], q[1]); return [x + o * side[0], high(q) - Math.floor(k / 4) * 0.35 - 0.06 * (k % 4), z + o * side[1]].map((v) => +v.toFixed(2)) as [number, number, number]; };
     for (let k = 0; k < n; k++) P.wires.push({ a: end(A, k), b: end(B, k), sag: +(0.4 + 0.1 * (k % 5)).toFixed(2) });
   }
-  for (const t of facts.signs ?? []) P.signs.push({ ...spot(t), yaw: t.faces === 'away' ? b : t.faces === 'street' ? toStreet(t.a, t.l) : back, h: t.h ?? 2.4, shape: t.shape ?? 'rect', w: t.w ?? 0.7, tall: t.tall ?? t.w ?? 0.7, color: t.color ?? '#c8ccce' });
+  for (const t of facts.signs ?? []) P.signs.push({ ...spot(t), yaw: t.faces === 'away' ? b : t.faces === 'street' ? toStreet(t.a, t.l) : back, h: t.h ?? 2.4, shape: t.shape ?? 'rect', w: t.w ?? 0.7, tall: t.tall ?? t.w ?? 0.7, color: t.color ?? '#c8ccce', ...(t.face || t.shape === 'octagon' ? { face: t.face ?? 'stop' } : t.text ? { text: t.text, ink: t.ink } : {}) });
   for (const t of facts.signals ?? []) { // (a mast with its box, and another box at the end of its arm)
     const h = t.h ?? (t.arm ? 5.5 : 3.5), q = spot(t), light = (p: { x: number; z: number }, up: number): void => { P.signs.push({ ...p, yaw: back, h: up, shape: 'rect', w: 0.35, tall: 1, color: '#202222' }); };
     P.poles.push({ ...q, yaw: back, h, r: 0.07, color: '#3a3c3c' }); light(q, h - 1);
@@ -229,7 +232,13 @@ export async function layOut(facts: Facts, map: Plot['map'], frame: Frame, kits:
   }
   for (const t of facts.things ?? []) P.things.push({ kind: t.kind, ...spot(t), yaw: toStreet(t.a, t.l) });
   for (const t of facts.fences ?? []) P.fences.push({ line: s.ring(t.line), h: t.h, style: t.style ?? 'boards', color: t.color ?? '#8a7a68' });
-  for (const t of facts.boxes ?? []) P.solids.push({ ...spot(t), yaw: b, w: t.w, d: t.d, h: t.h, up: t.up ?? 0, color: t.color ?? '#a0a0a0' });
+  for (const t of facts.boxes ?? []) {
+    const q = { ...spot(t), h: t.h, up: t.up ?? 0, color: t.color ?? '#a0a0a0', made: t.made };
+    if (!t.kind) { P.solids.push({ ...q, yaw: b, w: t.w, d: t.d }); continue; }
+    // (its face is one of the box's four sides, and `w` from there on how broad that is)
+    const to = t.faces === 'me' ? 180 : t.faces === 'away' ? 0 : t.faces === 'left' ? 270 : t.faces === 'right' ? 90 : (Math.round((toStreet(t.a, t.l) - b) / 90) * 90 + 720) % 360, side = to % 180 === 90;
+    P.solids.push({ ...q, yaw: (b + to) % 360, w: side ? t.d : t.w, d: side ? t.w : t.d, kind: t.kind, color2: t.color2, top: t.top, panes: t.panes, fill: t.fill, text: t.text, ink: t.ink });
+  }
 
   const ids = new Set((map.building ?? []).flatMap((q) => [q.id, String(q.props.id ?? '')])), houses: HousePut[] = [];
   for (const [n, h] of (facts.houses ?? []).entries()) {
@@ -239,9 +248,9 @@ export async function layOut(facts: Facts, map: Plot['map'], frame: Frame, kits:
     houses.push(await house(h, n, s, there, kits, cc));
   }
   const trees: Laid['trees'] = facts.trees && [];
-  for (const [n, t] of (facts.trees ?? []).entries()) { const kind = t.kind && (await kits.tree(t.kind)); if (t.kind && !kind) said.push(`trees ${n + 1}: no tree here is called ${t.kind}`); trees!.push({ ...spot(t), h: t.h, r: t.r, ...(kind ? { kind } : {}), color: t.color }); }
+  for (const [n, t] of (facts.trees ?? []).entries()) { const kind = t.kind && (await kits.tree(t.kind)); if (t.kind && !kind) said.push(`trees ${n + 1}: no tree here is called ${t.kind}`); trees!.push({ ...spot(t), h: t.h, r: t.r, ...(kind ? { kind } : {}), color: t.color, leaves: t.leaves }); }
   return {
-    sight: { x: camera.x, z: camera.z, yaw: camera.yaw, half, reach }, told, put: P, houses, camera, trees, ...(facts.streets ? streets(facts.streets, s, map, said) : {}), crossings: facts.crossings?.map((q) => s.to(...q)), floor: !!facts.ground, ground: (facts.ground ?? []).map((g) => ({ ring: s.ring(g.ring), class: g.class })),
+    sight: { x: camera.x, z: camera.z, yaw: camera.yaw, half, reach }, told, put: P, houses, camera, trees, leaves: facts.leaves, ...(facts.photo.date ? { month: +facts.photo.date.slice(5, 7) + (+facts.photo.date.slice(8) - 1) / 31 } : {}), ...(facts.streets ? streets(facts.streets, s, map, said) : {}), crossings: facts.crossings?.map((q) => s.to(...q)), floor: !!facts.ground, ground: (facts.ground ?? []).map((g) => ({ ring: s.ring(g.ring), class: g.class })),
     shops: facts.shops?.map((q) => ({ at: s.to(q.a, q.l), name: q.name ?? '', category: q.category ?? 'shop' })), hedges: facts.hedges?.map((q) => ({ line: s.ring(q.line), h: q.h, color: q.color ?? '#4c5c36' })), bushes: facts.bushes?.map((q) => ({ ...spot(q), h: q.h, w: q.w ?? q.h, form: q.kind ?? 'sclero', color: q.color, bloom: q.bloom })),
   };
 }

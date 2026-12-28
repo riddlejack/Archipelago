@@ -31,7 +31,7 @@ export function treeWood({ sp, pack, wear, twig, bare, grove: groves }: WoodAsk)
   const w = new Float32Array(ROWS * TEXELS * 4);
   for (let v = 0; v < VARS; v++) {
     const at = v * TEXELS;
-    if (pack) unpack(pack, v, w, at, wear, bare ? { cards: sp.cards, cell: twig, grow: 1.2 } : undefined);
+    if (pack) unpack(pack, v, w, at, wear, bare ? { cards: sp.cards, cell: twig, grow: 1.2 } : sp.small ? { cards: sp.cards, grow: sp.small } : undefined);
     else { grow(sp, v, w, at); for (let c = 0; c < CARDS; c++) { const k = (at + c * CARD_TEXELS + 1) * 4 + 3; w[k] = twig + SLICE * Math.floor(w[k] / 64); } }
   }
   const girth = Array.from({ length: RINGS }, (_, k) => w[(TRUNK_AT + k * RING_TEXELS) * 4 + 3]).sort((a, b) => a - b)[RINGS >> 1];
@@ -47,9 +47,9 @@ export function treeWood({ sp, pack, wear, twig, bare, grove: groves }: WoodAsk)
 
 /**
  * One specimen into `out` from texel `at`. `wear` says which quarter of a sheet each of its two twigs (or fronds) is on. `thin` leaves only so
- * many of its sprays, wearing that picture: a tree in winter.
+ * many of its sprays, wearing that picture: a tree in winter; or its own, smaller: one coming into leaf.
  */
-export function unpack(p: { doc: BankDoc; raw: ArrayBuffer; at: number[] }, which: number, out: Float32Array, at: number, wear: [number, number], thin?: { cards: number; cell: number; grow: number }): void {
+export function unpack(p: { doc: BankDoc; raw: ArrayBuffer; at: number[] }, which: number, out: Float32Array, at: number, wear: [number, number], thin?: { cards: number; cell?: number; grow: number }): void {
   const v = new DataView(p.raw), o = p.at[which], n = v.getUint16(o, true), limbs = Math.min(LIMBS, v.getUint16(o + 2, true)), all = v.getUint16(o + 2, true), rings = RINGS + all * LRINGS;
   const i16 = new Int16Array(p.raw.slice(o + 8, o + 8 + n * 18 + rings * 10)), u8 = new Uint8Array(p.raw, o + 8 + n * 18 + rings * 10, n * 8 + rings * 8);
   const pack = (q: number, k: number, m: number) => u8[q] * 65536 + u8[q + m] * 256 + u8[q + 2 * m], N = Math.min(n, thin?.cards ?? n), g = thin?.grow ?? 1, scale = Math.cbrt(p.doc.h * p.doc.r * p.doc.r);
@@ -57,7 +57,7 @@ export function unpack(p: { doc: BankDoc; raw: ArrayBuffer; at: number[] }, whic
     const k = (at + i * CARD_TEXELS) * 4, C = (c: number) => i16[c * n + i], face = n * 4, code = u8[n * 3 + i];
     out[k] = C(0) / 8000; out[k + 1] = C(1) / 8000; out[k + 2] = C(2) / 8000; out[k + 3] = pack(i, 0, n);
     for (let c = 0; c < 3; c++) { out[k + 4 + c] = (C(3 + c) / 30000) * g; out[k + 8 + c] = (C(6 + c) / 30000) * g; }
-    out[k + 7] = thin ? thin.cell : wear[code & 7 ? 1 : 0] + SLICE * (code >> 4) + (code & 8 ? MIRROR : 0);
+    out[k + 7] = thin?.cell !== undefined ? thin.cell : wear[code & 7 ? 1 : 0] + SLICE * (code >> 4) + (code & 8 ? MIRROR : 0);
     out[k + 11] = pack(face + i, 0, n);
   }
   const tile = p.doc.tile;

@@ -161,7 +161,7 @@ export interface WorldDoc {
   /** great buildings that are raised by rule when the world opens, from the record of each site alone (byrule.ts): where the middle of its outline stands, how much of the small things is made, how far its wall goes down below that ground */
   great?: { site: import('./draft/great/site').Site; x: number; y: number; z: number; fine: 0 | 1 | 2; deep: number }[];
   /** `turned`: how far along autumn was, 0 to 1, in the woods a photo of this very season shows, and how many metres above the sea they stand */
-  trees?: { file: string; count: number; /** what lies on the near ground, for trees that are put up before `rings` can tell */ on?: string; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
+  trees?: { file: string; count: number; /** what lies on the near ground, for trees that are put up before `rings` can tell */ on?: string; turned?: [number, number]; library?: import('./tree-bank').BankDoc[]; /** how those that shed their leaves stand, as a photo shows */ leaves?: import('./tree-grow').Leaves; /** what color some of them were seen to be: where they stand (x, z), and that (linear) */ own?: number[][]; /** and when that was, 1 to 13: it says nothing of other seasons. Not told: it holds all year */ seen?: number };
   cliffs?: import('./cliffs').CliffsDoc;
   bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */

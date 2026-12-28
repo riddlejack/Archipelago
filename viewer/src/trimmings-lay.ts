@@ -7,15 +7,13 @@ import { CUT, TILE } from './trimmings-shapes';
 import { STACKED, shown, stacked } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
 import type { WorldDoc } from './load';
+import { EACH, SKIN } from './trimmings-skins';
+export { EACH, SKIN };
 
 export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'blind', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'ghost', 'pool'] as const;
 export type Part = (typeof PARTS)[number];
-/** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
-export const EACH = 16;
-/** what a solid is made of */
 /** where the cloth over a shop window is stretched on a frame with closed ends */
 const CHEEKED = new Set(['US', 'CA', 'MX', 'PH', 'KR', 'JP', 'TW', 'HK', 'MO', 'CN', 'VN', 'TH']);
-export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10, rubble: 11 };
 /** how a sign is made: painted, raised letters, a lit box, letters with light behind them, neon; +8 stands out from the wall, +16 is read upward */
 export const SIGN = { painted: 0, raised: 1, lit: 2, halo: 3, neon: 4, blade: 8, upright: 16 };
 
