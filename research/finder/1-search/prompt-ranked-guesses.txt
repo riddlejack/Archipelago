@@ -1,0 +1,11 @@
+Where was this photo taken? Work only from what is visible in the picture. Do not use web search, maps, code, image metadata or any other tool, and do not read other files.
+
+Give up to eight different places where the camera could have stood, best first. Each place will be searched with street photos within 1.5 km of the point you give, so make the list as useful as possible for that search:
+- If you are sure of the town but not the spot, spread the points over the parts of town that fit the picture.
+- If you are not sure of the town, name the most likely specific towns or sights, not the middle of a region.
+- Do not repeat a place, and do not list a place you think is impossible. Fewer than eight is fine.
+
+For each, give the chance in percent that the camera stood within 1.5 km of it. The chances together must not exceed 100.
+
+End with exactly one line of JSON and nothing after it:
+{"guesses": [{"lat": 0.0, "lon": 0.0, "chance": 0, "place": "short name"}]}

@@ -1,5 +1,7 @@
 # How Photocopy fits together
 
+This describes how each part works. Which parts are alive and which are at rest is in [docs/STATUS.md](../STATUS.md).
+
 One command turns a photo, or a bare latitude and longitude, into a folder any static host can serve.
 
     photo ─ photo.py ─┐
