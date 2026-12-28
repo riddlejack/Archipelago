@@ -8,6 +8,7 @@ const ALWAYS: [string, string, string][] = [
   ['© OpenStreetMap contributors, Overture Maps Foundation', 'https://www.openstreetmap.org/copyright', 'streets, buildings, land and place names, Open Database License'],
   ['Mapterhorn', 'https://mapterhorn.com/attribution', 'heights of the ground, out of the open surveys of many countries'],
   ['Copernicus Sentinel-2', 'https://sentinel.esa.int/web/sentinel/missions/sentinel-2', 'colors of the ground, seen by satellite, European Union'],
+  ['Canopy Height Maps v2, Meta and World Resources Institute', 'https://source.coop/tge-labs/meta-chm-v2', 'where trees stand and how tall they are, read from satellite pictures, © Vantor, copy by Taylor Geospatial, CC BY 4.0'],
   ['NASA Blue Marble', 'https://visibleearth.nasa.gov/', 'the Earth from outside'],
   ['Ansel Adams, The Tetons and the Snake River, 1942', 'https://catalog.archives.gov/id/519904', 'the photo on the front page, National Archives, public domain'],
   ['BD TOPO, © IGN', 'https://geoservices.ign.fr/bdtopo', 'age, floors and walls of houses in France, Licence Ouverte 2.0'],
