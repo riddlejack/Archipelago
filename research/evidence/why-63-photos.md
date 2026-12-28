@@ -63,7 +63,7 @@ Points: how strongly the best street photo matched; 85 counts as recognized. Str
 | 18 | Shrine grounds with trees and banners | 320 km | 222 | 172 | Only two usable street photos. The matchers end 27 m apart. |
 | 26 | Station entrance and forecourt | 60 m | 1120 | 151 | The entrance was photographed only from the passing road, from one side. Matchers 7.7 m apart, and random halves of the street photos disagree by 10 m. |
 | 44 | Tall white facade across a canal | 60 m | 158 | 415 | One flat facade, far off, from one drive. The matchers agree within 2 m, but nothing independent confirms it. The GPS in the file is rounded and lies 117 m away, so it can't confirm it either. |
-| 63 | Corner apartment house, looking up | 9.6 km | 101 | 424 | Two street photos, one of them a cut-out, and no lens in the file. |
+| 63 | Corner apartment house, looking up | 9.6 km | 101 | 424 | Two street photos, one of them a cut-out. The picture was cropped, so the lens named in the file (48 mm) can't be used as it stands. |
 | 64 | Modern library building across a lawn | 60 m | 275 | 228 | The answer moves 21 m when one drive is left out, so the drives contradict each other. Wrongly recorded drives are the likely cause. |
 | 68 | Hotel tower from the street, looking up | 40 m | 1584 | 127 | The answer moves 22 m when one drive is left out, so the drives contradict each other. Looking up at a tower also fixes the distance poorly. |
 | 83 | Long three-story school across a paved yard | 190 m | 22 | 156 | A single street photo shows it, and only the far end of the building. One photo gives no camera. |
