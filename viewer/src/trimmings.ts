@@ -11,6 +11,7 @@ import {
 import { adds, solid } from './casters';
 import * as S from './trimmings-shapes';
 import { EACH, Layout, PARTS, SIGN, SKIN, asidesOf, faceOf, type Part, type Place } from './trimmings-lay';
+import { row } from './told-walls';
 import { GHOSTS } from './sign-words';
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
 import { sampleLayer, type Layers } from './terrain';
@@ -42,6 +43,8 @@ export class Trimmings {
   /** What here was made up, for the world's receipt. */
   readonly notes: WorldDoc['receipt'] = [];
   private readonly squares = new Map<string, Square>();
+  /** by square, the boxes that a photo shows */
+  private readonly seen = new Map<string, number[]>();
   private readonly near: Square[] = [];
   private readonly kinds: Kind[] = [];
   private readonly dirty = new Set<Part>();
@@ -72,6 +75,12 @@ export class Trimmings {
       let s = this.squares.get(k);
       if (!s) this.squares.set(k, (s = { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, walls: [], parts: null, bare: false, d: 0 }));
       s.walls.push(r);
+    }
+    for (const q of doc.told?.put.solids ?? []) {
+      const it = row(q, (x, z) => ground.height(x, z)), i = Math.floor(q.x / CELL), j = Math.floor(q.z / CELL), k = `${i}:${j}`;
+      if (!it) continue;
+      if (!this.squares.has(k)) this.squares.set(k, { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, walls: [], parts: null, bare: false, d: 0 });
+      this.seen.set(k, [...(this.seen.get(k) ?? []), ...it]);
     }
     const shops = doc.buildings.shops;
     // (after the names come the small words beside them, trimmings-lay.ts)
@@ -155,6 +164,7 @@ export class Trimmings {
 
   private work(s: Square): void {
     const c = Layout.cell();
+    for (const v of this.seen.get(`${Math.floor(s.x / CELL)}:${Math.floor(s.z / CELL)}`) ?? []) c.box.push(v);
     s.bare = s.d > FAR + 2 * STEP;
     for (const r of s.walls) this.layout.dress(r, c, s.bare);
     s.parts = Object.fromEntries(PARTS.map((p) => [p, new Float32Array(c[p])])) as Record<Part, Float32Array>;

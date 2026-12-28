@@ -336,12 +336,13 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     if (aside(x, z)[0] >= foot && !tar(x, z) && clear(x, z, 1.2)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
   }
   // (what a photo shows to stand there, and nothing else where it looks: not even a crown that would hang into it)
-  const shown = plot.facts;
+  const shown = plot.facts, own: number[][] = [];
   if (shown?.trees) {
     for (let i = T.length - 1; i >= 0; i--) if (saw(shown.sight, T[i].x, T[i].z, Infinity, Math.max(4, T[i].r + 0.5))) { T[i] = T[T.length - 1]; T.pop(); }
     const all_ = kit.trees.kinds, usual = planted[0] ?? street[0] ?? all_[0];
     for (const q of shown.trees) {
-      const like = q.kind === undefined ? usual : all_.find((k) => k.kind === Number(q.kind)), k = { ...(like ?? usual), kind: Number(q.kind ?? usual.kind), ...(q.color ? { colour: linear(q.color) } : like ? {} : { colour: usual.colour }) } as Kind;
+      const like = q.kind === undefined ? usual : all_.find((k) => k.kind === Number(q.kind)), k = { ...(like ?? usual), kind: Number(q.kind ?? usual.kind), ...(like ? {} : { colour: usual.colour }) } as Kind;
+      if (q.color) own.push([Math.fround(q.x), Math.fround(q.z), ...linear(q.color).map((v) => +v.toFixed(4))]);
       T.push({ x: q.x, z: q.z, k, h: q.h, r: q.r ?? q.h * k.r, s: 0, d: q.x * q.x + q.z * q.z, c: 1 });
     }
   }
@@ -355,7 +356,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     for (let c = 0; c < 3; c++) f.setUint8(o + 16 + c, Math.min(255, Math.round(t.k.colour[c] * t.c)));
     f.setUint8(o + 19, Math.min(127, Math.round(t.s)));
   }
-  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n, measured: found, trunks: T.filter((t) => t.d < 570 * 570).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
+  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never, ...(own.length ? { own } : {}), ...(shown?.leaves ? { leaves: shown.leaves } : {}), ...(shown?.trees && shown.month ? { seen: shown.month } : {}) } }, count: n, measured: found, trunks: T.filter((t) => t.d < 570 * 570).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
 }
 
 /** How much of a town's ground lies under trees, by the satellite's colours: learnt from 16 towns on six continents, set against a map of crowns

@@ -5,6 +5,8 @@ import * as S from './roadside-shapes';
 import { saw, type Laid, type Put } from './draft/facts-lay';
 import type { Furniture } from './furniture';
 import { pole } from './roadside-poles';
+import { part } from './told-parts';
+import { laidIn } from './told-walls';
 
 const hex = (s: string | undefined, or: number): number => (s ? parseInt(s.replace('#', ''), 16) : or);
 /** Compass degrees, the way a thing looks, as the engine turns things. */
@@ -15,6 +17,16 @@ const THINGS = (cc: string, rc: string): Record<string, () => P.Prop> => ({
   cabinet: () => S.cabinet(0x8a8f88, 0.7, 1.2, 0.4), cabinet_green: () => S.cabinet(0x3c5a45, 0.9, 1.2, 0.4), cabinet_large: () => S.cabinet(0x8a8f88, 1.4, 1.5, 0.6), basket: S.basket, bicycle: P.bicycle,
 });
 const PLATES: Record<string, number> = { rect: 4, diamond: 4, octagon: 8, triangle: 3, round: 28 };
+
+/** What a sign says, as the country's own signs (sign-faces.ts) have it. */
+const WARN: Record<string, string> = { bend_left: 'bend L', bend_right: 'bend R', turn_left: 'turn L', turn_right: 'turn R', people: 'walk', crossroads: 'cross', junction: 'tee', side_road: 'side' };
+const FACE: Record<string, string> = { yield: 'yield', no_entry: 'noentry', no_parking: 'nopark:A', no_stopping: 'nopark:B', parking: 'park' };
+function faceName(told: string): string {
+  const [k, more = ''] = told.split(':'), hand = more === 'left' ? 'L' : more === 'right' ? 'R' : 'U';
+  return k === 'speed' ? told : k === 'one_way' ? `oneway:${hand}` : k === 'keep' || k === 'chevron' ? `${k}:${hand}` : k === 'warning' ? `warn:${WARN[more] ?? (more || 'mark')}` : FACE[k] ?? k;
+}
+/** black on what is pale, white on what is dark */
+const inkOn = (c: number): number => (((c >> 16) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) > 120 ? 0x17191b : 0xe9e9e4);
 
 export function stand(f: Furniture, t: Pick<Laid, 'sight' | 'told' | 'put'>): void {
   const { put, sight } = t, y = (x: number, z: number): number => f.ground.height(x, z), cc = (f.doc.place.cc ?? '').toUpperCase(), rc = (f.doc.place.rc ?? '').toUpperCase(), seen = (x: number, z: number): boolean => saw(sight, x, z);
@@ -33,9 +45,22 @@ export function stand(f: Furniture, t: Pick<Laid, 'sight' | 'told' | 'put'>): vo
   for (const [i, q] of put.signs.entries()) {
     const a = turned(q.yaw), g = y(q.x, q.z), n = PLATES[q.shape] ?? 4;
     if (q.h > 0.3) f.stock(`post told ${q.h}`, () => S.post(q.h + q.tall / 2, 0x83888c)).add(q.x, g, q.z, a);
+    const front = { x: q.x + Math.sin(a) * 0.05, y: g + q.h, z: q.z + Math.cos(a) * 0.05, yaw: a, seed: 0.4 };
+    if (q.face) { const b = f.signs.atlas.board(faceName(q.face)); f.signs.plates.face(b, front, q.w / b.w); continue; }
+    if (q.text) { const c = hex(q.color, 0xe8e8e4), t = f.signs.atlas.word(q.text); f.signs.plates.words(t, front, q.w, q.tall, Math.min(q.tall * 0.62, (q.w * 0.9) / t.long), c, q.ink ? hex(q.ink, 0) : inkOn(c)); continue; }
     f.stock(`plate told ${i}`, () => P.both((k) => { k.paint(hex(q.color, 0xe8e8e4), 0.5).made('coach'); if (q.shape === 'rect') k.box(q.w, q.tall, 0.02, 0, q.h, 0.075); else k.shape(new THREE.CylinderGeometry(q.w / 2, q.w / 2, 0.02, n).rotateY(n === 8 ? Math.PI / 8 : 0).rotateX(Math.PI / 2).translate(0, q.h, 0.075)); }, 60, 260, q.h, q.w)).add(q.x, g, q.z, a);
   }
-  if (put.solids.length) f.stock('solids told', () => P.both((k) => { for (const q of put.solids) solid(k, q, y); }, 1e4, 2e4, 3, 150)).add(0, 0, 0, 0);
+  const plain = put.solids.filter((q) => !q.kind && laidIn(q) === null);
+  if (plain.length) f.stock('solids told', () => P.both((k) => { for (const q of plain) solid(k, q, y); }, 1e4, 2e4, 3, 150)).add(0, 0, 0, 0);
+  for (const [i, q] of put.solids.entries()) {
+    if (!q.kind) continue;
+    const a = turned(q.yaw), g = y(q.x, q.z);
+    f.stock(`part told ${i}`, () => P.both((k, near) => part(k, q, near), 45, 400, q.h / 2, Math.hypot(q.w, q.d, q.h) / 2)).add(q.x, g + q.up, q.z, a);
+    if (q.kind === 'board' && q.text) {
+      const t = f.signs.atlas.word(q.text), out = q.d / 2 + 0.035, c = hex(q.color, 0xe8e8e4), h = q.h * 0.86, w = q.w * 0.96;
+      f.signs.plates.words(t, { x: q.x + Math.sin(a) * out, y: g + q.up + q.h / 2, z: q.z + Math.cos(a) * out, yaw: a, seed: 0.5 }, w, h, Math.min(h * 0.62, (w * 0.92) / t.long), c, q.ink ? hex(q.ink, 0) : inkOn(c), 0, 'rect', false);
+    }
+  }
 }
 
 /** One plain body. What stands on the ground goes down to the lowest of it under its corners: a heap on a slope stood in the air on one side. (Worn like the painted iron of a street, a

@@ -2,6 +2,7 @@
 // tells. Without a file of facts nothing here does anything.
 import { check } from './facts';
 import { Kits, layOut, type HousePut, type Laid, type RoadPut, type Sight } from './facts-lay';
+import type { Leaves } from './facts';
 import type { Frame } from './frame';
 import { within, type Kit, type KitHouse, type Plot, type Shape } from './plot';
 
@@ -115,13 +116,17 @@ export function retold(f: Float32Array, h: HouseTold, kit: Kit, k: KitHouse, slo
 // ------------------------------------------------------------------------------------------------ trees
 /** The trees of other kits' libraries that the list names go to the end of this kit's. A kind is "kit/name", and becomes a number of tree-grow.ts. */
 async function treesTold(t: Laid, kit: Kit, kits: Kits, said: string[]): Promise<void> {
-  const lib = kit.trees.library as unknown as { id?: string }[];
-  for (const q of t.trees ?? []) {
+  if (!t.trees) return;
+  const lib = [...kit.trees.library] as { id?: string; leaves?: Leaves }[];
+  kit.trees = { ...kit.trees, library: lib };
+  for (const q of t.trees) {
     if (!q.kind) continue;
     const cut = q.kind.lastIndexOf('/'), name = q.kind.slice(cut + 1);
     let i = lib.findIndex((b) => b.id === name);
     if (i < 0) { const got = ((await kits.open(q.kind.slice(0, cut))).trees.library as unknown as typeof lib).find((b) => b.id === name); if (got) i = lib.push(got) - 1; }
     if (i < 0) said.push(`trees: none is called ${name}`);
+    // (one that stands otherwise than the rest of its kind is a kind of its own)
+    if (i >= 0 && q.leaves && q.leaves !== t.leaves) { const as = `${name}~${q.leaves}`, had = lib.findIndex((b) => b.id === as); i = had < 0 ? lib.push({ ...lib[i], id: as, leaves: q.leaves }) - 1 : had; }
     q.kind = i < 0 ? undefined : String(64 + i);
   }
 }

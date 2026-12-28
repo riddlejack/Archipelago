@@ -105,7 +105,7 @@ export class Furniture {
     this.keep = roads.left ? -1 : 1;
     this.side = sideOf(doc, roads.left);
     this.signs = new Signs(this);
-    if (doc.told) { const p = this.signs.plates, face = p.face.bind(p), words = p.words.bind(p); p.face = (b, q, k) => { if (this.telling || !hushed(doc.told, 'sign', q.x, q.z)) face(b, q, k); }; p.words = (w, q, ...more) => { if (!hushed(doc.told, 'sign', q.x, q.z)) words(w, q, ...more); }; }
+    if (doc.told) { const p = this.signs.plates, face = p.face.bind(p), words = p.words.bind(p); p.face = (b, q, k) => { if (this.telling || !hushed(doc.told, 'sign', q.x, q.z)) face(b, q, k); }; p.words = (w, q, ...more) => { if (this.telling || !hushed(doc.told, 'sign', q.x, q.z)) words(w, q, ...more); }; }
   }
 
   /** Put everything where it belongs, and make it; it can be put down at every `yield` (breath.ts). */

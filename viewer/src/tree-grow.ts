@@ -17,6 +17,7 @@ export const CELL = { oak: 0, aspen: 1, cottonwood: 2, spruce: 3, pine: 4, cypre
 
 type Rgb = [number, number, number];
 export interface Species {
+  /** in young leaf: how large its twigs are, against what they will be */ small?: number;
   id: number; name: string;
   /** a usual tree's height and crown radius, metres */
   h: number; r: number;
@@ -411,6 +412,9 @@ export function season(lat: number, elevation: number, day: number, lon = 0): { 
   const peak = japan ? 326 - 3.6 * (a - 35) : 314 - 1.7 * (a - 35) + mild, leafing = 84 + 1.35 * (a - 35) + 0.022 * (a - 35) ** 2, ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
   return { autumn: d > 200 ? ramp(d, peak - 22, peak + 4) : 0, bare: d > 200 ? ramp(d, peak + 8, peak + 22) : 1 - ramp(d, leafing - 12, leafing + 6), fresh: d > 200 ? 0 : 1 - ramp(d, leafing + 12, leafing + 45) };
 }
+export type Leaves = 'bare' | 'young' | 'full' | 'turning';
+/** The time of year that a tree shows which was seen to stand like that. */
+export const STATES: Record<Leaves, ReturnType<typeof season>> = { bare: { autumn: 0, bare: 1, fresh: 0 }, young: { autumn: 0, bare: 0, fresh: 1 }, full: { autumn: 0, bare: 0, fresh: 0 }, turning: { autumn: 0.75, bare: 0, fresh: 0 } };
 /** How many days this year's autumn is ahead of the usual one, by how far it had come in a photo of the world's own day; two weeks at most, and none where nothing is told. */
 export function ahead(doc: { anchor: { lat: number; lon: number }; time: { utc: string }; trees?: { turned?: [number, number] } }): number {
   const { lat, lon } = doc.anchor, turned = doc.trees?.turned;

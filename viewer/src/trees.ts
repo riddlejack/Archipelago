@@ -28,7 +28,7 @@ import { finished } from './slim';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
-import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, ahead, stand, type Species } from './tree-grow';
+import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, ahead, STATES, stand, type Species } from './tree-grow';
 import { Horizon } from './horizon';
 import { aside } from './aside';
 import { keepsOwnShade } from './temporal';
@@ -103,7 +103,7 @@ interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: nu
 const first = (a: THREE.BufferAttribute, n: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
 
 interface Grown { sheet: Sheet; painted: Promise<void>; wood: Map<number, Promise<ReturnType<typeof treeWood>>>; /** what each kind was like when it grew */ as: Map<number, string> }
-const books = (docs: BankDoc[]): string => JSON.stringify(docs.map((d) => d.files));
+const books = (docs: BankDoc[]): string => JSON.stringify(docs.map((d) => [d.files, d.leaves]));
 
 export class Trees {
   readonly group = new THREE.Group();
@@ -198,7 +198,7 @@ export class Trees {
     const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
     const on = row !== null ? [] : await Promise.all(doc.rings.slice(0, 2).map(async ({ classes, half, cx, cz }, i) => ({ classes: new Uint8Array(await src.bin((!i && doc.trees!.on) || classes.file)), n: classes.n, half, cx, cz })));
     const at = [performance.now()], lap = () => at.push(performance.now());
-    await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap(); Raised.note('planted');
+    await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when, apart: t.apartBy, own: t.own }); lap(); Raised.note('planted');
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
@@ -208,7 +208,7 @@ export class Trees {
       const was = t.asNow;
       if (t.month(doc, month) === was) return;
       const old = [t.tex, t.wood, t.leaves, t.sheet.colour, t.sheet.facts, t.atlas], drawn = [...t.group.children] as THREE.Mesh[];
-      await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when });
+      await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when, apart: t.apartBy, own: t.own });
       if (t.laid) t.ground(t.laid);
       t.shoot(renderer);
       for (const o of drawn) { t.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
@@ -273,15 +273,29 @@ export class Trees {
   private month(doc: Pick<WorldDoc, 'anchor' | 'time' | 'trees'>, month: number): string {
     const m = (((month - 1) % 12) + 12) % 12, day = m * 30.42 + ahead(doc);
     const open = this.packs.map((p) => flowers(p.doc, 1 + m, doc.anchor.lat));
+    SPECIES.forEach((sp, i) => (kinds[i] = sp));
     this.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, open[i])));
+    // what a photo shows of them holds in its own weeks, and not when somebody looks at another month
+    const { seen = month } = doc.trees ?? {}, its = Math.abs((((seen - month) % 12) + 18) % 12 - 6) < 0.8;
+    this.own = its ? doc.trees?.own : undefined;
+    this.apartBy = {};
+    if (its) for (const sp of kinds) {
+      const own = sp && this.packs[sp.id - BANK]?.doc.leaves, as = own ?? (sp?.turns ? doc.trees?.leaves : undefined);
+      if (!as) continue;
+      this.apartBy[sp.id] = STATES[as];
+      if (as === 'young') kinds[sp.id] = { ...sp, bloom: undefined, cards: Math.round(sp.cards * 0.6), small: 0.62 }; // (small leaves yet, and one sees through to the boughs)
+    }
     const s = season(doc.anchor.lat, doc.anchor.elevation, day, doc.anchor.lon);
     this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day, doc.anchor.lon));
-    this.sorts = s.bare > 0.5 ? kinds.map((sp) => (sp.turns && (!sp.bloom || this.packs[sp.id - BANK]?.doc.fruit) ? { ...bared(sp), bloom: undefined } : sp)) : kinds;
+    this.sorts = s.bare > 0.5 || its && Object.values(this.apartBy).some((q) => q.bare > 0.5) ? kinds.map((sp) => (this.apartBy[sp.id] ? this.apartBy[sp.id].bare > 0.5 : s.bare > 0.5 && sp.turns && (!sp.bloom || this.packs[sp.id - BANK]?.doc.fruit)) ? { ...bared(sp), bloom: undefined } : sp) : kinds;
     this.sorts = this.sorts.map((sp) => (sp.id < BANK && flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day)) || sp); // those of the library carry their own flowers
     const near = (x: number) => Math.round(x * 20);
-    return (this.asNow = JSON.stringify([open, this.sorts.map((sp) => sp?.cell), this.when.map((w) => [near(w.autumn), near(w.bare), near(w.fresh)])]));
+    return (this.asNow = JSON.stringify([open, this.sorts.map((sp) => sp?.cell), this.when.map((w) => [near(w.autumn), near(w.bare), near(w.fresh)]), ...(its && (this.own || Object.keys(this.apartBy).length) ? [this.apartBy] : [])]));
   }
   private asNow = '';
+  private own: number[][] | undefined;
+  /** by kind, those that a photo shows otherwise than the season has them */
+  private apartBy: NonNullable<FieldAsk['apart']> = {};
 
   private laid: ((x: number, z: number) => number) | null = null;
   /** Set every tree on the ground as it is drawn: what is copied out of the survey's trees was put on a guess at the slope, and hangs over a steep one. */
@@ -319,7 +333,7 @@ export class Trees {
     this.leaves = leafTable(this.sheet);
     await Promise.all(this.present.map(async (id, i) => {
       const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], tile = pack?.doc.tile;
-      this.woody[i] = kinds[id].cards / sp.cards;
+      this.woody[i] = sp.small ? 1 / 0.6 : kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
         ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024, bare ? 0 : RAGGED[pack?.doc.look ?? ''] ?? (sp.form === 'limbs' ? 1 : 0), 0, 0, 0], i * FACTS * 4);

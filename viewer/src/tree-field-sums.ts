@@ -9,6 +9,8 @@ const TILE = 160; // metres of ground looked over at once
 export const PER = 1023; // trees along a row of the texture of trees, three texels each
 /** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
 const LEAF = 0.58;
+/** a crown as a whole is darker than its leaves: they shade each other */
+const SEEN = 0.65;
 
 /** a turn more than any tree is given says that snow lies under it */
 const SNOWED = Math.PI * 2;
@@ -200,9 +202,11 @@ export interface FieldAsk {
   kinds: Species[]; sorts: Species[];
   /** the season at every 40 m of height, from 4 km under the origin */
   when: ReturnType<typeof season>[];
+  /** by kind, the season of those that stand otherwise than the rest */ apart?: Record<number, ReturnType<typeof season>>;
+  /** x, z and the color that some were seen to be, linear */ own?: number[][];
 }
 export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facing: Float32Array; present: number[]; tiles: Float32Array; bounds: Float32Array; sunk: Float32Array; held: Uint8Array } {
-  const { from, kinds, sorts, when } = ask;
+  const { from, kinds, sorts, when, apart = {} } = ask, own = new Map(ask.own?.map(([x, z, ...c]) => [`${x} ${z}`, c]));
   const rec = 'raw' in from ? part(read(from.raw, from.n, kinds), ask.most, kinds, ask.on) : from;
   const n = rec.n, rows = Math.ceil(n / PER), d = new Float32Array(PER * 3 * rows * 4), f = new Float32Array(n * 3), sunk = new Float32Array(n), held = new Uint8Array(n);
   const seen = new Uint8Array(256);
@@ -213,7 +217,7 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
   const { crowd, lone } = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
   const { order, starts } = tiles(rec);
   for (let j = 0; j < n; j++) {
-    const i = order[j], k = j * 12, sp = sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.42) * 0.20, told = rec.h[i] * (0.97 + 0.06 * rnd()), [h, r, low] = sp.headed && !rec.grove[i] ? rooted(sp, told, rec.r[i]) : [told, rec.r[i], 0], now = when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
+    const i = order[j], k = j * 12, sp = sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.42) * 0.20, told = rec.h[i] * (0.97 + 0.06 * rnd()), [h, r, low] = sp.headed && !rec.grove[i] ? rooted(sp, told, rec.r[i]) : [told, rec.r[i], 0], now = apart[sp.id] ?? when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
     d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1] - low; sunk[j] = low; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
     d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((lone[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
     // half its kind's own green, half what the satellite saw there
@@ -233,6 +237,8 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
     // new leaves are thin: half the green in them gives back as much more red as green, so they are light and fresh, not yellow; and no two trees are as far along
     const young = !bare && now.fresh > 0 && sp.turns ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
     if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [0.45, 0.48, 0.12][c];
+    const as = !bare && own.get(`${rec.xyz[i * 3]} ${rec.xyz[i * 3 + 2]}`);
+    if (as) for (let c = 0; c < 3; c++) d[k + 8 + c] = as[c] * SEEN * (0.85 + 0.27 * (light - 0.76) / 0.52);
     d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
     held[j] = rec.held[i];
     f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);

@@ -69,10 +69,12 @@ const WARNS: Record<string, (g: Ctx, c: string) => void> = {
   cross: (g, c) => { line(g, [50, 6, 50, 94], 14, c, 'butt'); line(g, [6, 50, 94, 50], 14, c, 'butt'); },
   saltire: (g, c) => { line(g, [16, 16, 84, 84], 15, c, 'butt'); line(g, [84, 16, 16, 84], 15, c, 'butt'); },
   tee: (g, c) => { line(g, [50, 94, 50, 30], 13, c, 'butt'); line(g, [10, 30, 90, 30], 13, c, 'butt'); },
+  mark: (g, c) => { line(g, [50, 8, 50, 62], 13, c); disc(g, 50, 88, 8, c); },
   side: (g, c) => { line(g, [50, 96, 50, 4], 14, c, 'butt'); line(g, [50, 50, 90, 50], 9, c, 'butt'); },
 };
 /** who strikes a letter through rather than keeping the disc blue: Latin America and those who learnt from it */
 const E = new Set('MX GT HN SV NI CR PA CU DO AR UY PY BO PE EC CO VE BR CL'.split(' ')), LETTER: Record<string, string> = { PH: 'P', ID: 'P', ZA: 'P', NA: 'P', BW: 'P', LS: 'P', SZ: 'P', AU: 'P', NZ: 'P', CL: 'E' };
+const SADC = new Set(['ZA', 'NA', 'BW', 'LS', 'SZ']); // (S for no stopping, where others strike the P out twice)
 const YELLOWISH = new Set(['SE', 'FI', 'IS', 'AX']); // the ring round a speed holds yellow too
 const FINE: Hand = { bold: 13, narrow: 0.8 }, THIN: Hand = { bold: 13, narrow: 0.62 }, STOUT: Hand = { bold: 17, narrow: 0.95 };
 
@@ -154,7 +156,7 @@ export function faceOf(name: string, s: Side): Face {
         } else { text(g, 'NO', w / 2, 11, 7.4, RED, FINE); text(g, 'PARKING', w / 2, 20.4, 5.6, RED, FINE, w - 4); text(g, 'ANY', w / 2, 28.4, 5, RED, FINE); text(g, 'TIME', w / 2, 35.4, 5, RED, FINE); }
         arrow(g, 15, 40.3, 27, 40.3, 1.2, 4, RED); arrow(g, 15, 40.3, 3, 40.3, 1.2, 4, RED);
       });
-      if (latin || LETTER[cc]) return { out: 'disc', w: 60, h: 60, px: 4.4, ground: RED, draw: (g) => { disc(g, 30, 30, 23.6, WHITE); text(g, LETTER[cc] ?? 'E', 30, 43.6, 27, BLACK, STOUT); line(g, [13, 13, 47, 47], 5.4, RED, 'butt'); if (arg === 'B') line(g, [47, 13, 13, 47], 5.4, RED, 'butt'); } };
+      if (latin || LETTER[cc]) return { out: 'disc', w: 60, h: 60, px: 4.4, ground: RED, draw: (g) => { disc(g, 30, 30, 23.6, WHITE); const halt = arg === 'B' && SADC.has(cc); text(g, halt ? 'S' : LETTER[cc] ?? 'E', 30, 43.6, 27, BLACK, STOUT); line(g, [13, 13, 47, 47], 5.4, RED, 'butt'); if (arg === 'B' && !halt) line(g, [47, 13, 13, 47], 5.4, RED, 'butt'); } };
       return { out: 'disc', w: 60, h: 60, px: 4.4, ground: RED, draw: (g) => { disc(g, 30, 30, 23.6, BLUE); line(g, [13, 13, 47, 47], 5.8, RED, 'butt'); if (arg === 'B') line(g, [47, 13, 13, 47], 5.8, RED, 'butt'); } };
     case 'park':
       if (american) return board(30, 45, WHITE, 8, (g, w, h) => { rim(g, w, h, 0.8, 0.5, 1.6, GREEN); text(g, '2', 8.4, 15, 11, GREEN, STOUT); text(g, 'HOUR', 20.6, 14.4, 4.6, GREEN, FINE, 14); text(g, 'PARKING', w / 2, 22.6, 4.8, GREEN, FINE, w - 4); text(g, '9AM-6PM', w / 2, 29, 4, GREEN, FINE, w - 5); text(g, 'EXCEPT SUNDAY', w / 2, 34, 2.8, GREEN, FINE, w - 5); arrow(g, 15, 39.6, 27, 39.6, 1.2, 4, GREEN); arrow(g, 15, 39.6, 3, 39.6, 1.2, 4, GREEN); });
@@ -169,6 +171,9 @@ export function faceOf(name: string, s: Side): Face {
       } };
     case 'priority': return { out: 'diamond', w: 64, h: 64, px: 3.6, ground: WHITE, draw: (g, w) => { const m = w / 2; g.save(); g.translate(m, m); poly(g, [0, -23, 23, 0, 0, 23, -23, 0], YELLOW); g.strokeStyle = BLACK; g.lineWidth = 0.5; g.strokeRect(0, 0, 0, 0); g.beginPath(); for (const [x, y] of [[0, -30.4], [30.4, 0], [0, 30.4], [-30.4, 0]]) g.lineTo(x, y); g.closePath(); g.stroke(); g.restore(); } };
     case 'chevron': { const [ground, ink] = s.chevron.map(css), wide = american || s.signs.warn[0] === 'diamond', w0 = wide ? 45 : 50, h0 = wide ? 60 : 50; return board(w0, h0, ground, 4.6, (g, w, h) => { const m = arg === 'L' ? -1 : 1, x = w / 2 + m * w * 0.36, b = w * 0.36; poly(g, [x, h / 2, x - m * h * 0.42, h * 0.04, x - m * (h * 0.42 + b), h * 0.04, x - m * b, h / 2, x - m * (h * 0.42 + b), h * 0.96, x - m * h * 0.42, h * 0.96], ink); }); }
+    case 'keep': // pass on that hand
+      if (us) return board(61, 76, WHITE, 5, (g, w, h) => { rim(g, w, h, 1.1, 1.2, 3.4, BLACK); text(g, 'KEEP', w / 2, 16, 10.5, BLACK, FINE); text(g, arg === 'L' ? 'LEFT' : 'RIGHT', w / 2, 30, 10.5, BLACK, FINE); arrow(g, arg === 'L' ? w - 16 : 16, 40, arg === 'L' ? 15 : w - 15, 68, 6.5, 17, BLACK); });
+      return { out: 'disc', w: 60, h: 60, px: 4.4, ground: WHITE, draw: (g) => { disc(g, 30, 30, 28.8, BLUE); arrow(g, arg === 'L' ? 44 : 16, 16, arg === 'L' ? 14 : 46, 46, 8, 20, WHITE, 0.7); } };
     case 'arrow': return board(60, 30, NEON, 3.6, (g, w, h) => { rim(g, w, h, 1, 1, 1.6, BLACK); arrow(g, arg === 'L' ? 50 : 10, arg === 'L' ? 7 : 7, arg === 'L' ? 14 : 46, 23, 5, 13, BLACK); });
     case 'warn': return warn(arg);
     case 'button': return board(13, 20, WHITE, 9, (g, w) => { rim(g, w, 20, 0.4, 0.3, 0.8, BLACK); at(g, 3.2, 1.2, 6.6, () => walker(g, BLACK)); text(g, 'PUSH BUTTON', w / 2, 10.6, 1.4, BLACK, FINE, w - 2); text(g, 'FOR', w / 2, 13, 1.3, BLACK, FINE); arrow(g, 2.6, 16.6, 10.6, 16.6, 1.1, 3, BLACK); });
