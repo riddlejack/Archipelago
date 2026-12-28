@@ -28,7 +28,7 @@ They grew one after another and draw the same kinds of things in three ways.
 
 | What | Where | What is missing |
 |---|---|---|
-| **A draft drawn from what a photo shows** ([FACTS.md](photocopy/FACTS.md)) | main | **Nothing on the site makes the facts file.** An agent wrote each one, for about 113,000 tokens. With such facts, drafts went from 2.8 to 6.6 of 10 (12 places, drawn with test code; the version on main was checked by eye only). Signs, leaf state, window frames and thirteen named parts came later (569) and weren't judged. No visitor gets this yet |
+| **A draft drawn from what a photo shows** ([FACTS.md](photocopy/FACTS.md)) | main | **Nothing on the site makes the facts file.** An agent wrote each one, for about 113,000 tokens. With such facts, drafts went from 2.8 to 6.6 of 10 (12 places, drawn with test code; the version on main was checked by eye only). Signs, leaf state, window frames and thirteen named parts came later (569) and weren't judged. From a rough spot an agent finds the camera and the facts in one go, for about 140,000 tokens ([`research/reading/rough/`](../research/README.md)). No visitor gets this yet |
 | Finding any photo by matching street photos | [`research/finder/`](../research/finder/README.md) | Not in the site. Reaches the exact spot for 4 of 63 fresh photos; [why, photo by photo](../research/evidence/why-63-photos.md) |
 | Finding the spot from the map's houses alone, by an agent | [`research/finder/4-map-only/`](../research/finder/README.md), and the older `tools/spot/` | 7 of 7 easy street views within 3.2 m. Ordinary photos are being tested. 200,000 to 630,000 tokens each |
 | Placing a photo on a city's open aerial 3D model | [`research/finder/5-model3d/`](../research/finder/README.md) | The most exact step there is: 17 of 20 phone photos within 0.9 m from GPS; without it, 13 of 20 sure in one neighborhood, all within 0.7 m, and never sure at 44 wrong places. One phone and one walk. Few cities publish such a model |
@@ -67,6 +67,7 @@ Don't build these again without a new reason.
 
 ## The next person's traps
 
+- A draft that looks like the photo doesn't prove the place. One was drawn in a wrong street 440 m away and still scored 5.2 of 10 beside the photo. Only the fit of the outlines can say "you stood here".
 - The numbers in older documents use different scales: "within 25 m of the phone's GPS" isn't "exact", and "sure" isn't "right".
 - The 63 fresh photos and all judged places are used up. They show faults; they can't prove a new method.
 - "How well it works" at famous sights says nothing about ordinary photos.
