@@ -28,7 +28,7 @@ They grew one after another and draw the same kinds of things in three ways.
 
 | What | Where | What is missing |
 |---|---|---|
-| **A draft drawn from what a photo shows** ([FACTS.md](photocopy/FACTS.md)) | main | **Nothing on the site makes the facts file.** An agent wrote each one, for about 113,000 tokens. With it, drafts went from 2.8 to 6.6 of 10 (12 places). No visitor gets this yet |
+| **A draft drawn from what a photo shows** ([FACTS.md](photocopy/FACTS.md)) | main | **Nothing on the site makes the facts file.** An agent wrote each one, for about 113,000 tokens. With such facts, drafts went from 2.8 to 6.6 of 10 (12 places, drawn with test code; the version on main was checked by eye only). Signs, leaf state, window frames and thirteen named parts came later (569) and weren't judged. No visitor gets this yet |
 | Finding any photo by matching street photos | [`research/finder/`](../research/finder/README.md) | Not in the site. Reaches the exact spot for 4 of 63 fresh photos; [why, photo by photo](../research/evidence/why-63-photos.md) |
 | Finding the spot from the map's houses alone, by an agent | [`research/finder/4-map-only/`](../research/finder/README.md), and the older `tools/spot/` | 7 of 7 easy street views within 3.2 m. Ordinary photos are being tested. 200,000 to 630,000 tokens each |
 | Correcting street photos' positions with the map | [`research/drives/`](../research/drives/README.md) | Works; nothing calls it |
