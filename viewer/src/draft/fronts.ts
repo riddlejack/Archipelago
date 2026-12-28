@@ -2,6 +2,7 @@
 // in the Cape, nothing but lawn in America, where instead a board fence closes the gap from house to house. The map draws a few of them, and those
 // stand where it has them (photocopy/garden.py and fences.py); of the others it only says whose garden it is and where the pavement ends, and the
 // custom of the country says the rest.
+import { linear, saw } from './facts-put';
 import { LAWNED } from './ground';
 import { keeping } from './trade-words';
 import { dice, turn, type Plot, type Shape } from './plot';
@@ -68,9 +69,14 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   const lanes = plot.living === 'country' || plot.old ? undefined : bali ? BALI : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
   const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
 
+  // (where a photo shows what stands there, none of these does but that, at the end)
+  const told = plot.facts, seen_ = told?.told.includes('fences') ? told.sight : undefined, green = told?.hedges ? told.sight : undefined;
+  let telling: { color?: string } | null = null;
+  const hush = (p: number[][], f: typeof seen_): boolean => !telling && !!f && p.some((q) => saw(f, q[0], q[1]));
   // ---- how each is built, along points a step apart
   const heights = (p: number[][]): number[] => { const g = p.map(([x, z]) => plot.ground(x, z)); return g.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (g[i + d] !== undefined) { a += g[i + d]; b++; } return Math.max(a / b, g[i] - 0.1); }); };
   const wall = (p: number[][], up: number, thick: number, stuff: number, col: number[], size: number, lid: boolean): void => {
+    if (hush(p, seen_)) return;
     const g = heights(p), m = p.length, w = p.map((_, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(m - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
     const at = (i: number, t: number, y: number): number[] => [p[i][0] + w[i][0] * t, g[i] + y, p[i][1] + w[i][1] * t], t = thick / 2, o = t + 0.035, top = lid ? up - 0.06 : up;
     for (let i = 0; i + 1 < m; i++) {
@@ -87,6 +93,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** A gate of sheet iron: leaves in frames of angle iron, stiffened by ribs or bars, spikes along the top of many. */
   const gate_ = (p: number[][], up: number, col: number[], make: number): void => {
+    if (hush(p, seen_)) return;
     wall(p, up, 0.03, METAL, col, 0, false);
     const g = heights(p), a = p[0], b = p[p.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 0.7) return;
@@ -110,12 +117,14 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     }
   };
   const pier = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    if (hush([[x, z]], seen_)) return;
     const y = plot.ground(x, z), c = (a: number, b: number, r: number, h: number): number[] => [x + dx * a * r - dz * b * r, y + h, z + dz * a * r + dx * b * r];
     for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const [p, q] = a ? [[a, -1], [a, 1]] : [[-1, b], [1, b]], look = [dx * a - dz * b, 0, dz * a + dx * b]; quad(look, [c(p[0], p[1], 0.17, -0.3), c(p[0], p[1], 0.17, up), c(q[0], q[1], 0.17, up), c(q[0], q[1], 0.17, -0.3)], DRY, BRICK, col, 4); quad(look, [c(p[0], p[1], 0.21, up), c(p[0], p[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up)], DRY, CONCRETE, COPE, 0); }
     quad([0, 1, 0], [c(-1, -1, 0.21, up + 0.07), c(1, -1, 0.21, up + 0.07), c(1, 1, 0.21, up + 0.07), c(-1, 1, 0.21, up + 0.07)], DRY, CONCRETE, COPE, 0);
   };
   /** Half of a Balinese split gate: tiers of brick between courses of tuff, each a step farther back, but sheer on the side one goes in by. (dx, dz): the way its wall runs off. */
   const candi = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    if (hush([[x, z]], seen_)) return;
     // (it stands free, clear of the eaves: in Ubud two were pushed up under a shop's)
     for (let k = 0; k < 8; k++) if (solid(x + 0.5 * dx + 1.9 * Math.cos((k * Math.PI) / 4), z + 0.5 * dz + 1.9 * Math.sin((k * Math.PI) / 4))) return;
     const y = plot.ground(x, z), tuff = tone('#77736a');
@@ -134,11 +143,13 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** Pieces set end to end (`plant` in photocopy/garden.py). */
   const hedge = (p: number[][], up: number, seed: number): void => {
+    if (hush(p, green)) return;
     const h = [0.6, 0.8, 1, 1.3, 1.6, 2].reduce((a, b) => (Math.abs(Math.log(b / up)) < Math.abs(Math.log(a / up)) ? b : a)), long = +Math.min(1.5, 0.36 + 0.62 * h).toFixed(2), wide = +(0.26 + 0.3 * h).toFixed(2);
-    let kind = known.get(h);
+    const as = telling?.color ? h + parseInt(telling.color.slice(1), 16) * 10 : h, leaf_ = telling?.color ? (linear(telling.color).map((v) => v * 0.45) as typeof leaf) : leaf;
+    let kind = known.get(as);
     if (kind === undefined) {
-      known.set(h, (kind = kinds.length));
-      for (const box of [[long, wide], [wide, 0.2]]) kinds.push({ form: 'hedge', name: `${name} hedge`, leaf, bloom: null, h: [h, h], box: [...box, 0.012, blade, set] } as Hedges['kinds'][number]);
+      known.set(as, (kind = kinds.length));
+      for (const box of [[long, wide], [wide, 0.2]]) kinds.push({ form: 'hedge', name: `${name} hedge`, leaf: leaf_, bloom: null, h: [h, h], box: [...box, 0.012, blade, set] } as Hedges['kinds'][number]);
     }
     const far = [0];
     for (let i = 1; i < p.length; i++) far.push(far[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
@@ -149,6 +160,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** Slats that lie one over the other between posts. */
   const slats = (p: number[][], low: number, up: number, col: number[]): void => {
+    if (hush(p, seen_)) return;
     const q = p.filter((_, i) => i % 3 === 0 || i === p.length - 1), g = heights(q), n = Math.max(2, Math.round((up - low) / 0.13)), tall = (up - low) / n;
     for (let i = 0; i + 1 < q.length; i++) {
       const [a, b] = [q[i], q[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], at = (k: number, t: number, y: number): number[] => [q[k][0] + w[0] * t, g[k] + y, q[k][1] + w[1] * t];
@@ -159,6 +171,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   /** Posts and two rails, or three: what stands along a path, a paddock or a brink, and hides nothing. */
   const rails = (p: number[][], up: number, col: number[]): void => {
+    if (hush(p, seen_)) return;
     const q = p.filter((_, i) => i % 2 === 0 || i === p.length - 1), g = heights(q), n = up > 1.15 ? 3 : 2;
     for (let i = 0; i < q.length; i++) {
       const [a, b] = i + 1 < q.length ? [q[i], q[i + 1]] : [q[i - 1], q[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], w = [-u[1], u[0]];
@@ -175,16 +188,35 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       }
     }
   };
+  /** Iron bars between posts, or a net of wire on them. */
+  const bars = (p: number[][], up: number, col: number[], net: boolean): void => {
+    const g = heights(p);
+    let run = 0;
+    const box = (a: number[], b: number[], y0: number, y1: number, half: number): void => { // from a to b over the ground, so thick
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], w = [-u[1], u[0]], at = (q: number[], t: number, y: number): number[] => [q[0] + w[0] * t, q[2] + y, q[1] + w[1] * t];
+      for (const e of [1, -1]) quad([w[0] * e, 0, w[1] * e], [at(a, half * e, y0), at(a, half * e, y1), at(b, half * e, y1), at(b, half * e, y0)], DRY, METAL, col, 0);
+      quad([0, 1, 0], [at(a, half, y1), at(a, -half, y1), at(b, -half, y1), at(b, half, y1)], DRY, METAL, col, 0);
+      for (const [q, e] of [[a, -1], [b, 1]] as const) quad([u[0] * e, 0, u[1] * e], [at(q, half, y0), at(q, half, y1), at(q, -half, y1), at(q, -half, y0)], DRY, METAL, col, 0);
+    };
+    const stake = (x: number, z: number, y: number, ux: number, uz: number, r: number, top: number): void => box([x - ux * r, z - uz * r, y], [x + ux * r, z + uz * r, y], -0.1, top, r);
+    for (let i = 0; i + 1 < p.length; i++) {
+      const a = [...p[i], g[i]], b = [...p[i + 1], g[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      if (run % 4 === 0 || i + 2 === p.length) stake(a[0], a[1], a[2], u[0], u[1], 0.03, up + 0.05);
+      run++;
+      if (net) { for (let y = 0.08; y < up; y += 0.12) box(a, b, y, y + 0.005, 0.0025); for (let s = 0.06; s < l; s += 0.12) stake(a[0] + u[0] * s, a[1] + u[1] * s, a[2] + ((b[2] - a[2]) * s) / l, u[0], u[1], 0.0025, up); }
+      else { for (const y of [0.12, up - 0.14]) box(a, b, y, y + 0.035, 0.015); for (let s = 0.06; s < l; s += 0.12) stake(a[0] + u[0] * s, a[1] + u[1] * s, a[2] + ((b[2] - a[2]) * s) / l, u[0], u[1], 0.008, up); }
+    }
+  };
   const screens: Fronts['screens'] = [], lines: number[][][] = [], signs: number[] = [];
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
-    if (p.length < 2) return;
+    if (p.length < 2 || hush(p, style === 'hedge' ? green : seen_)) return;
     lines.push(p);
     if (style === 'hedge') { // (it is broad: who stands a step from its line has its end before them)
       const side = (t: number): number[][] => p.map((q, i) => { const e = p[Math.max(0, i - 1)], f = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(f[0] - e[0], f[1] - e[1]) || 1, ux = (f[0] - e[0]) / l, uz = (f[1] - e[1]) / l, on = i ? (i === p.length - 1 ? 0.35 : 0) : -0.35; return [q[0] - uz * t + ux * on, q[1] + ux * t + uz * on]; });
       const ring = [...side(0.55), ...side(-0.55).reverse()];
       screens.push([[...ring, ring[0]], up < 1.3 ? 1.6 : up + 0.15]);
     } else if (style !== 'open') screens.push([p, up]);
-    const pick = (l: string[]): string => l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
+    const pick = (l: string[]): string => telling?.color ?? l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
     if (style === 'both' && LANES[cc]) wall(p, 0.4, 0.13, STONE, tone(pick(BLOCKS)), 10, true);
     else if (style === 'both' && lanes) wall(p, 0.5, 0.2, PLASTER, tone(pick(RENDER)), 0, true);
     else if (style === 'brick' || style === 'both') {
@@ -391,6 +423,24 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
         a = b;
       }
     }
+  }
+  // ---- and what somebody saw stand there
+  const points = (l: number[]): number[][] => { const q: number[][] = []; for (let i = 0; i + 3 < l.length; i += 2) q.push(...steps([l[i], l[i + 1]], [l[i + 2], l[i + 3]], 0.6).slice(i ? 1 : 0)); return q; };
+  for (const [i, f] of (told?.put.fences ?? []).entries()) {
+    telling = { color: f.color };
+    const p = points(f.line), col = tone(f.color), id = `told/${i}`;
+    if (/^(rails|gate|railings|mesh)$/.test(f.style)) {
+      if (f.style === 'rails') rails(p, f.h, col); else if (f.style === 'gate') gate_(p, f.h, col, 0.2); else bars(p, f.h, col, f.style === 'mesh');
+      if (f.style !== 'gate') screens.push([p, f.h]);
+      lines.push(p);
+    } else build(f.style as Style, p, f.h, id, false);
+  }
+  for (const [i, f] of (told?.hedges ?? []).entries()) { telling = { color: f.color }; const p = points(f.line); hedge(p, f.h, 100 + i); lines.push(p); screens.push([p, f.h]); }
+  telling = null;
+  for (const q of told?.bushes ?? []) {
+    const n = kinds.length;
+    kinds.push({ form: q.form ?? 'sclero', name: 'bush', leaf: q.color ? (linear(q.color).map((v) => v * 0.45) as typeof leaf) : leaf, bloom: q.bloom ? linear(q.bloom) : null, h: [q.h, q.h] } as unknown as Hedges['kinds'][number]);
+    rows.push(n, q.x, q.z, q.h, 6.28 * dice(q.x, q.z), q.w ? q.w / Math.max(0.2, q.h) : 1, 1);
   }
   return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), screens, lines, signs, ...out };
 }

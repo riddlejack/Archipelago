@@ -1,5 +1,6 @@
 // THE DRAFT'S PLOT: all that is known of a place once its tiles are in, in metres of its own frame. Every part of the draft
 // (ground.ts, houses.ts, roads.ts, trees.ts, water.ts) works from this and hands back files and a piece of world.json.
+import type { Laid } from './facts-lay';
 import type { Seen } from './sat';
 import type { WorldDoc } from '../load';
 import { Frame, merc } from './frame';
@@ -20,7 +21,7 @@ export interface Kit {
   sections: Record<string, { w: number; x?: [number, number, string, -1 | 0 | 1][] }>;
   trees: { library: unknown[]; kinds: { kind: number; where: 'wood' | 'street' | 'garden' | 'scrub' | 'shore'; share: number; h: [number, number]; r: number; colour: Rgb }[] };
   rock: unknown;
-  houses: KitHouse[];
+  houses: KitHouse[]; /** houses that somebody named for one place, out of this kit or another (facts-put.ts) */ lent?: KitHouse[];
   shops: { n?: string | null; k: number; c: string }[];
   /** the colours walls were seen to have hereabouts (square roots of what they send back), how common each is, and how much that weighs against the kit's own; the browser puts it in */
   hues?: { pot: [string, number][]; weight: number; wide: boolean; /** seen on so many houses */ of: number };
@@ -59,6 +60,7 @@ export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32A
 export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[]; /** how much higher the pavement behind it lies than the ground */ up?: number[]; /** and how far behind it that begins; 0 where it doesn't */ to?: number[] }
 
 export interface Plot {
+  /** what a photo shows of it (facts-put.ts) */ facts?: Laid;
   frame: Frame;
   kit: Kit;
   /** how people live on the spot: between walls, on lawns, or far apart */

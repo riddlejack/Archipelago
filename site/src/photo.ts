@@ -90,6 +90,8 @@ export function lens(s: Shot): number {
 
 /** Where the camera stood and how it looked, in a place that was made around that spot. */
 export function stand(app: App, s: Shot): Pose {
+  const c = app.doc.told?.camera; // (whoever read the facts off the photo put its camera right by what the photo shows)
+  if (c) return { position: [c.x, app.terrain.height(c.x, c.z) + (c.up ?? 1.6), c.z], yaw: c.yaw, pitch: c.pitch, roll: c.roll, vfov: c.vfov ?? lens(s) };
   const { x, z } = where(app, s.lat, s.lon);
   return { position: [x, app.terrain.height(x, z) + 1.6, z], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: lens(s) };
 }

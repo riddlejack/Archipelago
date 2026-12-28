@@ -23,6 +23,9 @@ import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
 import type { Top } from './maker';
+import { hushed } from '../hushed';
+import { saw, tell, type Heard } from './facts-put';
+import type { Laid } from './facts-lay';
 import { beaches } from './beach';
 import { ASPHALT, BED, COBBLE, EARTHEN, FOREST, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, bareRings, floored, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
@@ -497,7 +500,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** the same, where the photo is still being looked at: the houses wait for it, and all else is made meanwhile */ later?: Promise<Top[]>; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** what a photo shows of the place: a file as facts.ts has it */ facts?: unknown; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** heights that were read off a photo */ tops?: Top[]; /** the same, where the photo is still being looked at: the houses wait for it, and all else is made meanwhile */ later?: Promise<Top[]>; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half; making = true;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
@@ -585,7 +588,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
   if (kit.cc === 'IT') map.building = recall(map.building, frame);
-  const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const told = o.facts ? await tell(o.facts, map, frame, kit, (await indexed(o.data)).kits, (id) => json<Kit>(`${o.data}kits/${id}.json`)) : null, facts = told?.laid;
+  const plot: Plot = { ...(facts ? { facts } : {}), frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   plot.roadway = roadway(hand, plot.ground);
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
@@ -600,10 +604,11 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const lines = await lining;
   lined(map, lines); // (before anything is laid beside a street)
   const housedBy = await housing;
-  map.place = housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
+  map.place = facts?.shops ? placed(facts, housedBy.places) : housedBy.places; map.light = housedBy.lights; plot.known = housedBy.known;
   // ---- its great buildings, by rule, beside the rest
-  const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]), grand = greats(map, list, frame, kit.cc, REACH, free_), learned = learn(grand, list, o.data), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l, i) => (l.length ? (i ? Promise.resolve() : learned).then(() => o.lend('great', l.map(({ site, fine }) => ({ site, fine })))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
-  const unseen = infill(plot);
+  const list = await byNow(fetched.great), free_ = (s: Shape): boolean => !instead(hand, s.p[0]) && !s.props['@told'], grand = greats(map, list, frame, kit.cc, REACH, free_), learned = learn(grand, list, o.data), masons = [grand.slice(0, FIRST), grand.slice(FIRST)].map((l, i) => (l.length ? (i ? Promise.resolve() : learned).then(() => o.lend('great', l.map(({ site, fine }) => ({ site, fine })))) : Promise.resolve([])).catch((e) => { console.warn('draft: no great buildings', e); return []; }));
+  let unseen = infill(plot);
+  if (facts && unseen) { const all = map.building.length; map.building = map.building.filter((s) => !/^building\/infill\//.test(String(s.id)) || !saw(facts.sight, s.p[0][0], s.p[0][1])); unseen -= all - map.building.length; } // (none where the photo shows none)
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   beaches(plot);
@@ -630,7 +635,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // what does need it goes to others the moment it is here: the near square's ground as far as it goes without streets, and that past it, which needs none. Both as it lies now, before the streets change it)
   const known_ = await Promise.race([looking.then(() => true), new Promise<false>((f) => setTimeout(f, 0, false))]), was = known_ ? H.lands : [{ ...H.lands[0], h: H.lands[0].h.slice() }, ...H.lands.slice(1)];
   plot.wine = vinous(plot, RINGS[0].half);
-  const sent = { lat, lon, wine: plot.wine, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  const sent = { ...(facts ? { facts } : {}), lat, lon, wine: plot.wine, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const farther = { plot: { ...sent, lands: was, yards: null, shore: null, quayed: plot.quayed, map: packed(outside(plot)) }, month: row.month, mid: pack(mid), held: wet.held, houses };
   const nearer = { plot: { ...sent, lands: was.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), houses };
   const skied = looking.then((sat) => {
@@ -721,6 +726,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), ...(grapes ? { vines: grapes.vines } : {}), feed: undefined, shown: undefined } } : {}),
     ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
+    ...(facts ? { told: { sight: facts.sight, told: facts.told, put: facts.put, camera: facts.camera } } : {}),
     streets: [], called: housedBy.names, things: [], labels: [], photos: [], ocean: null, ...rest.water.doc, ...way.doc,
   }), got = { lib: (await index!).lib ?? '', whole: halves ? (await index!).whole ?? null : null };
   const piece = (some: Files, doc: Partial<WorldDoc> = {}): void => o.piece?.({ files: some, doc: doc as WorldDoc, ...got });
@@ -786,6 +792,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const halls = known(frame).flatMap((k) => k.spots.map(([x, z]) => [Math.round(x), Math.round(z), 75] as [number, number, number]));
   if (halls.length && way.doc.things) way.doc.things = way.doc.things.filter((t) => t[0] !== 'bin' || !views.some((v) => Math.hypot(t[1] - v.x, t[3] - v.z) < 16));
   if (halls.length && views[0]) views[0].shows = SHOWN.map(([la, lo, w]): [number, number, number] => [...frame.plan(la, lo).map((v) => +v.toFixed(1)) as [number, number], w]).filter(([x, z]) => Math.hypot(x - views[0].x, z - views[0].z) < 110);
+  if (facts && way.doc.things) way.doc.things = way.doc.things.filter((t) => !hushed(facts, t[0], t[1], t[3]));
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)
@@ -816,6 +823,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(sat ? [{ part: 'ground colour', how: 'surveyed', source: 'Contains modified Copernicus Sentinel-2 data', detail: sat.from.join(', ') }] : []),
       ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
+      ...(told ? [heardOf(told.heard, !!facts)] : []),
       ...(stands_.length ? [{ part: 'great buildings', how: 'invented', source: 'Photocopy, Overture Maps, Wikidata', detail: `${count(stands_.length, 'church, castle or the like', 'churches, castles and the like')} raised by rule on their mapped outlines${list.length ? ', in the manner and of the age the open catalogue gives' : ''}: heights are the map\'s where it has them; what is carved on them is what is usual for their kind, not what really is there` }] : []),
       ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
       ...(green.measured ? [{ part: 'where trees stand', how: 'surveyed', source: CANOPY.name, detail: `${count(green.measured, 'tree')} within 500 meters, each where satellite pictures of 2009 to 2020 show a crown, and 15 percent larger than was read from them, for photos show them larger. Low ones over a street are drawn up to a third taller still, so that nothing hangs into the way. Thin ones along streets that it misses are set by rule; which kind each is, is inferred` }] : []),
@@ -831,6 +839,17 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
 
   mark('all');
   return { files, doc, ...got, took };
+}
+
+/** The shops that a photo shows, in place of those of the map that it would show too. */
+function placed(t: Laid, l: Shape[]): Shape[] {
+  const near = { ...t.sight, reach: Math.min(80, t.sight.reach) };
+  return [...l.filter((q) => !q.p[0] || !saw(near, q.p[0][0], q.p[0][1], 12)), ...t.shops!.map((s, i): Shape => ({ layer: 'place', kind: 1, id: `told/shop/${i}`, p: [Float64Array.from(s.at)], props: { '@name': s.name, basic_category: s.category, confidence: 1 } as Shape['props'] }))];
+}
+/** What was read off a photo, for the draft's papers, and what of it found no use. */
+function heardOf(h: Heard, used: boolean): { part: string; how: 'inferred'; source: string; detail: string } {
+  const n = ([[h.houses, 'house'], [h.added, 'house the map lacks', 'houses the map lacks'], [h.gone, 'house no longer there', 'houses no longer there'], [h.streets, 'street'], [h.trees, 'tree'], [h.things, 'thing beside them', 'things beside them']] as [number, string, string?][]).filter((q) => q[0]).map((q) => count(...q)), out = h.unused.length ? `${count(h.unused.length, 'entry', 'entries')} could not be used: ${h.unused.slice(0, 8).join('; ')}${h.unused.length > 8 ? '; …' : ''}` : '';
+  return { part: 'what a photo shows', how: 'inferred', source: 'read off one photo', detail: used ? `${n.join(', ') || 'nothing'}: as they were read, by eye, and not measured. Where the photo doesn't look, all is guessed as ever${out && `. ${out}`}` : `not used. ${out}` };
 }
 
 /** what lies on the near ground, before the yards have been laid to their edges: enough to keep trees out of houses and roads, which are drawn long before that is settled */

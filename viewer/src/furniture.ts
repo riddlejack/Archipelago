@@ -23,6 +23,8 @@ import { Maps, PITCH, POST, dock, hire, kiosk, wand, type Post, type Station } f
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
+import { hushed } from './hushed';
+import { stand } from './told-things';
 
 const set = (s: string): Set<string> => new Set(s.split(' '));
 const GRATES = set('FR BE LU CH ES PT IT AR UY CL CN KR SG AE QA'), LONG = set('US CA'); // who lays iron round a street tree, and who gives it a long bed of soil
@@ -70,12 +72,13 @@ export class Furniture {
   /** things made in one piece, to be drawn as they are */
   readonly whole: THREE.InstancedBufferGeometry[] = [];
   private readonly stocks = new Map<string, Stock>();
+  /** what is put up now is what a photo shows there */ private telling = false;
   /** every street lamp's light */
   readonly lights: Light[] = [];
   /** how far night has fallen, 0 to 1 */
   get night(): number { return this.sky.darkness.value; }
-  private readonly glows: Halo[] = [];
-  private readonly lines: Wire[] = [];
+  readonly glows: Halo[] = [];
+  readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];
   private readonly sheets: Sheet[] = [];
   private readonly scraps = new Litter();
@@ -102,6 +105,7 @@ export class Furniture {
     this.keep = roads.left ? -1 : 1;
     this.side = sideOf(doc, roads.left);
     this.signs = new Signs(this);
+    if (doc.told) { const p = this.signs.plates, face = p.face.bind(p), words = p.words.bind(p); p.face = (b, q, k) => { if (this.telling || !hushed(doc.told, 'sign', q.x, q.z)) face(b, q, k); }; p.words = (w, q, ...more) => { if (!hushed(doc.told, 'sign', q.x, q.z)) words(w, q, ...more); }; }
   }
 
   /** Put everything where it belongs, and make it; it can be put down at every `yield` (breath.ts). */
@@ -136,6 +140,7 @@ export class Furniture {
     yield;
     this.pits(trunks);
     yield;
+    if (this.doc.told) { this.telling = true; stand(this, this.doc.told); }
     this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
     const mat = propMaterial(this.glow, false, this.plated), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
@@ -163,7 +168,11 @@ export class Furniture {
 
   stock(kind: string, make: () => P.Prop): Stock {
     let s = this.stocks.get(kind);
-    if (!s) this.stocks.set(kind, (s = new Stock(make())));
+    if (!s) {
+      const mine = (s = new Stock(make())), add = mine.add.bind(mine);
+      if (this.doc.told) mine.add = (x, y, z, yaw, more) => { if (this.telling || !hushed(this.doc.told, kind, x, z)) add(x, y, z, yaw, more); };
+      this.stocks.set(kind, s);
+    }
     return s;
   }
   take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
@@ -463,7 +472,7 @@ export class Furniture {
     return true;
   }
 
-  private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0, how: { sort?: string; colour?: string; letters?: string } = {}): void {
+  lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0, how: { sort?: string; colour?: string; letters?: string } = {}): void {
     if (!how.sort && this.hides(at.x, at.z)) return;
     if (!how.sort && this.doc.unlit?.some(([x, z, r]) => Math.hypot(at.x - x, at.z - z) < r)) return; // somebody has seen that none stands there
     const own = kind === 'crook' ? ` ${how.colour ?? ''} ${how.letters ?? ''}` : '', shape = this.shapes[kind + own] ??= own ? P.crook(how.colour ? parseInt(how.colour.slice(1), 16) : undefined, how.letters)() : P.LAMPS[kind](), y = this.ground.height(at.x, at.z) + dy, power = 0.85 + hash(seed, 67) * 0.3, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
@@ -816,7 +825,7 @@ export class Furniture {
       s += 5 + u(6) * 9;
     }
   }
-  private string(p: number[], q: number[], list: Line[]): void {
+  string(p: number[], q: number[], list: Line[]): void {
     const d = Math.hypot(p[0] - q[0], p[2] - q[2]);
     // both ends keep their arms the same way round
     const f = p[3] * q[3] + p[4] * q[4] < 0 ? -1 : 1, own = Math.round(d * 10 + p[0] * 7);
